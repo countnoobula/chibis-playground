@@ -77,6 +77,8 @@ Add each active target here with its owner, status, and a short description. Che
 
 ## Completed work
 
+- **Glide leg motion (2026-11-28)**. User-approved. The legs trail and sway more visibly in gameplay and the Gear preview. [Plan and verification record](changelog/2026-11-28-glide-leg-motion.md)
+
 ### [Strawberry pickup model replacement](changelog/2026-11-28-strawberry-pickup-model.md)
 
 The Rooftop Gym pickup now uses the approved strawberry model. Verified collection and journal progress in Godot 4.7.2 on Mobile. The gameplay suite passed 370 checks. Approved on 2026-11-28.

@@ -1747,8 +1747,8 @@ func _apply_scarf_glide_body_pose(
 		var thigh_pose := skel.get_bone_pose_rotation(thigh_bone)
 		var calf_pose := skel.get_bone_pose_rotation(calf_bone)
 		var foot_pose := skel.get_bone_pose_rotation(foot_bone)
-		var thigh_delta := -1.7 * forward_ratio + 0.55 * sway
-		var calf_delta := 3.4 + 2.6 * descent_ratio + 0.65 * sway
+		var thigh_delta := -2.6 - 1.7 * forward_ratio + 2.3 * sway
+		var calf_delta := 5.0 + 2.6 * descent_ratio + 3.4 * sway
 		var foot_delta := -2.0 * forward_ratio
 		skel.set_bone_pose_rotation(
 			thigh_bone,
