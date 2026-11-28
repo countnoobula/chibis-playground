@@ -9,6 +9,8 @@ Add each active target here with its owner, status, and a short description. Che
 
 ## Completed work
 
+- **Atlas loading track smoothing · 2026-11-28** · User-approved. Smoothed the cloth ribbon edges, rounded ends and moving fill tip. Verified with matched Forward Mobile captures and both level launches on desktop and simulated landscape touch. [Plan and verification record](changelog/2026-11-28-loading-track-smoothing.md)
+
 - **Fading footprints and surface effects · 2026-11-28** · User-approved. Larger shoe impressions dip into dirt and grass in First Steps. Dirty rooftop prints follow deck sections, ramps, and platforms. Verified in Godot and the Windows export with 370 core gameplay and 36 footprint checks. [Plan and verification record](changelog/2026-11-28-fading-footprints.md)
 
 - **First Steps woodland tree collection · 2026-11-28** · User-approved. Eight editable Blender trees with species-specific foliage, rounded overlapping roots and a recessed, tilted oak hollow. Verified in Blender and the Godot Mobile preview. Includes two matched review sheets and the oak close-up. [Plan and verification record](changelog/2026-11-28-first-steps-tree-collection.md)

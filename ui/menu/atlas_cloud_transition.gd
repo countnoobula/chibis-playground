@@ -6,11 +6,13 @@ const REVEAL_DURATION := 0.74
 const CARD_ART: Texture2D = preload("res://ui/menu/art/atlas/loading/fabric_card.png")
 const STRAWBERRY_ART: Texture2D = preload("res://ui/menu/art/atlas/loading/strawberry_marker.png")
 const PLUM := Color("60233c")
+const RIBBON_CURVE_HEIGHT := 0.26
 const RIBBON_SEGMENTS := 64
 const DUST_LIFETIME := 0.52
 const SWEEP_RATE := 2.8
 const MENU_FONT: Font = preload("res://ui/menu/berry_journal_font.tres")
 const CLOUD_FIELD_SHADER: Shader = preload("res://ui/menu/atlas_cloud_transition.gdshader")
+const RIBBON_SHADER: Shader = preload("res://ui/menu/atlas_loading_ribbon.gdshader")
 
 
 class TransitionCanvas extends Control:
@@ -18,11 +20,16 @@ class TransitionCanvas extends Control:
 
 	func _draw() -> void:
 		if is_instance_valid(transition):
-			transition.call("_draw_transition", self, size)
+			transition.call("_draw_progress_card", self)
 
 
 var _cloud_field: ColorRect
 var _cloud_material: ShaderMaterial
+var _card_art: TextureRect
+var _ribbon_surface: ColorRect
+var _ribbon_material: ShaderMaterial
+var _ribbon: Rect2
+var _card_opacity := 0.0
 var _canvas: Control
 var _destination_name := ""
 var _progress := 0.0
@@ -51,11 +58,26 @@ func _ready() -> void:
 	_cloud_field.material = _cloud_material
 	add_child(_cloud_field)
 	_set_cloud_parameters()
+	_card_art = TextureRect.new()
+	_card_art.texture = CARD_ART
+	_card_art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_card_art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_card_art)
+	_ribbon_material = ShaderMaterial.new()
+	_ribbon_material.shader = RIBBON_SHADER
+	_ribbon_material.set_shader_parameter("fabric", CARD_ART)
+	_ribbon_material.set_shader_parameter("curve_height", RIBBON_CURVE_HEIGHT)
+	_ribbon_surface = ColorRect.new()
+	_ribbon_surface.material = _ribbon_material
+	_ribbon_surface.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_ribbon_surface)
 	_canvas = TransitionCanvas.new()
 	_canvas.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	(_canvas as TransitionCanvas).transition = self
 	add_child(_canvas)
+	_canvas.resized.connect(_layout_loading_card)
+	_layout_loading_card()
 
 
 ## Begins closing the cloud banks immediately. Call after adding this layer to the root.
@@ -143,6 +165,12 @@ func _update_loading_trail(delta: float) -> void:
 
 func _redraw() -> void:
 	if is_instance_valid(_canvas):
+		_card_opacity = smoothstep(0.13, 0.52, _cover_amount)
+		_card_art.visible = _card_opacity > 0.0
+		_card_art.modulate.a = _card_opacity
+		_ribbon_surface.visible = _card_art.visible
+		_ribbon_material.set_shader_parameter("opacity", _card_opacity)
+		_ribbon_material.set_shader_parameter("progress", _display_progress)
 		_canvas.queue_redraw()
 
 
@@ -153,24 +181,34 @@ func _set_cloud_parameters() -> void:
 	_cloud_material.set_shader_parameter("drift_time", _drift_time)
 
 
-func _draw_transition(canvas: Control, viewport_size: Vector2) -> void:
-	if viewport_size.x <= 0.0 or viewport_size.y <= 0.0 or _cover_amount <= 0.0:
-		return
-	_draw_progress_card(canvas, viewport_size, _cover_amount)
-
-
-func _draw_progress_card(canvas: Control, viewport_size: Vector2, amount: float) -> void:
-	var visibility := smoothstep(0.13, 0.52, amount)
-	if visibility <= 0.0:
+func _layout_loading_card() -> void:
+	var viewport_size := _canvas.size
+	if viewport_size.x <= 0.0 or viewport_size.y <= 0.0:
 		return
 	var card_width := minf(880.0, minf(viewport_size.x * 0.87, viewport_size.y * 1.46))
 	var card_size := Vector2(card_width, card_width * 0.40)
 	var origin := (viewport_size - card_size) * 0.5
-	canvas.draw_texture_rect(CARD_ART, Rect2(origin, card_size), false, Color(Color.WHITE, visibility))
-
+	_card_art.position = origin
+	_card_art.size = card_size
 	var inset := card_width * 0.105
-	var text_width := card_width - inset * 2.0
-	var text_x := origin.x + inset
+	_ribbon = Rect2(Vector2(origin.x + inset, origin.y + card_size.y * 0.775),
+			Vector2(card_width - inset * 2.0, card_width * 0.039))
+	var surface_bounds := _ribbon.grow(_ribbon.size.y)
+	_ribbon_surface.position = surface_bounds.position
+	_ribbon_surface.size = surface_bounds.size
+	_ribbon_material.set_shader_parameter("ribbon_aspect", _ribbon.size.x / _ribbon.size.y)
+	_redraw()
+
+
+func _draw_progress_card(canvas: Control) -> void:
+	var visibility := _card_opacity
+	if visibility <= 0.0:
+		return
+	var origin := _card_art.position
+	var card_size := _card_art.size
+	var card_width := card_size.x
+	var text_width := _ribbon.size.x
+	var text_x := _ribbon.position.x
 	var title := _destination_name if not _destination_name.is_empty() else "Finding the way"
 	var title_size := maxi(14, roundi(card_width * 0.079))
 	while title_size > 14 and MENU_FONT.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1.0, title_size).x > text_width:
@@ -187,22 +225,19 @@ func _draw_progress_card(canvas: Control, viewport_size: Vector2, amount: float)
 	canvas.draw_string(MENU_FONT, Vector2(text_x, label_y), percentage,
 			HORIZONTAL_ALIGNMENT_RIGHT, text_width, label_size, ink)
 
-	var ribbon := Rect2(Vector2(text_x, origin.y + card_size.y * 0.775), Vector2(text_width, card_width * 0.039))
-	_draw_ribbon(canvas, ribbon, visibility)
-	var marker_center := _ribbon_point(ribbon, _display_progress) - Vector2(0, ribbon.size.y * 0.28)
+	_draw_ribbon_details(canvas, _ribbon, visibility)
+	var marker_center := _ribbon_point(_ribbon, _display_progress) - Vector2(0, _ribbon.size.y * 0.28)
 	var marker_size := Vector2.ONE * card_width * 0.102
 	canvas.draw_texture_rect(STRAWBERRY_ART, Rect2(marker_center - marker_size * 0.5, marker_size),
 			false, Color(Color.WHITE, visibility))
 
 
 func _ribbon_point(ribbon: Rect2, fraction: float) -> Vector2:
-	return ribbon.position + Vector2(ribbon.size.x * fraction, -sin(fraction * TAU) * ribbon.size.y * 0.26)
+	return ribbon.position + Vector2(ribbon.size.x * fraction,
+			-sin(fraction * TAU) * ribbon.size.y * RIBBON_CURVE_HEIGHT)
 
 
-func _draw_ribbon(canvas: Control, ribbon: Rect2, opacity: float) -> void:
-	_draw_ribbon_section(canvas, ribbon, 1.0, Color("ceaa93"), Color("f9e7de"), opacity)
-	if _display_progress > 0.0:
-		_draw_ribbon_section(canvas, ribbon, _display_progress, Color("8b2340"), Color("c63c62"), opacity)
+func _draw_ribbon_details(canvas: Control, ribbon: Rect2, opacity: float) -> void:
 	for stitch in range(1, 28):
 		var start := (float(stitch) - 0.4) / 28.0
 		var end := start + 0.019
@@ -221,34 +256,6 @@ func _draw_ribbon(canvas: Control, ribbon: Rect2, opacity: float) -> void:
 		var strength := opacity * (1.0 - age) * (1.0 - age)
 		var radius := ribbon.size.y * (0.05 + fposmod(seed * 0.037, 0.15))
 		_draw_sparkle(canvas, origin, radius, strength)
-
-
-func _draw_ribbon_section(canvas: Control, ribbon: Rect2, end: float, edge: Color, cloth: Color, opacity: float) -> void:
-	var radius := ribbon.size.y * 0.5
-	var border := _ribbon_outline(ribbon, end, radius)
-	canvas.draw_colored_polygon(border, Color(edge, opacity))
-	var body := _ribbon_outline(ribbon, end, radius * 0.88)
-	var uv := PackedVector2Array()
-	for vertex in body:
-		var relative := (vertex - ribbon.position) / ribbon.size
-		uv.append(Vector2(0.22 + relative.x * 0.56, 0.52 + relative.y * 0.115))
-	canvas.draw_polygon(body, PackedColorArray([Color(cloth, opacity)]), uv, CARD_ART)
-
-
-func _ribbon_outline(ribbon: Rect2, end: float, radius: float) -> PackedVector2Array:
-	var points := PackedVector2Array()
-	var steps := ceili(end * RIBBON_SEGMENTS)
-	for step in range(steps + 1):
-		var fraction := minf(float(step) / RIBBON_SEGMENTS, end)
-		points.append(_ribbon_point(ribbon, fraction) - Vector2(0, radius))
-	var tip := _ribbon_point(ribbon, end)
-	for step in range(1, 13):
-		points.append(tip + Vector2.from_angle(-PI * 0.5 + PI * step / 12.0) * radius)
-	for step in range(steps - 1, -1, -1):
-		points.append(_ribbon_point(ribbon, float(step) / RIBBON_SEGMENTS) + Vector2(0, radius))
-	for step in range(1, 12):
-		points.append(ribbon.position + Vector2.from_angle(PI * 0.5 + PI * step / 12.0) * radius)
-	return points
 
 
 func _draw_stitch(canvas: Control, ribbon: Rect2, start: float, end: float, tint: Color, opacity: float) -> void:
