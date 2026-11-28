@@ -2,6 +2,28 @@
 
 ## In progress
 
+### First Steps Valley · Water shading
+
+**Owner** Codex · **Current checkpoint** 2 of 2, approved for implementation · **Approved checkpoints** 1 of 2
+
+#### 1. [Warm caustics, depth, and refraction](changelog/2026-11-29-water-shading-01-caustics-and-depth.md)
+
+- [x] Capture the original and current water look under comparable conditions.
+- [x] Bring forward the warm caustics and tune a subtle spectral fringe.
+- [x] Tune clear shallows, soft depth bands, and shallow refraction.
+- [x] Verify matched Forward Mobile views, gameplay, and frame timings. Stop for review.
+
+**Player-visible check.** Warm light moves on the shallow bed and rocks, and the water darkens into the channel while keeping the bed readable near shore. User approved 2026-11-29.
+
+#### 2. [Foam, vertex waves, and sun sparkles](changelog/2026-11-29-water-shading-02-foam-waves-and-sparkles.md)
+
+- [ ] Shape the foam at banks and rocks around the existing downstream wake.
+- [ ] Add gentle, continuous render waves across the bend and downhill reach.
+- [ ] Tune sparse directional sun sparkles.
+- [ ] Verify in motion and compare Forward Mobile frame timings. Stop for review.
+
+**Player-visible check.** Foam breaks into patches at the banks, the surface ripples across the join, and occasional glints catch the sun.
+
 ### Other active work
 
 

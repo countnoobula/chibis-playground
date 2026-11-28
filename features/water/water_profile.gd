@@ -16,6 +16,14 @@ class_name WaterProfile
 @export_range(0.0, 0.03, 0.001) var refraction_strength: float = 0.005
 @export_range(0.05, 2.0, 0.01) var shoreline_width: float = 0.32
 
+@export_group("Depth bands")
+## Blends vertical depth shading and shallow refraction into the legacy surface.
+@export_range(0.0, 1.0, 0.01) var depth_band_strength: float = 0.0
+@export var mid_depth_color: Color = Color(0.19, 0.74, 0.74, 1.0)
+## Centers of the shallow-to-mid and mid-to-deep transitions, in metres.
+@export_range(0.05, 4.0, 0.01) var depth_band_near: float = 0.38
+@export_range(0.10, 8.0, 0.01) var depth_band_far: float = 1.15
+
 @export_group("Shoreline waves")
 ## Visual edge ripples only; these never change the queried water surface.
 @export_range(0.0, 1.0, 0.01) var shore_wave_strength: float = 0.0
@@ -32,6 +40,8 @@ class_name WaterProfile
 @export_group("Warm caustics")
 @export var caustic_color: Color = Color(1.0, 0.78, 0.39, 1.0)
 @export_range(0.0, 2.0, 0.01) var caustic_strength: float = 0.62
+## Spectral color on the edges of the warm caustic veins.
+@export_range(0.0, 1.0, 0.01) var caustic_fringe_strength: float = 0.0
 @export_range(0.1, 8.0, 0.05) var caustic_scale: float = 1.8
 @export_range(0.0, 2.0, 0.01) var caustic_speed: float = 0.22
 @export_range(0.05, 1.0, 0.01) var caustic_shore_fade: float = 0.7

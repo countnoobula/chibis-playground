@@ -17,8 +17,19 @@ if (water_caustic_strength > 0.001) {
 		1.0,
 		smoothstep(-0.12, 0.76, normalize(w_normal).y)
 	);
-	float __terrain_caustic_light = water_caustic_light(v_vertex) * __terrain_caustic_face_weight;
+	float __terrain_caustic_fringe_light = 0.0;
+	float __terrain_caustic_fringe_side = 0.0;
+	float __terrain_caustic_light = water_caustic_light_layers(
+		v_vertex,
+		__terrain_caustic_fringe_light,
+		__terrain_caustic_fringe_side
+	) * __terrain_caustic_face_weight;
 	vec3 __terrain_caustic_color = water_caustic_color.rgb * __terrain_caustic_light * water_caustic_strength;
+	if (water_caustic_fringe_strength > 0.001) {
+		__terrain_caustic_color += water_caustic_spectral_color(__terrain_caustic_fringe_side) *
+			__terrain_caustic_fringe_light * __terrain_caustic_face_weight * water_caustic_strength *
+			water_caustic_fringe_strength;
+	}
 	ALBEDO += __terrain_caustic_color * 0.34;
 	EMISSION += __terrain_caustic_color * 0.16;
 }

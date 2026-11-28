@@ -151,7 +151,7 @@ func _configure_caustic_meshes(node: Node, water: WaterBody3D, configured_mesh_i
 			var already_uses_water_caustics := false
 			if existing_material is ShaderMaterial:
 				var existing_shader := (existing_material as ShaderMaterial).shader
-				already_uses_water_caustics = existing_shader != null and existing_shader.code.contains("water_caustic_light(")
+				already_uses_water_caustics = existing_shader != null and existing_shader.code.contains("water_caustic_light")
 			if already_uses_water_caustics:
 				water.register_caustic_receiver(existing_material)
 			else:

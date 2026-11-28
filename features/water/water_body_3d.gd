@@ -354,6 +354,10 @@ func _apply_surface_profile() -> void:
 	var settings := get_profile()
 	_surface_material.set_shader_parameter("shallow_color", settings.shallow_color)
 	_surface_material.set_shader_parameter("deep_color", settings.deep_color)
+	_surface_material.set_shader_parameter("mid_depth_color", settings.mid_depth_color)
+	_surface_material.set_shader_parameter("depth_band_strength", settings.depth_band_strength)
+	_surface_material.set_shader_parameter("depth_band_near", settings.depth_band_near)
+	_surface_material.set_shader_parameter("depth_band_far", settings.depth_band_far)
 	_surface_material.set_shader_parameter("foam_color", settings.foam_color)
 	_surface_material.set_shader_parameter("surface_opacity", settings.surface_opacity)
 	_surface_material.set_shader_parameter("wave_height", settings.wave_height)
@@ -529,6 +533,7 @@ func _apply_caustic_parameters(receiver: Object) -> void:
 		"water_depth": maxf(max_depth - ceiling_below_surface, 0.01) * absf(global_transform.basis.y.y),
 		"water_caustic_color": settings.caustic_color,
 		"water_caustic_strength": settings.caustic_strength,
+		"water_caustic_fringe_strength": settings.caustic_fringe_strength,
 		"water_caustic_scale": settings.caustic_scale,
 		"water_caustic_speed": settings.caustic_speed,
 		"water_caustic_shore_fade": settings.caustic_shore_fade,

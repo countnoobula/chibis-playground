@@ -3,6 +3,7 @@ uniform vec4 water_caustic_color : source_color = vec4(1.0, 0.78, 0.39, 1.0);
 uniform float water_caustic_strength : hint_range(0.0, 2.0) = 0.62;
 uniform float water_caustic_scale : hint_range(0.1, 8.0) = 1.8;
 uniform float water_caustic_speed : hint_range(0.0, 2.0) = 0.22;
+uniform float water_caustic_fringe_strength : hint_range(0.0, 1.0) = 0.0;
 uniform float water_caustic_shore_fade : hint_range(0.05, 1.0) = 0.7;
 // Broad-phase world-XZ bounds. The outline polygon below remains authoritative.
 uniform vec4 water_caustic_bounds = vec4(0.0);
@@ -17,11 +18,14 @@ float water_hash21(vec2 p) {
 	return fract(p.x * p.y);
 }
 
-float water_voronoi_caustic(vec2 p, float phase) {
+float water_voronoi_caustic_data(vec2 p, float phase, bool collect_edge_data, out float signed_edge) {
 	vec2 cell = floor(p);
 	vec2 local = fract(p);
 	float nearest_distance = 10.0;
 	float second_distance = 10.0;
+	signed_edge = 0.0;
+	vec2 nearest_id = vec2(0.0);
+	vec2 second_id = vec2(0.0);
 	for (int y = -1; y <= 1; y++) {
 		for (int x = -1; x <= 1; x++) {
 			vec2 offset = vec2(float(x), float(y));
@@ -34,13 +38,31 @@ float water_voronoi_caustic(vec2 p, float phase) {
 			if (d < nearest_distance) {
 				second_distance = nearest_distance;
 				nearest_distance = d;
+				if (collect_edge_data) {
+					second_id = nearest_id;
+					nearest_id = id;
+				}
 			} else if (d < second_distance) {
 				second_distance = d;
+				if (collect_edge_data) {
+					second_id = id;
+				}
 			}
 		}
 	}
 	float edge = second_distance - nearest_distance;
+	if (collect_edge_data) {
+		// Stable feature ordering supplies a signed side without another field sample.
+		bool nearest_precedes_second = nearest_id.x < second_id.x ||
+			(nearest_id.x == second_id.x && nearest_id.y < second_id.y);
+		signed_edge = nearest_precedes_second ? edge : -edge;
+	}
 	return pow(1.0 - smoothstep(0.018, 0.105, edge), 1.65);
+}
+
+float water_voronoi_caustic(vec2 p, float phase) {
+	float ignored_signed_edge;
+	return water_voronoi_caustic_data(p, phase, false, ignored_signed_edge);
 }
 
 // Returns x=inside (0/1) and y=distance to the closest outline edge.
@@ -102,7 +124,14 @@ vec2 water_wave_warp(vec2 p, float phase) {
 	) * 0.23;
 }
 
-float water_caustic_light(vec3 world_position) {
+float water_caustic_light_shared(
+	vec3 world_position,
+	bool collect_fringe_data,
+	out float fringe_light,
+	out float fringe_side
+) {
+	fringe_light = 0.0;
+	fringe_side = 0.0;
 	float clip = water_caustic_clip(world_position);
 	if (clip <= 0.001) {
 		return 0.0;
@@ -110,9 +139,41 @@ float water_caustic_light(vec3 world_position) {
 	float time_value = TIME * water_caustic_speed;
 	vec2 p = world_position.xz * water_caustic_scale;
 	vec2 warp = water_wave_warp(p, time_value);
-	float network = water_voronoi_caustic(p + warp + vec2(time_value * 0.34, -time_value * 0.23), time_value * 1.25);
+	float signed_edge = 0.0;
+	float network = water_voronoi_caustic_data(
+		p + warp + vec2(time_value * 0.34, -time_value * 0.23),
+		time_value * 1.25,
+		collect_fringe_data,
+		signed_edge
+	);
 	float glint = network * (0.77 + 0.23 * sin(time_value * 2.0 + p.x * 0.39 + p.y * 0.33));
+	if (collect_fringe_data) {
+		float edge = abs(signed_edge);
+		float edge_shoulder = smoothstep(0.012, 0.035, edge) *
+			(1.0 - smoothstep(0.073, 0.108, edge));
+		fringe_light = glint * edge_shoulder * clip;
+		fringe_side = signed_edge < 0.0 ? 0.0 : 1.0;
+	}
 	return glint * clip;
+}
+
+float water_caustic_light(vec3 world_position) {
+	float ignored_fringe_light;
+	float ignored_fringe_side;
+	return water_caustic_light_shared(world_position, false, ignored_fringe_light, ignored_fringe_side);
+}
+
+float water_caustic_light_layers(vec3 world_position, out float fringe_light, out float fringe_side) {
+	return water_caustic_light_shared(
+		world_position,
+		water_caustic_fringe_strength > 0.001,
+		fringe_light,
+		fringe_side
+	);
+}
+
+vec3 water_caustic_spectral_color(float fringe_side) {
+	return mix(vec3(0.20, 0.72, 1.0), vec3(1.0, 0.43, 0.72), clamp(fringe_side, 0.0, 1.0));
 }
 
 float water_shore_alpha(vec2 world_xz, float shoreline_width) {

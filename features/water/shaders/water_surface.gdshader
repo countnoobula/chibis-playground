@@ -5,11 +5,15 @@ render_mode blend_mix, cull_disabled, diffuse_burley, specular_schlick_ggx;
 #include "res://features/water/shaders/river_obstacle_foam.gdshaderinc"
 
 uniform vec4 shallow_color : source_color = vec4(0.42, 0.94, 0.88, 1.0);
+uniform vec4 mid_depth_color : source_color = vec4(0.19, 0.74, 0.74, 1.0);
 uniform vec4 deep_color : source_color = vec4(0.04, 0.52, 0.64, 1.0);
 uniform vec4 foam_color : source_color = vec4(0.92, 1.0, 0.94, 1.0);
 uniform float surface_opacity : hint_range(0.0, 1.0) = 0.34;
 uniform float wave_height : hint_range(0.0, 0.04) = 0.008;
 uniform float refraction_strength : hint_range(0.0, 0.03) = 0.005;
+uniform float depth_band_strength : hint_range(0.0, 1.0) = 0.0;
+uniform float depth_band_near : hint_range(0.0, 10.0) = 0.38;
+uniform float depth_band_far : hint_range(0.0, 10.0) = 1.15;
 uniform float shoreline_width : hint_range(0.05, 2.0) = 0.32;
 uniform float shore_wave_strength : hint_range(0.0, 1.0) = 0.0;
 uniform float shore_wave_scale : hint_range(1.0, 16.0) = 7.0;
@@ -29,12 +33,6 @@ void vertex() {
 	world_position = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 
-float linear_view_depth(float raw_depth, vec2 uv, mat4 inverse_projection) {
-	vec4 view_position = inverse_projection * vec4(uv * 2.0 - 1.0, raw_depth, 1.0);
-	view_position.xyz /= max(view_position.w, 0.00001);
-	return -view_position.z;
-}
-
 void fragment() {
 	if (!FRONT_FACING) {
 		NORMAL = -NORMAL;
@@ -43,8 +41,14 @@ void fragment() {
 	float center_raw_depth = texture(depth_texture, SCREEN_UV).r;
 	float water_view_depth = -VERTEX.z;
 	float thickness = water_depth;
-	if (center_raw_depth > 0.00001) {
-		thickness = max(linear_view_depth(center_raw_depth, SCREEN_UV, INV_PROJECTION_MATRIX) - water_view_depth, 0.0);
+	float vertical_water_depth = water_depth;
+	vec4 center_view_position = vec4(0.0);
+	bool center_has_scene_depth = center_raw_depth > 0.00001;
+	if (center_has_scene_depth) {
+		center_view_position = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, center_raw_depth, 1.0);
+		// Keep the legacy eye-depth denominator behavior used for shoreline thickness.
+		center_view_position.xyz /= max(center_view_position.w, 0.00001);
+		thickness = max(-center_view_position.z - water_view_depth, 0.0);
 	}
 	float depth_weight = smoothstep(0.06, max(water_depth, 0.07), thickness);
 	vec2 outline_info = water_outline_info(world_position.xz);
@@ -86,15 +90,41 @@ void fragment() {
 		obstacle_foam = river_obstacle_foam(world_position.xz, thickness, shore_by_geometry, TIME);
 	}
 	vec3 water_color = mix(shallow_color.rgb, deep_color.rgb, depth_weight * 0.84);
+	float depth_band_mix = FRONT_FACING ? clamp(depth_band_strength, 0.0, 1.0) : 0.0;
+	float band_near = max(depth_band_near, 0.01);
+	float band_far = max(depth_band_far, band_near + 0.01);
+	if (depth_band_mix > 0.001) {
+		if (center_has_scene_depth) {
+			vec3 opaque_world_position = (INV_VIEW_MATRIX * vec4(center_view_position.xyz, 1.0)).xyz;
+			vertical_water_depth = max(world_position.y - opaque_world_position.y, 0.0);
+		}
+		float shallow_to_mid = smoothstep(band_near * 0.70, band_near * 1.30, vertical_water_depth);
+		float mid_to_deep = smoothstep(band_far * 0.70, band_far * 1.30, vertical_water_depth);
+		vec3 band_color = mix(shallow_color.rgb, mid_depth_color.rgb, shallow_to_mid);
+		band_color = mix(band_color, deep_color.rgb, mid_to_deep);
+		water_color = mix(water_color, band_color, depth_band_mix);
+	}
 	vec3 screen_center = texture(screen_texture, SCREEN_UV).rgb;
 	vec2 shoreline_ripple = shore_screen_direction * shoreline_wave_sine * 0.20 * shoreline_wave_activity;
 	vec2 offset = ripple + NORMAL.xy * 0.18 + shoreline_ripple;
-	vec2 refracted_uv = clamp(SCREEN_UV + offset * refraction_strength * shore_weight, vec2(0.001), vec2(0.999));
+	vec2 legacy_refracted_uv = clamp(SCREEN_UV + offset * refraction_strength * shore_weight, vec2(0.001), vec2(0.999));
+	vec2 refracted_uv = legacy_refracted_uv;
+	if (depth_band_mix > 0.001) {
+		float shallow_refraction_gate = 1.0 - smoothstep(band_near, band_far, vertical_water_depth);
+		float refraction_gate = mix(1.0, shallow_refraction_gate, depth_band_mix);
+		refracted_uv = clamp(SCREEN_UV + offset * refraction_strength * shore_weight * refraction_gate, vec2(0.001), vec2(0.999));
+	}
 	float refracted_raw_depth = texture(depth_texture, refracted_uv).r;
-	bool refracted_behind_water = refracted_raw_depth <= 0.00001;
-	if (!refracted_behind_water) {
-		float refracted_view_depth = linear_view_depth(refracted_raw_depth, refracted_uv, INV_PROJECTION_MATRIX);
+	bool refracted_behind_water = refracted_raw_depth <= 0.00001 && depth_band_mix <= 0.001;
+	if (refracted_raw_depth > 0.00001) {
+		vec4 refracted_view_position = INV_PROJECTION_MATRIX * vec4(refracted_uv * 2.0 - 1.0, refracted_raw_depth, 1.0);
+		refracted_view_position.xyz /= max(refracted_view_position.w, 0.00001);
+		float refracted_view_depth = -refracted_view_position.z;
 		refracted_behind_water = refracted_view_depth > water_view_depth + 0.025;
+		if (depth_band_mix > 0.001 && refracted_behind_water) {
+			vec3 refracted_world_position = (INV_VIEW_MATRIX * vec4(refracted_view_position.xyz, 1.0)).xyz;
+			refracted_behind_water = refracted_world_position.y <= world_position.y + 0.025;
+		}
 	}
 	vec3 refracted_color = screen_center;
 	if (refracted_behind_water) {

@@ -31,7 +31,14 @@ void vertex() {
 void fragment() {
 	vec3 base = base_color.rgb * texture(base_texture, UV).rgb * (1.0 - 0.14 * moss_press);
 	float face_weight = mix(0.22, 1.0, smoothstep(-0.12, 0.76, normalize(world_normal).y));
-	vec3 caustics = water_caustic_color.rgb * water_caustic_light(world_position) * face_weight * water_caustic_strength;
+	float fringe_light = 0.0;
+	float fringe_side = 0.0;
+	float light_pattern = water_caustic_light_layers(world_position, fringe_light, fringe_side) * face_weight;
+	vec3 caustics = water_caustic_color.rgb * light_pattern * water_caustic_strength;
+	if (water_caustic_fringe_strength > 0.001) {
+		caustics += water_caustic_spectral_color(fringe_side) * fringe_light * face_weight *
+			water_caustic_strength * water_caustic_fringe_strength;
+	}
 	ALBEDO = base + caustics * 0.34;
 	EMISSION = caustics * 0.16;
 	ROUGHNESS = roughness;
