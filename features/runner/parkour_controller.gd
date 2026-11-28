@@ -1,6 +1,9 @@
 class_name ParkourController
 extends CharacterBody3D
 
+signal ground_footstep_planted(side: StringName, position: Vector3, normal: Vector3, forward: Vector3, support: Node3D, support_rid: RID)
+signal ground_footsteps_reset
+
 const ExpressionDirector := preload("res://features/runner/expression_director.gd")
 
 ## Full 15-state Parkour controller ported 1:1 from Unreal AC_ParkourComponent,
@@ -240,6 +243,15 @@ func get_capsule_center() -> Vector3:
 	return global_position + Vector3(0.0, _current_half_height(), 0.0)
 
 
+func report_ground_footstep(side: StringName, position: Vector3, normal: Vector3, forward: Vector3, support: Node3D, support_rid: RID) -> void:
+	if not ground_footstep_planted.has_connections() or current_state != "Locomotion" \
+		or not is_on_floor() or resolved_planar_speed < config.run_anim_threshold or not support_rid.is_valid():
+		return
+	if WaterBody3D.find_at(self, position, get_active_water()) != null:
+		return
+	ground_footstep_planted.emit(side, position, normal, forward, support, support_rid)
+
+
 func _current_half_height() -> float:
 	if collision_shape != null and collision_shape.shape is CapsuleShape3D:
 		return (collision_shape.shape as CapsuleShape3D).height * 0.5
@@ -453,6 +465,7 @@ func reset_for_respawn(spawn_position: Vector3) -> void:
 	reset_physics_interpolation()
 	if touch_hud != null:
 		touch_hud.set_pickup_available(false)
+	ground_footsteps_reset.emit()
 
 
 func _physics_process(delta: float) -> void:

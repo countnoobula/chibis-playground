@@ -63,6 +63,8 @@ class ArmIKState:
 
 class GroundFootContact:
 	var support: Node3D = null
+	var support_rid := RID()
+	var normal_in_support := Vector3.UP
 	var local_sole: Vector3 = Vector3.ZERO
 	var local_ankle_to_sole: Vector3 = Vector3.ZERO
 	var local_foot_basis: Basis = Basis.IDENTITY
@@ -87,6 +89,11 @@ class GroundFootContact:
 			return support.get_global_transform_interpolated() * local_sole
 		return world_sole
 
+	func normal_world() -> Vector3:
+		if is_instance_valid(support):
+			return (support.get_global_transform_interpolated().basis * normal_in_support).normalized()
+		return normal_in_support
+
 	func ankle_to_sole_world() -> Vector3:
 		if is_instance_valid(support):
 			return support.get_global_transform_interpolated().basis * local_ankle_to_sole
@@ -99,6 +106,8 @@ class GroundFootContact:
 
 	func clear() -> void:
 		support = null
+		support_rid = RID()
+		normal_in_support = Vector3.UP
 		local_sole = Vector3.ZERO
 		local_ankle_to_sole = Vector3.ZERO
 		local_foot_basis = Basis.IDENTITY
@@ -1061,6 +1070,8 @@ func _capture_ground_foot(skel: Skeleton3D, side: int, apply_forward_bias: bool 
 
 	var foot := _ground_feet[side]
 	var collider := hit["collider"] as Node3D
+	foot.support_rid = hit["rid"]
+	foot.normal_in_support = normal
 	foot.anchored = true
 	foot.planted = false
 	foot.weight = 0.0
@@ -1072,6 +1083,7 @@ func _capture_ground_foot(skel: Skeleton3D, side: int, apply_forward_bias: bool 
 		var support_transform := collider.global_transform
 		var inv := support_transform.affine_inverse()
 		foot.support = collider
+		foot.normal_in_support = inv.basis * normal
 		foot.local_sole = inv * contact_point
 		foot.local_ankle_to_sole = support_transform.basis.inverse() * (sole_world - ankle_world.origin)
 		foot.local_foot_basis = (support_transform.basis.inverse() * ankle_world.basis).orthonormalized()
@@ -2062,8 +2074,16 @@ func _apply_ground_foot_ik(skel: Skeleton3D) -> void:
 		if not foot.planted and foot.weight >= 0.85 and actual_error <= 0.025:
 			foot.planted = true
 			if foot.gait_contact_active and not foot.step_emitted and runner_body != null and runner_body.anim_ctrl != null:
-				runner_body.anim_ctrl.ground_foot_contact.emit(&"foot_l" if side == 0 else &"foot_r")
 				foot.step_emitted = true
+				var side_name := &"foot_l" if side == 0 else &"foot_r"
+				runner_body.anim_ctrl.ground_foot_contact.emit(side_name)
+				var normal := foot.normal_world()
+				var ankle := (skel_world * skel.get_bone_global_pose(bones[2])).origin
+				var forward := (_ground_actual_sole_world[side] - ankle).slide(normal)
+				if _ball_bones[side] < 0 or forward.length_squared() < 0.0001:
+					forward = (-actor_basis.z).slide(normal)
+				runner_body.report_ground_footstep(side_name, foot.sole_world() - normal * 0.004,
+					normal, forward.normalized(), foot.support, foot.support_rid)
 
 
 func _apply_balance_foot_ik(skel: Skeleton3D) -> void:

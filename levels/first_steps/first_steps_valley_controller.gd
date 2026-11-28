@@ -7,6 +7,8 @@ const LevelProgressProvider := preload("res://ui/hud/journal_level_progress_prov
 const SectionRetryPrompt := preload("res://ui/hud/section_retry_prompt.gd")
 const ReliefSurfaceShader := preload("res://levels/first_steps/terrain/materials/relief_surface_shader.gd")
 const WaterCausticSurfaceShader := preload("res://levels/first_steps/terrain/materials/water_caustic_surface_shader.gd")
+const FootprintSurfaceShader := preload("res://levels/first_steps/terrain/materials/footprint_surface_shader.gd")
+const ValleyFootsteps := preload("res://levels/first_steps/terrain/valley_footsteps.gd")
 const WATER_CAUSTIC_RECEIVER_GROUP: StringName = &"water_caustic_receivers"
 const SECTION_CHECKPOINT_GROUP: StringName = &"first_steps_section_checkpoints"
 const DEFAULT_CAMERA_PITCH := -0.22
@@ -43,9 +45,11 @@ var active_checkpoint_transform: Transform3D:
 
 
 func _enter_tree() -> void:
-	var creek_terrain := get_node_or_null("CreekTerrain")
+	var creek_terrain := get_node_or_null("CreekTerrain") as Terrain3D
 	if creek_terrain != null:
-		creek_terrain.set("collision_mode", Terrain3DCollision.FULL_GAME)
+		creek_terrain.collision_mode = Terrain3DCollision.FULL_GAME
+		if creek_terrain.material != null:
+			creek_terrain.material = creek_terrain.material.duplicate() as Terrain3DMaterial
 
 
 func _ready() -> void:
@@ -66,7 +70,15 @@ func _ready() -> void:
 	_bind_section_checkpoints()
 	_build_retry_prompt()
 	_configure_terrain_relief()
+	var creek_terrain := get_node_or_null("CreekTerrain") as Terrain3D
+	var footprints_ready := _runner != null and creek_terrain != null \
+		and FootprintSurfaceShader.install(creek_terrain.material, creek_terrain.tessellation_level > 0)
 	_configure_water_caustics()
+	if footprints_ready:
+		var footsteps := ValleyFootsteps.new()
+		footsteps.name = "ValleyFootsteps"
+		add_child(footsteps)
+		footsteps.setup(_runner, creek_terrain)
 	if _runner != null and _runner.touch_hud != null:
 		_runner.touch_hud.bind_journal_level_progress(_journal_progress_provider)
 
