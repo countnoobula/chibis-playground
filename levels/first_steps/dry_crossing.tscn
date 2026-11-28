@@ -1,4 +1,4 @@
-[gd_scene load_steps=23 format=3]
+[gd_scene load_steps=24 format=3]
 
 [ext_resource type="PackedScene" path="res://assets/environment/woodland/valley_root/root_walk_shell.glb" id="1_root_shell"]
 [ext_resource type="PackedScene" path="res://assets/environment/woodland/valley_cliffs/creek_boulder_low_wedge.glb" id="2_low_boulder"]
@@ -7,6 +7,7 @@
 [ext_resource type="Texture2D" path="res://assets/environment/woodland/textures/valley_root/T_ValleyRootBark_BaseColor.png" id="5_root_bark_color"]
 [ext_resource type="Texture2D" path="res://assets/environment/woodland/textures/valley_root/T_ValleyRootBark_Roughness.png" id="6_root_bark_roughness"]
 [ext_resource type="Texture2D" path="res://assets/environment/woodland/textures/valley_cliffs/T_ValleyBoulderMoss_BaseColor.png" id="7_boulder_moss"]
+[ext_resource type="Script" path="res://levels/first_steps/root_bark_relief.gd" id="8_vault_bark_relief"]
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_vault_root"]
 size = Vector3(0.5, 0.96, 2.2)
@@ -109,6 +110,8 @@ shape = SubResource("BoxShape3D_vault_root")
 position = Vector3(0, 0.15, 0)
 rotation = Vector3(0, 1.5707963, 0)
 scale = Vector3(0.2, 0.2, 0.2)
+script = ExtResource("8_vault_bark_relief")
+distance_box = NodePath("../CollisionShape3D")
 
 [node name="VaultFooting" type="StaticBody3D" parent="."]
 position = Vector3(-17.79, 1.55, -16)

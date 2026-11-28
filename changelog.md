@@ -4,7 +4,7 @@
 
 ### First Steps · Woodland prop art
 
-**Owner** Codex · **Checkpoint** 1 of 3 · **Status** approved and verified in Godot · **User-approved checkpoints** 1/3
+**Owner** Codex · **Checkpoint** 2 of 3 · **Status** matching root materials and distance fade approved and verified · **Current tasks** 6/6 · **User-approved checkpoints** 2/3
 
 #### 1. [Moss Boulder and Moss Mound](changelog/2026-11-28-moss-boulder-redesign.md)
 
@@ -24,8 +24,12 @@
 
 #### 2. [VaultRoot and NaturalGate](changelog/2026-11-28-first-steps-root-arches.md)
 
-- [ ] Sculpt both rounded root forms and compare them with the First Steps concept.
-- [ ] Verify Dry Crossing vault reach and trailhead clearance when integrating the approved art.
+- [x] Sculpt both rounded root forms and compare them with the First Steps concept.
+- [x] Verify Dry Crossing vault reach and trailhead clearance with the revised meshes.
+- [x] Refine VaultRoot's bark, tapered roots, and raised moss using the close-up reference and approved boulder material.
+- [x] Add height-driven bark relief and capture matching before-and-after views.
+- [x] Fade VaultRoot bark relief between 3 m and 6 m from Chibi.
+- [x] Match NaturalGate's bark, moss and distance fade to VaultRoot.
 
 **Player-visible check.** Both forms read as growing tree roots, with a readable vault and a clear trailhead passage.
 

@@ -114,6 +114,10 @@ func _material(recipe: Dictionary, textures: Dictionary, height: float) -> Mater
 		material.heightmap_enabled = true
 		material.heightmap_texture = height_map
 		material.heightmap_scale = recipe.height_scale
+		if recipe.get("deep_parallax", false):
+			material.heightmap_deep_parallax = true
+			material.heightmap_min_layers = 8
+			material.heightmap_max_layers = 16
 	return material
 
 

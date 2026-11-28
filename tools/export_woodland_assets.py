@@ -165,6 +165,14 @@ def material_config(family, model, material, has_color):
                 prefix = "T_BotanicalBladeVeins" if slot == "Grass" else "T_BotanicalLeafVeins"
                 data.update(detail=prefix, normal=prefix + "_N")
             foliage(0.018, 0.36 if slot in ("Grass", "Leaf", "Clover") else 0.0)
+    elif slot == "M_ValleyVaultBark":
+        data.update(color="#ffffff", albedo="T_ValleyVaultBark_BaseColor",
+                    normal="T_ValleyVaultBark_NormalGL", normal_strength=0.68, roughness=0.91,
+                    height_map="T_ValleyVaultBark_Height", height_scale=2.8, deep_parallax=True)
+    elif slot in ("M_ValleyVaultMoss", "M_ValleyGateMoss"):
+        prefix = "T_" + slot[2:]
+        data.update(color="#ffffff", albedo=prefix + "_BaseColor",
+                    normal=prefix + "_NormalGL", normal_strength=1.0, roughness=0.98)
     elif slot in ("M_ValleyCreekstone", "M_ValleyMoss", "M_ValleyBoulderMoss", "M_ValleyRootBark"):
         prefix = "T_" + slot[2:]
         if family == "ValleyCliffs" and slot == "M_ValleyMoss":

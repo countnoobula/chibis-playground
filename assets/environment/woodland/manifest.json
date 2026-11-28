@@ -1445,30 +1445,23 @@
       "editable_source": "ValleyRoot/ValleyRoot.blend",
       "materials": {
         "Woodland_00": {
-          "source_slot": "M_ValleyRootBark",
+          "source_slot": "M_ValleyVaultBark",
           "color": "#ffffff",
-          "roughness": 0.5,
-          "normal_strength": 0.65,
-          "albedo": "T_ValleyRootBark_BaseColor",
-          "normal": "T_ValleyRootBark_NormalGL",
-          "roughness_map": "T_ValleyRootBark_Roughness"
+          "roughness": 0.91,
+          "normal_strength": 0.68,
+          "albedo": "T_ValleyVaultBark_BaseColor",
+          "normal": "T_ValleyVaultBark_NormalGL",
+          "height_map": "T_ValleyVaultBark_Height",
+          "height_scale": 2.8,
+          "deep_parallax": true
         },
         "Woodland_01": {
-          "source_slot": "M_ValleyMoss",
+          "source_slot": "M_ValleyGateMoss",
           "color": "#ffffff",
-          "roughness": 0.5,
-          "normal_strength": 0.65,
-          "albedo": "T_ValleyMoss_BaseColor",
-          "normal": "T_ValleyMoss_NormalGL",
-          "roughness_map": "T_ValleyMoss_Roughness"
-        },
-        "Woodland_02": {
-          "source_slot": "M_ValleyMossTips",
-          "color": "#84954d",
-          "roughness": 0.91,
-          "normal_strength": 0.65,
-          "wind": 0.0,
-          "two_sided": true
+          "roughness": 0.98,
+          "normal_strength": 1.0,
+          "albedo": "T_ValleyGateMoss_BaseColor",
+          "normal": "T_ValleyGateMoss_NormalGL"
         }
       },
       "bounds_min": [
@@ -1478,12 +1471,12 @@
       ],
       "bounds_max": [
         5.2796,
-        4.18,
+        4.22441,
         0.9268
       ],
       "dimensions": [
         10.565,
-        4.9442,
+        4.98861,
         1.9662
       ]
     },
@@ -1492,28 +1485,39 @@
       "editable_source": "ValleyRoot/ValleyRoot.blend",
       "materials": {
         "Woodland_00": {
-          "source_slot": "MI_Forest_RootBark",
-          "color": "#e7e7e7",
-          "roughness": 0.5,
-          "normal_strength": 0.65,
-          "albedo": "T_Forest_BarkGrooves_D",
-          "normal": "T_Forest_BarkGrooves_N"
+          "source_slot": "M_ValleyVaultBark",
+          "color": "#ffffff",
+          "roughness": 0.91,
+          "normal_strength": 0.68,
+          "albedo": "T_ValleyVaultBark_BaseColor",
+          "normal": "T_ValleyVaultBark_NormalGL",
+          "height_map": "T_ValleyVaultBark_Height",
+          "height_scale": 2.8,
+          "deep_parallax": true
+        },
+        "Woodland_01": {
+          "source_slot": "M_ValleyVaultMoss",
+          "color": "#ffffff",
+          "roughness": 0.98,
+          "normal_strength": 1.0,
+          "albedo": "T_ValleyVaultMoss_BaseColor",
+          "normal": "T_ValleyVaultMoss_NormalGL"
         }
       },
       "bounds_min": [
-        -5.28216,
-        -0.75745,
-        -0.9735
+        -5.30062,
+        -3.31091,
+        -1.64377
       ],
       "bounds_max": [
-        5.2796,
-        4.14306,
-        0.89957
+        5.31817,
+        4.10041,
+        1.76867
       ],
       "dimensions": [
-        10.56176,
-        4.90051,
-        1.87307
+        10.61879,
+        7.41132,
+        3.41244
       ],
       "role": "collision reference"
     },
@@ -3109,6 +3113,37 @@
       "path": "textures/valley_cliffs/T_ValleyBoulderMoss_Height.png",
       "source": "ValleyCliffs/Textures/T_ValleyBoulderMoss_Surface.png",
       "channel": "blue"
+    },
+    "T_ValleyVaultBark_BaseColor": {
+      "path": "textures/valley_root/T_ValleyVaultBark_BaseColor.png",
+      "source": "ValleyRoot/Textures/T_ValleyVaultBark_BaseColor.png"
+    },
+    "T_ValleyVaultMoss_BaseColor": {
+      "path": "textures/valley_root/T_ValleyVaultMoss_BaseColor.png",
+      "source": "ValleyRoot/Textures/T_ValleyVaultMoss_BaseColor.png"
+    },
+    "T_ValleyVaultMoss_NormalGL": {
+      "path": "textures/valley_root/T_ValleyVaultMoss_NormalGL.png",
+      "source": "ValleyRoot/Textures/T_ValleyVaultMoss_NormalGL.png",
+      "normal_y": "opengl"
+    },
+    "T_ValleyVaultBark_Height": {
+      "path": "textures/valley_root/T_ValleyVaultBark_Height.png",
+      "source": "ValleyRoot/Textures/T_ValleyVaultBark_Height.png"
+    },
+    "T_ValleyVaultBark_NormalGL": {
+      "path": "textures/valley_root/T_ValleyVaultBark_NormalGL.png",
+      "source": "ValleyRoot/Textures/T_ValleyVaultBark_NormalGL.png",
+      "normal_y": "opengl"
+    },
+    "T_ValleyGateMoss_BaseColor": {
+      "path": "textures/valley_root/T_ValleyGateMoss_BaseColor.png",
+      "source": "ValleyRoot/Textures/T_ValleyGateMoss_BaseColor.png"
+    },
+    "T_ValleyGateMoss_NormalGL": {
+      "path": "textures/valley_root/T_ValleyGateMoss_NormalGL.png",
+      "source": "ValleyRoot/Textures/T_ValleyGateMoss_NormalGL.png",
+      "normal_y": "opengl"
     }
   }
 }
