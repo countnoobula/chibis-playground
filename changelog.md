@@ -9,6 +9,8 @@ Add each active target here with its owner, status, and a short description. Che
 
 ## Completed work
 
+- **Landscape touch pause page cleanup · 2026-11-29** · User-approved. Removed the cover fringe on Map, Journal, and Options, cleaned the Journal Resume edge, and blended stray marks into the Journal paper. Verified the simulated-touch menu flow and matched 1560 × 720 Forward Mobile captures. [Plan and verification record](changelog/2026-11-29-landscape-pause-page-cleanup.md)
+
 - **First Steps Valley river · 2026-11-29** · User-approved across all three checkpoints. The Terrain3D placement tool fits an editable reach to the valley. Chibi drifts with the downhill current, and shoreline waves and foam show where the water meets the banks and rocks. [Terrain3D placement](changelog/2026-11-28-first-steps-river-01-placement.md) · [Downhill reach and swimmable current](changelog/2026-11-28-first-steps-river-02-current.md) · [Shoreline waves and obstacle foam](changelog/2026-11-28-first-steps-river-03-shoreline.md)
 
 - **In-game Gear preview polish · 2026-11-29** · User-approved. Centered the Gear captions, restored visible descriptions, smoothed the live previews and contact shadow, and repaired the landscape page stitching. Verified desktop and simulated landscape-touch menu flow and 370 gameplay checks. [Plan and verification record](changelog/2026-11-28-gear-preview-polish.md)
