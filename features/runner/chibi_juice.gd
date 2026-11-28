@@ -37,6 +37,8 @@ var expression_face: Node
 var _sfx_map: Dictionary = {}
 var _tower_foley: Dictionary[String, AudioStreamPlayer3D] = {}
 var _bs_indices: Dictionary = {}
+var _expression_mesh: MeshInstance3D
+var _expression_indices: Dictionary = {}
 
 
 func _ready() -> void:
@@ -74,17 +76,24 @@ func _load_sfx() -> void:
 
 func _cache_blend_shapes() -> void:
 	_bs_indices.clear()
-	if character_mesh == null:
-		return
+	if character_mesh != null:
+		_cache_mesh_blend_shapes(character_mesh, _bs_indices)
+
+
+func _cache_mesh_blend_shapes(mesh_instance: MeshInstance3D, indices: Dictionary) -> void:
 	for bs_name in ["Blink_L", "Blink_R", "Expr_Happy", "Expr_Focused", "Expr_Effort", "Expr_Surprised"]:
-		var idx := character_mesh.find_blend_shape_by_name(bs_name)
+		var idx := mesh_instance.find_blend_shape_by_name(bs_name)
 		if idx >= 0:
-			_bs_indices[bs_name] = idx
+			indices[bs_name] = idx
 
 
-func bind_mesh(mesh: MeshInstance3D) -> void:
+func bind_mesh(mesh: MeshInstance3D, facial_mesh: MeshInstance3D = null) -> void:
 	character_mesh = mesh
+	_expression_mesh = facial_mesh if facial_mesh != character_mesh else null
 	_cache_blend_shapes()
+	_expression_indices.clear()
+	if _expression_mesh != null:
+		_cache_mesh_blend_shapes(_expression_mesh, _expression_indices)
 
 
 func trigger_squash(xz_scale: float, y_scale: float) -> void:
@@ -275,3 +284,5 @@ func _get_pose_weight(shape_name: StringName, fallback: float) -> float:
 func _set_bs(bs_name: String, val: float) -> void:
 	if _bs_indices.has(bs_name):
 		character_mesh.set_blend_shape_value(_bs_indices[bs_name], val)
+	if _expression_indices.has(bs_name) and is_instance_valid(_expression_mesh):
+		_expression_mesh.set_blend_shape_value(_expression_indices[bs_name], val)

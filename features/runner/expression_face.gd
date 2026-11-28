@@ -57,6 +57,9 @@ var _face: MeshInstance3D
 var _skeleton: Skeleton3D
 var _juice: ChibiJuice
 var _original_mesh: ArrayMesh
+var _mouth_only_mode := false
+var _native_mouth_visible := true
+var _mouth_overlay_model_offset := Vector3.ZERO
 var _original_surface_overrides: Array = []
 var _mouth_surface_index := -1
 var _pose_mesh: ArrayMesh
@@ -107,15 +110,19 @@ func setup(player: Node3D) -> void:
 	_release_setup()
 	_player = player
 	_juice = _find_juice(player)
-	if _juice != null:
-		_face = _juice.character_mesh
 	var rig_binder := _find_rig_binder(player)
 	if rig_binder != null:
+		_skeleton = rig_binder.skeleton
+		_face = rig_binder.expression_mesh
+		_mouth_only_mode = _face != null and (_face != rig_binder.mesh_inst or _face.mesh.get_surface_count() == 1)
+		if _face == null and _juice != null:
+			_face = _juice.character_mesh
 		if _face == null:
 			_face = rig_binder.mesh_inst
-		_skeleton = rig_binder.skeleton
-	if _face == null:
+	else:
 		_face = _find_face_mesh(player)
+		if _face == null and _juice != null:
+			_face = _juice.character_mesh
 	if _skeleton == null:
 		_skeleton = _find_skeleton(player)
 	if _face == null or _skeleton == null:
@@ -146,6 +153,7 @@ func setup(player: Node3D) -> void:
 	if _mouth_surface_index < 0:
 		push_error("ChibiExpressionFace could not locate the original mouth surface.")
 		return
+	_native_mouth_visible = _face.visible
 
 	_transparent_face_material = StandardMaterial3D.new()
 	_transparent_face_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -171,6 +179,17 @@ func show_pose(index: int) -> void:
 	var interrupted_blend := _blend_active
 	_clear_blend_state()
 	if _pose_index == index and not interrupted_blend:
+		_update_mouth_overlay_for_bite()
+		return
+	if _mouth_only_mode:
+		var mouth_only_mesh := _get_pose_assets(index).get("mouth") as ArrayMesh
+		if mouth_only_mesh == null:
+			push_error("ChibiExpressionFace could not build mouth pose '%s'." % POSE_NAMES[index])
+			return
+		_pose_index = index
+		_pose_mesh = null
+		_mouth_overlay.mesh = mouth_only_mesh
+		_mouth_overlay.show()
 		_update_mouth_overlay_for_bite()
 		return
 
@@ -217,6 +236,9 @@ func blend_to_pose(index: int, seconds: float) -> void:
 			clear_pose()
 		else:
 			show_pose(index)
+		return
+	if _mouth_only_mode:
+		_blend_to_mouth_pose(index, blend_duration)
 		return
 
 	var original_shape_values := _capture_original_shape_values()
@@ -308,8 +330,68 @@ func blend_to_pose(index: int, seconds: float) -> void:
 	_update_mouth_overlay_for_bite()
 
 
+func _blend_to_mouth_pose(index: int, blend_duration: float) -> void:
+	if _mouth_overlay == null or _face == null:
+		push_error("ChibiExpressionFace could not bind Jade's mouth overlay target.")
+		return
+	var start_shape_values: Dictionary = {}
+	for shape_name in SHAPE_BLEND_NAMES:
+		start_shape_values[shape_name] = _current_shape_value(shape_name)
+	if _mouth_overlay.mesh == null:
+		_mouth_overlay.mesh = _get_pose_assets(0).get("mouth") as ArrayMesh
+		_mouth_overlay.show()
+		_face.visible = false
+	var target_index := 0 if index < 0 else index
+	var target_mouth := _get_pose_assets(target_index).get("mouth") as ArrayMesh
+	var neutral_mouth := _get_pose_assets(0).get("mouth") as ArrayMesh
+	if target_mouth == null or neutral_mouth == null:
+		push_error("ChibiExpressionFace could not build the requested Jade mouth blend endpoints.")
+		return
+	var mouth_two_phase := not _overlay_topology_matches(_mouth_overlay.mesh as ArrayMesh, target_mouth) \
+		and _should_close_mouth_in_two_phases(_mouth_overlay, neutral_mouth, index)
+	var transition_mouth: ArrayMesh
+	var transition_mouth_open: ArrayMesh
+	if mouth_two_phase:
+		transition_mouth = _build_mouth_close_transition(_mouth_overlay, neutral_mouth)
+		transition_mouth_open = _build_mouth_open_transition(target_mouth, neutral_mouth)
+	else:
+		transition_mouth = _build_transition_overlay_mesh(_mouth_overlay, target_mouth)
+	if transition_mouth == null or (mouth_two_phase and transition_mouth_open == null):
+		push_error("ChibiExpressionFace could not build the requested Jade mouth transition.")
+		return
+	_clear_blend_state()
+	_blend_active = true
+	_blend_target_index = index
+	_blend_elapsed = 0.0
+	_blend_duration = blend_duration
+	_blend_start_shape_values = start_shape_values
+	_blend_target_mouth_mesh = target_mouth
+	_blend_mouth_close_mesh = transition_mouth
+	_blend_mouth_open_mesh = transition_mouth_open
+	_blend_mouth_two_phase = mouth_two_phase
+	_mouth_overlay.mesh = transition_mouth
+	_mouth_overlay.show()
+	_face.visible = false
+	_blend_mouth_shape_index = _find_mesh_blend_shape(transition_mouth, TRANSITION_BLEND_SHAPE)
+	_blend_mouth_open_shape_index = _find_mesh_blend_shape(transition_mouth_open, TRANSITION_BLEND_SHAPE)
+	_set_transition_weights(0.0)
+	_bite_overlays_hidden = false
+	_update_mouth_overlay_for_bite()
+
+
 func clear_pose() -> void:
 	_clear_blend_state()
+	if _mouth_only_mode:
+		if _face != null and is_instance_valid(_face):
+			_face.visible = _native_mouth_visible
+		if _mouth_overlay != null and is_instance_valid(_mouth_overlay):
+			_mouth_overlay.hide()
+			_mouth_overlay.mesh = null
+		_pose_mesh = null
+		_pose_index = -1
+		_eye_closed_weight = 0.0
+		_bite_overlays_hidden = false
+		return
 	if _face != null and is_instance_valid(_face) and _original_mesh != null:
 		_face.mesh = _original_mesh
 		for surface_index in range(_original_surface_overrides.size()):
@@ -358,7 +440,7 @@ func _process(_delta: float) -> void:
 		_update_mouth_overlay_for_bite()
 		if _blend_elapsed >= _blend_duration:
 			_finish_blend()
-	elif _pose_mesh != null:
+	elif _mouth_only_mode or _pose_mesh != null:
 		_update_mouth_overlay_for_bite()
 
 
@@ -381,6 +463,9 @@ func _release_setup() -> void:
 	_eye_fade_materials.clear()
 	_eye_surface_indices.clear()
 	_mouth_surface_index = -1
+	_mouth_only_mode = false
+	_native_mouth_visible = true
+	_mouth_overlay_model_offset = Vector3.ZERO
 	_pose_mesh = null
 	_face_attachment = null
 	_mouth_overlay = null
@@ -408,6 +493,8 @@ func warm_up_fall() -> void:
 	for index in [0, 11, 14, 9]:
 		_fall_assets[index] = _get_pose_assets(index)
 		_pose_assets_cache.erase(index)
+	if _mouth_only_mode:
+		return
 	var source := MeshInstance3D.new()
 	for pair: Vector2i in [Vector2i(0, 11), Vector2i(11, 14), Vector2i(14, 9), Vector2i(11, 9), Vector2i(9, 0), Vector2i(14, 0)]:
 		source.mesh = _fall_assets[pair.x].face
@@ -422,11 +509,19 @@ func _get_pose_assets(index: int) -> Dictionary:
 		return _pose_assets_cache[index]
 	var pose_name: String = POSE_NAMES[index]
 	var mood_pose := index >= 15
-	var assets := {
-		"face": _build_pose_mesh(pose_name, mood_pose),
-		"mouth": _build_overlay_mesh(pose_name, mood_pose),
-		"brow": _build_overlay_mesh("brow-" + pose_name, mood_pose),
-	}
+	var assets: Dictionary
+	if _mouth_only_mode:
+		assets = {
+			"face": null,
+			"mouth": _build_overlay_mesh(pose_name, mood_pose),
+			"brow": null,
+		}
+	else:
+		assets = {
+			"face": _build_pose_mesh(pose_name, mood_pose),
+			"mouth": _build_overlay_mesh(pose_name, mood_pose),
+			"brow": _build_overlay_mesh("brow-" + pose_name, mood_pose),
+		}
 	if _pose_assets_cache.size() >= MAX_CACHED_POSES:
 		_pose_assets_cache.erase(_pose_assets_cache.keys()[0])
 	_pose_assets_cache[index] = assets
@@ -875,6 +970,20 @@ func _finish_blend() -> void:
 	var target_mouth := _blend_target_mouth_mesh
 	var target_brow := _blend_target_brow_mesh
 	var target_closed_weight := _blend_target_eye_closed
+	if _mouth_only_mode:
+		_clear_blend_state()
+		_pose_mesh = null
+		_pose_index = target_index
+		if target_index < 0:
+			_face.visible = _native_mouth_visible
+			_mouth_overlay.hide()
+			_mouth_overlay.mesh = null
+		else:
+			_mouth_overlay.mesh = target_mouth
+			_mouth_overlay.show()
+			_face.visible = false
+		_update_mouth_overlay_for_bite()
+		return
 	var original_shape_values := _capture_original_shape_values()
 	_clear_blend_state()
 	if target_index < 0:
@@ -1003,11 +1112,24 @@ func _create_face_overlays() -> void:
 	_face_attachment.bone_name = &"head"
 	_skeleton.add_child(_face_attachment)
 	var overlay_transform := _skeleton.get_bone_global_rest(head_bone).affine_inverse()
+	if _mouth_only_mode:
+		var neutral_mouth := _build_overlay_mesh(POSE_NAMES[0], false)
+		if neutral_mouth != null:
+			var overlay_bounds := neutral_mouth.get_aabb()
+			var native_bounds := _face.get_aabb()
+			_mouth_overlay_model_offset = Vector3(
+				native_bounds.get_center().x - overlay_bounds.get_center().x,
+				native_bounds.get_center().y - overlay_bounds.get_center().y,
+				0.008
+			)
+			overlay_transform = overlay_transform * Transform3D(Basis.IDENTITY, _mouth_overlay_model_offset)
 	_mouth_overlay = MeshInstance3D.new()
 	_mouth_overlay.name = "ExpressionMouth"
 	_mouth_overlay.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_mouth_overlay.transform = overlay_transform
 	_face_attachment.add_child(_mouth_overlay)
+	if _mouth_only_mode:
+		return
 	_brow_overlay = MeshInstance3D.new()
 	_brow_overlay.name = "ExpressionBrows"
 	_brow_overlay.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -1016,6 +1138,18 @@ func _create_face_overlays() -> void:
 
 
 func _update_mouth_overlay_for_bite() -> void:
+	if _mouth_only_mode:
+		if _mouth_overlay == null or _face == null:
+			return
+		var bite_weight := 0.0
+		if _juice != null and is_instance_valid(_juice) and _juice.dive_gear != null:
+			bite_weight = _juice.dive_gear.mouthpiece_weight
+		var has_pose := _pose_index >= 0 or _blend_active
+		var bite_covers_mouth := bite_weight >= BITE_OVERLAY_HIDE_THRESHOLD
+		_face.visible = _native_mouth_visible and (not has_pose or bite_covers_mouth)
+		_mouth_overlay.visible = has_pose and not bite_covers_mouth and _mouth_overlay.mesh != null
+		_bite_overlays_hidden = has_pose and bite_covers_mouth
+		return
 	if _mouth_overlay == null or _face == null or _pose_mesh == null:
 		return
 	var bite_weight := 0.0

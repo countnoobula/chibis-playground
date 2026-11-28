@@ -2,6 +2,38 @@
 
 ## In progress
 
+### Character editor · Shared wardrobe
+
+**Owner** Codex · **Checkpoint** 2 of 3 · **Status** shared fit approved, playable presets in progress · **Current tasks** 0/2 · **User-approved checkpoints** 1/3
+
+#### 1. [Shared fit in Blender](changelog/wardrobe-01-fit.md)
+
+- [x] Assemble interchangeable pieces on Chibi’s animation skeleton
+- [x] Verify the fit standing, sprinting and hanging
+- [x] Check the mixed outfit on the playable rig and capture it for review
+- [x] Fit Chibi’s original expressive mouth to Jade and verify rooftop reactions
+- [x] Test gentle wind movement at the ends of Jade’s long hair and capture it in motion
+- [x] Sculpt Shaun’s curls into a connected silhouette and render matched front, side and back views
+- [x] Fit Chibi’s original mouth to Shaun and capture smile, pout and gasp
+- [x] Give the outer curls a short wind response and verify it on the playable rig
+
+**Player-visible check.** Jade’s hair and glasses, Chibi’s hoodie and scarf, and Shaun’s cropped pants and sneakers move together.
+
+#### 2. [Playable presets and appearance catalog](changelog/wardrobe-02-presets.md)
+
+- [ ] Prepare three complete modular presets and color channels
+- [ ] Apply mixed pieces in gameplay and verify functional equipment across looks
+
+**Player-visible check.** Each original look and its mixed pieces work in the same level.
+
+#### 3. [Editor, saved looks and export](changelog/wardrobe-03-editor.md)
+
+- [ ] Implement title and journal access, preview, swatches and a custom picker
+- [ ] Persist one look per preset and verify apply, cancel and restore
+- [ ] Exercise desktop, landscape touch, gameplay and an exported build
+
+**Player-visible check.** The player can create, save and revisit each look across launches.
+
 ### Other active work
 
 

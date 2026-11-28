@@ -8,6 +8,22 @@ const SCARF_TAIL_MIN_STOW_OPEN := 0.72
 const SCARF_WIND_FORCE_SCALE := 0.28
 const SCARF_WIND_FORCE_MAX := 2.6
 const SCARF_WIND_RESPONSE := 8.0
+const HAIR_SWAY_SHAPES: Array[StringName] = [
+	&"HairSway_PosX",
+	&"HairSway_NegX",
+	&"HairSway_PosY",
+	&"HairSway_NegY",
+]
+const EXPRESSION_SHAPES: Array[StringName] = [
+	&"Blink_L",
+	&"Blink_R",
+	&"Expr_Happy",
+	&"Expr_Focused",
+	&"Expr_Effort",
+	&"Expr_Surprised",
+]
+const HAIR_SWAY_RESPONSE := 5.5
+const HAIR_MAX_SWAY_WEIGHT := 0.75
 
 ## Runtime initializer for ChibiRunner: binds the instanced chibi_runner.glb Skeleton3D,
 ## MeshInstance3D, AnimationPlayer -> AnimationTree, ChibiPoseModifier, and Godot 4.7's
@@ -21,6 +37,10 @@ const SCARF_WIND_RESPONSE := 8.0
 
 var skeleton: Skeleton3D
 var mesh_inst: MeshInstance3D
+## Separate mouth mesh with the native Chibi expression morphs.
+var expression_mesh: MeshInstance3D
+## Hair with directional sway shapes. Kept separate from mesh_inst, which remains the scarf target.
+var hair_mesh: MeshInstance3D
 var anim_player: AnimationPlayer
 var pose_mod: ChibiPoseModifier
 var spring_sim: SpringBoneSimulator3D
@@ -31,6 +51,8 @@ var _previous_scarf_glide_phase: StringName = &"stowed"
 var _scarf_toss_guard_remaining := 0.0
 var _scarf_stow_was_active := false
 var _scarf_wind_force := Vector3.ZERO
+var _hair_shape_indices: Dictionary = {}
+var _hair_sway_current := Vector2.ZERO
 
 
 func _ready() -> void:
@@ -39,6 +61,9 @@ func _ready() -> void:
 		return
 	skeleton = _find_type(visual_pivot, "Skeleton3D") as Skeleton3D
 	mesh_inst = _find_type(visual_pivot, "MeshInstance3D") as MeshInstance3D
+	expression_mesh = _find_expression_mesh(visual_pivot)
+	hair_mesh = _find_hair(visual_pivot)
+	_cache_hair_shapes()
 	anim_player = _find_type(visual_pivot, "AnimationPlayer") as AnimationPlayer
 
 	if anim_ctrl != null and anim_player != null and anim_tree != null:
@@ -46,7 +71,7 @@ func _ready() -> void:
 		anim_ctrl.setup(anim_player, anim_tree)
 
 	if juice != null and mesh_inst != null:
-		juice.bind_mesh(mesh_inst)
+		juice.bind_mesh(mesh_inst, expression_mesh)
 
 	if skeleton != null:
 		# Ensure Skeleton3D modifiers (ChibiPoseModifier + SpringBoneSimulator3D) ALWAYS run AFTER AnimationTree!
@@ -60,18 +85,10 @@ func _ready() -> void:
 		if controller != null:
 			controller.pose_mod = pose_mod
 
-		scarf_glider = ChibiScarfGlider.new()
-		scarf_glider.name = "ChibiScarfGlider"
-		add_child(scarf_glider)
 		var model_root := visual_pivot.get_node_or_null("ChibiModel") as Node3D
 		if model_root == null:
 			model_root = visual_pivot
-		if scarf_glider.attach_to(model_root, skeleton, mesh_inst):
-			pose_mod.scarf_glider = scarf_glider
-		else:
-			push_warning("Chibi scarf glider could not bind; stowed scarf remains visible.")
-			scarf_glider.queue_free()
-			scarf_glider = null
+		_bind_scarf(model_root)
 
 		_setup_spring_bones(skeleton)
 		var scarf_tail := ChibiScarfTailScript.new()
@@ -96,6 +113,7 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	_update_hair_sway(delta)
 	if controller == null or scarf_spring_sim == null:
 		return
 	if _last_wind_reset_serial != controller.wind_reset_serial:
@@ -130,6 +148,145 @@ func _process(delta: float) -> void:
 		1.0 - exp(-SCARF_WIND_RESPONSE * maxf(delta, 0.0))
 	)
 	scarf_spring_sim.external_force = _scarf_wind_force
+
+
+func _bind_scarf(model_root: Node3D) -> void:
+	if mesh_inst == null or mesh_inst.mesh == null:
+		return
+	for surface in mesh_inst.mesh.get_surface_count():
+		var material := mesh_inst.mesh.surface_get_material(surface)
+		if material != null and material.resource_name.contains("M_Chibi_ScarfPeach"):
+			scarf_glider = ChibiScarfGlider.new()
+			scarf_glider.name = "ChibiScarfGlider"
+			add_child(scarf_glider)
+			if scarf_glider.attach_to(model_root, skeleton, mesh_inst):
+				pose_mod.scarf_glider = scarf_glider
+			else:
+				push_warning("Chibi scarf glider could not bind; stowed scarf remains visible.")
+				scarf_glider.queue_free()
+				scarf_glider = null
+			return
+
+
+func _update_hair_sway(delta: float) -> void:
+	if hair_mesh == null or _hair_shape_indices.size() != HAIR_SWAY_SHAPES.size():
+		return
+	var max_weight := _hair_sway_weight_cap()
+	var target := _natural_hair_sway(max_weight)
+	var blend := 1.0 - exp(-HAIR_SWAY_RESPONSE * maxf(delta, 0.0))
+	_hair_sway_current = _hair_sway_current.lerp(target, blend).limit_length(max_weight)
+	_apply_hair_sway(_hair_sway_current, max_weight)
+
+
+func _hair_sway_weight_cap() -> float:
+	if controller == null or controller.config == null:
+		return HAIR_MAX_SWAY_WEIGHT
+	var sprint_weight := smoothstep(
+		controller.config.sprint_anim_threshold,
+		controller.config.max_flow_speed,
+		controller.resolved_planar_speed
+	)
+	return lerpf(HAIR_MAX_SWAY_WEIGHT, 0.40, sprint_weight)
+
+
+func _natural_hair_sway(max_weight: float) -> Vector2:
+	if controller == null or hair_mesh == null or controller.wind_velocity.length_squared() <= 0.0001:
+		return Vector2.ZERO
+	var mesh_local_wind := hair_mesh.global_transform.basis.inverse() * controller.wind_velocity
+	# Blender +Y is Godot -Z after the GLB axis conversion.
+	var planar_wind := Vector2(mesh_local_wind.x, -mesh_local_wind.z)
+	if planar_wind.length_squared() <= 0.0001:
+		return Vector2.ZERO
+	var reference_speed := 1.0
+	if controller.wind_field != null:
+		reference_speed = maxf(controller.wind_field.get_reference_speed(), 0.001)
+	var strength := clampf(
+		planar_wind.length() / reference_speed,
+		0.0,
+		max_weight
+	)
+	return planar_wind.normalized() * strength
+
+
+func _apply_hair_sway(sway: Vector2, max_weight: float) -> void:
+	if hair_mesh == null:
+		return
+	hair_mesh.set_blend_shape_value(
+		_hair_shape_indices[&"HairSway_PosX"], clampf(sway.x, 0.0, max_weight)
+	)
+	hair_mesh.set_blend_shape_value(
+		_hair_shape_indices[&"HairSway_NegX"], clampf(-sway.x, 0.0, max_weight)
+	)
+	hair_mesh.set_blend_shape_value(
+		_hair_shape_indices[&"HairSway_PosY"], clampf(sway.y, 0.0, max_weight)
+	)
+	hair_mesh.set_blend_shape_value(
+		_hair_shape_indices[&"HairSway_NegY"], clampf(-sway.y, 0.0, max_weight)
+	)
+
+
+func _cache_hair_shapes() -> void:
+	_hair_shape_indices.clear()
+	if hair_mesh == null:
+		return
+	for shape_name in HAIR_SWAY_SHAPES:
+		var shape_index := hair_mesh.find_blend_shape_by_name(shape_name)
+		if shape_index < 0:
+			_hair_shape_indices.clear()
+			hair_mesh = null
+			return
+		_hair_shape_indices[shape_name] = shape_index
+
+
+func _find_hair(node: Node) -> MeshInstance3D:
+	if node is MeshInstance3D:
+		var instance := node as MeshInstance3D
+		var node_name := String(instance.name)
+		var fallback_hair_name := node_name.to_lower().contains("hair")
+		if fallback_hair_name and _mesh_has_blend_shapes(instance.mesh, HAIR_SWAY_SHAPES):
+			return instance
+	for child in node.get_children():
+		var found := _find_hair(child)
+		if found != null:
+			return found
+	return null
+
+
+func _find_expression_mesh(node: Node) -> MeshInstance3D:
+	if node is MeshInstance3D and _is_expression_mesh(node as MeshInstance3D):
+		return node as MeshInstance3D
+	for child in node.get_children():
+		var found := _find_expression_mesh(child)
+		if found != null:
+			return found
+	return null
+
+
+func _is_expression_mesh(instance: MeshInstance3D) -> bool:
+	if not _mesh_has_blend_shapes(instance.mesh, EXPRESSION_SHAPES):
+		return false
+	if instance.mesh == null:
+		return false
+	for surface_index in range(instance.mesh.get_surface_count()):
+		var active_material := instance.get_active_material(surface_index)
+		if active_material == null:
+			continue
+		var material_name := String(active_material.resource_name)
+		if material_name.contains("M_Chibi_Mouth"):
+			return true
+	return false
+
+
+func _mesh_has_blend_shapes(mesh: Mesh, required_shapes: Array[StringName]) -> bool:
+	if mesh == null:
+		return false
+	var present: Dictionary = {}
+	for shape_index in range(mesh.get_blend_shape_count()):
+		present[StringName(mesh.get_blend_shape_name(shape_index))] = true
+	for required_name in required_shapes:
+		if not present.has(required_name):
+			return false
+	return true
 
 
 func _setup_spring_bones(skel: Skeleton3D) -> void:
