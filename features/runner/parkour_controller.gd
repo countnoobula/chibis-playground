@@ -1017,6 +1017,8 @@ func _update_locomotion(delta: float) -> void:
 			# momentum already imparted to ordinary air movement.
 			_scarf_wind_carry_velocity = Vector3.ZERO
 			velocity.y -= config.gravity * delta
+			var drift := wind_velocity * wind_field.airborne_drift_fraction if _wind_field_inside else Vector3.ZERO
+			horiz -= drift
 			if has_move_input:
 				var target_v := wish * max_speed
 				horiz = horiz.move_toward(target_v, config.ground_accel * config.air_control * delta)
@@ -1028,6 +1030,14 @@ func _update_locomotion(delta: float) -> void:
 					var coast_speed := move_toward(side_speed, 0.0, braking * LEDGE_DROP_LATERAL_BRAKE_SCALE)
 					braked += _ledge_drop_coast_axis * (coast_speed - braked.dot(_ledge_drop_coast_axis))
 				horiz = braked
+			horiz += drift
+			if not drift.is_zero_approx():
+				var control_target := wish * max_speed
+				var direction := drift.normalized()
+				var carried := clampf((horiz - control_target).dot(direction), 0.0, drift.length())
+				scarf_wind_carry_direction = direction
+				scarf_wind_carry_requested = direction * carried
+				scarf_glide_control_velocity = horiz - scarf_wind_carry_requested
 
 	velocity.x = horiz.x
 	velocity.z = horiz.z

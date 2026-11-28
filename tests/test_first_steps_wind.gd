@@ -76,6 +76,11 @@ func _run() -> void:
 		"capture_prefix": "disabled_sample",
 	})
 	var disabled_runner_wind := Vector3(_runner.get("wind_velocity"))
+	var gust_speed := float(enabled_sample["pre_glide_speed_x"])
+	var calm_speed := float(disabled_sample["pre_glide_speed_x"])
+	_check(gust_speed > calm_speed + 2.0,
+		"Before opening the scarf, downwind speed reaches %.2f m/s versus %.2f m/s without wind"
+		% [gust_speed, calm_speed])
 	_check(bool(disabled_sample.get("field_entered", false))
 		and float(disabled_sample.get("max_direct_wind_speed", 0.0)) > 0.1
 		and float(disabled_sample.get("max_runner_wind_speed", 0.0)) < 0.01

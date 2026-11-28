@@ -142,6 +142,7 @@ func drive_from_zip_exit(
 			break
 	if can_deploy:
 		result["glide_deploy"] = runner.global_position
+		result["pre_glide_speed_x"] = runner.velocity.x
 		await _tap_jump(tree, input)
 	var deployed := StringName(runner.get("scarf_glide_phase")) in [&"deploy", &"glide"]
 	(result["states"] as Array).append({"state": "GlideDeploy" if deployed else "NoGlide",

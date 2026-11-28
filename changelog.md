@@ -4,7 +4,7 @@
 
 ### Roaming Atlas and First Steps Valley
 
-**Owner** Codex · **Checkpoint** 11 of 11 · **Status** verified, player review pending · **Current tasks** 5/5 · **User-approved checkpoints** 9/11
+**Owner** Codex · **Checkpoint** 11 of 11 · **Status** verified, player review pending · **Current tasks** 5/5 · **User-approved checkpoints** 10/11
 
 #### 1. Art and tracker
 
@@ -133,7 +133,7 @@ User-approved. [Verification and review decision](changelog/2026-11-27-atlas-art
 
 **Review.** Read the wind before takeoff, bounce into it, steer through the glide, and exit the zone. Only an explicitly authored strong-wind zone may redirect Chibi.
 
-[Implementation plan, acceptance checks and handoff](changelog/atlas-10-strong-wind-and-finish.md) · Verified. Player review pending.
+[Implementation plan, acceptance checks and handoff](changelog/atlas-10-strong-wind-and-finish.md) · User-approved after the rising gust and character effects playtest.
 
 #### 11. End-to-end verification
 

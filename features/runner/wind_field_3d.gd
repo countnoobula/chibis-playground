@@ -19,3 +19,7 @@ func get_flow_direction() -> Vector3:
 
 func get_reference_speed() -> float:
 	return 1.0
+
+
+## Fraction of the sampled flow that carries an airborne runner with the scarf stowed.
+@export_range(0.0, 1.0, 0.01) var airborne_drift_fraction := 0.0

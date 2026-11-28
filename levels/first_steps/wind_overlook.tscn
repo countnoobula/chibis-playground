@@ -17,16 +17,16 @@
 radius = 1.2
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_landing"]
-size = Vector3(7.8, 0.32, 5.4)
+size = Vector3(10.8, 0.32, 5.4)
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_recovery_step"]
 size = Vector3(1.1, 0.3, 5.0)
 
 [sub_resource type="BoxMesh" id="BoxMesh_landing"]
-size = Vector3(7.8, 0.32, 5.4)
+size = Vector3(10.8, 0.32, 5.4)
 
 [sub_resource type="BoxMesh" id="BoxMesh_landing_moss"]
-size = Vector3(7.58, 0.04, 5.18)
+size = Vector3(10.58, 0.04, 5.18)
 
 [sub_resource type="BoxMesh" id="BoxMesh_recovery_step"]
 size = Vector3(1.1, 0.3, 5.0)
@@ -35,12 +35,12 @@ size = Vector3(1.1, 0.3, 5.0)
 size = Vector3(1.02, 0.035, 4.82)
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_finish_area"]
-size = Vector3(7.4, 10.5, 5.0)
+size = Vector3(10.4, 10.5, 5.0)
 
 [sub_resource type="CylinderMesh" id="CylinderMesh_root_rail"]
 top_radius = 0.19
 bottom_radius = 0.25
-height = 7.3
+height = 10.3
 radial_segments = 16
 
 [sub_resource type="CylinderMesh" id="CylinderMesh_root_support"]
@@ -103,15 +103,16 @@ frame_material = SubResource("StandardMaterial3D_bark")
 pad_material = SubResource("StandardMaterial3D_mushroom_pad")
 
 [node name="WindField" type="Node3D" parent="."]
-position = Vector3(44.7, 9.6, 0)
+position = Vector3(43.65, 9.6, 0)
 script = ExtResource("2_wind_field")
-half_extents = Vector3(5, 4.5, 3.4)
+half_extents = Vector3(6.05, 3.6, 3.4)
+airborne_drift_fraction = 0.32
 local_flow_direction = Vector3(1, 0, 0)
 flow_speed = 8.2
 edge_fade_distance = 0.55
 
 [node name="LandingRootPad" type="StaticBody3D" parent="."]
-position = Vector3(50.35, 5.76, 0)
+position = Vector3(51.85, 5.76, 0)
 collision_layer = 1
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="LandingRootPad"]
@@ -139,21 +140,21 @@ mesh = SubResource("CylinderMesh_root_rail")
 surface_material_override/0 = SubResource("StandardMaterial3D_bark")
 
 [node name="RootSupportNearWest" type="MeshInstance3D" parent="LandingRootPad"]
-position = Vector3(-2.8, -1.05, -2.2)
+position = Vector3(-4.3, -1.05, -2.2)
 mesh = SubResource("CylinderMesh_root_support")
 surface_material_override/0 = SubResource("StandardMaterial3D_bark")
 
 [node name="RootSupportFarEast" type="MeshInstance3D" parent="LandingRootPad"]
-position = Vector3(2.8, -1.05, 2.2)
+position = Vector3(4.3, -1.05, 2.2)
 mesh = SubResource("CylinderMesh_root_support")
 surface_material_override/0 = SubResource("StandardMaterial3D_bark")
 
 [node name="GlideLanding" type="Marker3D" parent="."]
-position = Vector3(50.35, 5.92, 0)
+position = Vector3(51.85, 5.92, 0)
 rotation = Vector3(0, -1.5707963, 0)
 
 [node name="RecoveryStepLow" type="StaticBody3D" parent="."]
-position = Vector3(55.9, 5.17, 0)
+position = Vector3(58.9, 5.17, 0)
 collision_layer = 1
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="RecoveryStepLow"]
@@ -169,7 +170,7 @@ mesh = SubResource("BoxMesh_recovery_moss")
 surface_material_override/0 = SubResource("StandardMaterial3D_moss")
 
 [node name="RecoveryStepMiddle" type="StaticBody3D" parent="."]
-position = Vector3(55.35, 5.37, 0)
+position = Vector3(58.35, 5.37, 0)
 collision_layer = 1
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="RecoveryStepMiddle"]
@@ -185,7 +186,7 @@ mesh = SubResource("BoxMesh_recovery_moss")
 surface_material_override/0 = SubResource("StandardMaterial3D_moss")
 
 [node name="RecoveryStepHigh" type="StaticBody3D" parent="."]
-position = Vector3(54.8, 5.57, 0)
+position = Vector3(57.8, 5.57, 0)
 collision_layer = 1
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="RecoveryStepHigh"]
@@ -201,11 +202,11 @@ mesh = SubResource("BoxMesh_recovery_moss")
 surface_material_override/0 = SubResource("StandardMaterial3D_moss")
 
 [node name="OvershootRunout" type="Marker3D" parent="."]
-position = Vector3(56.1, 5.2, 0)
+position = Vector3(59.1, 5.2, 0)
 rotation = Vector3(0, -1.5707963, 0)
 
 [node name="FinishArea" type="Area3D" parent="."]
-position = Vector3(50.35, 10.35, 0)
+position = Vector3(51.85, 10.35, 0)
 collision_layer = 0
 collision_mask = 2
 

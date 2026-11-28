@@ -45,7 +45,8 @@ func _process_modification_with_delta(delta: float) -> void:
 	applied_strength = lerpf(applied_strength, target_strength, response)
 	var scarf_target := 1.0 if runner_body.scarf_glide_phase == &"stowed" else 0.0
 	_scarf_transition_weight = lerpf(_scarf_transition_weight, scarf_target, response)
-	if applied_strength <= 0.001:
+	var gust := runner_body.wind_velocity if not runner_body.is_on_floor() else Vector3.ZERO
+	if applied_strength <= 0.001 and gust.is_zero_approx():
 		return
 
 	var runner_basis := runner_body.global_basis.orthonormalized()
@@ -54,18 +55,22 @@ func _process_modification_with_delta(delta: float) -> void:
 	).orthonormalized()
 	var actor_up := (actor_in_skeleton * Vector3.UP).normalized()
 	var actor_right := (actor_in_skeleton * Vector3.RIGHT).normalized()
-	var local_wind: Vector3 = runner_basis.inverse() * breeze_source.get_breeze_vector_world()
-	var character_strength := applied_strength
+	var pose_wind: Vector3 = breeze_source.get_breeze_vector_world() * applied_strength
+	if not gust.is_zero_approx():
+		var flutter := sin(float(breeze_source.get_breeze_phase()) * 18.0)
+		pose_wind += gust * (0.57 + 0.09 * flutter)
+		pose_wind += Vector3.UP.cross(gust) * 0.14 * flutter
+	var local_wind := runner_basis.inverse() * pose_wind
 
 	_bend_chain(
 		skeleton, _scarf_chain, actor_right, actor_up, local_wind,
-		SCARF_MAX_BEND_DEGREES, character_strength * _scarf_transition_weight
+		SCARF_MAX_BEND_DEGREES, _scarf_transition_weight
 	)
 	_bend_chain(
 		skeleton, _short_scarf_chain, actor_right, actor_up, local_wind,
-		SHORT_SCARF_MAX_BEND_DEGREES, character_strength * _scarf_transition_weight
+		SHORT_SCARF_MAX_BEND_DEGREES, _scarf_transition_weight
 	)
-	_bend_ahoge(skeleton, actor_right, actor_up, local_wind, character_strength)
+	_bend_ahoge(skeleton, actor_right, actor_up, local_wind, 1.0)
 
 
 func _find_bone_chain(skeleton: Skeleton3D, bone_names: Array[String]) -> PackedInt32Array:

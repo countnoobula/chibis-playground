@@ -26,7 +26,9 @@ func flow_velocity_at(world_position: Vector3) -> Vector3:
 	var weight := 1.0
 	if edge_fade_distance > 0.001:
 		weight = smoothstep(0.0, edge_fade_distance, edge_distance)
-	return get_flow_direction() * flow_speed * weight
+	# Reach full strength at the crest of the trampoline arc.
+	var height_weight := smoothstep(-half_extents.y, 0.0, point.y)
+	return get_flow_direction() * flow_speed * weight * height_weight
 
 
 func get_flow_direction() -> Vector3:

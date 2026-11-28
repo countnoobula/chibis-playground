@@ -269,11 +269,35 @@ func _render_ribbons(phase: StringName, body_transform: Transform3D) -> void:
 				_draw_wisp(right_path, path_ages, camera_position, visibility, false)
 				rendered_any = true
 
+	if _draw_airborne_gust(camera_position, body_transform.origin):
+		rendered_any = true
 	if _draw_brace_vfx(camera_position, body_transform):
 		rendered_any = true
 	if _draw_canopy_vfx(camera_position, body_transform, phase):
 		rendered_any = true
 	visible = rendered_any
+
+
+func _draw_airborne_gust(camera_position: Vector3, origin: Vector3) -> bool:
+	var field := _controller.wind_field
+	if _controller.is_on_floor() or field == null or field.airborne_drift_fraction <= 0.0:
+		return false
+	var wind := _controller.wind_velocity
+	var strength := clampf(wind.length() / maxf(field.get_reference_speed(), 0.01), 0.0, 1.0)
+	if strength < 0.08:
+		return false
+	var direction := wind.normalized()
+	var side := direction.cross(Vector3.UP)
+	_immediate_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in 4:
+		var t := fposmod(_vfx_elapsed * 1.65 + i * 0.25, 1.0)
+		var offset := side * (0.55 + 0.14 * i) * (-1.0 if i % 2 == 0 else 1.0)
+		var center := origin + offset + Vector3.UP * (0.38 + 0.25 * i) + direction * lerpf(-1.8, 1.8, t)
+		var points: Array[Vector3] = [center - direction * 0.8, center + Vector3.UP * 0.08, center + direction * 0.48]
+		_append_wind_curve(points, camera_position, 0.034, strength * sin(PI * t) * 0.85,
+			Color("#b8e4d9"), Color("#fff2cc"))
+	_immediate_mesh.surface_end()
+	return true
 
 
 func _bone_world_position(bone_index: int) -> Vector3:

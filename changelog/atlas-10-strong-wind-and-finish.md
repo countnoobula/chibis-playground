@@ -1,6 +1,6 @@
 # Checkpoint 10 · Strong wind and finish
 
-**Owner** Codex lead for integration and evidence, with scoped Luna Max implementation. **Status** Implemented and verified. Overnight checkpoint published for player review.
+**Owner** Codex lead for integration and evidence, with scoped Luna Max implementation. **Status** Implemented, verified and user-approved.
 
 [Previous checkpoint](atlas-09-canopy-gap.md) · [Milestone tracker](../changelog.md) · [Project instructions](../AGENTS.md)
 
@@ -46,3 +46,15 @@ Godot 4.7.2 / Windows x64 / Vulkan Forward Mobile / 1280 × 720 / simulated inpu
 Player review deferred for the overnight run. Try a lateral correction after takeoff, then compare Replay and Level Select.
 
 The standalone wind and finish regression passed 53 checks against the Windows pack. A separate overshoot probe settled at x56 without completing, then walked back to the deck and triggered the finish at x53.98. The completion gate checks both the live grounded position and the trigger overlap, so a retry from midair cannot open a stale finish panel.
+
+### 2026-11-28 · Player feedback on takeoff
+
+The player wants a clearer push toward the overlook as Chibi gains height and forward momentum before opening the scarf. Checkpoint 10 is pending revision and review.
+
+Proposed tuning puts the rising half of the trampoline arc inside an altitude-scaled gust. Carry builds smoothly toward the crest and feeds into the glide. Verify identical takeoffs with and without the field, compare downwind speed before scarf deployment, and check steering and touchdown on the existing deck.
+
+The revised field reaches back over the trampoline and ramps with height. The runner receives 32% of the sampled horizontal flow in the air before deployment. The scarf and ahoge bend and flutter, and short mint and cream streaks sweep past Chibi while airborne. The far end of the landing extends 3 m for the faster approach from the zip line.
+
+Godot 4.7.2, Windows x64 debug export, Forward Mobile Vulkan, 1280 × 720, repeatable input at 60 Hz. The packaged wind test passed 54 checks. Before deployment the same input reached 9.02 m/s downwind with the gust and 6.40 m/s without it. The station run landed 0.55 m from the deck marker. The full journey passed 70 checks, including the continuous arrival, supported landing and finish. Core gameplay passed 370 checks and ambient breeze passed 38 headless. [Windows review build](../builds/first_steps_overlook_review/Chibi.exe). Player review pending.
+
+Player review on 2026-11-28 confirmed the revised gust feels much better. Checkpoint 10 approved.
