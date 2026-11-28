@@ -18,6 +18,7 @@ func _run() -> void:
 		return
 	await _ticks(16)
 	await _check_valley(fallback)
+	await _check_moss_ripples(fallback)
 	if not fallback:
 		await _check_moss()
 	if not fallback and await _launch_from_atlas(&"rooftop_gym", ROOFTOP_GYM_SCENE):
@@ -100,6 +101,7 @@ func _check_valley(fallback: bool) -> void:
 	for i in range(1, contacts.size()):
 		alternating = alternating and contacts[i] != contacts[i - 1]
 	_check(grass and dirt and alternating, "Real alternating steps select both painted surfaces (%d stamps, %d contacts)" % [count, contacts.size()])
+	_check(int(trail.get_parent().get("_ripple_count")) == 0, "Grass and dirt contacts produce no moss ripples")
 	await _capture_frame("valley_grass_chase" if not fallback else "valley_fallback_grass")
 	if not fallback:
 		await _check_rendered_depth(terrain, trail, "Grass")
@@ -116,6 +118,138 @@ func _check_valley(fallback: bool) -> void:
 	player.chibi_input.set_touch_move(Vector2.ZERO)
 	player.reset_for_respawn(start)
 	_check(int(trail.get("_count")) == 0, "Valley respawn immediately clears the trail")
+
+
+func _check_moss_ripples(fallback: bool) -> void:
+	var player := current_scene.get_node("ChibiRunner") as ParkourController
+	var terrain := current_scene.get_node("CreekTerrain") as Terrain3D
+	var receiver := current_scene.get_node("ValleyFootsteps")
+	var start := Vector3(-9.0, 0.0, -9.6)
+	start.y = terrain.data.get_surface_height(start) + 0.06
+	player.reset_for_respawn(start)
+	player.chibi_input.set_touch_mode(true)
+	await _ticks(22)
+	_check(int(receiver.get("_ripple_count")) == 0, "Standing on Mossy Stone starts no ripple")
+	var pulse := Vector4.ZERO
+	for tick in 48:
+		_set_world_move(player.chibi_input, player.camera_ctrl, Vector3.RIGHT)
+		player.chibi_input.set_touch_move(player.chibi_input.get("_touch_move") * 0.45)
+		await _ticks(1)
+		var events: PackedVector4Array = receiver.get("_ripple_events")
+		if int(receiver.get("_ripple_count")) > 0:
+			pulse = events[0]
+			break
+	player.chibi_input.set_touch_move(Vector2.ZERO)
+	_check(pulse.w > 0.0 and pulse.z <= 0.10, "A real walking contact starts one fresh moss pulse")
+	await _capture_frame("moss_ripple_walking_fallback" if fallback else "moss_ripple_walking")
+	await _ticks(40)
+	_check(int(receiver.get("_ripple_count")) == 0, "The ripple settles while Chibi stays on the moss")
+	player.reset_for_respawn(start)
+	await _ticks(20)
+	var simultaneous := 0
+	for tick in 42:
+		_set_world_move(player.chibi_input, player.camera_ctrl, Vector3.RIGHT)
+		await _ticks(1)
+		simultaneous = maxi(simultaneous, int(receiver.get("_ripple_count")))
+		if simultaneous >= 2:
+			break
+	player.chibi_input.set_touch_move(Vector2.ZERO)
+	_check(simultaneous >= 2 and simultaneous <= 4, "Two quick running steps keep independent, bounded moss ripples")
+	await _capture_frame("moss_ripple_running_fallback" if fallback else "moss_ripple_running")
+	player.reset_for_respawn(start)
+	_check(int(receiver.get("_ripple_count")) == 0, "Respawn immediately clears moss ripples")
+	for i in 6:
+		receiver.call("_add_moss_ripple", start + Vector3.RIGHT * i, 1.0)
+	var bounded: PackedVector4Array = receiver.get("_ripple_events")
+	_check(int(receiver.get("_ripple_count")) == 4 and is_equal_approx(bounded[0].x, start.x + 2.0)
+		and is_equal_approx(bounded[3].x, start.x + 5.0), "A burst keeps only the four newest pulses in order")
+	player.reset_for_respawn(start)
+	await _ticks(24)
+	if not _capture_dir.is_empty() and DisplayServer.get_name() != "headless":
+		await _check_rendered_moss_ripple(terrain, player, fallback)
+
+
+func _check_rendered_moss_ripple(terrain: Terrain3D, player: ParkourController, fallback: bool) -> void:
+	# Hold the camera, feet and lighting fixed while sampling the real surface
+	# shader at repeatable moments of a single pulse.
+	var point := Vector3(-8.4, 0.0, -9.6)
+	point.y = terrain.data.get_surface_height(point)
+	var camera := Camera3D.new()
+	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	camera.size = 1.1
+	camera.near = 0.04
+	current_scene.add_child(camera)
+	camera.position = point + Vector3.UP * 1.1
+	camera.look_at(point, Vector3.FORWARD)
+	var chase := root.get_camera_3d()
+	camera.make_current()
+	paused = true
+	player.visual_pivot.hide()
+	var material_rid := terrain.material.get_material_rid()
+	var suffix := "_fallback" if fallback else ""
+	var events := PackedVector4Array()
+	events.resize(4)
+	RenderingServer.material_set_param(material_rid, &"moss_ripple_count", 1)
+	var images: Array[Image] = []
+	for age: float in [0.07, 0.20, 0.32, 0.40]:
+		events[0] = Vector4(point.x, point.z, age, 1.0)
+		RenderingServer.material_set_param(material_rid, &"moss_ripple_events", events)
+		await RenderingServer.frame_post_draw
+		await RenderingServer.frame_post_draw
+		images.append(root.get_texture().get_image())
+	var labels := ["impact", "expansion", "fading", "settled"]
+	for i in images.size():
+		var path := _capture_dir.path_join("moss_ripple_" + labels[i] + suffix + ".png")
+		_check(images[i].save_png(path) == OK, "Saved %s" % path)
+	var baseline := images[3]
+	# Compare the rendered contrast at the two early and late ring radii.
+	var early_inner := _ripple_band_contrast(images[0], baseline, terrain, camera, point, 0.13)
+	var early_outer := _ripple_band_contrast(images[0], baseline, terrain, camera, point, 0.25)
+	var late_inner := _ripple_band_contrast(images[2], baseline, terrain, camera, point, 0.13)
+	var late_outer := _ripple_band_contrast(images[2], baseline, terrain, camera, point, 0.25)
+	_check(early_inner > early_outer and late_outer > late_inner and late_outer > 0.001,
+		"Rendered moss pulse travels outward (inner %.3f → %.3f, outer %.3f → %.3f)" %
+		[early_inner, late_inner, early_outer, late_outer])
+	var full_contrast := _ripple_band_contrast(images[1], baseline, terrain, camera, point, 0.19)
+	var edge_contrast := await _sample_ripple_paint(Vector3(-6.65, 0.0, -9.6), terrain, camera, material_rid, events)
+	var outside_contrast := await _sample_ripple_paint(Vector3(-4.8, 0.0, -9.6), terrain, camera, material_rid, events)
+	_check(edge_contrast < full_contrast, "Mixed paint softens the ripple (%.3f → %.3f contrast)" %
+		[full_contrast, edge_contrast])
+	_check(outside_contrast < 0.003, "Adjacent paint suppresses the ripple (%.3f contrast)" % outside_contrast)
+	RenderingServer.material_set_param(material_rid, &"moss_ripple_count", 0)
+	player.visual_pivot.show()
+	if chase != null:
+		chase.make_current()
+	camera.queue_free()
+	paused = false
+
+
+func _sample_ripple_paint(center: Vector3, terrain: Terrain3D, camera: Camera3D,
+		material_rid: RID, events: PackedVector4Array) -> float:
+	center.y = terrain.data.get_surface_height(center)
+	camera.position = center + Vector3.UP * 1.1
+	var images: Array[Image] = []
+	for age: float in [0.20, 0.40]:
+		events[0] = Vector4(center.x, center.z, age, 1.0)
+		RenderingServer.material_set_param(material_rid, &"moss_ripple_events", events)
+		await RenderingServer.frame_post_draw
+		await RenderingServer.frame_post_draw
+		images.append(root.get_texture().get_image())
+	return _ripple_band_contrast(images[0], images[1], terrain, camera, center, 0.19)
+
+
+func _ripple_band_contrast(frame: Image, baseline: Image, terrain: Terrain3D, camera: Camera3D,
+		center: Vector3, radius: float) -> float:
+	var total := 0.0
+	for i in 24:
+		var angle := TAU * float(i) / 24.0
+		var probe := center + Vector3(cos(angle), 0.0, sin(angle)) * radius
+		probe.y = terrain.data.get_surface_height(probe)
+		var pixel := Vector2i(camera.unproject_position(probe))
+		var active := frame.get_pixelv(pixel)
+		var settled := baseline.get_pixelv(pixel)
+		total += (absf(active.r - settled.r) + absf(active.g - settled.g) + absf(active.b - settled.b)) / 3.0
+	return total / 24.0
 
 
 func _check_moss() -> void:

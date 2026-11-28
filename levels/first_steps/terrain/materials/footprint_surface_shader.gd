@@ -12,11 +12,13 @@ const ALBEDO_OUTPUT_ANCHOR := "\tALBEDO = mat.albedo_height.rgb * color_map.rgb;
 const VERTEX_OUTPUT_ANCHOR := "\tVERTEX = (VIEW_MATRIX * vec4(v_vertex + displacement, 1.0)).xyz;"
 const FOOTPRINT_INCLUDE := "\n#include \"res://features/runner/vfx/footprint_stamps.gdshaderinc\"\n"
 const FOOTPRINT_INCLUDE_PATH := "#include \"res://features/runner/vfx/footprint_stamps.gdshaderinc\""
+const RIPPLE_UNIFORMS := "\nuniform int moss_ripple_count = 0;\nuniform vec4 moss_ripple_events[4]; // World XZ, age in seconds, strength\n"
+const RIPPLE_UNIFORM_MARKER := "uniform int moss_ripple_count = 0;"
 
 const FOOTPRINT_FRAGMENT := """
 
 // FIRST_STEPS_FOOTPRINT_FRAGMENT_PATCH
-if (footprint_count > 0 && !isnan(v_vertex.x) && !isnan(v_vertex.z)) {
+if ((footprint_count > 0 || moss_ripple_count > 0) && !isnan(v_vertex.x) && !isnan(v_vertex.z)) {
     // Mask each impression against the existing Terrain3D paint blend.
     float __first_steps_grass_weight = 0.0;
     float __first_steps_dirt_weight = 0.0;
@@ -37,6 +39,8 @@ if (footprint_count > 0 && !isnan(v_vertex.x) && !isnan(v_vertex.z)) {
     float __first_steps_moss_print = 0.0;
     float __first_steps_lit_edge = 0.0;
     float __first_steps_shaded_edge = 0.0;
+    float __first_steps_moss_ripple = 0.0;
+    float __first_steps_ripple_lighting = 0.0;
     vec2 __first_steps_light = _light_direction.xz / max(length(_light_direction.xz), 0.001);
     for (int __first_steps_index = 0; __first_steps_index < 16; __first_steps_index++) {
         if (__first_steps_index >= footprint_count) {
@@ -72,6 +76,50 @@ if (footprint_count > 0 && !isnan(v_vertex.x) && !isnan(v_vertex.z)) {
         }
     }
 
+    // Each planted step sends one soft ring outward through the painted moss.
+    // Its center and age are supplied independently from the shoe depression,
+    // so unsubdivided terrain gets the same visible pulse.
+    float __first_steps_moss_coverage = smoothstep(0.02, 0.60, __first_steps_moss_weight);
+    for (int __first_steps_ripple_index = 0; __first_steps_ripple_index < 4; __first_steps_ripple_index++) {
+        if (__first_steps_ripple_index >= moss_ripple_count) {
+            break;
+        }
+        vec4 __first_steps_ripple_event = moss_ripple_events[__first_steps_ripple_index];
+        float __first_steps_ripple_age = __first_steps_ripple_event.z;
+        if (__first_steps_ripple_age < 0.0 || __first_steps_ripple_age >= 0.4) {
+            continue;
+        }
+
+        vec2 __first_steps_ripple_delta = v_vertex.xz - __first_steps_ripple_event.xy;
+        float __first_steps_ripple_distance = length(__first_steps_ripple_delta);
+        if (__first_steps_ripple_distance <= 0.019 || __first_steps_ripple_distance >= 0.34) {
+            continue;
+        }
+        float __first_steps_ripple_angle = atan(__first_steps_ripple_delta.y, __first_steps_ripple_delta.x);
+        float __first_steps_ripple_progress = clamp(__first_steps_ripple_age / 0.4, 0.0, 1.0);
+        float __first_steps_ripple_radius = 0.05 + 0.25 * pow(__first_steps_ripple_progress, 0.65);
+        float __first_steps_ripple_irregularity =
+            0.0035 * sin(__first_steps_ripple_angle * 3.0 + __first_steps_ripple_event.x * 1.7 + __first_steps_ripple_event.y * 2.1)
+            + 0.0015 * sin(__first_steps_ripple_angle * 6.0 - __first_steps_ripple_event.y * 1.3 + __first_steps_ripple_event.x * 0.9);
+        float __first_steps_ripple_offset = __first_steps_ripple_distance
+            - __first_steps_ripple_radius - __first_steps_ripple_irregularity;
+        float __first_steps_ripple_band = smoothstep(-0.030, -0.010, __first_steps_ripple_offset)
+            * (1.0 - smoothstep(0.010, 0.030, __first_steps_ripple_offset));
+        float __first_steps_ripple_envelope = smoothstep(0.0, 0.035, __first_steps_ripple_age)
+            * (1.0 - smoothstep(0.34, 0.40, __first_steps_ripple_age));
+        float __first_steps_ripple_strength = clamp(__first_steps_ripple_event.w, 0.0, 1.0);
+        float __first_steps_ripple_weight = __first_steps_ripple_band * __first_steps_ripple_envelope
+            * __first_steps_ripple_strength * __first_steps_moss_coverage;
+        if (__first_steps_ripple_weight > __first_steps_moss_ripple) {
+            __first_steps_moss_ripple = __first_steps_ripple_weight;
+            // Shade the slopes on either side of the crest from the valley light.
+            vec2 __first_steps_radial = __first_steps_ripple_delta / __first_steps_ripple_distance;
+            float __first_steps_ripple_slope = clamp(__first_steps_ripple_offset / 0.025, -1.0, 1.0);
+            __first_steps_ripple_lighting = __first_steps_ripple_weight * __first_steps_ripple_slope
+                * dot(__first_steps_radial, __first_steps_light);
+        }
+    }
+
     // A darker, slightly warmer earth mark and a cooler green flattened-grass
     // mark match the geometry dip and remain visible when subdivision is off.
     ALBEDO *= vec3(
@@ -81,6 +129,13 @@ if (footprint_count > 0 && !isnan(v_vertex.x) && !isnan(v_vertex.z)) {
     );
     ALBEDO *= mix(vec3(1.0), vec3(0.74, 0.80, 0.70), __first_steps_moss_print);
     ALBEDO *= 1.0 + 0.36 * __first_steps_lit_edge - 0.22 * __first_steps_shaded_edge;
+    // A slight green lift changes the reflected light on the moving band while
+    // leaving every non-moss texel and the existing footprint shading intact.
+    ALBEDO *= vec3(
+        1.0 + 0.055 * __first_steps_moss_ripple,
+        1.0 + 0.075 * __first_steps_moss_ripple,
+        1.0 + 0.045 * __first_steps_moss_ripple
+    ) * (1.0 + 0.045 * __first_steps_ripple_lighting);
 }
 """
 
@@ -159,6 +214,12 @@ static func install(terrain_material: Terrain3DMaterial, geometry_enabled: bool)
             push_error("Could not add the shared footprint stamp include to Terrain3D's surface shader.")
             return false
 
+    if not shader_code.contains(RIPPLE_UNIFORM_MARKER):
+        shader_code = _insert_ripple_uniforms(shader_code)
+        if not shader_code.contains(RIPPLE_UNIFORM_MARKER):
+            push_error("Could not add the Mossy Stone ripple uniforms to Terrain3D's surface shader.")
+            return false
+
     if not shader_code.contains(FRAGMENT_MARKER):
         if not shader_code.contains(ALBEDO_OUTPUT_ANCHOR):
             push_error("Terrain3D's generated surface shader no longer matches the First Steps footprint fragment anchor.")
@@ -188,3 +249,13 @@ static func _insert_shared_include(shader_code: String) -> String:
         if line_end >= 0:
             return shader_code.insert(line_end + 1, FOOTPRINT_INCLUDE)
     return shader_code
+
+
+static func _insert_ripple_uniforms(shader_code: String) -> String:
+    var include_offset := shader_code.find(FOOTPRINT_INCLUDE_PATH)
+    if include_offset < 0:
+        return shader_code
+    var line_end := shader_code.find("\n", include_offset)
+    if line_end >= 0:
+        return shader_code.insert(line_end + 1, RIPPLE_UNIFORMS)
+    return shader_code + RIPPLE_UNIFORMS

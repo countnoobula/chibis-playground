@@ -9,6 +9,8 @@ Add each active target here with its owner, status, and a short description. Che
 
 ## Completed work
 
+- **First Steps Mossy Stone footprint ripples · 2026-11-28** · User-approved. Each footfall sends a subtle ripple through the painted moss while the footprint recovers at its existing pace. Verified in Godot with 69 desktop footprint and capture checks, 27 checks with subdivision disabled, and 370 gameplay checks. [Plan and verification record](changelog/2026-11-28-mossy-stone-footprint-ripples.md)
+
 - **First Steps Moss Mound replacement · 2026-11-28** · User-approved. Replaced nine legacy mounds and both Trailhead accents, retired the old source and runtime asset, and verified all eleven placements. Wind, Scene Builder and the isolated First Steps journey passed. [Plan and verification record](changelog/2026-11-28-first-steps-moss-mound-replacement.md)
 
 - **First Steps Mossy Stone paint relief · 2026-11-28** · User-approved. Painted moss rises about 10 cm, compresses to ground level under Chibi’s feet, and springs back after each step. Verified in Windows Forward Mobile with 53 footprint and capture checks and 370 core gameplay checks. [Plan and verification record](changelog/2026-11-28-raised-mossy-stone-paint.md)
