@@ -103,6 +103,24 @@ def shaun_slot(obj):
             return "face"
 
 
+def unwrap_missing_uvs(parts):
+    """Give unwrapped export meshes tangents without replacing authored UV maps."""
+    for obj in parts:
+        if obj.type != "MESH" or obj.data.uv_layers:
+            continue
+        bpy.ops.object.select_all(action="DESELECT")
+        obj.select_set(True)
+        bpy.context.view_layer.objects.active = obj
+        bpy.ops.object.mode_set(mode="EDIT")
+        try:
+            bpy.ops.mesh.select_all(action="SELECT")
+            result = bpy.ops.uv.smart_project(island_margin=0.02)
+        finally:
+            bpy.ops.object.mode_set(mode="OBJECT")
+        if "FINISHED" not in result or not obj.data.uv_layers:
+            raise RuntimeError(f"Failed to unwrap {obj.name}")
+
+
 def main():
     character = next(name for name in ("chibi", "jade", "shaun") if "--" + name in sys.argv)
     rig = bpy.data.objects["Armature"]
@@ -123,6 +141,8 @@ def main():
             obj.name = f"{slot} | {obj.name}"
         parts = [obj for _, obj in slots] + [mouth]
     _apply_game_unit_scale(rig, parts)
+    if character == "shaun":
+        unwrap_missing_uvs(parts)
     bpy.ops.object.select_all(action="DESELECT")
     for obj in parts + [rig]:
         obj.select_set(True)
