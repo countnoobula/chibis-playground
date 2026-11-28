@@ -1521,36 +1521,6 @@
       ],
       "role": "collision reference"
     },
-    "valley_trees/elder_trunk.glb": {
-      "source": "ValleyTrees/SM_Valley_ElderTrunk.fbx",
-      "editable_source": "ValleyTrees/Valley_ElderTree.blend",
-      "materials": {
-        "Woodland_00": {
-          "source_slot": "M_ElderBark",
-          "color": "#ffffff",
-          "roughness": 0.5,
-          "normal_strength": 0.65,
-          "albedo": "T_ElderBark_BaseColor",
-          "normal": "T_ElderBark_NormalGL",
-          "surface": "T_ElderBark_ORM"
-        }
-      },
-      "bounds_min": [
-        -5.20416,
-        -0.8,
-        -4.31897
-      ],
-      "bounds_max": [
-        5.03125,
-        16.5,
-        4.52647
-      ],
-      "dimensions": [
-        10.23541,
-        17.3,
-        8.84544
-      ]
-    },
     "valley_trees/hazel_bough.glb": {
       "source": "ValleyTrees/SM_Valley_HazelBough.fbx",
       "editable_source": "ValleyTrees/Valley_ElderTree.blend",

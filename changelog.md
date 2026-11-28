@@ -9,6 +9,8 @@ Add each active target here with its owner, status, and a short description. Che
 
 ## Completed work
 
+- **First Steps Valley tree placements · 2026-11-29** · Restored the twelve reviewed placements using all eight updated tree models at the Trailhead, Bend, and Back Grove. Retired the legacy ElderTree trunk. Verified the current river scene, canopy route, breeze, and full First Steps journey. [Plan and verification record](changelog/2026-11-28-first-steps-tree-placement.md)
+
 - **First Steps Valley water shading · 2026-11-29** · User-approved across both checkpoints. Warm caustics with a spectral fringe show through clearer shallows. Soft depth bands, refraction, broken foam, render waves, and sun sparkles follow the river profile. [Warm caustics, depth, and refraction](changelog/2026-11-29-water-shading-01-caustics-and-depth.md) · [Foam, vertex waves, and sun sparkles](changelog/2026-11-29-water-shading-02-foam-waves-and-sparkles.md)
 
 - **First Steps Forest Strawberry foliage · 2026-11-29** · User-approved. Rebuilt the large leaf blades on both Forest Strawberry Plants with rounded olive foliage and light veins. Preserved the fruit, blossoms, dew, stems, and saved placements. Verified the foliage shader and 227 Scene Builder checks. [Plan and verification record](changelog/2026-11-29-woodland-foliage-02-forest-strawberry-leaves.md)
