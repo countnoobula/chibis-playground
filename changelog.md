@@ -40,9 +40,16 @@
 
 **Player-visible check.** The crossing looks like a fallen birch and reads as a continuous route between the landings.
 
+### Other active work
+
+
+Add each active target here with its owner, status, and a short description. Check the current project and reread this file before editing. Update your own entry and preserve edits from other agents. When work is verified, move it to the relevant section below with the date and the checks that ran.
+
+## Completed work
+
 ### Character editor · Shared wardrobe
 
-**Owner** Codex · **Checkpoint** 3 of 3 · **Status** Atlas picker approved, New Chibi editor mockup in progress · **Current tasks** 0/3 · **User-approved checkpoints** 2/3
+**Approved** 2026-11-28 · **Checkpoints** 3/3 · **Final tasks** 3/3
 
 #### 1. [Shared fit in Blender](changelog/wardrobe-01-fit.md)
 
@@ -68,18 +75,11 @@
 
 #### 3. [Editor, saved looks and export](changelog/wardrobe-03-editor.md)
 
-- [ ] Implement New Chibi access from the Atlas, preview, swatches and a custom picker
-- [ ] Persist one look per preset and verify apply, cancel and restore
-- [ ] Exercise desktop, landscape touch, gameplay and an exported build
+- [x] Implement New Chibi access from the Atlas, preview, swatches and a custom picker
+- [x] Save independent named characters and verify Atlas selection, editing, apply, cancel and restore
+- [x] Exercise desktop, landscape touch, gameplay and an exported build
 
-**Player-visible check.** The player can create, save and revisit each look across launches.
-
-### Other active work
-
-
-Add each active target here with its owner, status, and a short description. Check the current project and reread this file before editing. Update your own entry and preserve edits from other agents. When work is verified, move it to the relevant section below with the date and the checks that ran.
-
-## Completed work
+**Player-visible check.** Players can create, save, play, and edit named Chibis from the Atlas. Godot verified the desktop and landscape-touch flows, the wardrobe checks, and the Windows export.
 
 - **Glide leg motion (2026-11-28)**. User-approved. The legs trail and sway more visibly in gameplay and the Gear preview. [Plan and verification record](changelog/2026-11-28-glide-leg-motion.md)
 

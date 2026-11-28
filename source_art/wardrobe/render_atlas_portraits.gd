@@ -1,5 +1,6 @@
 extends SceneTree
 ## Run with Forward Mobile and --resolution 420x520 to refresh the atlas art.
+## Pass -- --hair to render only the editor's isolated hairstyle thumbnails.
 
 const Wardrobe := preload("res://features/runner/runner_appearance.gd")
 const RUNNER := preload("res://assets/characters/chibi_runner.glb")
@@ -27,6 +28,7 @@ func _render() -> void:
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 	camera.make_current()
 	var output := ProjectSettings.globalize_path(OUTPUT)
+	var hair_only := "--hair" in OS.get_cmdline_user_args()
 	if DirAccess.make_dir_recursive_absolute(output) != OK:
 		quit(1)
 		return
@@ -34,6 +36,12 @@ func _render() -> void:
 		var model := RUNNER.instantiate() as Node3D
 		stage.add_child(model)
 		var skeleton := model.find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
+		if hair_only:
+			if not await _render_hair(model, skeleton, camera, output, id):
+				quit(1)
+				return
+			model.free()
+			continue
 		if id == "chibi":
 			var dive_gear := ChibiDiveGear.new()
 			dive_gear.attach_to(skeleton)
@@ -63,6 +71,36 @@ func _render() -> void:
 				return
 		model.free()
 	quit()
+
+
+func _render_hair(model: Node3D, skeleton: Skeleton3D, camera: Camera3D, output: String, id: String) -> bool:
+	var assembly := Wardrobe.apply(model, skeleton, id, {}, {})
+	if assembly == null:
+		return false
+	var hair_bounds := AABB()
+	var found_hair := false
+	for mesh: MeshInstance3D in assembly.get_children():
+		mesh.visible = mesh.get_meta("wardrobe_slot") == "hair"
+		if mesh.visible:
+			var bounds := mesh.transform * mesh.get_aabb()
+			hair_bounds = hair_bounds.merge(bounds) if found_hair else bounds
+			found_hair = true
+	if not found_hair:
+		return false
+	var center := hair_bounds.get_center()
+	# Fit the square crop inside the shorter side of the portrait viewport.
+	var viewport_size := root.get_visible_rect().size
+	var crop_fraction := minf(1.0, viewport_size.x / viewport_size.y)
+	camera.size = maxf(hair_bounds.size.x, hair_bounds.size.y) * 1.12 / crop_fraction
+	camera.position = center + Vector3(0.16, 0.015, 2.7)
+	camera.look_at(center)
+	await process_frame
+	await RenderingServer.frame_post_draw
+	var image := root.get_texture().get_image()
+	var side := mini(image.get_width(), image.get_height())
+	image = image.get_region(Rect2i((image.get_width() - side) / 2, (image.get_height() - side) / 2, side, side))
+	image.resize(192, 192, Image.INTERPOLATE_LANCZOS)
+	return image.save_png(output.path_join(id + "-hair.png")) == OK
 
 
 func _light(stage: Node3D, from: Vector3, color: Color, energy: float) -> void:

@@ -15,6 +15,7 @@ const CATALOG = preload("res://ui/menu/atlas_catalog.gd")
 const PIN_SCENE := preload("res://ui/menu/atlas_map_pin.tscn")
 const POSTCARD_SCENE_PATH := "res://ui/menu/atlas_postcard.tscn"
 const CharacterPicker := preload("res://ui/menu/atlas_character_picker.gd")
+const CharacterEditor := preload("res://ui/menu/chibi_editor.gd")
 const Wardrobe := preload("res://features/runner/runner_appearance.gd")
 
 @export_file("*.json") var catalog_path: String = CATALOG.DEFAULT_PATH
@@ -26,6 +27,7 @@ const Wardrobe := preload("res://features/runner/runner_appearance.gd")
 @onready var back_button: TextureButton = $DesignCanvas/BackButton
 @onready var back_focus_ring: Panel = $DesignCanvas/BackButton/FocusRing
 @onready var drag_hint: TextureRect = $DesignCanvas/DragHint
+@onready var _settings := get_node("/root/GameSettings")
 
 var selected_destination_id: StringName = &""
 var destination_order: Array[StringName] = []
@@ -51,6 +53,7 @@ var _pointer_press_local := Vector2.ZERO
 var _scroll_at_pointer_press := INITIAL_MAP_SCROLL_X
 var _interaction_enabled := true
 var _character_picker: CharacterPicker
+var _character_editor: CharacterEditor
 var _portrait_button: BaseButton
 
 
@@ -105,15 +108,25 @@ func _open_character_picker() -> void:
 	_pointer_down = false
 	_pointer_dragging = false
 	set_interaction_enabled(false)
+	_show_character_picker(Wardrobe.selected_preset())
+
+
+func _show_character_picker(focus_id: String) -> void:
 	_character_picker = CharacterPicker.new()
 	_character_picker.name = "CharacterPicker"
+	_character_picker.configure(_settings.get_custom_chibis())
 	_character_picker.character_selected.connect(_choose_character)
 	_character_picker.dismissed.connect(_close_character_picker)
+	_character_picker.new_character_requested.connect(_open_character_editor.bind(""))
+	_character_picker.edit_character_requested.connect(_open_character_editor)
 	design_canvas.add_child(_character_picker)
-	_character_picker.focus_current()
+	_character_picker.focus_character(focus_id)
 
 
 func _choose_character(id: String) -> void:
+	if not _settings.select_chibi(id):
+		_character_picker.show_error("Could not select this Chibi. Try again.")
+		return
 	Wardrobe.session_preset = id
 	_postcard.call("refresh_character_portrait")
 	_close_character_picker()
@@ -122,11 +135,49 @@ func _choose_character(id: String) -> void:
 func _close_character_picker() -> void:
 	if not is_instance_valid(_character_picker):
 		return
-	_character_picker.hide()
-	_character_picker.queue_free()
+	_dispose_modal(_character_picker)
 	_character_picker = null
 	set_interaction_enabled(true)
 	_portrait_button.grab_focus()
+
+
+func _open_character_editor(id: String) -> void:
+	var record := Wardrobe.saved_character(id)
+	if not id.is_empty() and record.is_empty():
+		return
+	_dispose_modal(_character_picker)
+	_character_picker = null
+	_character_editor = CharacterEditor.new()
+	_character_editor.name = "ChibiEditor"
+	_character_editor.configure(record)
+	_character_editor.applied.connect(_apply_character_draft)
+	_character_editor.cancelled.connect(_return_to_character_picker.bind(id))
+	design_canvas.add_child(_character_editor)
+	_character_editor.focus_initial()
+
+
+func _apply_character_draft(draft: Dictionary) -> void:
+	var saved: Dictionary = _settings.save_custom_chibi(draft, true)
+	if saved.is_empty():
+		_character_editor.show_error("Could not save this Chibi. Try again.")
+		return
+	Wardrobe.session_preset = saved["id"]
+	_postcard.call("refresh_character_portrait")
+	_return_to_character_picker(saved["id"])
+
+
+func _return_to_character_picker(focus_id: String) -> void:
+	if not is_instance_valid(_character_editor):
+		return
+	_dispose_modal(_character_editor)
+	_character_editor = null
+	_show_character_picker(focus_id)
+
+
+func _dispose_modal(modal: Control) -> void:
+	modal.hide()
+	design_canvas.remove_child(modal)
+	modal.queue_free()
 
 
 func _setup_pins() -> void:
@@ -381,6 +432,9 @@ func _neighbor_pin_id(current_id: StringName, action: StringName) -> StringName:
 
 
 func _input(event: InputEvent) -> void:
+	if is_instance_valid(_character_editor):
+		# The editor owns Cancel, including the open custom color popup.
+		return
 	if is_instance_valid(_character_picker):
 		if event.is_action_pressed(&"ui_cancel") and not event.is_echo():
 			get_viewport().set_input_as_handled()

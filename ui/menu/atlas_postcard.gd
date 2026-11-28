@@ -19,6 +19,7 @@ const AtlasCatalog := preload("res://ui/menu/atlas_catalog.gd")
 const TitleControls := preload("res://ui/menu/title_controls.gd")
 const CharacterPicker := preload("res://ui/menu/atlas_character_picker.gd")
 const Wardrobe := preload("res://features/runner/runner_appearance.gd")
+const Thumbnail := preload("res://ui/menu/chibi_thumbnail.gd")
 const BUTTON_BASE := preload("res://ui/menu/art/buttons/patch_base.png")
 const CARD_FONT := preload("res://ui/menu/berry_journal_font.tres")
 
@@ -95,10 +96,14 @@ func _ready() -> void:
 func refresh_character_portrait() -> void:
 	var presets: Dictionary = Wardrobe.load_catalog().get("presets", {})
 	var id := Wardrobe.selected_preset()
-	if not presets.has(id):
-		id = "chibi"
-	var label: String = presets.get(id, {}).get("label", "Chibi")
-	_character_art.texture = CharacterPicker.portrait(id)
+	var saved := Wardrobe.saved_character(id)
+	var base: String = saved.get("base", id if presets.has(id) else "chibi")
+	var label: String = saved.get("name", presets.get(base, {}).get("label", "Chibi"))
+	_character_art.texture = CharacterPicker.portrait(base)
+	if not saved.is_empty():
+		Thumbnail.load_into(_character_art, saved, true)
+	else:
+		_character_art.remove_meta(Thumbnail.REQUEST)
 	_character_button.accessibility_name = "%s, choose a Chibi" % label
 	_character_button.tooltip_text = "Choose a Chibi"
 

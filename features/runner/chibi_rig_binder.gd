@@ -69,10 +69,16 @@ func _ready() -> void:
 	skeleton = _find_type(visual_pivot, "Skeleton3D") as Skeleton3D
 	var model_root := visual_pivot.get_node_or_null("ChibiModel") as Node3D
 	var selected := Wardrobe.selected_preset() if appearance_preset.is_empty() else appearance_preset
+	var saved_character := Wardrobe.saved_character(selected)
+	var base_preset: String = saved_character.get("base", selected)
+	var resolved_styles: Dictionary = saved_character.get("styles", {}).duplicate(true)
+	resolved_styles.merge(appearance_styles, true)
+	var resolved_colors: Dictionary = saved_character.get("colors", {}).duplicate(true)
+	resolved_colors.merge(appearance_colors, true)
 	if model_root != null and skeleton != null and (
-		selected != "chibi" or not appearance_styles.is_empty() or not appearance_colors.is_empty()
+		selected != "chibi" or not resolved_styles.is_empty() or not resolved_colors.is_empty()
 	):
-		appearance = Wardrobe.apply(model_root, skeleton, selected, appearance_styles, appearance_colors)
+		appearance = Wardrobe.apply(model_root, skeleton, base_preset, resolved_styles, resolved_colors)
 	var visual := appearance if appearance != null else visual_pivot
 	mesh_inst = _find_type(visual, "MeshInstance3D") as MeshInstance3D
 	expression_mesh = _find_expression_mesh(visual)
