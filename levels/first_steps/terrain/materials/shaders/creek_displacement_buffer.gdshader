@@ -12,6 +12,7 @@ shader_type canvas_item;
 // is premultiplied by the renderer.
 
 #define IS_DISPLACEMENT_BUFFER
+#include "res://features/runner/vfx/footprint_stamps.gdshaderinc"
 
 // Defined Constants
 #define COLOR_MAP_DEF vec4(1.0, 1.0, 1.0, 0.5)
@@ -76,9 +77,11 @@ group_uniforms;
 // Uniforms that are shared with the main shader are automatically synchronised.
 // Subgroups should work as expected.
 group_uniforms displacement;
+uniform float _displacement_scale = 0.42;
 uniform float _displacement_sharpness : hint_range(0.0, 1.0, 0.01) = 0.25;
 uniform float relief_inner_radius : hint_range(0.0, 6.0, 0.1) = 3.0;
 uniform float relief_outer_radius : hint_range(0.1, 12.0, 0.1) = 6.0;
+uniform float moss_lift_meters : hint_range(0.0, 0.2, 0.005) = 0.1;
 group_uniforms;
 
 // Varyings & Types
@@ -87,7 +90,20 @@ group_uniforms;
 struct material {
 	float height;
 	float total_weight;
+	float moss_profile;
+	float moss_weight;
 };
+
+const int MOSSY_STONE_ID = 3;
+
+void accumulate_moss(int id, float alpha, float weight, inout material mat) {
+	if (id == MOSSY_STONE_ID) {
+		// This is the cushion profile packed by pack_woodland_terrain_textures.gd.
+		float cushion = clamp((alpha - 0.38) / (0.92 - 0.38), 0.0, 1.0);
+		mat.moss_profile += mix(0.12, 1.0, cushion) * weight;
+		mat.moss_weight += weight;
+	}
+}
 
 ////////////////////////
 // Vertex
@@ -206,6 +222,7 @@ void accumulate_material(const mat3 TNB, const float weight, const ivec3 index,
 		world_normal = FAST_WORLD_NORMAL(nrm).y;
 
 		float id_weight = exp2(sharpness * log2(weight + id_w + h)) * weight;
+		accumulate_moss(id, h, id_weight, mat);
 
 		// height is modified after weight calculation so that asset offset and scale values do not interfear with material blending.
 		float height_scale  = (_texture_displacement_array[id].y * 0.04) / (control_scale * id_scale);
@@ -238,6 +255,7 @@ void accumulate_material(const mat3 TNB, const float weight, const ivec3 index,
 		// Normals are not required for 2nd ID as they are not used to adjust the weights.
 
 		float id_weight = exp2(sharpness * log2(weight + id_w + h * clamp(world_normal, 0., 1.))) * weight;
+		accumulate_moss(id, h, id_weight, mat);
 
 		// height is modified after weight calculation so that asset offset and scale values do not interfear with material blending.
 		float height_scale  = (_texture_displacement_array[id].y * 0.04) / (control_scale * id_scale);
@@ -378,7 +396,7 @@ void fragment() {
 
 
 	// Struct to accumulate all texture data.
-	material mat = material(0., 0.);
+	material mat = material(0., 0., 0., 0.);
 	accumulate_material(TNB, weights[3], index[3], control[3], t_weights[3],
 		texture_ids[3], index_normal[3], h[3], mat, v_vertex);
 	accumulate_material(TNB, weights[2], index[2], control[2], t_weights[2],
@@ -393,7 +411,31 @@ void fragment() {
 	mat.height *= weight_inv;
 
 	// Output
-	vec3 relief_offset = w_normal * (mat.height - 0.5) * 2.0 * relief_factor;
+	vec3 relief_offset = w_normal * (mat.height - 0.5) * 2.0;
+	if (mat.moss_weight > 0.0) {
+		// Bilinear paint coverage keeps the raised silhouette soft even when
+		// Terrain3D's height-based texture blend favors one material sharply.
+		float coverage = 0.0;
+		for (int i = 0; i < 4; i++) {
+			float blend = DECODE_BLEND(control[i]);
+			float paint = (texture_ids[i].x == MOSSY_STONE_ID ? 1.0 - blend : 0.0)
+				+ (texture_ids[i].y == MOSSY_STONE_ID ? blend : 0.0);
+			coverage += weights[i] * paint;
+		}
+		float press = 0.0;
+		for (int i = 0; i < footprint_count; i++) {
+			vec4 style = footprint_style[i];
+			if (style.w == FOOTPRINT_MOSS) {
+				press = max(press, style.x * footprint_moss_mask(relief_world_xz, footprint_pose[i], style.z));
+			}
+		}
+		// Encode world-space lift in the same units the surface shader decodes.
+		// Compress only the moss contribution so mixed paint retains its own relief.
+		float moss_lift = (moss_lift_meters / max(_displacement_scale, 0.001))
+			* (mat.moss_profile / mat.moss_weight) * coverage;
+		relief_offset.y += moss_lift * (1.0 - press);
+	}
+	relief_offset *= relief_factor;
 	COLOR.rgb = clamp(fma(relief_offset, vec3(0.5), vec3(0.5)), 0.0, 1.0);
 	}
 

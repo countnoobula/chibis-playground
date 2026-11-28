@@ -8,16 +8,26 @@ const GRASS_TUFTS := preload("res://features/runner/vfx/footstep_grass_tufts.tsc
 const MEADOW_GRASS := 0
 const WARM_PATH := 1
 const CREEK_EARTH := 2
+const MOSSY_STONE := 3
+const FOOT_SIDES := [&"foot_l", &"foot_r"]
+const MOSS_CONTACT_RADIUS := 0.045
 const GRASS_PRINT_DEPTH := 0.022
 const DIRT_PRINT_DEPTH := 0.030
 
 var _terrain: Terrain3D
+var _runner: ParkourController
 var _trail: FootprintTrail
 var _particles_enabled := true
+var _moss_contacts := PackedVector3Array([Vector3.INF, Vector3.INF])
+var _moss_buffer: SubViewport
+var _moss_was_drawn := false
 
 
 func setup(runner: ParkourController, terrain: Terrain3D) -> void:
+	_runner = runner
 	_terrain = terrain
+	# Terrain3D 1.1 redraws this buffer only when its clipmap target moves.
+	_moss_buffer = terrain.get_node_or_null("DBufferViewport") as SubViewport
 	_particles_enabled = DisplayServer.get_name() != "headless"
 	_trail = FootprintTrail.new()
 	_trail.name = "FootprintTrail"
@@ -27,12 +37,43 @@ func setup(runner: ParkourController, terrain: Terrain3D) -> void:
 	runner.ground_footsteps_reset.connect(_clear)
 
 
+func _physics_process(_delta: float) -> void:
+	if _runner.pose_mod == null or _terrain.tessellation_level == 0:
+		return
+	var grounded := _runner.current_state == "Locomotion" and _runner.is_on_floor()
+	var settling := grounded and _runner.resolved_planar_speed < _runner.config.run_anim_threshold
+	for foot in FOOT_SIDES.size():
+		var contact := _moss_contacts[foot]
+		var anchor := _runner.pose_mod.get_ground_contact_target_world(foot, Vector3.INF)
+		if grounded and contact.is_finite() and anchor.is_finite() and anchor.distance_to(contact) < MOSS_CONTACT_RADIUS:
+			continue
+		if settling:
+			var sole := _runner.pose_mod.get_visible_sole_world(foot)
+			if sole.is_finite() and contact.is_finite() and sole.distance_to(contact) < MOSS_CONTACT_RADIUS:
+				continue
+			if sole.is_finite() and _moss_weight(_terrain.data.get_texture_id(sole)) > 0.04:
+				# Idle shoes lack gait anchors. Confirm contact with the terrain
+				# so standing on a prop above painted moss leaves it undisturbed.
+				var ray := PhysicsRayQueryParameters3D.create(
+					sole + Vector3.UP * 0.05, sole - Vector3.UP * 0.05, 1, [_runner.get_rid()])
+				var hit := get_world_3d().direct_space_state.intersect_ray(ray)
+				if not hit.is_empty() and hit.rid == _terrain.collision.get_rid() \
+						and WaterBody3D.find_at(_runner, hit.position, _runner.get_active_water()) == null:
+					_press_moss(foot, hit.position, -_runner.visual_pivot.global_basis.z)
+					continue
+		if contact.is_finite():
+			_trail.release_moss(FOOT_SIDES[foot])
+			_moss_contacts[foot] = Vector3.INF
+
+
 func _on_footstep(side: StringName, position: Vector3, normal: Vector3, forward: Vector3, support: Node3D, support_rid: RID) -> void:
 	if support != _terrain and support_rid != _terrain.collision.get_rid():
 		return
 	var paint := _terrain.data.get_texture_id(position)
 	if not paint.is_finite():
 		return
+	if _moss_weight(paint) > 0.04:
+		_press_moss(0 if side == FOOT_SIDES[0] else 1, position, forward)
 	var surface := int(paint.y if paint.z >= 0.5 else paint.x)
 	if surface != MEADOW_GRASS and surface != WARM_PATH and surface != CREEK_EARTH:
 		return
@@ -45,8 +86,38 @@ func _on_footstep(side: StringName, position: Vector3, normal: Vector3, forward:
 		add_child(burst)
 
 
+func _press_moss(foot: int, position: Vector3, forward: Vector3) -> void:
+	_moss_contacts[foot] = position
+	_trail.press_moss(position, forward, FOOT_SIDES[foot])
+	if _terrain.tessellation_level == 0:
+		_trail.release_moss(FOOT_SIDES[foot])
+
+
+func _moss_weight(paint: Vector3) -> float:
+	if not paint.is_finite():
+		return 0.0
+	return (1.0 - paint.z if int(paint.x) == MOSSY_STONE else 0.0) \
+		+ (paint.z if int(paint.y) == MOSSY_STONE else 0.0)
+
+
 func _apply_footprints(count: int, poses: PackedVector4Array, styles: PackedVector4Array) -> void:
-	var material_rid := _terrain.material.get_material_rid()
+	_publish_footprints(_terrain.material.get_material_rid(), count, poses, styles)
+	if _moss_buffer == null or _terrain.tessellation_level == 0:
+		return
+	var moss_visible := false
+	for i in count:
+		if styles[i].w == FootprintTrail.MOSS_STYLE:
+			moss_visible = true
+			break
+	if moss_visible or _moss_was_drawn:
+		_publish_footprints(_terrain.material.get_buffer_material_rid(), count, poses, styles)
+		_moss_buffer.render_target_update_mode = SubViewport.UPDATE_ONCE
+	_moss_was_drawn = moss_visible
+
+
+func _publish_footprints(material_rid: RID, count: int, poses: PackedVector4Array, styles: PackedVector4Array) -> void:
+	if not material_rid.is_valid():
+		return
 	RenderingServer.material_set_param(material_rid, &"footprint_count", count)
 	if count > 0:
 		RenderingServer.material_set_param(material_rid, &"footprint_pose", poses)
@@ -54,6 +125,7 @@ func _apply_footprints(count: int, poses: PackedVector4Array, styles: PackedVect
 
 
 func _clear() -> void:
+	_moss_contacts.fill(Vector3.INF)
 	_trail.clear()
 	for child in get_children():
 		if child is GPUParticles3D:

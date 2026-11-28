@@ -17,10 +17,10 @@ const FOOTPRINT_FRAGMENT := """
 
 // FIRST_STEPS_FOOTPRINT_FRAGMENT_PATCH
 if (footprint_count > 0 && !isnan(v_vertex.x) && !isnan(v_vertex.z)) {
-    // Recover the painted grass and dirt proportions from Terrain3D's existing
-    // blend data so a sole cannot darken an adjacent stone-painted patch.
+    // Mask each impression against the existing Terrain3D paint blend.
     float __first_steps_grass_weight = 0.0;
     float __first_steps_dirt_weight = 0.0;
+    float __first_steps_moss_weight = 0.0;
     for (int __first_steps_corner = 0; __first_steps_corner < 4; __first_steps_corner++) {
         ivec2 __first_steps_ids = texture_ids[__first_steps_corner];
         vec2 __first_steps_weights = t_weights[__first_steps_corner];
@@ -28,10 +28,13 @@ if (footprint_count > 0 && !isnan(v_vertex.x) && !isnan(v_vertex.z)) {
             + (__first_steps_ids.y == 0 ? __first_steps_weights.y : 0.0);
         __first_steps_dirt_weight += ((__first_steps_ids.x == 1 || __first_steps_ids.x == 2) ? __first_steps_weights.x : 0.0)
             + ((__first_steps_ids.y == 1 || __first_steps_ids.y == 2) ? __first_steps_weights.y : 0.0);
+        __first_steps_moss_weight += (__first_steps_ids.x == 3 ? __first_steps_weights.x : 0.0)
+            + (__first_steps_ids.y == 3 ? __first_steps_weights.y : 0.0);
     }
 
     float __first_steps_grass_print = 0.0;
     float __first_steps_dirt_print = 0.0;
+    float __first_steps_moss_print = 0.0;
     float __first_steps_lit_edge = 0.0;
     float __first_steps_shaded_edge = 0.0;
     vec2 __first_steps_light = _light_direction.xz / max(length(_light_direction.xz), 0.001);
@@ -41,15 +44,15 @@ if (footprint_count > 0 && !isnan(v_vertex.x) && !isnan(v_vertex.z)) {
         }
         vec4 __first_steps_style = footprint_style[__first_steps_index];
         vec4 __first_steps_pose = footprint_pose[__first_steps_index];
-        float __first_steps_shape = footprint_mask(v_vertex.xz, __first_steps_pose, __first_steps_style.z);
+        bool __first_steps_is_moss = __first_steps_style.w == FOOTPRINT_MOSS;
+        float __first_steps_shape = __first_steps_is_moss
+            ? footprint_moss_mask(v_vertex.xz, __first_steps_pose, __first_steps_style.z)
+            : footprint_mask(v_vertex.xz, __first_steps_pose, __first_steps_style.z);
         if (__first_steps_shape <= 0.0) {
             continue;
         }
-        float __first_steps_surface_weight = mix(
-            __first_steps_dirt_weight,
-            __first_steps_grass_weight,
-            step(0.5, __first_steps_style.w)
-        );
+        float __first_steps_surface_weight = __first_steps_is_moss ? __first_steps_moss_weight
+            : (__first_steps_style.w > 0.5 ? __first_steps_grass_weight : __first_steps_dirt_weight);
         float __first_steps_strength = clamp(__first_steps_style.x, 0.0, 1.0)
             * smoothstep(0.02, 0.60, __first_steps_surface_weight);
         float __first_steps_print = __first_steps_shape * __first_steps_strength;
@@ -60,7 +63,9 @@ if (footprint_count > 0 && !isnan(v_vertex.x) && !isnan(v_vertex.z)) {
         float __first_steps_edge = 4.0 * (1.0 - __first_steps_shape) * __first_steps_print;
         __first_steps_lit_edge = max(__first_steps_lit_edge, __first_steps_edge * __first_steps_facing);
         __first_steps_shaded_edge = max(__first_steps_shaded_edge, -__first_steps_edge * __first_steps_facing);
-        if (__first_steps_style.w > 0.5) {
+        if (__first_steps_is_moss) {
+            __first_steps_moss_print = max(__first_steps_moss_print, __first_steps_print);
+        } else if (__first_steps_style.w > 0.5) {
             __first_steps_grass_print = max(__first_steps_grass_print, __first_steps_print);
         } else {
             __first_steps_dirt_print = max(__first_steps_dirt_print, __first_steps_print);
@@ -74,6 +79,7 @@ if (footprint_count > 0 && !isnan(v_vertex.x) && !isnan(v_vertex.z)) {
         1.0 - 0.40 * __first_steps_dirt_print - 0.33 * __first_steps_grass_print,
         1.0 - 0.35 * __first_steps_dirt_print - 0.41 * __first_steps_grass_print
     );
+    ALBEDO *= mix(vec3(1.0), vec3(0.74, 0.80, 0.70), __first_steps_moss_print);
     ALBEDO *= 1.0 + 0.36 * __first_steps_lit_edge - 0.22 * __first_steps_shaded_edge;
 }
 """
@@ -103,6 +109,9 @@ if (footprint_count > 0 && !isnan(v_vertex.x) && !isnan(v_vertex.z)) {
             break;
         }
         vec4 __first_steps_style = footprint_style[__first_steps_index];
+        if (__first_steps_style.w == FOOTPRINT_MOSS) {
+            continue; // Moss removal is composed in the displacement buffer.
+        }
         float __first_steps_surface_weight = mix(
             __first_steps_dirt_weight,
             __first_steps_grass_weight,

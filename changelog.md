@@ -9,6 +9,8 @@ Add each active target here with its owner, status, and a short description. Che
 
 ## Completed work
 
+- **First Steps Mossy Stone paint relief · 2026-11-28** · User-approved. Painted moss rises about 10 cm, compresses to ground level under Chibi’s feet, and springs back after each step. Verified in Windows Forward Mobile with 53 footprint and capture checks and 370 core gameplay checks. [Plan and verification record](changelog/2026-11-28-raised-mossy-stone-paint.md)
+
 - **Atlas loading track smoothing · 2026-11-28** · User-approved. Smoothed the cloth ribbon edges, rounded ends and moving fill tip. Verified with matched Forward Mobile captures and both level launches on desktop and simulated landscape touch. [Plan and verification record](changelog/2026-11-28-loading-track-smoothing.md)
 
 - **Fading footprints and surface effects · 2026-11-28** · User-approved. Larger shoe impressions dip into dirt and grass in First Steps. Dirty rooftop prints follow deck sections, ramps, and platforms. Verified in Godot and the Windows export with 370 core gameplay and 36 footprint checks. [Plan and verification record](changelog/2026-11-28-fading-footprints.md)

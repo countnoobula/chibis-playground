@@ -1007,13 +1007,21 @@ func get_ground_sole_world(side: int) -> Vector3:
 	return _ground_actual_sole_world[side]
 
 
-func get_ground_contact_target_world(side: int) -> Vector3:
+func get_ground_contact_target_world(side: int, missing: Vector3 = Vector3.ZERO) -> Vector3:
 	if side < 0 or side >= _ground_feet.size():
-		return Vector3.ZERO
+		return missing
 	var foot := _ground_feet[side]
 	if not foot.anchored or (foot.support != null and not is_instance_valid(foot.support)):
-		return Vector3.ZERO
+		return missing
 	return foot.sole_world()
+
+
+func get_visible_sole_world(side: int) -> Vector3:
+	var skel := get_skeleton()
+	if not _bones_ready or skel == null or side < 0 or side >= _leg_bones.size():
+		return Vector3.INF
+	var ankle := (skel.get_global_transform_interpolated() * skel.get_bone_global_pose(_leg_bones[side][2])).origin
+	return _raw_ground_sole_world(skel, side, ankle, true)
 
 
 func _can_use_ground_contacts() -> bool:

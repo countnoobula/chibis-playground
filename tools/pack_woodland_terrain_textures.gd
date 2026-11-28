@@ -8,6 +8,9 @@ const HEIGHT_HIGH_PERCENTILE := 0.95
 const HEIGHT_MODE_FLAT := 0
 const HEIGHT_MODE_PALE_PETALS := 1
 const HEIGHT_MODE_STEPPING_STONES := 2
+const HEIGHT_MODE_MOSS_CUSHIONS := 3
+const MOSS_HEIGHT_MIN := 0.38
+const MOSS_HEIGHT_MAX := 0.92
 const PETAL_BLUE_MIN := 90.0 / 255.0
 const PETAL_BRIGHTNESS_MIN := 155.0 / 255.0
 const PETAL_CHROMA_MAX := 65.0 / 255.0
@@ -33,6 +36,30 @@ func _initialize() -> void:
 		quit(1)
 		return
 
+	var moss_only := "--moss-only" in OS.get_cmdline_user_args()
+	if not moss_only:
+		_pack_other_sets()
+	_pack_set(
+		"mossy_stone",
+		"valley_cliffs/T_ValleyMoss_BaseColor.png",
+		"valley_cliffs/T_ValleyBoulderMoss_Height.png",
+		0,
+		HEIGHT_MODE_MOSS_CUSHIONS,
+		"valley_cliffs/T_ValleyMoss_NormalGL.png",
+		false,
+		"valley_cliffs/T_ValleyMoss_Roughness.png",
+		0,
+		0.86
+	)
+
+	if _failed:
+		quit(1)
+	else:
+		print("Packed woodland Terrain3D textures at %s (%d px each)." % [OUTPUT_ROOT, OUTPUT_SIZE])
+		quit(0)
+
+
+func _pack_other_sets() -> void:
 	_pack_set(
 		"meadow_grass",
 		"valley_ground/T_MossGround01_Color.png",
@@ -69,24 +96,6 @@ func _initialize() -> void:
 		0,
 		0.9
 	)
-	_pack_set(
-		"mossy_stone",
-		"valley_cliffs/T_ValleyMoss_BaseColor.png",
-		"",
-		0,
-		HEIGHT_MODE_FLAT,
-		"valley_cliffs/T_ValleyMoss_NormalGL.png",
-		false,
-		"valley_cliffs/T_ValleyMoss_Roughness.png",
-		0,
-		0.86
-	)
-
-	if _failed:
-		quit(1)
-	else:
-		print("Packed four woodland Terrain3D texture sets at %s (%d px each)." % [OUTPUT_ROOT, OUTPUT_SIZE])
-		quit(0)
 
 
 func _pack_set(
@@ -118,6 +127,9 @@ func _pack_set(
 	var petal_mask_data: Dictionary = _build_pale_petal_mask(albedo) if height_mode == HEIGHT_MODE_PALE_PETALS else {}
 	var petal_mask: Image = petal_mask_data.image if not petal_mask_data.is_empty() else null
 	var stone_mask: Image = _build_stepping_stone_mask(height, height_channel) if height_mode == HEIGHT_MODE_STEPPING_STONES else null
+	var moss_mask: Image = _build_moss_cushion_mask(height) if height_mode == HEIGHT_MODE_MOSS_CUSHIONS and height != null else null
+	if height_mode == HEIGHT_MODE_MOSS_CUSHIONS and moss_mask == null:
+		return
 
 	var albedo_height := Image.create(OUTPUT_SIZE, OUTPUT_SIZE, false, Image.FORMAT_RGBA8)
 	var normal_roughness := Image.create(OUTPUT_SIZE, OUTPUT_SIZE, false, Image.FORMAT_RGBA8)
@@ -148,6 +160,9 @@ func _pack_set(
 						flat_background_height_total += height_value
 					else:
 						bevel_count += 1
+				HEIGHT_MODE_MOSS_CUSHIONS:
+					# Keep the neutral point near the existing paint blend range.
+					height_value = lerpf(MOSS_HEIGHT_MIN, MOSS_HEIGHT_MAX, clampf(moss_mask.get_pixel(x, y).r, 0.0, 1.0))
 				HEIGHT_MODE_STEPPING_STONES:
 					shape_value = stone_mask.get_pixel(x, y).r
 					height_value = lerpf(STONE_GROUT_ALPHA, STONE_TOP_ALPHA, shape_value)
@@ -213,6 +228,9 @@ func _pack_set(
 			"Packed %s: Surface B P05/median/P95 %.3f/%.3f/%.3f; beveled paver mask B %.3f..%.3f with crown start/end %.3f/%.3f -> alpha %.2f..%.2f; top %.2f%% (mean alpha %.3f), grout %.2f%% (mean alpha %.3f), bevel %.2f%%; output range %.3f..%.3f, mean %.6f, offset %.6f; albedo RGB mismatches %d."
 			% [material_key, height_percentiles.low, height_percentiles.median, height_percentiles.high, STONE_GROUT_SOURCE_MAX, STONE_TOP_SOURCE_MIN, STONE_CROWN_SOURCE_START, STONE_CROWN_SOURCE_END, STONE_GROUT_ALPHA, STONE_TOP_ALPHA, float(shaped_core_count) / float(OUTPUT_SIZE * OUTPUT_SIZE) * 100.0, top_mean, float(flat_background_count) / float(OUTPUT_SIZE * OUTPUT_SIZE) * 100.0, grout_mean, float(bevel_count) / float(OUTPUT_SIZE * OUTPUT_SIZE) * 100.0, height_min, height_max, mean_height, displacement_offset, albedo_rgb_mismatches]
 		)
+	elif height_mode == HEIGHT_MODE_MOSS_CUSHIONS:
+		print("Packed %s: cushion alpha %.3f..%.3f, mean %.3f, albedo RGB mismatches %d." %
+			[material_key, height_min, height_max, mean_height, albedo_rgb_mismatches])
 	else:
 		print("Packed %s: flat height alpha %.3f, mean roughness alpha %.2f, DirectX normal conversion %s." % [material_key, mean_height, mean_roughness, str(flip_normal_y)])
 
@@ -394,6 +412,33 @@ func _build_stepping_stone_mask(source: Image, channel: int) -> Image:
 			var profile := bevel * (STONE_CROWN_BASE + STONE_CROWN_VARIATION * crown)
 			mask.set_pixel(x, y, Color(profile, profile, profile, 1.0))
 	return mask
+
+
+func _build_moss_cushion_mask(source: Image) -> Image:
+	# Smooth the existing boulder height into broad, rounded clumps. Sample
+	# across the tile boundary so the cushion profile has no seam.
+	var broad := source.duplicate() as Image
+	broad.resize(64, 64, Image.INTERPOLATE_LANCZOS)
+	var width := broad.get_width()
+	var blurred := Image.create(width, width, false, Image.FORMAT_RF)
+	for y in width:
+		for x in width:
+			var total := 0.0
+			for dy in range(-1, 2):
+				for dx in range(-1, 2):
+					var weight := (2 - absi(dx)) * (2 - absi(dy))
+					total += broad.get_pixel(posmod(x + dx, width), posmod(y + dy, width)).r * weight
+			blurred.set_pixel(x, y, Color(total / 16.0, 0.0, 0.0))
+	var percentiles := _height_percentiles(blurred, 0)
+	var padded := Image.create(width + 4, width + 4, false, Image.FORMAT_RF)
+	for y in padded.get_height():
+		for x in padded.get_width():
+			var value := blurred.get_pixel(posmod(x - 2, width), posmod(y - 2, width)).r
+			var cushion := _smoothstep(percentiles.low, percentiles.high, value)
+			padded.set_pixel(x, y, Color(cushion, 0.0, 0.0))
+	var padding := 2 * OUTPUT_SIZE / width
+	padded.resize(OUTPUT_SIZE + 2 * padding, OUTPUT_SIZE + 2 * padding, Image.INTERPOLATE_CUBIC)
+	return padded.get_region(Rect2i(padding, padding, OUTPUT_SIZE, OUTPUT_SIZE))
 
 
 func _smoothstep(edge_low: float, edge_high: float, value: float) -> float:

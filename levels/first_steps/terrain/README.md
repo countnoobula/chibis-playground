@@ -37,7 +37,9 @@ The source maps are packed into `materials/*_albedo_height.png` and `materials/*
 
 ## Local grass and dirt relief
 
-On the First Steps Valley root, **Relief Enabled** toggles surface displacement and its height-dependent shading and **Relief Tessellation Level** controls nearby mesh density (desktop default 6, finest vertex spacing 1.56 cm). The valley material uses displacement scale 0.42. Meadow Grass uses the cream flower paint as its relief mask. Warm Path uses the blue channel of its surface map for rounded stone tops and recessed grout. The woodland texture packer bakes both masks. The effect follows Chibi, stays at full strength within 3 m, and fades out by 6 m. Creek Earth and Mossy Stone use flat displacement. Ground contact and Scene Builder placement use the sculpted terrain. Android and iOS use the base mesh pending device profiling.
+On the First Steps Valley root, **Relief Enabled** toggles surface displacement and its height-dependent shading and **Relief Tessellation Level** controls nearby mesh density (desktop default 6, finest vertex spacing 1.56 cm). The valley material uses displacement scale 0.42. Meadow Grass uses the cream flower paint as its relief mask. Warm Path uses the blue channel of its surface map for rounded stone tops and recessed grout. Mossy Stone uses a softened boulder-moss height mask for rounded cushions up to about 10 cm. Chibi's planted soles press the moss down to the sculpted terrain. Once each foot lifts, its impression holds briefly and recovers over about 2.6 seconds. Creek Earth uses flat displacement.
+
+The woodland texture packer bakes the relief masks. Pass `-- --moss-only` to repack only the Mossy Stone texture set. The relief follows Chibi, stays at full strength within 3 m, and fades out by 6 m. Ground contact and Scene Builder placement use the sculpted terrain. Android and iOS use the base mesh and shaded impressions pending device profiling.
 
 ## Regenerating the first sculpt
 

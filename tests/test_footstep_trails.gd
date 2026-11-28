@@ -18,6 +18,8 @@ func _run() -> void:
 		return
 	await _ticks(16)
 	await _check_valley(fallback)
+	if not fallback:
+		await _check_moss()
 	if not fallback and await _launch_from_atlas(&"rooftop_gym", ROOFTOP_GYM_SCENE):
 		await _ticks(16)
 		await _check_roof()
@@ -114,6 +116,184 @@ func _check_valley(fallback: bool) -> void:
 	player.chibi_input.set_touch_move(Vector2.ZERO)
 	player.reset_for_respawn(start)
 	_check(int(trail.get("_count")) == 0, "Valley respawn immediately clears the trail")
+
+
+func _check_moss() -> void:
+	var player := current_scene.get_node("ChibiRunner") as ParkourController
+	var terrain := current_scene.get_node("CreekTerrain") as Terrain3D
+	var trail := current_scene.get_node("ValleyFootsteps/FootprintTrail")
+	var start := Vector3(-10.3, 0.0, -9.6)
+	start.y = terrain.data.get_surface_height(start) + 0.06
+	player.reset_for_respawn(start)
+	player.chibi_input.set_touch_mode(true)
+	await _ticks(18)
+	_set_world_move(player.chibi_input, player.camera_ctrl, Vector3.RIGHT)
+	await _ticks(23)
+	var walking_index := _find_moss_stamp(trail, Vector2.INF, false)
+	_check(walking_index >= 0, "Walking across an existing Mossy Stone patch compresses the painted surface")
+	await _capture_frame("moss_walking")
+	player.chibi_input.set_touch_move(Vector2.ZERO)
+	await _ticks(30)
+	var held_index := _find_moss_stamp(trail, Vector2.INF, true)
+	_check(held_index >= 0, "Stopping on moss keeps a loaded sole compressed")
+	if held_index < 0:
+		return
+	var poses: PackedVector4Array = trail.get("_poses")
+	var pose := poses[held_index]
+	var point := Vector3(pose.x, 0.0, pose.y)
+	point.y = terrain.data.get_surface_height(point)
+	# Outlast a print's recovery time while the sole is still planted.
+	await _ticks(165)
+	held_index = _find_moss_stamp(trail, Vector2(pose.x, pose.y), true)
+	_check(held_index >= 0, "Compression stays under a stationary sole for more than 2.6 seconds")
+	var camera: Camera3D
+	if DisplayServer.get_name() != "headless" and not _capture_dir.is_empty():
+		camera = Camera3D.new()
+		camera.fov = 44.0
+		camera.near = 0.025
+		current_scene.add_child(camera)
+		camera.position = point + Vector3(0.82, 0.41, 0.55)
+		camera.look_at(point + Vector3.UP * 0.03)
+		camera.make_current()
+		await _capture_frame("moss_loaded")
+		await _measure_moss(terrain, player, point)
+	_set_world_move(player.chibi_input, player.camera_ctrl, Vector3.RIGHT)
+	await _ticks(13)
+	var released := _find_moss_stamp(trail, Vector2(pose.x, pose.y), false)
+	var styles: PackedVector4Array = trail.get("_styles")
+	var held: PackedByteArray = trail.get("_held")
+	_check(released >= 0 and held[released] == 0 and is_equal_approx(styles[released].x, 1.0),
+		"The impression holds briefly after Chibi takes her weight off")
+	player.chibi_input.set_touch_move(Vector2.ZERO)
+	await _capture_frame("moss_released")
+	await _ticks(49)
+	released = _find_moss_stamp(trail, Vector2(pose.x, pose.y), false)
+	styles = trail.get("_styles")
+	_check(released >= 0 and styles[released].x < 0.99 and styles[released].x > 0.0,
+		"The released sole impression gradually springs back")
+	await _capture_frame("moss_rebounding")
+	await _ticks(125)
+	_check(_find_moss_stamp(trail, Vector2(pose.x, pose.y), false) < 0, "The unloaded impression fully recovers")
+	await _capture_frame("moss_recovered")
+	if camera != null:
+		camera.queue_free()
+
+
+func _find_moss_stamp(trail: Node, point: Vector2, require_held: bool) -> int:
+	var styles: PackedVector4Array = trail.get("_styles")
+	var poses: PackedVector4Array = trail.get("_poses")
+	var held: PackedByteArray = trail.get("_held")
+	for i in range(int(trail.get("_count")) - 1, -1, -1):
+		if styles[i].w == 2.0 and (not require_held or held[i] != 0) \
+				and (not point.is_finite() or Vector2(poses[i].x, poses[i].y).distance_to(point) < 0.04):
+			return i
+	return -1
+
+
+func _measure_moss(terrain: Terrain3D, player: ParkourController, point: Vector3) -> void:
+	var material := terrain.material
+	var shader := material.shader_override
+	var original := shader.code
+	const PROJECTION := "\tVERTEX = (VIEW_MATRIX * vec4(v_vertex + displacement, 1.0)).xyz;"
+	var probe := original.replace("render_mode ", "render_mode unshaded, fog_disabled, ")
+	probe = probe.replace("void vertex() {", "varying float moss_probe_height;\nvoid vertex() {")
+	probe = probe.replace(PROJECTION, "\tmoss_probe_height = displacement.y;\n" + PROJECTION)
+	probe = probe.insert(probe.rfind("}"),
+		"\n\tALBEDO = vec3(clamp(0.5 + moss_probe_height * 4.0, 0.0, 1.0));\n\tEMISSION = vec3(0.0);\n")
+	paused = true
+	player.visual_pivot.hide()
+	var viewport := SubViewport.new()
+	viewport.world_3d = root.world_3d
+	viewport.size = Vector2i(81, 81)
+	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	root.add_child(viewport)
+	var camera := Camera3D.new()
+	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
+	camera.size = 1.16
+	camera.near = 0.40
+	camera.far = 1.2
+	camera.environment = Environment.new()
+	viewport.add_child(camera)
+	camera.position = point + Vector3.UP * 0.8
+	camera.look_at(point, Vector3.FORWARD)
+	camera.make_current()
+	shader.code = probe
+	var buffer_rid := material.get_buffer_material_rid()
+	var displacement_viewport := terrain.get_node("DBufferViewport") as SubViewport
+	var trail := current_scene.get_node("ValleyFootsteps/FootprintTrail")
+	var receiver := trail.get_parent()
+	receiver.call("_apply_footprints", trail.get("_count"), trail.get("_poses"), trail.get("_styles"))
+	await RenderingServer.frame_post_draw
+	await RenderingServer.frame_post_draw
+	var pressed := _moss_probe_height(viewport.get_texture().get_image(), 40, 40)
+	var half_styles: PackedVector4Array = trail.get("_styles").duplicate()
+	for i in int(trail.get("_count")):
+		if half_styles[i].w == 2.0:
+			half_styles[i].x *= 0.5
+	RenderingServer.material_set_param(buffer_rid, &"footprint_style", half_styles)
+	displacement_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+	await RenderingServer.frame_post_draw
+	await RenderingServer.frame_post_draw
+	var rebounding := _moss_probe_height(viewport.get_texture().get_image(), 40, 40)
+	RenderingServer.material_set_param(buffer_rid, &"footprint_count", 0)
+	displacement_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+	await RenderingServer.frame_post_draw
+	await RenderingServer.frame_post_draw
+	var image := viewport.get_texture().get_image()
+	var lifted := _moss_probe_height(image, 40, 40)
+	var peak := 0.0
+	for y in range(10, 71):
+		for x in range(10, 71):
+			peak = maxf(peak, _moss_probe_height(image, x, y))
+	shader.code = original
+	RenderingServer.material_set_param(material.get_material_rid(), &"footprint_count", 0)
+	await RenderingServer.frame_post_draw
+	await _capture_frame("moss_before")
+	shader.code = probe
+	await _check_moss_paint_edge(terrain, viewport, camera, displacement_viewport)
+	shader.code = original
+	receiver.call("_apply_footprints", trail.get("_count"), trail.get("_poses"), trail.get("_styles"))
+	viewport.queue_free()
+	player.visual_pivot.show()
+	paused = false
+	_check(peak >= 0.085 and peak <= 0.110, "Moss crests reach %.1f cm above the sculpted ground" % (peak * 100.0))
+	_check(lifted > 0.018 and absf(pressed) <= 0.009,
+		"Moss under the sole compresses from %.1f cm to %.1f cm above the sculpted ground" % [lifted * 100.0, pressed * 100.0])
+	_check(absf(rebounding - (pressed + lifted) * 0.5) <= 0.008,
+		"At half pressure the rendered moss returns to %.1f cm" % (rebounding * 100.0))
+	_check(is_equal_approx(point.y, terrain.data.get_surface_height(point)), "Foot compression leaves the terrain surface height intact")
+
+
+func _moss_probe_height(image: Image, x: int, y: int) -> float:
+	return (image.get_pixel(x, y).srgb_to_linear().r - 0.5) / 4.0
+
+
+func _check_moss_paint_edge(terrain: Terrain3D, viewport: SubViewport, camera: Camera3D,
+		displacement_viewport: SubViewport) -> void:
+	var buffer_rid := terrain.material.get_buffer_material_rid()
+	var lift_setting: Variant = RenderingServer.material_get_param(buffer_rid, &"moss_lift_meters")
+	var lift := PackedFloat32Array()
+	# Cross the existing paint boundary at Z = -9.6, from the full patch
+	# through the fade and into adjacent paint.
+	camera.size = 0.20
+	for x: float in [-8.4, -6.65, -4.8]:
+		var point := Vector3(x, 0.0, -9.6)
+		point.y = terrain.data.get_surface_height(point)
+		camera.position = point + Vector3.UP * 0.8
+		RenderingServer.material_set_param(buffer_rid, &"moss_lift_meters", lift_setting)
+		displacement_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+		await RenderingServer.frame_post_draw
+		await RenderingServer.frame_post_draw
+		var raised := _moss_probe_height(viewport.get_texture().get_image(), 40, 40)
+		RenderingServer.material_set_param(buffer_rid, &"moss_lift_meters", 0.0)
+		displacement_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+		await RenderingServer.frame_post_draw
+		await RenderingServer.frame_post_draw
+		lift.append(raised - _moss_probe_height(viewport.get_texture().get_image(), 40, 40))
+	RenderingServer.material_set_param(buffer_rid, &"moss_lift_meters", lift_setting)
+	_check(lift[0] > 0.03 and lift[1] > 0.004 and lift[1] < lift[0] and absf(lift[2]) < 0.005,
+		"Moss relief tapers across full, partial and absent paint (%.1f, %.1f, %.1f cm)" %
+		[lift[0] * 100.0, lift[1] * 100.0, lift[2] * 100.0])
 
 
 func _check_roof() -> void:
