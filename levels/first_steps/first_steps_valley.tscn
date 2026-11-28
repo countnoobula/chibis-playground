@@ -31,6 +31,8 @@
 [ext_resource type="PackedScene" uid="uid://opacde6pig3x" path="res://assets/environment/woodland/mound_variants/olive_cushion.glb" id="mound_olive_cushion"]
 [ext_resource type="PackedScene" uid="uid://w25cs5ytwrv1" path="res://assets/environment/woodland/mound_variants/creek_bank_mat.glb" id="mound_creek_bank_mat"]
 [ext_resource type="PackedScene" path="res://features/water/water_body_3d.tscn" id="28_water_body"]
+[ext_resource type="Script" uid="uid://5whsjyvhmga2" path="res://features/water/river/river_placement_3d.gd" id="river_placement"]
+[ext_resource type="Script" uid="uid://bywhyop6s7thq" path="res://features/water/river/river_section_3d.gd" id="river_section"]
 [ext_resource type="PackedScene" path="res://levels/first_steps/dry_crossing.tscn" id="29_dry_crossing"]
 [ext_resource type="PackedScene" path="res://levels/first_steps/ambient_breeze.tscn" id="30_ambient_breeze"]
 [ext_resource type="PackedScene" path="res://levels/first_steps/root_ledges.tscn" id="31_root_ledges"]
@@ -106,6 +108,52 @@ directional_shadow_max_distance = 82.0
 position = Vector3(-8, 1.1, -18)
 outline = PackedVector2Array(-15, 8, -11, 8, -7, 7, -5, 4, -2, 5, 2, 4, 6, 2, 10, 1, 14, 1, 15, -1, 13, -4, 9, -6, 4, -6, -2, -5, -9, -5, -15, -3, -18, 0, -19, 4)
 max_depth = 3.8
+
+[node name="SoutheastRiverPreview" type="Node3D" parent="." unique_id=907198627]
+script = ExtResource("river_placement")
+terrain_path = NodePath("../CreekTerrain")
+
+[node name="CreekJoin" type="Node3D" parent="SoutheastRiverPreview" unique_id=1171942481]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.4, 1.1, -22.35)
+script = ExtResource("river_section")
+left_width = 3.56
+right_width = 2.09
+speed = 0.25
+
+[node name="UpperReach" type="Node3D" parent="SoutheastRiverPreview" unique_id=529682935]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6.8, 1.02, -23.3)
+script = ExtResource("river_section")
+left_width = 3.34
+right_width = 3.73
+speed = 0.55
+
+[node name="ChannelBend" type="Node3D" parent="SoutheastRiverPreview" unique_id=1432465936]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 9.4, 0.94, -24.2)
+script = ExtResource("river_section")
+left_width = 3.22
+right_width = 3.69
+speed = 0.78
+
+[node name="LowerReach" type="Node3D" parent="SoutheastRiverPreview" unique_id=972057652]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12, 0.85, -25)
+script = ExtResource("river_section")
+left_width = 3.31
+right_width = 3.31
+speed = 0.8
+
+[node name="ApproachToExit" type="Node3D" parent="SoutheastRiverPreview" unique_id=1236549913]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14.4, 0.77, -27.15)
+script = ExtResource("river_section")
+left_width = 2.98
+right_width = 3.08
+speed = 0.55
+
+[node name="DownstreamExit" type="Node3D" parent="SoutheastRiverPreview" unique_id=1373398123]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 16.5, 0.69, -29.05)
+script = ExtResource("river_section")
+left_width = 2.73
+right_width = 2.83
+speed = 0.12
 
 [node name="DryCrossing" parent="." instance=ExtResource("29_dry_crossing")]
 

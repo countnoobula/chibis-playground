@@ -29,7 +29,7 @@ window/stretch/aspect="expand"
 
 [editor_plugins]
 
-enabled=PackedStringArray("res://addons/godot_state_charts/plugin.cfg", "res://addons/phantom_camera/plugin.cfg", "res://addons/virtual_joystick/plugin.cfg", "res://addons/terrain_3d/plugin.cfg", "res://addons/scene_builder/plugin.cfg")
+enabled=PackedStringArray("res://addons/godot_state_charts/plugin.cfg", "res://addons/phantom_camera/plugin.cfg", "res://addons/virtual_joystick/plugin.cfg", "res://addons/terrain_3d/plugin.cfg", "res://addons/scene_builder/plugin.cfg", "res://addons/chibi_river/plugin.cfg")
 
 [input]
 

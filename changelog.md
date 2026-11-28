@@ -2,6 +2,36 @@
 
 ## In progress
 
+### First Steps Valley · Terrain3D river placement and current
+
+**Owner** Codex · **Current checkpoint** 2 of 3, approved for implementation · **Current tasks** 0 of 4 · **Approved checkpoints** 1 of 3
+
+#### 1. [Terrain3D placement](changelog/2026-11-28-first-steps-river-01-placement.md)
+
+- [x] Sample the valley terrain and identify the reach, join, and downstream exit.
+- [x] Build Terrain3D viewport placement and refit.
+- [x] Save an editable path and generate its editor surface and handles.
+- [x] Verify placement, edits, undo, and save/reopen. Present the reach for review.
+
+**Player-visible check.** The proposed water follows the valley channel and its entry and exit are readable in the editor. User approved 2026-11-28.
+
+#### 2. [Downhill reach and swimmable current](changelog/2026-11-28-first-steps-river-02-current.md)
+
+- [ ] Generate the runtime surface and water queries from the approved path.
+- [ ] Update water lookup, swimming, camera, and effects for a spatial waterline.
+- [ ] Tune downstream drift, steering, and bank exits.
+- [ ] Verify the playable river, existing water flows, and export. Stop for review.
+
+**Player-visible check.** Chibi drifts downhill, can steer and swim against the gentle current, and can leave at the downstream bank.
+
+#### 3. [Shoreline waves and obstacle foam](changelog/2026-11-28-first-steps-river-03-shoreline.md)
+
+- [ ] Add and tune animated shoreline waves.
+- [ ] Add obstacle contact foam and downstream wakes.
+- [ ] Verify from matched views and record Forward Mobile frame timings. Stop for review.
+
+**Player-visible check.** Waves read along the banks and foam trails downstream from fixed creek rocks.
+
 ### Other active work
 
 
