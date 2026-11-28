@@ -4,6 +4,7 @@ shader_type spatial;
 render_mode blend_mix, depth_draw_always, cull_back, diffuse_lambert_wrap, specular_disabled;
 
 uniform sampler2D chibi_scarf_print : source_color, filter_linear_mipmap, repeat_disable;
+uniform bool rotate_print = false;
 uniform sampler2D chibi_scarf_weave : source_color, filter_linear, repeat_disable;
 uniform vec4 peach_cloth : source_color = vec4(0.94, 0.65, 0.56, 1.0);
 uniform vec4 cream_hem : source_color = vec4(0.98, 0.86, 0.75, 1.0);
@@ -99,7 +100,7 @@ void fragment() {
 	float hem = texture(chibi_scarf_weave, vec2(clamp(UV.x, 0.0, 1.0), 0.5)).g;
 	vec3 fabric = mix(peach_cloth.rgb, cream_hem.rgb, smoothstep(0.17, 0.43, hem));
 	vec2 print_uv = (UV - vec2(0.306, 0.30)) * vec2(2.577, 1.90);
-	vec4 print_mark = texture(chibi_scarf_print, print_uv);
+	vec4 print_mark = texture(chibi_scarf_print, rotate_print ? vec2(1.0) - print_uv : print_uv);
 	float in_print = step(0.0, print_uv.x) * step(print_uv.x, 1.0)
 		* step(0.0, print_uv.y) * step(print_uv.y, 1.0);
 	fabric = mix(fabric, print_mark.rgb, print_mark.a * in_print * 0.88);

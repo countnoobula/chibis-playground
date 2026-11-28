@@ -43,6 +43,8 @@ Add each active target here with its owner, status, and a short description. Che
 
 ## Completed work
 
+- Fixed the right-page Gear artwork seam and added interactive scarf, glide, and underwater equipment previews on desktop and touch. [Gear artwork verification](changelog/2026-11-28-gear-page-line.md) · [Gear preview verification](changelog/2026-11-28-gear-preview.md)
+
 - **Strawberry loading trail · 2026-11-28** · User-approved. The strawberry follows Atlas loading progress and leaves fairy dust, red fabric, and gold stitching. Desktop and landscape-touch launch flows and all 370 gameplay checks passed in isolation. [Plan and verification record](changelog/2026-11-28-strawberry-loading.md)
 
 - **Quit to Main Menu · 2026-11-28** · User-approved. Pause Options returns to the title. Desktop and landscape-touch flows passed, along with all 370 gameplay checks. [Plan and verification record](changelog/2026-11-28-quit-to-main-menu.md)

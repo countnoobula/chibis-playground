@@ -32,10 +32,10 @@ const DESKTOP_STAMP_FILLED := "res://ui/menu/art/pause_journal/journal_stamp_fil
 const DESKTOP_STAMP_EMPTY := "res://ui/menu/art/pause_journal/journal_stamp_empty_desktop.png"
 const MOBILE_STAMP_FILLED := "res://ui/menu/art/pause_journal/journal_stamp_filled_mobile.png"
 const MOBILE_STAMP_EMPTY := "res://ui/menu/art/pause_journal/journal_stamp_empty_mobile.png"
-const GEAR_TITLES := ["Peach Scarf", "Dive Goggles", "Lantern"]
+const GEAR_TITLES := ["Peach Scarf", "Underwater Snorkel", "Lantern"]
 const GEAR_DESCRIPTIONS := [
 	"Glide while falling.",
-	"Automatically deploys while Chibi swims.",
+	"Breathe underwater while swimming.",
 	"Bring the lantern to Pip.",
 ]
 
@@ -71,6 +71,7 @@ var _scarf_icon_preview: Control
 var _gear_details_title: Label
 var _gear_details_body: Label
 var _selected_gear := 0
+var _show_glide_preview := false
 var _gear_buttons: Array[Button] = []
 var _gear_selection: Panel
 var _show_keyboard_focus := false
@@ -189,7 +190,6 @@ func _build_gear_page() -> void:
 	_gear_overlay = _new_overlay("GearContent")
 	_gear_preview = SCARF_PREVIEW_SCRIPT.new() as Control
 	_gear_preview.name = "ScarfPreview"
-	_gear_preview.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_gear_overlay.add_child(_gear_preview)
 
 	_scarf_icon_preview = SCARF_ICON_PREVIEW_SCRIPT.new() as Control
@@ -204,7 +204,7 @@ func _build_gear_page() -> void:
 	var scarf_button := _new_button("ScarfItemButton", _gear_overlay, "Preview Peach Scarf")
 	scarf_button.pressed.connect(_select_gear.bind(0))
 	_gear_buttons.append(scarf_button)
-	var dive_button := _new_button("DiveGearItemButton", _gear_overlay, "Preview dive goggles")
+	var dive_button := _new_button("DiveGearItemButton", _gear_overlay, "Preview underwater snorkel")
 	dive_button.pressed.connect(_select_gear.bind(1))
 	_gear_buttons.append(dive_button)
 	var lantern_button := _new_button("LanternItemButton", _gear_overlay, "Preview petal lantern")
@@ -483,15 +483,15 @@ func _layout_controls() -> void:
 		overlay.size = design_size
 
 	if _mobile:
-		_gear_preview.position = Vector2(449.0, 52.0)
-		_gear_preview.size = Vector2(219.0, 340.0)
+		_gear_preview.position = Vector2(518.0, 60.0)
+		_gear_preview.size = Vector2(274.0, 246.0)
 		_scarf_icon_preview.position = Vector2(151.0, 94.0)
 		_scarf_icon_preview.size = Vector2(130.0, 126.0)
-		_gear_details_title.position = Vector2(665.0, 106.0)
-		_gear_details_title.size = Vector2(172.0, 43.0)
+		_gear_details_title.position = Vector2(520.0, 299.0)
+		_gear_details_title.size = Vector2(270.0, 34.0)
 		_gear_details_title.add_theme_font_size_override("font_size", 21)
-		_gear_details_body.position = Vector2(665.0, 151.0)
-		_gear_details_body.size = Vector2(172.0, 92.0)
+		_gear_details_body.position = Vector2(520.0, 329.0)
+		_gear_details_body.size = Vector2(270.0, 50.0)
 		_gear_details_body.add_theme_font_size_override("font_size", 16)
 		_berry_count_label.position = Vector2(130.0, 124.0)
 		_berry_count_label.size = Vector2(321.0, 35.0)
@@ -509,14 +509,14 @@ func _layout_controls() -> void:
 		_map_title_label.size = Vector2(586.0, 38.0)
 		_map_title_label.add_theme_font_size_override("font_size", 16)
 	else:
-		_gear_preview.position = Vector2(738.0, 101.0)
-		_gear_preview.size = Vector2(382.0, 354.0)
+		_gear_preview.position = Vector2(671.0, 107.0)
+		_gear_preview.size = Vector2(404.0, 350.0)
 		_scarf_icon_preview.position = Vector2(201.0, 263.0)
 		_scarf_icon_preview.size = Vector2(180.0, 152.0)
-		_gear_details_title.position = Vector2(748.0, 462.0)
+		_gear_details_title.position = Vector2(715.0, 462.0)
 		_gear_details_title.size = Vector2(316.0, 38.0)
 		_gear_details_title.add_theme_font_size_override("font_size", 27)
-		_gear_details_body.position = Vector2(750.0, 503.0)
+		_gear_details_body.position = Vector2(715.0, 503.0)
 		_gear_details_body.size = Vector2(314.0, 67.0)
 		_gear_details_body.add_theme_font_size_override("font_size", 19)
 		_berry_count_label.position = Vector2(164.0, 260.0)
@@ -700,11 +700,12 @@ func _update_gear_details() -> void:
 	_gear_details_title.text = GEAR_TITLES[_selected_gear]
 	_gear_details_body.text = GEAR_DESCRIPTIONS[_selected_gear]
 	if _gear_preview != null and _gear_preview.has_method("set_selected_item"):
-		_gear_preview.call("set_selected_item", _selected_gear)
+		_gear_preview.call("set_selected_item", _selected_gear, _show_glide_preview)
 
 
 func _select_gear(index: int) -> void:
 	_selected_gear = clampi(index, 0, 2)
+	_show_glide_preview = _selected_gear == 0
 	_update_gear_details()
 
 

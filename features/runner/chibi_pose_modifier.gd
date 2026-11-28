@@ -126,6 +126,8 @@ var parkour_state: String = "Locomotion"
 var runner_body: ParkourController = null
 var dive_gear: ChibiDiveGear
 var scarf_glider: ChibiScarfGlider
+var scarf_preview_model: Node3D
+var scarf_preview_gliding := false
 var _scarf_pose_blend := 0.0
 var _scarf_pose_open := 0.0
 var _scarf_body_weight := 0.0
@@ -1180,6 +1182,9 @@ func _process_modification_with_delta(_delta: float) -> void:
 	var skel := get_skeleton()
 	if skel == null or not _bones_ready:
 		return
+	if scarf_preview_model != null:
+		_apply_scarf_preview(skel, _delta)
+		return
 	_advance_wind_pose(_delta)
 
 	if dive_gear != null and runner_body != null:
@@ -1469,6 +1474,25 @@ func _apply_wind_recoil_leg_pose(skel: Skeleton3D) -> void:
 	)
 
 
+func _apply_scarf_preview(skel: Skeleton3D, delta: float) -> void:
+	if not scarf_preview_gliding:
+		scarf_glider.update_pose(&"stowed", 0.0, 0.0, 0.0, delta)
+		return
+	var airflow := Vector3(0.0, -2.0, -4.4)
+	_scarf_motion_phase = fposmod(_scarf_motion_phase + delta * 2.1, TAU)
+	var bank := sin(_scarf_motion_phase * 0.5) * 0.18
+	_apply_scarf_glide_body_pose(skel, 1.0, bank, airflow, 1.0, false)
+	_apply_scarf_hand_ik(skel, 1.0, 1.0, &"glide", 1.0, 0.0, bank)
+	scarf_glider.update_pose(&"glide", 1.0, 0.0, bank, delta, airflow)
+	scarf_glider.update_hand_pins()
+
+
+func _scarf_actor_transform() -> Transform3D:
+	if scarf_preview_model != null:
+		return scarf_preview_model.global_transform.rotated_local(Vector3.UP, PI)
+	return runner_body.global_transform
+
+
 func _apply_scarf_glide_pose(skel: Skeleton3D, delta: float) -> void:
 	if scarf_glider == null:
 		return
@@ -1611,7 +1635,8 @@ func _apply_scarf_hand_ik(
 	phase: StringName, progress: float, stow_open: float, bank: float
 ) -> void:
 	var skeleton_world := skel.global_transform
-	var actor_basis := runner_body.global_transform.basis.orthonormalized()
+	var actor_transform := _scarf_actor_transform()
+	var actor_basis := actor_transform.basis.orthonormalized()
 	var actor_forward := -actor_basis.z.normalized()
 	var skeleton_inverse := skeleton_world.affine_inverse()
 	for side in 2:
@@ -1631,7 +1656,7 @@ func _apply_scarf_hand_ik(
 		var upper := skeleton_world * skel.get_bone_global_pose(arm.bones[0])
 		var elbow := skeleton_world * skel.get_bone_global_pose(arm.bones[1])
 		var wrist := skeleton_world * skel.get_bone_global_pose(arm.bones[2])
-		var shoulder_side := (actor_basis.inverse() * (upper.origin - runner_body.global_position)).x
+		var shoulder_side := (actor_basis.inverse() * (upper.origin - actor_transform.origin)).x
 		var side_sign := signf(shoulder_side)
 		if is_zero_approx(side_sign):
 			side_sign = 1.0 if side == 0 else -1.0
@@ -1646,7 +1671,7 @@ func _apply_scarf_hand_ik(
 		var forward := lerpf(0.035, 0.105, hand_open)
 		# A bank lets the outside hand float a little higher while the inside hand follows.
 		height -= side_sign * bank * 0.024 * hand_open
-		var target := runner_body.global_position \
+		var target := actor_transform.origin \
 			+ actor_basis.x * (side_sign * lateral) \
 			+ actor_basis.y * height \
 			+ actor_forward * forward
@@ -1681,9 +1706,10 @@ func _apply_scarf_glide_body_pose(
 	skel: Skeleton3D, weight: float, bank: float, local_velocity: Vector3,
 	leg_weight: float, touchdown: bool
 ) -> void:
-	if runner_body == null:
+	if runner_body == null and scarf_preview_model == null:
 		return
-	var actor_basis := runner_body.global_transform.basis.orthonormalized()
+	var actor_transform := _scarf_actor_transform()
+	var actor_basis := actor_transform.basis.orthonormalized()
 	var actor_forward := -actor_basis.z
 	var skeleton_world := skel.global_transform
 	var skeleton_inverse := skeleton_world.affine_inverse()

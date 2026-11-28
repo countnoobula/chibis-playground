@@ -6,18 +6,26 @@ extends Control
 
 const CHIBI_MODEL: PackedScene = preload("res://assets/characters/chibi_runner.glb")
 const IDLE_ANIMATION: StringName = &"Anim_Chibi_Idle"
+const SWIM_ANIMATION: StringName = &"Anim_Chibi_Swim"
 const DIVE_GEAR_SCRIPT: Script = preload("res://features/runner/chibi_dive_gear.gd")
 
 const PREVIEW_MARGIN := 1.24
 const MIN_PREVIEW_SIZE := Vector2(140.0, 190.0)
 const CAMERA_FOV_DEGREES := 34.0
 const MODEL_YAW_DEGREES := -8.0
+const SWIM_YAW_OFFSET := -52.0
 
 var _preview_container: SubViewportContainer
 var _preview_viewport: SubViewport
 var _preview_camera: Camera3D
 var _chibi_model: Node3D
-var _dive_gear: Node3D
+var _dive_gear: ChibiDiveGear
+var _animation_player: AnimationPlayer
+var _glide_pose: ChibiPoseModifier
+var _gliding := false
+var _shadow: GradientTexture2D
+var _dragging := false
+var _touch_index := -1
 var _lantern_attachment: BoneAttachment3D
 var _lantern_preview: Node3D
 var _selected_item := 0
@@ -27,8 +35,9 @@ var _model_center_y := 0.62
 
 
 func _ready() -> void:
-	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mouse_filter = Control.MOUSE_FILTER_STOP
 	custom_minimum_size = MIN_PREVIEW_SIZE
+	_create_shadow()
 	_create_preview_viewport()
 	_create_preview_world()
 	_create_chibi()
@@ -125,7 +134,7 @@ func _create_chibi() -> void:
 
 	var skeleton := _find_skeleton(_chibi_model)
 	if skeleton != null:
-		var dive_gear := DIVE_GEAR_SCRIPT.new() as Node3D
+		var dive_gear := DIVE_GEAR_SCRIPT.new() as ChibiDiveGear
 		if dive_gear != null and bool(dive_gear.call("attach_to", skeleton)):
 			_dive_gear = dive_gear
 		else:
@@ -133,23 +142,45 @@ func _create_chibi() -> void:
 				dive_gear.free()
 			push_warning("The journal Chibi preview could not attach its gameplay dive goggles.")
 		_create_lantern_preview(skeleton)
+		_create_glide_preview(skeleton, mesh)
 	else:
 		push_warning("The journal Chibi preview model has no skeleton for gear attachments.")
 
-	var animation_player := _find_animation_player(_chibi_model)
-	if animation_player != null and animation_player.has_animation(IDLE_ANIMATION):
-		animation_player.speed_scale = 0.58
-		animation_player.play(IDLE_ANIMATION)
-	else:
-		push_warning("The Chibi runner model has no idle animation for the journal preview.")
-	set_selected_item(_selected_item)
+	_animation_player = _find_animation_player(_chibi_model)
+
+
+func _create_glide_preview(skeleton: Skeleton3D, mesh: MeshInstance3D) -> void:
+	var glider := ChibiScarfGlider.new()
+	_chibi_model.add_child(glider)
+	if not glider.attach_to(_chibi_model, skeleton, mesh):
+		glider.queue_free()
+		return
+	_glide_pose = ChibiPoseModifier.new()
+	_glide_pose.scarf_glider = glider
+	_glide_pose.scarf_preview_model = _chibi_model
+	skeleton.add_child(_glide_pose)
 
 
 ## Show the selected gameplay gear on the same runner model used in the game.
-func set_selected_item(item_index: int) -> void:
+func set_selected_item(item_index: int, glide_requested: bool = false) -> void:
+	_gliding = glide_requested and item_index == 0 and _glide_pose != null
+	if _glide_pose != null:
+		_glide_pose.scarf_preview_gliding = _gliding
+	var was_swimming := _selected_item == 1
 	_selected_item = clampi(item_index, 0, 2)
+	var is_swimming := _selected_item == 1
+	if _chibi_model != null and was_swimming != is_swimming:
+		_chibi_model.rotation_degrees.y += SWIM_YAW_OFFSET if is_swimming else -SWIM_YAW_OFFSET
 	if _dive_gear != null:
-		_dive_gear.visible = _selected_item == 1
+		if _selected_item == 1:
+			_dive_gear.advance(1.0, "PoolSwim", 1.0)
+		else:
+			_dive_gear.reset()
+	if _animation_player != null:
+		var clip := SWIM_ANIMATION if _selected_item == 1 else IDLE_ANIMATION
+		if _animation_player.has_animation(clip):
+			_animation_player.speed_scale = 0.85 if _selected_item == 1 else 0.58
+			_animation_player.play(clip, 0.18)
 	if _lantern_preview != null:
 		_lantern_preview.visible = _selected_item == 2
 	if _preview_viewport != null and _preview_viewport.size.x > 0:
@@ -173,20 +204,76 @@ func _fit_camera_to_preview(pixel_size: Vector2i) -> void:
 	var horizontal_half_angle := atan(tan(vertical_half_angle) * aspect)
 	var model_height := _model_height + (0.18 if _selected_item == 2 else 0.0)
 	var model_width := _model_width + (0.24 if _selected_item == 2 else 0.0)
+	if _gliding:
+		model_height += 0.78
+		model_width = maxf(model_width, 2.05)
 	var height_distance := model_height * PREVIEW_MARGIN / (2.0 * tan(vertical_half_angle))
 	var width_distance := model_width * PREVIEW_MARGIN / (2.0 * tan(horizontal_half_angle))
 	var distance := maxf(height_distance, width_distance)
-	var target := Vector3(0.0, _model_center_y, 0.0)
+	var lift := 0.17 if _selected_item == 1 else 0.0
+	if _gliding:
+		lift = 0.32
+	var target := Vector3(0.0, _model_center_y + lift, 0.0)
 	_preview_camera.position = target + Vector3(0.16, 0.035, distance)
 	_preview_camera.look_at(target, Vector3.UP)
+	queue_redraw()
 
 
 func _sync_render_mode() -> void:
+	if not is_visible_in_tree():
+		_dragging = false
+		_touch_index = -1
+		if _chibi_model != null:
+			_chibi_model.rotation_degrees.y = MODEL_YAW_DEGREES + (SWIM_YAW_OFFSET if _selected_item == 1 else 0.0)
 	if _preview_viewport == null:
 		return
 	_preview_viewport.render_target_update_mode = (
 		SubViewport.UPDATE_ALWAYS if is_visible_in_tree() else SubViewport.UPDATE_DISABLED
 	)
+
+
+func _create_shadow() -> void:
+	var ramp := Gradient.new()
+	ramp.colors = PackedColorArray([Color(0.29, 0.15, 0.10, 0.30), Color(0.29, 0.15, 0.10, 0.0)])
+	_shadow = GradientTexture2D.new()
+	_shadow.gradient = ramp
+	_shadow.fill = GradientTexture2D.FILL_RADIAL
+	_shadow.fill_from = Vector2(0.5, 0.5)
+	_shadow.fill_to = Vector2(1.0, 0.5)
+
+
+func _draw() -> void:
+	if _shadow == null or _preview_camera == null:
+		return
+	var foot := _preview_camera.unproject_position(Vector3.ZERO) + Vector2(0.0, size.y * 0.018)
+	var shadow_size := Vector2(0.28, 0.045) * size.y
+	if _selected_item == 1:
+		foot = Vector2(size.x * 0.5, size.y * 0.84)
+	draw_texture_rect(_shadow, Rect2(foot - shadow_size * 0.5, shadow_size), false)
+
+
+func _gui_input(event: InputEvent) -> void:
+	if event is InputEventScreenTouch:
+		if event.pressed and _touch_index == -1:
+			_touch_index = event.index
+		elif event.index == _touch_index:
+			_touch_index = -1
+		else:
+			return
+	elif event is InputEventScreenDrag and event.index == _touch_index:
+		_rotate_preview(event.relative.x)
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		_dragging = event.pressed
+	elif event is InputEventMouseMotion and _dragging and _touch_index == -1:
+		_rotate_preview(event.relative.x)
+	else:
+		return
+	accept_event()
+
+
+func _rotate_preview(horizontal_delta: float) -> void:
+	if _chibi_model != null:
+		_chibi_model.rotation_degrees.y = wrapf(_chibi_model.rotation_degrees.y + horizontal_delta * 0.65, -180.0, 180.0)
 
 
 func _find_mesh(node: Node) -> MeshInstance3D:
