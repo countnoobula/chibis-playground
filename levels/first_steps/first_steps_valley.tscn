@@ -112,6 +112,7 @@ max_depth = 3.8
 profile = ExtResource("river_effects_profile")
 river_placement_path = NodePath("../SoutheastRiverPreview")
 obstacle_foam_markers = Array[NodePath]([NodePath("../Dressing/Bend/WaterRocks/ExitBoundaryRock/FoamFootprint"), NodePath("../Dressing/Bend/WaterRocks/StreamBoulder/FoamFootprint")])
+surface_sun_path = NodePath("../Sun")
 
 [node name="SoutheastRiverPreview" type="Node3D" parent="." unique_id=907198627]
 script = ExtResource("river_placement")

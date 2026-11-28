@@ -32,7 +32,16 @@ class_name WaterProfile
 ## Shoreward wave travel speed in metres per second.
 @export_range(0.0, 1.5, 0.01) var shore_wave_speed: float = 0.24
 
+@export_group("Vertex waves")
+## Maximum visible displacement in metres. The physical waterline stays fixed.
+@export_range(0.0, 0.08, 0.001) var vertex_wave_amplitude: float = 0.0
+
+@export_group("Sun sparkles")
+@export_range(0.0, 1.0, 0.01) var sun_sparkle_strength: float = 0.0
+
 @export_group("Obstacle foam")
+## Adds a brighter contact rim with broken edges.
+@export_range(0.0, 1.0, 0.01) var foam_detail_strength: float = 0.0
 @export_range(0.0, 2.0, 0.01) var obstacle_foam_strength: float = 0.0
 ## Dimensionless attenuation along the authored downstream wake length.
 @export_range(0.0, 3.0, 0.01) var obstacle_foam_decay: float = 1.15

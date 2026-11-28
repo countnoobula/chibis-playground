@@ -5,6 +5,7 @@
 // Directions point downstream and are normalized by this include. Distances are in Godot units.
 uniform float obstacle_foam_strength : hint_range(0.0, 2.0) = 0.0;
 uniform float obstacle_foam_decay : hint_range(0.0, 3.0) = 1.15;
+uniform float foam_detail_strength : hint_range(0.0, 1.0) = 0.0;
 uniform vec4 obstacle_foam_markers[6];
 uniform vec4 obstacle_foam_flows[6];
 uniform int obstacle_foam_marker_count = 0;
@@ -29,7 +30,23 @@ float river_obstacle_foam(vec2 world_xz, float thickness, float shore_by_geometr
 	float contact = 1.0 - smoothstep(0.035, 0.22, max(thickness, 0.0));
 	float bank_fade = mix(0.72, 1.0, smoothstep(0.0, 0.62, clamp(shore_by_geometry, 0.0, 1.0)));
 	float contact_noise = river_obstacle_foam_breakup(world_xz, time_seconds, vec2(0.0), 0.0);
-	float foam = contact * bank_fade * contact_noise * 0.36;
+	float legacy_contact_foam = contact * bank_fade * contact_noise * 0.36;
+	float foam = legacy_contact_foam;
+	float detail_strength = clamp(foam_detail_strength, 0.0, 1.0);
+	if (detail_strength > 0.001) {
+		// Keep the waterline core thin and nearly continuous, then break the wider
+		// outer tail into soft patches using the same world-space breakup as before.
+		float contact_thickness = max(thickness, 0.0);
+		float core = 1.0 - smoothstep(0.015, 0.082, contact_thickness);
+		float tail_band = smoothstep(0.045, 0.09, contact_thickness) *
+			(1.0 - smoothstep(0.16, 0.34, contact_thickness));
+		float tail_patches = smoothstep(0.64, 0.92, contact_noise);
+		float detailed_contact_foam = bank_fade * max(
+			core * mix(0.94, 1.0, contact_noise),
+			tail_band * tail_patches * 0.52
+		);
+		foam = mix(legacy_contact_foam, detailed_contact_foam, detail_strength);
+	}
 
 	int marker_count = obstacle_foam_marker_count;
 	for (int i = 0; i < 6; i++) {

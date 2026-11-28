@@ -2,34 +2,14 @@
 
 ## In progress
 
-### First Steps Valley · Water shading
-
-**Owner** Codex · **Current checkpoint** 2 of 2, approved for implementation · **Approved checkpoints** 1 of 2
-
-#### 1. [Warm caustics, depth, and refraction](changelog/2026-11-29-water-shading-01-caustics-and-depth.md)
-
-- [x] Capture the original and current water look under comparable conditions.
-- [x] Bring forward the warm caustics and tune a subtle spectral fringe.
-- [x] Tune clear shallows, soft depth bands, and shallow refraction.
-- [x] Verify matched Forward Mobile views, gameplay, and frame timings. Stop for review.
-
-**Player-visible check.** Warm light moves on the shallow bed and rocks, and the water darkens into the channel while keeping the bed readable near shore. User approved 2026-11-29.
-
-#### 2. [Foam, vertex waves, and sun sparkles](changelog/2026-11-29-water-shading-02-foam-waves-and-sparkles.md)
-
-- [ ] Shape the foam at banks and rocks around the existing downstream wake.
-- [ ] Add gentle, continuous render waves across the bend and downhill reach.
-- [ ] Tune sparse directional sun sparkles.
-- [ ] Verify in motion and compare Forward Mobile frame timings. Stop for review.
-
-**Player-visible check.** Foam breaks into patches at the banks, the surface ripples across the join, and occasional glints catch the sun.
-
 ### Other active work
 
 
 Add each active target here with its owner, status, and a short description. Check the current project and reread this file before editing. Update your own entry and preserve edits from other agents. When work is verified, move it to the relevant section below with the date and the checks that ran.
 
 ## Completed work
+
+- **First Steps Valley water shading · 2026-11-29** · User-approved across both checkpoints. Warm caustics with a spectral fringe show through clearer shallows. Soft depth bands, refraction, broken foam, render waves, and sun sparkles follow the river profile. [Warm caustics, depth, and refraction](changelog/2026-11-29-water-shading-01-caustics-and-depth.md) · [Foam, vertex waves, and sun sparkles](changelog/2026-11-29-water-shading-02-foam-waves-and-sparkles.md)
 
 - **First Steps Forest Strawberry foliage · 2026-11-29** · User-approved. Rebuilt the large leaf blades on both Forest Strawberry Plants with rounded olive foliage and light veins. Preserved the fruit, blossoms, dew, stems, and saved placements. Verified the foliage shader and 227 Scene Builder checks. [Plan and verification record](changelog/2026-11-29-woodland-foliage-02-forest-strawberry-leaves.md)
 

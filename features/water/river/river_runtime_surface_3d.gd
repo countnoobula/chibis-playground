@@ -2,6 +2,7 @@ extends MeshInstance3D
 class_name RiverRuntimeSurface3D
 
 const RIVER_SECTION_SCRIPT: Script = preload("res://features/water/river/river_section_3d.gd")
+const WaterSurfaceMeshBuilder := preload("res://features/water/water_surface_mesh_builder.gd")
 const INVALID_TERRAIN_HEIGHT: float = 1.0e20
 const JOIN_SURFACE_BLEND_DISTANCE: float = 0.85
 const JOIN_CURRENT_BLEND_DISTANCE: float = 1.35
@@ -15,6 +16,7 @@ var _water_body: Node3D
 var _base_outline: PackedVector2Array = PackedVector2Array()
 var _fallback_depth: float = 1.2
 var _triangles: Array[Dictionary] = []
+var _mesh_triangles: Array[Dictionary] = []
 var _river_outline_local: PackedVector2Array = PackedVector2Array()
 var _river_outline_world_xz: PackedVector2Array = PackedVector2Array()
 
@@ -22,16 +24,21 @@ var _river_outline_world_xz: PackedVector2Array = PackedVector2Array()
 ## Rebuilds the visible strip and query triangles from the designer's sampled path.
 ## The flat body outline is clipped out, with the outside edge eased to the flat
 ## body's waterline so both surfaces meet on the same stable seam.
-func rebuild(placement: Node3D, water_body: Node3D, flat_outline: PackedVector2Array, fallback_depth: float) -> void:
+func rebuild(placement: Node3D, water_body: Node3D, flat_outline: PackedVector2Array,
+		fallback_depth: float, vertex_wave_amplitude: float = 0.0) -> void:
 	_placement = placement
 	_water_body = water_body
 	_base_outline = flat_outline.duplicate()
 	_fallback_depth = maxf(fallback_depth, 0.0)
 	_triangles.clear()
+	_mesh_triangles.clear()
 	_river_outline_local.clear()
 	_river_outline_world_xz.clear()
 	mesh = null
 	visible = false
+	var wave_amplitude := maxf(vertex_wave_amplitude, 0.0)
+	var enable_vertex_waves := wave_amplitude > 0.0
+	extra_cull_margin = wave_amplitude + 0.01 if enable_vertex_waves else 0.0
 
 	if not is_instance_valid(_placement) or not is_instance_valid(_water_body):
 		return
@@ -77,8 +84,10 @@ func rebuild(placement: Node3D, water_body: Node3D, flat_outline: PackedVector2A
 
 	var station_currents := _station_currents(sections, centers)
 	var exit_distances := _distances_to_exit(centers)
-	var surface := SurfaceTool.new()
-	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var surface: SurfaceTool = null
+	if not enable_vertex_waves:
+		surface = SurfaceTool.new()
+		surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	if connector_valid:
 		var connector_exit_distance := exit_distances[0] + JOIN_CONNECTOR_LENGTH
 		var connector_current := Vector3.ZERO
@@ -95,7 +104,12 @@ func rebuild(placement: Node3D, water_body: Node3D, flat_outline: PackedVector2A
 		var end_right := _make_source_vertex(right_banks[index + 1], sections[index + 1], station_currents[index + 1], exit_distances[index + 1])
 		_append_clipped_triangle(surface, [start_left, start_right, end_left])
 		_append_clipped_triangle(surface, [start_right, end_right, end_left])
-	var rebuilt := surface.commit() as ArrayMesh
+	var rebuilt: ArrayMesh
+	if enable_vertex_waves:
+		rebuilt = WaterSurfaceMeshBuilder.build(_mesh_triangles, _water_body.global_transform.basis,
+			Callable(self, "_surface_vertex_wave_weight"))
+	else:
+		rebuilt = surface.commit() as ArrayMesh
 	if rebuilt == null or rebuilt.get_surface_count() == 0:
 		return
 	mesh = rebuilt
@@ -248,11 +262,14 @@ func _append_clipped_triangle(surface: SurfaceTool, source: Array[Dictionary]) -
 			var local_a: Vector3 = a["local"]
 			var local_b: Vector3 = b["local"]
 			var local_c: Vector3 = c["local"]
-			for vertex in [a, b, c]:
-				var local: Vector3 = vertex["local"]
-				surface.set_normal(local_normal)
-				surface.set_uv(Vector2(local.x, local.z))
-				surface.add_vertex(local)
+			if surface != null:
+				for vertex in [a, b, c]:
+					var local: Vector3 = vertex["local"]
+					surface.set_normal(local_normal)
+					surface.set_uv(Vector2(local.x, local.z))
+					surface.add_vertex(local)
+			else:
+				_mesh_triangles.append({"a": local_a, "b": local_b, "c": local_c, "normal": local_normal})
 			_triangles.append({
 				"a": local_a,
 				"b": local_b,
@@ -268,6 +285,15 @@ func _append_clipped_triangle(surface: SurfaceTool, source: Array[Dictionary]) -
 				"exit_c": float(c["exit_distance"]),
 				"normal": surface_normal,
 			})
+
+
+func _surface_vertex_wave_weight(local_position: Vector3) -> float:
+	var point := Vector2(local_position.x, local_position.z)
+	var join_weight := smoothstep(0.0, WaterSurfaceMeshBuilder.WAVE_EDGE_TAPER_DISTANCE,
+		_distance_to_outline(point, _base_outline))
+	var bank_weight := smoothstep(0.0, WaterSurfaceMeshBuilder.WAVE_EDGE_TAPER_DISTANCE,
+		_distance_to_outline(point, _river_outline_local))
+	return minf(join_weight, bank_weight)
 
 
 func _make_clipped_vertex(point: Vector2, source: Array[Dictionary]) -> Dictionary:

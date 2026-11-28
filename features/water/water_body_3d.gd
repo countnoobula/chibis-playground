@@ -11,6 +11,7 @@ const BUBBLE_SHADER: Shader = preload("res://features/water/shaders/water_bubble
 const CAUSTIC_RECEIVER_SHADER: Shader = preload("res://features/water/shaders/water_caustic_receiver.gdshader")
 const RiverSurface := preload("res://features/water/river/river_runtime_surface_3d.gd")
 const RiverFoamMarker := preload("res://features/water/river/river_foam_marker_3d.gd")
+const WaterSurfaceMeshBuilder := preload("res://features/water/water_surface_mesh_builder.gd")
 const MAX_FOAM_MARKERS: int = 6
 
 ## Simple shoreline polygon in local XZ, with 3–32 points. Keep the surface level.
@@ -28,6 +29,8 @@ const MAX_FOAM_MARKERS: int = 6
 @export var river_placement_path: NodePath
 ## Fixed waterline footprints for obstacle foam.
 @export var obstacle_foam_markers: Array[NodePath] = []
+## Directional light used by the sun sparkle effect.
+@export_node_path("DirectionalLight3D") var surface_sun_path: NodePath
 
 static var _next_registration_serial: int = 1
 
@@ -312,7 +315,7 @@ static func _is_better_candidate(candidate: WaterBody3D, current: WaterBody3D, p
 func _register_if_valid() -> void:
 	if not is_inside_tree():
 		return
-	if _has_valid_outline():
+	if not _triangulate_surface_outline().is_empty():
 		if not _is_registered:
 			add_to_group(WATER_GROUP)
 			_registration_serial = _next_registration_serial
@@ -323,9 +326,12 @@ func _register_if_valid() -> void:
 		_is_registered = false
 
 
-func _has_valid_outline() -> bool:
-	return max_depth > 0.0 and outline.size() >= 3 and outline.size() <= MAX_SHADER_OUTLINE_POINTS \
-		and Geometry2D.triangulate_polygon(outline).size() >= 3 and absf(_polygon_area(outline)) > 0.0001
+func _triangulate_surface_outline() -> PackedInt32Array:
+	if max_depth <= 0.0 or outline.size() < 3 or outline.size() > MAX_SHADER_OUTLINE_POINTS:
+		return PackedInt32Array()
+	if absf(_polygon_area(outline)) <= 0.0001:
+		return PackedInt32Array()
+	return Geometry2D.triangulate_polygon(outline)
 
 
 func _polygon_area(points: PackedVector2Array) -> float:
@@ -361,12 +367,26 @@ func _apply_surface_profile() -> void:
 	_surface_material.set_shader_parameter("foam_color", settings.foam_color)
 	_surface_material.set_shader_parameter("surface_opacity", settings.surface_opacity)
 	_surface_material.set_shader_parameter("wave_height", settings.wave_height)
+	_surface_material.set_shader_parameter("vertex_wave_amplitude", settings.vertex_wave_amplitude)
+	_apply_sun_sparkles(settings)
 	_surface_material.set_shader_parameter("refraction_strength", settings.refraction_strength)
 	_surface_material.set_shader_parameter("shoreline_width", settings.shoreline_width)
 	_surface_material.set_shader_parameter("water_depth", max_depth)
 	_apply_caustic_parameters(_surface_material)
 	_apply_river_shoreline()
 	_apply_river_accents(settings)
+
+
+func _apply_sun_sparkles(settings: WaterProfile) -> void:
+	var direction := Vector3.ZERO
+	var sparkle_strength := 0.0
+	if settings.sun_sparkle_strength > 0.0 and not surface_sun_path.is_empty():
+		var sun := get_node_or_null(surface_sun_path) as DirectionalLight3D
+		if sun != null and sun.is_visible_in_tree() and sun.sky_mode != DirectionalLight3D.SKY_MODE_SKY_ONLY:
+			direction = sun.global_basis.z.normalized()
+			sparkle_strength = settings.sun_sparkle_strength * clampf(sun.light_energy, 0.0, 1.0)
+	_surface_material.set_shader_parameter("water_sun_direction", direction)
+	_surface_material.set_shader_parameter("sun_sparkle_strength", sparkle_strength)
 
 
 func _apply_river_accents(settings: WaterProfile) -> void:
@@ -376,6 +396,7 @@ func _apply_river_accents(settings: WaterProfile) -> void:
 	_surface_material.set_shader_parameter("shore_wave_speed", settings.shore_wave_speed)
 	var foam_strength := settings.obstacle_foam_strength if river_active else 0.0
 	_surface_material.set_shader_parameter("obstacle_foam_strength", foam_strength)
+	_surface_material.set_shader_parameter("foam_detail_strength", settings.foam_detail_strength if river_active else 0.0)
 	_surface_material.set_shader_parameter("obstacle_foam_decay", settings.obstacle_foam_decay)
 	_surface_material.set_shader_parameter("obstacle_foam_marker_count", 0)
 	if foam_strength <= 0.0 or obstacle_foam_markers.is_empty():
@@ -416,7 +437,7 @@ func _rebuild_river_surface() -> void:
 		_river_surface.name = "RiverSurface"
 		_river_surface.material_override = _surface_material
 		add_child(_river_surface)
-	_river_surface.rebuild(placement, self, outline, max_depth * absf(global_transform.basis.y.y))
+	_river_surface.rebuild(placement, self, outline, max_depth * absf(global_transform.basis.y.y), get_profile().vertex_wave_amplitude)
 
 
 func _apply_river_shoreline() -> void:
@@ -443,17 +464,22 @@ func _rebuild_surface() -> void:
 	_outline_snapshot = outline.duplicate()
 	if _surface == null:
 		return
-	if not _has_valid_outline():
-		_surface.mesh = null
+	var wave_amplitude := maxf(get_profile().vertex_wave_amplitude, 0.0)
+	_surface.extra_cull_margin = wave_amplitude + 0.01 if wave_amplitude > 0.0 else 0.0
+	_surface.mesh = _build_surface_mesh(wave_amplitude > 0.0)
+	if _surface.mesh == null:
 		return
+	_sync_surface_visibility()
+	_apply_surface_profile()
+
+
+func _build_surface_mesh(enable_vertex_waves: bool = false) -> ArrayMesh:
+	var triangulated := _triangulate_surface_outline()
+	if triangulated.is_empty():
+		return null
 	var vertices := PackedVector3Array()
-	var normals := PackedVector3Array()
-	var uvs := PackedVector2Array()
 	for point in outline:
 		vertices.append(Vector3(point.x, 0.0, point.y))
-		normals.append(Vector3.UP)
-		uvs.append(Vector2(point.x, point.y))
-	var triangulated := Geometry2D.triangulate_polygon(outline)
 	var indices := PackedInt32Array()
 	for i in range(0, triangulated.size(), 3):
 		var a := triangulated[i]
@@ -467,17 +493,48 @@ func _rebuild_surface() -> void:
 		indices.append(a)
 		indices.append(b)
 		indices.append(c)
-	var arrays: Array = []
-	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = vertices
-	arrays[Mesh.ARRAY_NORMAL] = normals
-	arrays[Mesh.ARRAY_TEX_UV] = uvs
-	arrays[Mesh.ARRAY_INDEX] = indices
-	var mesh := ArrayMesh.new()
-	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	_surface.mesh = mesh
-	_sync_surface_visibility()
-	_apply_surface_profile()
+	if not enable_vertex_waves:
+		var normals := PackedVector3Array()
+		var uvs := PackedVector2Array()
+		for point in outline:
+			normals.append(Vector3.UP)
+			uvs.append(Vector2(point.x, point.y))
+		var arrays: Array = []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = vertices
+		arrays[Mesh.ARRAY_NORMAL] = normals
+		arrays[Mesh.ARRAY_TEX_UV] = uvs
+		arrays[Mesh.ARRAY_INDEX] = indices
+		var mesh := ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		return mesh
+	var render_triangles: Array[Dictionary] = []
+	for i in range(0, indices.size(), 3):
+		render_triangles.append({
+			"a": vertices[indices[i]],
+			"b": vertices[indices[i + 1]],
+			"c": vertices[indices[i + 2]],
+			"normal": Vector3.UP,
+		})
+	return WaterSurfaceMeshBuilder.build(
+		render_triangles,
+		global_transform.basis,
+		Callable(self, "_surface_vertex_wave_weight"))
+
+
+func _surface_vertex_wave_weight(local_position: Vector3) -> float:
+	return smoothstep(0.0, WaterSurfaceMeshBuilder.WAVE_EDGE_TAPER_DISTANCE,
+		_distance_to_surface_outline(Vector2(local_position.x, local_position.z)))
+
+
+func _distance_to_surface_outline(point: Vector2) -> float:
+	if outline.size() < 2:
+		return 0.0
+	var minimum_distance := INF
+	for index in outline.size():
+		var closest := Geometry2D.get_closest_point_to_segment(point, outline[index], outline[(index + 1) % outline.size()])
+		minimum_distance = minf(minimum_distance, closest.distance_to(point))
+	return minimum_distance
 
 
 func _sync_surface_visibility() -> void:
