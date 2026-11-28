@@ -1,13 +1,14 @@
-[gd_scene load_steps=24 format=3]
+[gd_scene load_steps=20 format=3]
 
 [ext_resource type="PackedScene" path="res://assets/environment/woodland/valley_root/root_walk_shell.glb" id="1_root_shell"]
 [ext_resource type="PackedScene" path="res://assets/environment/woodland/valley_cliffs/creek_boulder_low_wedge.glb" id="2_low_boulder"]
 [ext_resource type="PackedScene" path="res://assets/environment/woodland/valley_cliffs/moss_creek_boulder.glb" id="3_creek_boulder"]
 [ext_resource type="PackedScene" path="res://features/stations/parkour_balance_beam.tscn" id="4_balance_beam"]
 [ext_resource type="Texture2D" path="res://assets/environment/woodland/textures/valley_root/T_ValleyRootBark_BaseColor.png" id="5_root_bark_color"]
-[ext_resource type="Texture2D" path="res://assets/environment/woodland/textures/valley_root/T_ValleyRootBark_Roughness.png" id="6_root_bark_roughness"]
+[ext_resource type="PackedScene" path="res://levels/first_steps/art/balance_log/fallen_birch.glb" id="5_birch_log"]
 [ext_resource type="Texture2D" path="res://assets/environment/woodland/textures/valley_cliffs/T_ValleyBoulderMoss_BaseColor.png" id="7_boulder_moss"]
 [ext_resource type="Script" path="res://levels/first_steps/root_bark_relief.gd" id="8_vault_bark_relief"]
+[ext_resource type="Texture2D" path="res://levels/first_steps/art/balance_log/birch_scar_height.png" id="9_birch_scar_height"]
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_vault_root"]
 size = Vector3(0.5, 0.96, 2.2)
@@ -50,31 +51,6 @@ top_radius = 0.7
 bottom_radius = 0.7
 height = 0.025
 radial_segments = 16
-
-[sub_resource type="Shader" id="Shader_log_bark"]
-code = "shader_type spatial;\nuniform sampler2D bark_color : source_color, repeat_enable;\nuniform sampler2D bark_roughness : repeat_enable;\nuniform float length_repeats = 4.0;\nvoid fragment() {\n\tvec2 bark_uv = vec2(UV.y * length_repeats, UV.x);\n\tALBEDO = texture(bark_color, bark_uv).rgb;\n\tROUGHNESS = texture(bark_roughness, bark_uv).r;\n}\n"
-
-[sub_resource type="ShaderMaterial" id="ShaderMaterial_log_bark"]
-shader = SubResource("Shader_log_bark")
-shader_parameter/bark_color = ExtResource("5_root_bark_color")
-shader_parameter/bark_roughness = ExtResource("6_root_bark_roughness")
-shader_parameter/length_repeats = 4.0
-
-[sub_resource type="CylinderMesh" id="CylinderMesh_balance_log"]
-top_radius = 0.142
-bottom_radius = 0.142
-height = 8.0
-radial_segments = 64
-
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_log_end_grain"]
-albedo_color = Color(0.49, 0.335, 0.207, 1)
-roughness = 0.94
-
-[sub_resource type="CylinderMesh" id="CylinderMesh_log_end_grain"]
-top_radius = 0.142
-bottom_radius = 0.142
-height = 0.018
-radial_segments = 64
 
 [node name="DryCrossing" type="Node3D"]
 
@@ -184,24 +160,14 @@ position = Vector3(0.5, 1.4, -16)
 rotation = Vector3(0, 1.5707963, 0)
 beam_length = 8.0
 beam_radius = 0.14
+show_default_mesh = false
 
-[node name="LogDressing" type="MeshInstance3D" parent="BalanceLog"]
+[node name="LogDressing" parent="BalanceLog" instance=ExtResource("5_birch_log")]
 position = Vector3(0, 0, -4)
 rotation = Vector3(1.5707963, 0, 0)
-mesh = SubResource("CylinderMesh_balance_log")
-surface_material_override/0 = SubResource("ShaderMaterial_log_bark")
-
-[node name="EastEndGrain" type="MeshInstance3D" parent="BalanceLog"]
-position = Vector3(0, 0, 0.009)
-rotation = Vector3(1.5707963, 0, 0)
-mesh = SubResource("CylinderMesh_log_end_grain")
-surface_material_override/0 = SubResource("StandardMaterial3D_log_end_grain")
-
-[node name="WestEndGrain" type="MeshInstance3D" parent="BalanceLog"]
-position = Vector3(0, 0, -8.009)
-rotation = Vector3(1.5707963, 0, 0)
-mesh = SubResource("CylinderMesh_log_end_grain")
-surface_material_override/0 = SubResource("StandardMaterial3D_log_end_grain")
+script = ExtResource("8_vault_bark_relief")
+bark_material_name = &"Birch paper bark"
+scar_height_texture = ExtResource("9_birch_scar_height")
 
 [node name="DryExit" type="Marker3D" parent="."]
 position = Vector3(2, 1.85, -16)

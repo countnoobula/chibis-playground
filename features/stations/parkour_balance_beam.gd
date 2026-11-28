@@ -8,6 +8,7 @@ const TOP_HEIGHT_TOLERANCE := 0.10
 
 @export var beam_length: float = 8.0
 @export var beam_radius: float = 0.14
+@export var show_default_mesh := true
 
 func _ready() -> void:
 	_build_beam()
@@ -31,19 +32,20 @@ func _build_beam() -> void:
 	col.position = Vector3(0.0, 0.0, -beam_length * 0.5)
 	body.add_child(col)
 
-	var mesh := MeshInstance3D.new()
-	var cyl := CylinderMesh.new()
-	cyl.top_radius = beam_radius
-	cyl.bottom_radius = beam_radius
-	cyl.height = beam_length
-	mesh.mesh = cyl
-	mesh.position = Vector3(0.0, 0.0, -beam_length * 0.5)
-	mesh.rotation.x = PI * 0.5
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = PALETTE.LAVENDER
-	mat.roughness = 0.72
-	mesh.material_override = mat
-	body.add_child(mesh)
+	if show_default_mesh:
+		var mesh := MeshInstance3D.new()
+		var cyl := CylinderMesh.new()
+		cyl.top_radius = beam_radius
+		cyl.bottom_radius = beam_radius
+		cyl.height = beam_length
+		mesh.mesh = cyl
+		mesh.position = Vector3(0.0, 0.0, -beam_length * 0.5)
+		mesh.rotation.x = PI * 0.5
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = PALETTE.LAVENDER
+		mat.roughness = 0.72
+		mesh.material_override = mat
+		body.add_child(mesh)
 	add_child(body)
 
 

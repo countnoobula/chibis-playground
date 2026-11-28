@@ -2,9 +2,16 @@
 
 ## In progress
 
+### Other active work
+
+
+Add each active target here with its owner, status, and a short description. Check the current project and reread this file before editing. Update your own entry and preserve edits from other agents. When work is verified, move it to the relevant section below with the date and the checks that ran.
+
+## Completed work
+
 ### First Steps · Woodland prop art
 
-**Owner** Codex · **Checkpoint** 2 of 3 · **Status** matching root materials and distance fade approved and verified · **Current tasks** 6/6 · **User-approved checkpoints** 2/3
+**Approved** 2026-11-28 · **Checkpoints** 3/3 · **Final tasks** 3/3
 
 #### 1. [Moss Boulder and Moss Mound](changelog/2026-11-28-moss-boulder-redesign.md)
 
@@ -35,17 +42,11 @@
 
 #### 3. [BalanceLog birch dressing](changelog/2026-11-28-first-steps-balance-log.md)
 
-- [ ] Make a fallen birch trunk and compare its silhouette and bark with the supplied reference.
-- [ ] Verify the visible log aligns with the balance path and run Dry Crossing after integration.
+- [x] Make a fallen birch trunk and compare its silhouette and bark with the supplied reference.
+- [x] Verify the visible log aligns with the balance path and run Dry Crossing after integration.
+- [x] Recess the bark scars up close, fade the effect from 3 m to 6 m, and capture matching views for review.
 
 **Player-visible check.** The crossing looks like a fallen birch and reads as a continuous route between the landings.
-
-### Other active work
-
-
-Add each active target here with its owner, status, and a short description. Check the current project and reread this file before editing. Update your own entry and preserve edits from other agents. When work is verified, move it to the relevant section below with the date and the checks that ran.
-
-## Completed work
 
 ### Character editor · Shared wardrobe
 
