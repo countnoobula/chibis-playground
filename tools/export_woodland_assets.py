@@ -47,7 +47,7 @@ FAMILIES = {
 EXCLUDED = {
     "SM_Forest_AcornCottage", "SM_Forest_AcornCottage_V2", "SM_Forest_PetalLantern",
     "SM_Forest_RootAlcove", "SM_Forest_TwigBridge", "SM_Forest_TwigFence",
-    "SM_Forest_SkyDome",
+    "SM_Forest_SkyDome", "SM_Forest_MossMound",
 }
 TEXTURE_FAMILIES = (
     "CloverBank", "ValleyFlora", "ValleyUnderstory", "ValleyCliffs", "ValleyGround",

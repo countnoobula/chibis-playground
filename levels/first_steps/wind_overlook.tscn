@@ -1,4 +1,4 @@
-[gd_scene load_steps=25 format=3]
+[gd_scene load_steps=26 format=3]
 
 [ext_resource type="Script" path="res://levels/first_steps/wind_overlook_controller.gd" id="1_controller"]
 [ext_resource type="Script" path="res://levels/first_steps/wind_overlook_field.gd" id="2_wind_field"]
@@ -7,11 +7,12 @@
 [ext_resource type="PackedScene" path="res://levels/first_steps/valley_finish.tscn" id="5_finish"]
 [ext_resource type="PackedScene" path="res://assets/environment/woodland/forest/mushroom_cap_large.glb" id="6_mushroom_large"]
 [ext_resource type="PackedScene" path="res://assets/environment/woodland/forest/mushroom_cap_step.glb" id="7_mushroom_step"]
-[ext_resource type="PackedScene" path="res://assets/environment/woodland/forest/moss_mound.glb" id="8_moss_mound"]
+[ext_resource type="PackedScene" path="res://assets/environment/woodland/mound_variants/olive_cushion.glb" id="8_olive_cushion"]
 [ext_resource type="PackedScene" path="res://assets/environment/woodland/valley_flora/valley_leaf_shrub.glb" id="9_leaf_shrub"]
 [ext_resource type="Texture2D" path="res://assets/environment/woodland/textures/valley_root/T_ValleyRootBark_BaseColor.png" id="10_bark_color"]
 [ext_resource type="Texture2D" path="res://assets/environment/woodland/textures/valley_root/T_ValleyRootBark_Roughness.png" id="11_bark_roughness"]
 [ext_resource type="Texture2D" path="res://assets/environment/woodland/textures/valley_root/T_ValleyRootBark_NormalGL.png" id="12_bark_normal"]
+[ext_resource type="PackedScene" path="res://assets/environment/woodland/mound_variants/creek_bank_mat.glb" id="13_creek_bank_mat"]
 
 [sub_resource type="SphereShape3D" id="SphereShape3D_checkpoint"]
 radius = 1.2
@@ -234,8 +235,8 @@ position = Vector3(45.8, 5.94, -3.6)
 rotation = Vector3(0, 1.4, 0)
 scale = Vector3(0.43, 0.43, 0.43)
 
-[node name="MossMoundEast" parent="." instance=ExtResource("8_moss_mound")]
-position = Vector3(48.8, 5.8, 3.45)
+[node name="MossMoundEast" parent="." instance=ExtResource("8_olive_cushion")]
+position = Vector3(48.8, 5.675, 3.45)
 rotation = Vector3(0, 0.6, 0)
 scale = Vector3(0.72, 0.72, 0.72)
 
@@ -244,7 +245,7 @@ position = Vector3(53.9, 5.55, -3.5)
 rotation = Vector3(0, -0.6, 0)
 scale = Vector3(0.72, 0.72, 0.72)
 
-[node name="MossMoundWest" parent="." instance=ExtResource("8_moss_mound")]
-position = Vector3(56.2, 5.15, 2.8)
+[node name="MossMoundWest" parent="." instance=ExtResource("13_creek_bank_mat")]
+position = Vector3(56.2, 5.219, 2.8)
 rotation = Vector3(0, -0.5, 0)
-scale = Vector3(0.7, 0.7, 0.7)
+scale = Vector3(0.56, 0.56, 0.56)

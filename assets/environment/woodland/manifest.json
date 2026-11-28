@@ -1752,36 +1752,6 @@
         8.47369
       ]
     },
-    "forest/moss_mound.glb": {
-      "source": "FBX/Forest/SM_Forest_MossMound.fbx",
-      "editable_source": "ForestKit.blend",
-      "materials": {
-        "Woodland_00": {
-          "source_slot": "MI_Forest_MossBank",
-          "color": "#b5ce69",
-          "roughness": 0.65,
-          "normal_strength": 0.65,
-          "albedo": "T_Forest_MossCarpet_D",
-          "normal": "T_Forest_MossCarpet_N",
-          "triplanar": true
-        }
-      },
-      "bounds_min": [
-        -2.36097,
-        -0.27174,
-        -2.07051
-      ],
-      "bounds_max": [
-        2.04344,
-        1.45754,
-        1.92444
-      ],
-      "dimensions": [
-        4.40441,
-        1.72929,
-        3.99495
-      ]
-    },
     "forest/mushroom_cap_large.glb": {
       "source": "FBX/Forest/SM_Forest_MushroomCap_Large.fbx",
       "editable_source": "ForestKit.blend",
