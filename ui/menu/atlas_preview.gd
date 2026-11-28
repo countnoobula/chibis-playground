@@ -14,6 +14,8 @@ const DRAG_THRESHOLD := 12.0
 const CATALOG = preload("res://ui/menu/atlas_catalog.gd")
 const PIN_SCENE := preload("res://ui/menu/atlas_map_pin.tscn")
 const POSTCARD_SCENE_PATH := "res://ui/menu/atlas_postcard.tscn"
+const CharacterPicker := preload("res://ui/menu/atlas_character_picker.gd")
+const Wardrobe := preload("res://features/runner/runner_appearance.gd")
 
 @export_file("*.json") var catalog_path: String = CATALOG.DEFAULT_PATH
 
@@ -48,6 +50,8 @@ var _pointer_dragging := false
 var _pointer_press_local := Vector2.ZERO
 var _scroll_at_pointer_press := INITIAL_MAP_SCROLL_X
 var _interaction_enabled := true
+var _character_picker: CharacterPicker
+var _portrait_button: BaseButton
 
 
 func _ready() -> void:
@@ -91,6 +95,38 @@ func _setup_postcard() -> void:
 	design_canvas.add_child(_postcard)
 	if _postcard.has_signal("launch_requested"):
 		_postcard.connect("launch_requested", _on_postcard_launch_requested)
+	_portrait_button = _postcard.get_node("CharacterPortrait") as BaseButton
+	_postcard.connect("character_picker_requested", _open_character_picker)
+
+
+func _open_character_picker() -> void:
+	if not _interaction_enabled or is_instance_valid(_character_picker):
+		return
+	_pointer_down = false
+	_pointer_dragging = false
+	set_interaction_enabled(false)
+	_character_picker = CharacterPicker.new()
+	_character_picker.name = "CharacterPicker"
+	_character_picker.character_selected.connect(_choose_character)
+	_character_picker.dismissed.connect(_close_character_picker)
+	design_canvas.add_child(_character_picker)
+	_character_picker.focus_current()
+
+
+func _choose_character(id: String) -> void:
+	Wardrobe.session_preset = id
+	_postcard.call("refresh_character_portrait")
+	_close_character_picker()
+
+
+func _close_character_picker() -> void:
+	if not is_instance_valid(_character_picker):
+		return
+	_character_picker.hide()
+	_character_picker.queue_free()
+	_character_picker = null
+	set_interaction_enabled(true)
+	_portrait_button.grab_focus()
 
 
 func _setup_pins() -> void:
@@ -185,6 +221,9 @@ func set_interaction_enabled(enabled: bool) -> void:
 	for pin in _pin_nodes.values():
 		pin.mouse_filter = Control.MOUSE_FILTER_STOP if enabled else Control.MOUSE_FILTER_IGNORE
 		pin.focus_mode = Control.FOCUS_ALL if enabled else Control.FOCUS_NONE
+	if is_instance_valid(_portrait_button):
+		_portrait_button.disabled = not enabled
+		_portrait_button.focus_mode = Control.FOCUS_ALL if enabled else Control.FOCUS_NONE
 	if is_instance_valid(_postcard):
 		var launch_button := _postcard.get_node_or_null("LaunchButton") as BaseButton
 		if launch_button != null:
@@ -285,16 +324,20 @@ func _update_focus_links() -> void:
 		var order_index := destination_order.find(id)
 		var next_id := destination_order[posmod(order_index + 1, destination_order.size())]
 		var previous_id := destination_order[posmod(order_index - 1, destination_order.size())]
-		var next_node: Control = launch_button if id == selected_destination_id and launch_enabled else _pin_nodes[next_id]
+		var next_node: Control = _portrait_button if id == selected_destination_id else _pin_nodes[next_id]
 		var previous_node: Control = _pin_nodes[previous_id]
 		pin.focus_next = pin.get_path_to(next_node)
 		pin.focus_previous = pin.get_path_to(previous_node)
-	launch_button.focus_neighbor_left = launch_button.get_path_to(selected_pin)
+	launch_button.focus_neighbor_left = launch_button.get_path_to(_portrait_button)
 	launch_button.focus_neighbor_top = launch_button.get_path_to(selected_pin)
 	launch_button.focus_neighbor_right = launch_button.get_path_to(map_viewport)
 	launch_button.focus_neighbor_bottom = launch_button.get_path_to(map_viewport)
-	launch_button.focus_previous = launch_button.get_path_to(selected_pin)
+	launch_button.focus_previous = launch_button.get_path_to(_portrait_button)
 	launch_button.focus_next = launch_button.get_path_to(back_button)
+	_portrait_button.focus_neighbor_left = _portrait_button.get_path_to(selected_pin)
+	_portrait_button.focus_neighbor_right = _portrait_button.get_path_to(launch_button if launch_enabled else back_button)
+	_portrait_button.focus_previous = _portrait_button.get_path_to(selected_pin)
+	_portrait_button.focus_next = _portrait_button.get_path_to(launch_button if launch_enabled else back_button)
 	map_viewport.focus_neighbor_left = map_viewport.get_path_to(map_viewport)
 	map_viewport.focus_neighbor_right = map_viewport.get_path_to(map_viewport)
 	map_viewport.focus_neighbor_top = map_viewport.get_path_to(map_viewport)
@@ -338,6 +381,11 @@ func _neighbor_pin_id(current_id: StringName, action: StringName) -> StringName:
 
 
 func _input(event: InputEvent) -> void:
+	if is_instance_valid(_character_picker):
+		if event.is_action_pressed(&"ui_cancel") and not event.is_echo():
+			get_viewport().set_input_as_handled()
+			_close_character_picker()
+		return
 	if not _interaction_enabled:
 		return
 	if event is InputEventMouseButton:
@@ -441,11 +489,22 @@ func _handle_navigation_action(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if is_instance_valid(_postcard) and focus_owner == _postcard.get_node_or_null("LaunchButton"):
-		if direction in [&"ui_left", &"ui_up"]:
+		if direction == &"ui_left":
+			_portrait_button.grab_focus()
+		elif direction == &"ui_up":
 			_focus_selected_pin()
 		else:
 			map_viewport.grab_focus()
 			_pan_from_direction(direction)
+		get_viewport().set_input_as_handled()
+		return
+	if focus_owner == _portrait_button:
+		if direction == &"ui_right" and _launch_is_enabled():
+			_postcard.get_node("LaunchButton").grab_focus()
+		elif direction in [&"ui_left", &"ui_up"]:
+			_focus_selected_pin()
+		else:
+			focus_back()
 		get_viewport().set_input_as_handled()
 		return
 	if focus_owner == map_viewport:
@@ -499,7 +558,7 @@ func _selected_scene_path() -> String:
 
 
 func _on_postcard_launch_requested() -> void:
-	if not _launch_is_enabled():
+	if not _interaction_enabled or not _launch_is_enabled():
 		return
 	launch_requested.emit(_selected_scene_path())
 

@@ -1,6 +1,7 @@
 extends Control
 
 signal launch_requested
+signal character_picker_requested
 
 class StitchOverlay extends Control:
 	const STITCH_COLOR := Color("#F7CCB1")
@@ -16,6 +17,8 @@ class StitchOverlay extends Control:
 
 const AtlasCatalog := preload("res://ui/menu/atlas_catalog.gd")
 const TitleControls := preload("res://ui/menu/title_controls.gd")
+const CharacterPicker := preload("res://ui/menu/atlas_character_picker.gd")
+const Wardrobe := preload("res://features/runner/runner_appearance.gd")
 const BUTTON_BASE := preload("res://ui/menu/art/buttons/patch_base.png")
 const CARD_FONT := preload("res://ui/menu/berry_journal_font.tres")
 
@@ -27,6 +30,8 @@ const CARD_FONT := preload("res://ui/menu/berry_journal_font.tres")
 @onready var _launch_label: Label = $LaunchButton/LaunchLabel
 @onready var _focus_ring: Panel = $LaunchButton/FocusRing
 @onready var _focus_berry: TextureRect = $LaunchButton/FocusBerry
+@onready var _character_button: Button = $CharacterPortrait
+@onready var _character_art: TextureRect = $CharacterPortrait/Face
 var _launch_hovered := false
 var _highlight_scale := TitleControls.FOCUS_SCALE
 var _launch_error_label: Label
@@ -74,6 +79,28 @@ func _ready() -> void:
 	_launch_button.mouse_exited.connect(_set_launch_hovered.bind(false))
 	_add_stitch_overlay()
 	_add_launch_error_label()
+	var ink := Color("#95506c")
+	_character_button.add_theme_stylebox_override("normal", CharacterPicker.style(Color("#f8ddbe"), ink, 38, 2))
+	_character_button.add_theme_stylebox_override("disabled", CharacterPicker.style(Color("#f8ddbe"), ink, 38, 2))
+	_character_button.add_theme_stylebox_override("hover", CharacterPicker.style(Color("#fff4ce"), ink, 38, 3))
+	_character_button.add_theme_stylebox_override("pressed", CharacterPicker.style(Color("#f4c9b7"), ink, 38, 3))
+	_character_button.add_theme_stylebox_override("focus", CharacterPicker.style(Color.TRANSPARENT, Color("#fff2a9"), 38, 4))
+	var clipping := ShaderMaterial.new()
+	clipping.shader = preload("res://ui/menu/atlas_portrait_mask.gdshader")
+	_character_art.material = clipping
+	_character_button.pressed.connect(character_picker_requested.emit)
+	refresh_character_portrait()
+
+
+func refresh_character_portrait() -> void:
+	var presets: Dictionary = Wardrobe.load_catalog().get("presets", {})
+	var id := Wardrobe.selected_preset()
+	if not presets.has(id):
+		id = "chibi"
+	var label: String = presets.get(id, {}).get("label", "Chibi")
+	_character_art.texture = CharacterPicker.portrait(id)
+	_character_button.accessibility_name = "%s, choose a Chibi" % label
+	_character_button.tooltip_text = "Choose a Chibi"
 
 
 func present(record: Dictionary) -> void:

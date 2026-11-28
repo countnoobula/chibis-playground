@@ -3,6 +3,7 @@ extends Node
 
 const GlideWindWispsScript := preload("res://features/runner/vfx/glide_wind_wisps.gd")
 const ChibiScarfTailScript := preload("res://features/runner/chibi_scarf_tail.gd")
+const Wardrobe := preload("res://features/runner/runner_appearance.gd")
 const SCARF_TOSS_GUARD_DURATION := 0.68
 const SCARF_TAIL_MIN_STOW_OPEN := 0.72
 const SCARF_WIND_FORCE_SCALE := 0.28
@@ -34,6 +35,12 @@ const HAIR_MAX_SWAY_WEIGHT := 0.75
 @export var anim_tree: AnimationTree
 @export var anim_ctrl: ChibiAnimController
 @export var juice: ChibiJuice
+@export var appearance_preset := ""
+
+## Set before adding a runner to the scene tree.
+var appearance_styles: Dictionary = {}
+var appearance_colors: Dictionary = {}
+var appearance: Node3D
 
 var skeleton: Skeleton3D
 var mesh_inst: MeshInstance3D
@@ -60,9 +67,16 @@ func _ready() -> void:
 	if visual_pivot == null:
 		return
 	skeleton = _find_type(visual_pivot, "Skeleton3D") as Skeleton3D
-	mesh_inst = _find_type(visual_pivot, "MeshInstance3D") as MeshInstance3D
-	expression_mesh = _find_expression_mesh(visual_pivot)
-	hair_mesh = _find_hair(visual_pivot)
+	var model_root := visual_pivot.get_node_or_null("ChibiModel") as Node3D
+	var selected := Wardrobe.selected_preset() if appearance_preset.is_empty() else appearance_preset
+	if model_root != null and skeleton != null and (
+		selected != "chibi" or not appearance_styles.is_empty() or not appearance_colors.is_empty()
+	):
+		appearance = Wardrobe.apply(model_root, skeleton, selected, appearance_styles, appearance_colors)
+	var visual := appearance if appearance != null else visual_pivot
+	mesh_inst = _find_type(visual, "MeshInstance3D") as MeshInstance3D
+	expression_mesh = _find_expression_mesh(visual)
+	hair_mesh = _find_hair(visual)
 	_cache_hair_shapes()
 	anim_player = _find_type(visual_pivot, "AnimationPlayer") as AnimationPlayer
 
@@ -85,10 +99,12 @@ func _ready() -> void:
 		if controller != null:
 			controller.pose_mod = pose_mod
 
-		var model_root := visual_pivot.get_node_or_null("ChibiModel") as Node3D
 		if model_root == null:
 			model_root = visual_pivot
-		_bind_scarf(model_root)
+		var scarf_mesh := mesh_inst
+		if appearance != null:
+			scarf_mesh = appearance.find_child("scarf | *", false, false) as MeshInstance3D
+		_bind_scarf(model_root, scarf_mesh)
 
 		_setup_spring_bones(skeleton)
 		var scarf_tail := ChibiScarfTailScript.new()
@@ -97,6 +113,8 @@ func _ready() -> void:
 		skeleton.add_child(scarf_tail)
 
 		var gear := ChibiDiveGear.new()
+		if appearance != null:
+			gear.use_wardrobe_eyewear(appearance.find_children("eyewear | *", "MeshInstance3D", false, false))
 		if gear.attach_to(skeleton):
 			pose_mod.dive_gear = gear
 			if juice != null:
@@ -150,16 +168,16 @@ func _process(delta: float) -> void:
 	scarf_spring_sim.external_force = _scarf_wind_force
 
 
-func _bind_scarf(model_root: Node3D) -> void:
-	if mesh_inst == null or mesh_inst.mesh == null:
+func _bind_scarf(model_root: Node3D, scarf_mesh: MeshInstance3D) -> void:
+	if scarf_mesh == null or scarf_mesh.mesh == null:
 		return
-	for surface in mesh_inst.mesh.get_surface_count():
-		var material := mesh_inst.mesh.surface_get_material(surface)
+	for surface in scarf_mesh.mesh.get_surface_count():
+		var material := scarf_mesh.mesh.surface_get_material(surface)
 		if material != null and material.resource_name.contains("M_Chibi_ScarfPeach"):
 			scarf_glider = ChibiScarfGlider.new()
 			scarf_glider.name = "ChibiScarfGlider"
 			add_child(scarf_glider)
-			if scarf_glider.attach_to(model_root, skeleton, mesh_inst):
+			if scarf_glider.attach_to(model_root, skeleton, scarf_mesh):
 				pose_mod.scarf_glider = scarf_glider
 			else:
 				push_warning("Chibi scarf glider could not bind; stowed scarf remains visible.")

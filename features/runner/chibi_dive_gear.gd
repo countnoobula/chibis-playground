@@ -30,6 +30,13 @@ var _snorkel_rest := Transform3D.IDENTITY
 var _travel := 0.0
 var _frame := Transform3D.IDENTITY
 var _materials: Dictionary[MeshInstance3D, Array] = {}
+var _wardrobe_eyewear: Array[Node] = []
+var _uses_wardrobe := false
+
+
+func use_wardrobe_eyewear(parts: Array[Node]) -> void:
+	_uses_wardrobe = true
+	_wardrobe_eyewear = parts
 
 
 func attach_to(skeleton: Skeleton3D) -> bool:
@@ -115,7 +122,10 @@ func _update_parts() -> void:
 	var tube_offset := Vector3(0.035, 0.0, 0.022) * (1.0 - extension)
 	_snorkel.transform = Transform3D(frame_basis * swivel.scaled(Vector3.ONE * lerpf(0.26, 1.0, extension)),
 		_frame * (_snorkel_rest.origin - _mask_rest.origin + tube_offset))
-	_set_opacity(_goggles, 1.0 - crossfade)
+	for part: MeshInstance3D in _wardrobe_eyewear:
+		part.visible = _travel < 0.10
+	_set_opacity(_goggles, 1.0 - crossfade if not _uses_wardrobe or _travel >= 0.10 else 0.0)
+	_strap.visible = not _uses_wardrobe or _travel >= 0.10
 	_set_opacity(_mask, crossfade)
 	_set_opacity(_snorkel, smoothstep(0.54, 0.78, progress))
 	# The strap stays in the opaque pass for the entire change.

@@ -4,7 +4,7 @@
 
 ### Character editor · Shared wardrobe
 
-**Owner** Codex · **Checkpoint** 2 of 3 · **Status** shared fit approved, playable presets in progress · **Current tasks** 0/2 · **User-approved checkpoints** 1/3
+**Owner** Codex · **Checkpoint** 3 of 3 · **Status** Atlas picker approved, New Chibi editor mockup in progress · **Current tasks** 0/3 · **User-approved checkpoints** 2/3
 
 #### 1. [Shared fit in Blender](changelog/wardrobe-01-fit.md)
 
@@ -21,14 +21,16 @@
 
 #### 2. [Playable presets and appearance catalog](changelog/wardrobe-02-presets.md)
 
-- [ ] Prepare three complete modular presets and color channels
-- [ ] Apply mixed pieces in gameplay and verify functional equipment across looks
+- [x] Prepare three complete modular presets and color channels
+- [x] Apply mixed pieces in gameplay and verify functional equipment across looks
+- [x] Move character selection into the Atlas postcard and show the selected face beside Play
+- [x] Verify the four-card picker, dismissal and focus return, and the selected character in gameplay
 
 **Player-visible check.** Each original look and its mixed pieces work in the same level.
 
 #### 3. [Editor, saved looks and export](changelog/wardrobe-03-editor.md)
 
-- [ ] Implement title and journal access, preview, swatches and a custom picker
+- [ ] Implement New Chibi access from the Atlas, preview, swatches and a custom picker
 - [ ] Persist one look per preset and verify apply, cancel and restore
 - [ ] Exercise desktop, landscape touch, gameplay and an exported build
 

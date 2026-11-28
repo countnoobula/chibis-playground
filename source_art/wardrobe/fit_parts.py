@@ -348,6 +348,15 @@ def _weights_for(character, role, point):
         return _pants_weights(point)
     if role == "sneaker":
         return _foot_weights(point)
+    if role == "skirt":
+        # Both sides follow the pelvis at the waist and share opposite leg
+        # influence near the center so the single skirt cannot split.
+        pelvis = _smoothstep((point.z - 12.0) / 13.0)
+        left = _smoothstep((point.x + 8.0) / 16.0)
+        return {"pelvis": pelvis, "thigh_l": left * (1.0 - pelvis),
+                "thigh_r": (1.0 - left) * (1.0 - pelvis)}
+    if role == "leg":
+        return _pants_weights(point) if point.z >= 12.0 else _calf_weights(point)
     if role == "shirt":
         waist = _smoothstep((point.z - 25.0) / 19.0)
         return {"spine_01": 1.0 - waist, "spine_02": waist}

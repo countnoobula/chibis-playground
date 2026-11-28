@@ -271,7 +271,7 @@ func _bind_body_scarf() -> bool:
 	if _runner_mesh.mesh == null:
 		return false
 	for surface in _runner_mesh.mesh.get_surface_count():
-		var material := _runner_mesh.mesh.surface_get_material(surface) as StandardMaterial3D
+		var material := _runner_mesh.get_active_material(surface) as StandardMaterial3D
 		if material == null:
 			continue
 		var material_name := String(material.resource_name)
@@ -280,6 +280,8 @@ func _bind_body_scarf() -> bool:
 		_body_scarf_surface = surface
 		_body_scarf_material = material.duplicate(true) as StandardMaterial3D
 		_body_scarf_color = _body_scarf_material.albedo_color
+		if _runner_mesh.get_surface_override_material(surface) != null:
+			_canopy_material.set_shader_parameter("peach_cloth", _body_scarf_color)
 		_body_scarf_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		_runner_mesh.set_surface_override_material(surface, _body_scarf_material)
 		return true

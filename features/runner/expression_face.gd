@@ -114,7 +114,7 @@ func setup(player: Node3D) -> void:
 	if rig_binder != null:
 		_skeleton = rig_binder.skeleton
 		_face = rig_binder.expression_mesh
-		_mouth_only_mode = _face != null and (_face != rig_binder.mesh_inst or _face.mesh.get_surface_count() == 1)
+		_mouth_only_mode = _face != null and _face.mesh.get_surface_count() == 1
 		if _face == null and _juice != null:
 			_face = _juice.character_mesh
 		if _face == null:
@@ -1371,4 +1371,8 @@ func _filter_triangles(
 		visible.append(a)
 		visible.append(b)
 		visible.append(c)
+	# Modular Chibi can put the brows alone on a surface. Keep its index
+	# addressable by pose blends and overrides when all triangles are hidden.
+	if visible.is_empty() and not indices.is_empty():
+		visible = PackedInt32Array([indices[0], indices[0], indices[0]])
 	return visible
