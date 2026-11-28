@@ -9,6 +9,8 @@ Add each active target here with its owner, status, and a short description. Che
 
 ## Completed work
 
+- **Jade and Chibi UV repair · 2026-11-28** · User-approved. Added missing UVs to Jade, modular Chibi, and the original Chibi runner. Verified the Godot imports, wardrobe and gameplay tests, and matched Rooftop Gym renders. [Plan and verification record](changelog/2026-11-28-jade-chibi-uvs.md)
+
 - **Shaun wardrobe UV repair · 2026-11-28** · User-approved. Added the 35 missing UV maps and verified the clean Godot import, wardrobe tests, and matched Rooftop Gym renders. [Plan and verification record](changelog/2026-11-28-shaun-wardrobe-uvs.md)
 
 ### First Steps · Woodland prop art

@@ -479,6 +479,8 @@ def export_chibi_runner():
     out_dir.mkdir(parents=True, exist_ok=True)
     out_glb = out_dir / "chibi_runner.glb"
 
+    uv_tools = runpy.run_path(str(GODOT_ROOT / "tools" / "unwrap_missing_uvs.py"))
+    uv_tools["unwrap_missing_uvs"]([mesh])
     bpy.ops.object.select_all(action="DESELECT")
     arm.select_set(True)
     mesh.select_set(True)
