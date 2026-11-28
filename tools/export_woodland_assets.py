@@ -196,6 +196,8 @@ def material_config(family, model, material, has_color):
         data.update(surface="T_AmberStep_ORM")
     elif slot.startswith("M_LotusBloom_"):
         data.update(color="#ffffff", vertex_tint=1.0, two_sided=True)
+    elif model == "SM_Forest_AutumnLeafBridge" and has_color:
+        data.update(color="#ffffff", vertex_tint=1.0)
     elif family == "ValleyLotus" and slot == "Leaf":
         maps("T_LotusLeaf", "_Color", "_Normal")
         data.update(two_sided=True)
@@ -423,6 +425,8 @@ def model_sources(source, extraction):
                 continue
             if path.stem == "SM_Valley_LotusBloom":
                 yield path, family, "ValleyLotus/Valley_LotusBloom.blend"
+            elif path.stem == "SM_Forest_AutumnLeafBridge":
+                yield path, family, "AutumnLeafBridge/AutumnLeafBridge.blend"
             else:
                 yield path, family, blend
     metadata_path = extraction / "Metadata/unreal_asset_metadata.json"

@@ -1594,13 +1594,14 @@
     },
     "forest/autumn_leaf_bridge.glb": {
       "source": "FBX/Forest/SM_Forest_AutumnLeafBridge.fbx",
-      "editable_source": "ForestKit.blend",
+      "editable_source": "AutumnLeafBridge/AutumnLeafBridge.blend",
       "materials": {
         "Woodland_00": {
           "source_slot": "MI_Forest_AutumnLeaf",
-          "color": "#edbf61",
-          "roughness": 0.65,
-          "normal_strength": 0.65
+          "color": "#ffffff",
+          "roughness": 0.88,
+          "normal_strength": 0.65,
+          "vertex_tint": 1.0
         }
       },
       "bounds_min": [

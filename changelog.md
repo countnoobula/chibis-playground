@@ -31,6 +31,8 @@ Add each active target here with its owner, status, and a short description. Che
 
 ## Completed work
 
+- **First Steps Autumn Leaf Bridge · 2026-11-29** · User-approved. Added a rolled edge, raised veins and matte amber-to-rust color. Preserved the original bounds and palette settings. Verified the saved placement, 51 central-span samples, and 227 Scene Builder checks. [Plan and verification record](changelog/2026-11-29-woodland-foliage-01-autumn-leaf-bridge.md)
+
 - **Landscape touch pause page cleanup · 2026-11-29** · User-approved. Removed the cover fringe on Map, Journal, and Options, cleaned the Journal Resume edge, and blended stray marks into the Journal paper. Verified the simulated-touch menu flow and matched 1560 × 720 Forward Mobile captures. [Plan and verification record](changelog/2026-11-29-landscape-pause-page-cleanup.md)
 
 - **First Steps Valley river · 2026-11-29** · User-approved across all three checkpoints. The Terrain3D placement tool fits an editable reach to the valley. Chibi drifts with the downhill current, and shoreline waves and foam show where the water meets the banks and rocks. [Terrain3D placement](changelog/2026-11-28-first-steps-river-01-placement.md) · [Downhill reach and swimmable current](changelog/2026-11-28-first-steps-river-02-current.md) · [Shoreline waves and obstacle foam](changelog/2026-11-28-first-steps-river-03-shoreline.md)
