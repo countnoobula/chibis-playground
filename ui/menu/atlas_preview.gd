@@ -42,6 +42,7 @@ var catalog := CATALOG.new()
 var _postcard: Control
 var _pin_nodes: Dictionary = {}
 var _pin_tips_world: Dictionary = {}
+var _postcard_motion: Tween
 var _pointer_down := false
 var _pointer_dragging := false
 var _pointer_press_local := Vector2.ZERO
@@ -127,6 +128,53 @@ func fit_to_visible_area() -> void:
 
 func focus_back() -> void:
 	back_button.grab_focus()
+
+
+func get_selected_destination_name() -> String:
+	var record: Variant = catalog.destinations.get(selected_destination_id)
+	if record is Dictionary:
+		var title := str(record.get("title", ""))
+		if not title.is_empty():
+			return title
+	return String(selected_destination_id).replace("_", " ").capitalize()
+
+
+func slide_postcard_right(duration: float = 0.3) -> Tween:
+	if not is_instance_valid(_postcard):
+		return null
+	_kill_postcard_motion()
+	_postcard_motion = create_tween()
+	_postcard_motion.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	_postcard_motion.tween_property(_postcard, "position:x", DESIGN_SIZE.x + 24.0, duration)
+	return _postcard_motion
+
+
+func restore_postcard(duration: float = 0.2) -> Tween:
+	if not is_instance_valid(_postcard):
+		return null
+	_kill_postcard_motion()
+	_postcard.show()
+	_postcard_motion = create_tween()
+	_postcard_motion.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_postcard_motion.tween_property(_postcard, "position:x", MAP_VIEW_SIZE.x, duration)
+	return _postcard_motion
+
+
+func _kill_postcard_motion() -> void:
+	if is_instance_valid(_postcard_motion) and _postcard_motion.is_running():
+		_postcard_motion.kill()
+
+
+func set_launch_pending(pending: bool) -> void:
+	if is_instance_valid(_postcard) and _postcard.has_method("set_launch_pending"):
+		_postcard.call("set_launch_pending", pending)
+	_update_focus_links()
+
+
+func show_launch_error(message: String) -> void:
+	if is_instance_valid(_postcard) and _postcard.has_method("show_launch_error"):
+		_postcard.call("show_launch_error", message)
+	_update_focus_links()
 
 
 func set_interaction_enabled(enabled: bool) -> void:

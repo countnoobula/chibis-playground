@@ -59,6 +59,8 @@ func _run() -> void:
 	await process_frame
 	if not _check(root.gui_get_focus_owner() == launch_button, "First Steps should offer postcard Play from its focused pin."):
 		return
+	if not await _check_focus_berry_interactions(atlas, postcard, launch_button, true):
+		return
 
 	# A drag that begins on a different pin must pan without selecting that pin.
 	var pin_drag_scroll := float(atlas.get("map_scroll_x"))
@@ -98,6 +100,8 @@ func _run() -> void:
 		return
 	if not _check_postcard_copy(postcard, "Change can be scary...", "...but it doesn't always have to be."):
 		return
+	if not await _check_focus_berry_interactions(atlas, postcard, launch_button, false):
+		return
 	var lake_selected := await _select_pin(atlas, map_viewport, postcard, launch_button, &"lake", lake_pin, main_menu, touch_input)
 	if not lake_selected:
 		return
@@ -121,9 +125,46 @@ func _run() -> void:
 	# Launch the valley through its postcard and exercise a fresh title entry.
 	if not await _select_pin(atlas, map_viewport, postcard, launch_button, &"first_steps", first_steps_pin, main_menu, touch_input):
 		return
+	if not await _check_atlas_launch_failure_recovery(main_menu, atlas, postcard, launch_button):
+		return
+	var launch_scene_changes := [0]
+	var on_launch_scene_changed := func() -> void:
+		launch_scene_changes[0] += 1
+	scene_changed.connect(on_launch_scene_changed)
+	var postcard_start_x := postcard.position.x
+	var postcard_max_x := postcard_start_x
+	var cloud_cover_seen := false
 	_click(_center(launch_button), touch_input)
-	if not await _wait_for_scene("res://levels/first_steps/first_steps_valley.tscn", 240):
+	_click(_center(launch_button), touch_input)
+	for _frame in range(240):
+		await process_frame
+		if is_instance_valid(postcard):
+			postcard_max_x = maxf(postcard_max_x, postcard.position.x)
+		cloud_cover_seen = cloud_cover_seen or root.get_node_or_null("AtlasCloudTransition") != null
+		if current_scene != null and current_scene != main_menu \
+				and current_scene.scene_file_path == "res://levels/first_steps/first_steps_valley.tscn":
+			break
+	if not await _wait_for_scene("res://levels/first_steps/first_steps_valley.tscn", 1):
+		scene_changed.disconnect(on_launch_scene_changed)
 		_fail("First Steps Play should launch the creek bend.")
+		return
+	for _frame in range(180):
+		if root.get_node_or_null("AtlasCloudTransition") == null \
+				and root.get_node_or_null("TransitionRevealOwner") == null:
+			break
+		await process_frame
+	scene_changed.disconnect(on_launch_scene_changed)
+	if not _check(launch_scene_changes[0] == 1, "Two postcard activations during one launch should change scenes only once."):
+		return
+	if not _check(postcard_max_x > postcard_start_x + 80.0, "Launching should slide the postcard out of the atlas before the scene changes."):
+		return
+	if not _check(cloud_cover_seen, "A successful atlas launch should add its cloud cover to the root during the transition."):
+		return
+	if not _check(root.get_node_or_null("AtlasCloudTransition") == null and root.get_node_or_null("TransitionRevealOwner") == null,
+		"The cloud cover and reveal owner should be freed after the transition completes."):
+		return
+	if not _check(not is_instance_valid(main_menu) or not main_menu.is_inside_tree(),
+		"A successful launch should free the old title and atlas scene tree."):
 		return
 	var valley_runner := current_scene.get_node_or_null("ChibiRunner") as ParkourController
 	var trailhead := current_scene.get_node_or_null("SafeSpawn") as Marker3D
@@ -267,6 +308,96 @@ func _check_postcard_copy(postcard: Control, expected_title: String, expected_le
 	return _check(lead_label != null and lead_label.bbcode_enabled and lead_label.text.contains(italic_markup), "Postcard lead-in should render '%s' in italics." % expected_lead_in)
 
 
+func _check_focus_berry_interactions(atlas: Control, postcard: Control, launch_button: BaseButton, available: bool) -> bool:
+	var focus_berry := postcard.get_node_or_null("LaunchButton/FocusBerry") as TextureRect
+	var launch_label := postcard.get_node_or_null("LaunchButton/LaunchLabel") as Label
+	var back_button := atlas.get_node_or_null("DesignCanvas/BackButton") as BaseButton
+	if not _check(focus_berry != null and launch_label != null and back_button != null,
+		"The postcard should provide its FocusBerry, centered LaunchLabel, and atlas Back control."):
+		return false
+	var label_position := launch_label.position
+	var label_size := launch_label.size
+	if not _check(label_position.is_equal_approx(Vector2.ZERO)
+		and label_size.is_equal_approx(launch_button.size)
+		and launch_label.horizontal_alignment == HORIZONTAL_ALIGNMENT_CENTER
+		and launch_label.vertical_alignment == VERTICAL_ALIGNMENT_CENTER,
+		"LaunchLabel should fill the Play button and keep its text centered behind FocusBerry."):
+		return false
+	launch_button.emit_signal("mouse_exited")
+	back_button.grab_focus()
+	await process_frame
+	if not _check_focus_berry_state(focus_berry, false, "neutral", launch_label, label_position, label_size):
+		return false
+	if not available:
+		if not _check(launch_button.disabled and launch_button.focus_mode == Control.FOCUS_NONE,
+			"An unavailable destination should disable Play and remove it from keyboard focus."):
+			return false
+		launch_button.emit_signal("mouse_entered")
+		if not _check_focus_berry_state(focus_berry, false, "hover on an unavailable destination", launch_label, label_position, label_size):
+			return false
+		launch_button.emit_signal("mouse_exited")
+		launch_button.grab_focus()
+		await process_frame
+		if not _check(root.gui_get_focus_owner() != launch_button,
+			"An unavailable Play control should reject focus."):
+			return false
+		return _check_focus_berry_state(focus_berry, false, "focus attempt on an unavailable destination", launch_label, label_position, label_size)
+
+	if not _check(not launch_button.disabled and launch_button.focus_mode == Control.FOCUS_ALL,
+		"An available destination should allow Play focus and hover feedback."):
+		return false
+	launch_button.emit_signal("mouse_entered")
+	if not _check_focus_berry_state(focus_berry, true, "hover enter", launch_label, label_position, label_size):
+		return false
+	launch_button.emit_signal("mouse_exited")
+	if not _check_focus_berry_state(focus_berry, false, "hover exit", launch_label, label_position, label_size):
+		return false
+	launch_button.grab_focus()
+	await process_frame
+	if not _check_focus_berry_state(focus_berry, true, "focus enter", launch_label, label_position, label_size):
+		return false
+	launch_button.emit_signal("mouse_entered")
+	if not _check_focus_berry_state(focus_berry, true, "overlap before hover exit", launch_label, label_position, label_size):
+		return false
+	launch_button.emit_signal("mouse_exited")
+	if not _check_focus_berry_state(focus_berry, true, "focus remains after hover exit", launch_label, label_position, label_size):
+		return false
+	back_button.grab_focus()
+	await process_frame
+	if not _check_focus_berry_state(focus_berry, false, "focus exit", launch_label, label_position, label_size):
+		return false
+	launch_button.grab_focus()
+	await process_frame
+	launch_button.emit_signal("mouse_entered")
+	if not _check_focus_berry_state(focus_berry, true, "overlap before focus exit", launch_label, label_position, label_size):
+		return false
+	back_button.grab_focus()
+	await process_frame
+	if not _check_focus_berry_state(focus_berry, true, "hover remains after focus exit", launch_label, label_position, label_size):
+		return false
+	launch_button.emit_signal("mouse_exited")
+	return _check_focus_berry_state(focus_berry, false, "both hover and focus exited", launch_label, label_position, label_size)
+
+
+func _check_focus_berry_state(focus_berry: TextureRect, expected_visible: bool, state: String, launch_label: Label, label_position: Vector2, label_size: Vector2) -> bool:
+	var button := focus_berry.get_parent() as BaseButton
+	var mobile := OS.has_feature("mobile") or OS.get_cmdline_user_args().has("--mobile-menu")
+	var zoom := 1.08 if mobile else 1.055
+	var expected_scale := Vector2.ONE * zoom if expected_visible else Vector2.ONE
+	if not _check(button.scale.is_equal_approx(expected_scale) and button.pivot_offset.is_equal_approx(button.size * 0.5),
+		"Postcard Play should scale about its center at %s." % state):
+		return false
+	if not _check(focus_berry.visible == expected_visible, "FocusBerry visibility should be %s at %s." % [str(expected_visible), state]):
+		return false
+	return _check_launch_label_rect(launch_label, label_position, label_size, state)
+
+
+func _check_launch_label_rect(launch_label: Label, expected_position: Vector2, expected_size: Vector2, state: String) -> bool:
+	return _check(launch_label.position.is_equal_approx(expected_position)
+		and launch_label.size.is_equal_approx(expected_size),
+		"FocusBerry state '%s' should leave the centered LaunchLabel rect unchanged." % state)
+
+
 func _check_pending_cta(postcard: Control, launch_button: BaseButton, destination: StringName) -> bool:
 	var launch_label := postcard.get_node_or_null("LaunchButton/LaunchLabel") as Label
 	if not _check(launch_button.disabled and launch_label != null and launch_label.text == "Coming soon", "Pending %s should expose one disabled Coming soon CTA." % destination):
@@ -276,6 +407,39 @@ func _check_pending_cta(postcard: Control, launch_button: BaseButton, destinatio
 	if not _check(_count_visible_label_text(postcard, "Coming soon") == 1, "Pending %s should show exactly one Coming soon label." % destination):
 		return false
 	return _check(str(postcard.get("availability_label")) == "Coming soon", "Pending %s availability should be Coming soon." % destination)
+
+
+func _check_atlas_launch_failure_recovery(main_menu: Node, atlas: Control, postcard: Control, launch_button: BaseButton) -> bool:
+	launch_button.grab_focus()
+	var previous_focus := root.gui_get_focus_owner()
+	var launch_label := postcard.get_node_or_null("LaunchButton/LaunchLabel") as Label
+	var error_label := postcard.get_node_or_null("LaunchErrorLabel") as Label
+	# A valid texture resource exercises the failed PackedScene cast without a missing-file error.
+	atlas.emit_signal("launch_requested", "res://ui/menu/art/atlas/pins/intro.png")
+	var recovered := false
+	for _frame in range(180):
+		if not bool(main_menu.get("_transitioning")) and atlas.is_visible_in_tree() \
+				and launch_label != null and launch_label.text == "Retry" \
+				and error_label != null and error_label.is_visible_in_tree() \
+				and root.gui_get_focus_owner() == previous_focus:
+			recovered = true
+			break
+		await process_frame
+	if not _check(recovered, "A failed atlas load should return to the visible atlas and restore the previously focused Launch control."):
+		return false
+	if not _check(launch_label != null and launch_label.text == "Retry" and not launch_button.disabled
+		and launch_button.focus_mode == Control.FOCUS_ALL,
+		"A failed load should turn postcard Play into an enabled, focusable Retry action."):
+		return false
+	if not _check(error_label != null and error_label.is_visible_in_tree() and not error_label.text.is_empty(),
+		"A failed load should show its recovery message on the postcard."):
+		return false
+	if not _check(root.get_node_or_null("AtlasCloudTransition") == null
+		and root.get_node_or_null("TransitionRevealOwner") == null,
+		"A failed load should leave no cloud transition or reveal helper behind."):
+		return false
+	return _check(current_scene == main_menu and root.gui_get_focus_owner() == launch_button,
+		"The atlas remains current and keyboard focus stays on Retry after a failed load.")
 
 
 func _count_visible_label_text(node: Node, target_text: String) -> int:

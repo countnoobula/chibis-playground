@@ -4,7 +4,31 @@ const DESIGN_SIZE := Vector2(1280, 720)
 const MOBILE_CROP_TOP_FRACTION := 0.10
 const TRANSITION_DURATION := 0.30
 const ATLAS_PREVIEW_SCENE := preload("res://ui/menu/atlas_preview.tscn")
+const CLOUD_TRANSITION_SCRIPT := preload("res://ui/menu/atlas_cloud_transition.gd")
 static var _pending_atlas_return_destination: StringName = &""
+
+
+class TransitionRevealOwner extends Node:
+	var transition_layer: CanvasLayer
+
+	func begin_after_scene_change() -> void:
+		call_deferred("_reveal_after_first_scene_frame")
+
+	func _reveal_after_first_scene_frame() -> void:
+		var scene_tree := get_tree()
+		if scene_tree == null:
+			queue_free()
+			return
+		if DisplayServer.get_name() == "headless":
+			await scene_tree.process_frame
+		else:
+			await RenderingServer.frame_post_draw
+		if is_instance_valid(transition_layer):
+			await transition_layer.call("reveal")
+			if is_instance_valid(transition_layer):
+				transition_layer.queue_free()
+		queue_free()
+
 
 var _pointer := preload("res://ui/hud/menu_touch_pointer.gd").new()
 var _atlas_preview: Control
@@ -136,51 +160,119 @@ func _return_to_title() -> void:
 func _launch_scene(scene_path: String) -> void:
 	if _transitioning or not is_instance_valid(_atlas_preview):
 		return
+	var preview := _atlas_preview
 	if scene_path.is_empty():
-		push_warning("Atlas launch was requested without a scene path.")
-		return
-	var target_scene := ResourceLoader.load(scene_path) as PackedScene
-	if target_scene == null:
-		push_error("Atlas destination scene could not be loaded: %s" % scene_path)
+		preview.call("show_launch_error", "This destination is not ready to open. Press Retry to try again.")
 		return
 	var focus_owner := get_viewport().gui_get_focus_owner()
 	var restore_focus_path := NodePath()
-	if focus_owner != null and _atlas_preview.is_ancestor_of(focus_owner):
-		restore_focus_path = _atlas_preview.get_path_to(focus_owner)
+	if focus_owner != null and preview.is_ancestor_of(focus_owner):
+		restore_focus_path = preview.get_path_to(focus_owner)
 	_transitioning = true
-	var preview := _atlas_preview
 	preview.call("set_interaction_enabled", false)
-	var tween := create_tween()
-	tween.tween_property(preview, "modulate:a", 0.0, TRANSITION_DURATION)
-	await tween.finished
-	if not is_instance_valid(preview):
+	preview.call("set_launch_pending", true)
+	var transition_layer := CLOUD_TRANSITION_SCRIPT.new() as CanvasLayer
+	transition_layer.name = "AtlasCloudTransition"
+	transition_layer.process_mode = Node.PROCESS_MODE_ALWAYS
+	get_tree().root.add_child(transition_layer)
+	transition_layer.call("cover", str(preview.call("get_selected_destination_name")))
+	transition_layer.call("set_progress", 0.0)
+	var postcard_tween: Tween = preview.call("slide_postcard_right", TRANSITION_DURATION)
+
+	# First Steps' cold Terrain3D load stalls if the loader recursively spawns subthreads.
+	var request_result := ResourceLoader.load_threaded_request(scene_path, "PackedScene", false)
+	if request_result != OK and request_result != ERR_BUSY:
+		await _restore_atlas_after_launch_failure(
+			preview,
+			restore_focus_path,
+			scene_path,
+			"threaded load request failed: %s" % error_string(request_result),
+			transition_layer
+		)
 		return
-	var change_result: Error = get_tree().change_scene_to_packed(target_scene)
+
+	var target_scene: PackedScene
+	while target_scene == null:
+		var load_progress: Array = []
+		var load_status := ResourceLoader.load_threaded_get_status(scene_path, load_progress)
+		if load_status == ResourceLoader.THREAD_LOAD_LOADED:
+			transition_layer.call("set_progress", 1.0)
+			target_scene = ResourceLoader.load_threaded_get(scene_path) as PackedScene
+			if target_scene == null:
+				await _restore_atlas_after_launch_failure(
+					preview,
+					restore_focus_path,
+					scene_path,
+					"loaded resource is not a PackedScene",
+					transition_layer
+				)
+				return
+			break
+		if load_status != ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+			await _restore_atlas_after_launch_failure(
+				preview,
+				restore_focus_path,
+				scene_path,
+				"threaded load failed (status %d)" % load_status,
+				transition_layer
+			)
+			return
+		var progress_value := float(load_progress[0]) if not load_progress.is_empty() else 0.0
+		transition_layer.call("set_progress", progress_value)
+		await get_tree().process_frame
+
+	while not bool(transition_layer.call("is_covered")):
+		await get_tree().process_frame
+	if DisplayServer.get_name() == "headless":
+		await get_tree().process_frame
+	else:
+		await RenderingServer.frame_post_draw
+	if postcard_tween != null and postcard_tween.is_running():
+		await postcard_tween.finished
+	if not is_instance_valid(preview) or not is_instance_valid(transition_layer):
+		return
+	var scene_tree := get_tree()
+	var change_result: Error = scene_tree.change_scene_to_packed(target_scene)
 	if change_result != OK:
-		await _restore_atlas_after_launch_failure(preview, restore_focus_path, scene_path, change_result)
+		await _restore_atlas_after_launch_failure(
+			preview,
+			restore_focus_path,
+			scene_path,
+			"scene change failed: %s" % error_string(change_result),
+			transition_layer
+		)
+		return
+	var reveal_owner := TransitionRevealOwner.new()
+	reveal_owner.name = "TransitionRevealOwner"
+	reveal_owner.transition_layer = transition_layer
+	scene_tree.root.add_child(reveal_owner)
+	reveal_owner.begin_after_scene_change()
 
 
 func _restore_atlas_after_launch_failure(
-	preview: Control, focus_path: NodePath, scene_path: String, change_result: Error
+	preview: Control, focus_path: NodePath, scene_path: String, failure_detail: String, transition_layer: CanvasLayer
 ) -> void:
-	push_error("Could not launch atlas destination %s: %s" % [scene_path, error_string(change_result)])
+	push_warning("Could not launch atlas destination %s: %s" % [scene_path, failure_detail])
 	if not is_instance_valid(preview):
 		_atlas_preview = null
-		title_art.show()
-		title_controls.show()
-		title_art.modulate.a = 1.0
-		title_controls.modulate.a = 1.0
+		if is_instance_valid(transition_layer):
+			await transition_layer.call("reveal")
+			if is_instance_valid(transition_layer):
+				transition_layer.queue_free()
 		_transitioning = false
-		title_controls.get_node("PlayButton").grab_focus.call_deferred()
 		return
-	preview.show()
-	preview.modulate.a = 0.0
-	var tween := create_tween()
-	tween.tween_property(preview, "modulate:a", 1.0, TRANSITION_DURATION)
-	await tween.finished
+	preview.call("show_launch_error", "Could not open this level. Press Retry to try again.")
+	var postcard_restore: Tween = preview.call("restore_postcard", TRANSITION_DURATION * 0.75)
+	if is_instance_valid(transition_layer):
+		await transition_layer.call("reveal")
+		if is_instance_valid(transition_layer):
+			transition_layer.queue_free()
+	if postcard_restore != null and postcard_restore.is_running():
+		await postcard_restore.finished
 	if not is_instance_valid(preview):
+		_transitioning = false
 		return
-	preview.modulate.a = 1.0
+	preview.call("set_launch_pending", false)
 	preview.call("set_interaction_enabled", true)
 	_transitioning = false
 	var restore_focus := preview.get_node_or_null(focus_path) as Control if not focus_path.is_empty() else null

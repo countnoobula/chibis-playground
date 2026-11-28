@@ -1,6 +1,6 @@
 # Checkpoint 11 · End-to-end verification
 
-**Owner** Codex lead for integration and evidence, with scoped Luna Max implementation. **Status** Implemented and verified. Overnight checkpoint published for player review.
+**Owner** Codex lead for integration and evidence, with scoped Luna Max implementation. **Status** Implemented, verified and user-approved on 2026-11-28.
 
 [Previous checkpoint](atlas-10-strong-wind-and-finish.md) · [Milestone tracker](../changelog.md) · [Project instructions](../AGENTS.md)
 
@@ -58,3 +58,36 @@ Attach the route results, desktop and phone captures, export identities and plat
 | --- | --- |
 | Windows ZIP | `F40CA9396ACE2A5D6B9CC5C5C5C39FC2B85C93E52EB088457ABA488346837EEC` |
 | Android APK | `0E9D93411BC055EA3C5E6B3F92EF36576394958DD2A482A27D8C65E20E0313D8` |
+
+### 2026-11-28 · Atlas launch and focus revision plan
+
+Owner is the menu integration lead. Plan approved on 2026-11-28. Review the loading transition before implementing the focus strawberry.
+
+- [x] Launch transition. Accept one Play action and lock atlas input immediately. Slide the postcard right over about 0.3 seconds while overlapping soft-edged cloud banks billow inward at staggered speeds. Show a small cream track with plum fill and the selected destination name. Request a threaded scene load and poll its reported progress. Keep an overlay alive across the scene swap, show the covered frame before instantiation, then part the clouds after the first gameplay frame is ready. Scene setup can still occupy the main thread. On failure, restore selection and focus with a readable retry message.
+- [x] Launch verification. Test First Steps Valley and Rooftop Gym on first and repeat loads, double activation, failed load and recovery. Capture the outgoing postcard, cloud cover and arrival at 1280 × 720 and 844 × 390. Check for a visible response to the first press, clear progress on slower loads, and a clean reveal on fast loads.
+- [x] Focus strawberry. Reuse the title button artwork and inset on the right of the postcard Play button. Reserve the space at rest, keep the label centered and the hit area stable, and update the indicator when focus, hover, or destination availability changes. Coming soon stays disabled.
+- [x] Focus review. Compare idle, mouse hover, keyboard/controller focus, focus leaving, and switching to a locked destination at both resolutions. Verify touch launches with one tap. Re-run the packaged title-to-valley and atlas-to-gym flows before final checkpoint review.
+
+### 2026-11-28 · Atlas cloud transition ready for player review
+
+The atlas slides the postcard right and locks the launch action on the initiating press. MainMenu requests the selected PackedScene on a background loader, polls reported progress, and presents a fully covered frame before instantiating the level. The root overlay draws asymmetric cloud banks, a destination label in Lora and a plum progress bar. It parts over the newly loaded scene and releases itself. A failed load restores the postcard and keyboard focus to Retry.
+
+A fresh-process Windows check exposed a First Steps load that stalled with recursive loader workers enabled. Using a single background loader completed both fresh-process destinations. Integer lattice noise removed visible rectangular seams in the cloud field.
+
+Godot 4.7.2 Windows debug pack, Vulkan Forward Mobile. Cold launches to First Steps at 1280 × 720 and Rooftop Gym at 844 × 390 completed with a covered frame, changing progress and an unobstructed arrival. Both packaged mouse/controller and landscape simulated-touch menu suites passed, including double activation, retry focus, and pause/resume. [Launch sequence](../source_art/LayoutReview/atlas-cloud-launch.jpg) · [Windows review build](../builds/atlas_cloud_review/Chibi.exe)
+
+Player decision pending on the transition. The postcard focus strawberry is the next separate review step.
+
+### 2026-11-28 · Postcard Play strawberry
+
+Player approved the postcard and cloud loading transition. The available postcard action now shows the title menu strawberry at its right-hand inset on hover or focus. The centered label, hit area and keyboard navigation are independent of the decorative image. Loading and Coming soon hide the indicator.
+
+Verified the Windows debug export with Godot 4.7.2, Vulkan Forward Mobile at 1280 × 720 and 844 × 390. The label center matched the button center in both layouts. Checked hover, keyboard focus after moving the mouse away, returning focus to Back, and the locked Intro postcard. Packaged desktop and simulated-touch menu routes reached First Steps and Rooftop Gym. [Idle and highlighted button](../source_art/LayoutReview/atlas-play-focus.png) · [Windows build](../builds/atlas_strawberry_review/Chibi.exe). Awaiting player review.
+
+### 2026-11-28 · Match the title button zoom
+
+The available atlas action grows from its center on hover or focus, using the title menu scale of 105.5% on desktop and 108% in the mobile layout. The label and strawberry scale with the patch. The packaged menu flow passed at 1280 × 720 and simulated landscape touch at 844 × 390, including overlapping hover and focus, idle reset and unavailable states. [Windows playtest build](../builds/atlas_play_zoom_review/Chibi.exe). Awaiting player review.
+
+### 2026-11-28 · Final player approval
+
+The player confirmed the atlas Play button feels right and approved checkpoint 11. All seven final checkpoint tasks are complete. This closes Roaming Atlas and First Steps Valley with all 11 checkpoints approved. Physical Android gameplay and performance remain unverified.

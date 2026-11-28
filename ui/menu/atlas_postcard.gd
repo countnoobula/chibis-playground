@@ -15,7 +15,9 @@ class StitchOverlay extends Control:
 
 
 const AtlasCatalog := preload("res://ui/menu/atlas_catalog.gd")
+const TitleControls := preload("res://ui/menu/title_controls.gd")
 const BUTTON_BASE := preload("res://ui/menu/art/buttons/patch_base.png")
+const CARD_FONT := preload("res://ui/menu/berry_journal_font.tres")
 
 @onready var _hero_art: TextureRect = $HeroFrame/HeroArt
 @onready var _title_label: Label = $TitleLabel
@@ -24,6 +26,10 @@ const BUTTON_BASE := preload("res://ui/menu/art/buttons/patch_base.png")
 @onready var _launch_button: TextureButton = $LaunchButton
 @onready var _launch_label: Label = $LaunchButton/LaunchLabel
 @onready var _focus_ring: Panel = $LaunchButton/FocusRing
+@onready var _focus_berry: TextureRect = $LaunchButton/FocusBerry
+var _launch_hovered := false
+var _highlight_scale := TitleControls.FOCUS_SCALE
+var _launch_error_label: Label
 
 var _record: Dictionary = {}
 var _current_destination: StringName = &""
@@ -50,6 +56,10 @@ var launch_available: bool:
 
 
 func _ready() -> void:
+	if OS.has_feature("mobile") or OS.get_cmdline_user_args().has(TitleControls.MOBILE_LAYOUT_ARGUMENT):
+		_highlight_scale = TitleControls.MOBILE_FOCUS_SCALE
+	_launch_button.resized.connect(_center_launch_pivot)
+	_center_launch_pivot()
 	_launch_button.texture_normal = BUTTON_BASE
 	_launch_button.texture_hover = BUTTON_BASE
 	_launch_button.texture_pressed = BUTTON_BASE
@@ -58,11 +68,12 @@ func _ready() -> void:
 	_launch_button.ignore_texture_size = true
 	_launch_button.stretch_mode = TextureButton.STRETCH_KEEP_ASPECT_CENTERED
 	_launch_button.pressed.connect(_on_launch_pressed)
-	_launch_button.focus_entered.connect(_show_focus_ring)
-	_launch_button.focus_exited.connect(_hide_focus_ring)
-	_launch_button.mouse_entered.connect(_show_focus_ring)
-	_launch_button.mouse_exited.connect(_hide_mouse_focus_ring)
+	_launch_button.focus_entered.connect(_update_launch_highlight)
+	_launch_button.focus_exited.connect(_update_launch_highlight)
+	_launch_button.mouse_entered.connect(_set_launch_hovered.bind(true))
+	_launch_button.mouse_exited.connect(_set_launch_hovered.bind(false))
 	_add_stitch_overlay()
+	_add_launch_error_label()
 
 
 func present(record: Dictionary) -> void:
@@ -82,6 +93,7 @@ func present(record: Dictionary) -> void:
 
 	_launch_scene = str(AtlasCatalog.launch_scene(record))
 	_launch_is_available = not _launch_scene.is_empty()
+	_launch_error_label.hide()
 	_availability_text = "Available" if _launch_is_available else "Coming soon"
 	_launch_button.disabled = not _launch_is_available
 	_launch_button.focus_mode = Control.FOCUS_ALL if _launch_is_available else Control.FOCUS_NONE
@@ -91,7 +103,61 @@ func present(record: Dictionary) -> void:
 	_launch_button.tooltip_text = _launch_button.accessibility_description
 	_launch_button.modulate = Color.WHITE if _launch_is_available else Color("#D9D0C8")
 	_launch_label.add_theme_color_override("font_color", Color("#642044") if _launch_is_available else Color("#8D706D"))
-	_focus_ring.visible = false
+	_update_launch_highlight()
+
+
+func set_launch_pending(pending: bool) -> void:
+	if not _launch_is_available:
+		return
+	if pending:
+		_launch_error_label.hide()
+		_launch_button.disabled = true
+		_update_launch_highlight()
+		_launch_label.text = "Loading…"
+		_launch_button.accessibility_name = "Loading %s" % _title_label.text
+		_launch_button.accessibility_description = "Loading %s." % _title_label.text
+		_launch_button.tooltip_text = _launch_button.accessibility_description
+		return
+	_launch_button.disabled = false
+	_update_launch_highlight()
+	_launch_label.text = "Retry" if _launch_error_label.visible else "Play"
+	_launch_button.accessibility_name = "%s %s" % [_launch_label.text, _title_label.text]
+	_launch_button.accessibility_description = (
+		"%s Activate to try again." % _launch_error_label.text
+		if _launch_error_label.visible
+		else "Launch %s." % _title_label.text
+	)
+	_launch_button.tooltip_text = _launch_button.accessibility_description
+
+
+func show_launch_error(message: String) -> void:
+	if not _launch_is_available:
+		return
+	_launch_error_label.text = message
+	_launch_error_label.show()
+	_launch_button.disabled = false
+	_update_launch_highlight()
+	_launch_label.text = "Retry"
+	_launch_button.accessibility_name = "Retry %s" % _title_label.text
+	_launch_button.accessibility_description = "%s Activate to try again." % message
+	_launch_button.tooltip_text = _launch_button.accessibility_description
+
+
+func _add_launch_error_label() -> void:
+	_launch_error_label = Label.new()
+	_launch_error_label.name = "LaunchErrorLabel"
+	_launch_error_label.position = Vector2(27.0, 520.0)
+	_launch_error_label.size = Vector2(276.0, 58.0)
+	_launch_error_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_launch_error_label.focus_mode = Control.FOCUS_NONE
+	_launch_error_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_launch_error_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_launch_error_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_launch_error_label.add_theme_font_override("font", CARD_FONT)
+	_launch_error_label.add_theme_font_size_override("font_size", 14)
+	_launch_error_label.add_theme_color_override("font_color", Color("#8D2C52"))
+	_launch_error_label.hide()
+	add_child(_launch_error_label)
 
 
 func _add_stitch_overlay() -> void:
@@ -104,18 +170,20 @@ func _add_stitch_overlay() -> void:
 	stitches.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 
-func _show_focus_ring() -> void:
-	if _launch_is_available:
-		_focus_ring.show()
+func _set_launch_hovered(hovered: bool) -> void:
+	_launch_hovered = hovered
+	_update_launch_highlight()
 
 
-func _hide_focus_ring() -> void:
-	_focus_ring.hide()
+func _center_launch_pivot() -> void:
+	_launch_button.pivot_offset = _launch_button.size * 0.5
 
 
-func _hide_mouse_focus_ring() -> void:
-	if not _launch_button.has_focus():
-		_focus_ring.hide()
+func _update_launch_highlight() -> void:
+	var highlighted := not _launch_button.disabled and (_launch_hovered or _launch_button.has_focus())
+	_launch_button.scale = _highlight_scale if highlighted else Vector2.ONE
+	_focus_ring.visible = highlighted
+	_focus_berry.visible = highlighted
 
 
 func _on_launch_pressed() -> void:
