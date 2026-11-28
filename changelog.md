@@ -2,6 +2,40 @@
 
 ## In progress
 
+### First Steps · Woodland prop art
+
+**Owner** Codex · **Checkpoint** 1 of 3 · **Status** approved and verified in Godot · **User-approved checkpoints** 1/3
+
+#### 1. [Moss Boulder and Moss Mound](changelog/2026-11-28-moss-boulder-redesign.md)
+
+- [x] Sculpt and shade both editable Blender revisions.
+- [x] Render matched comparisons.
+- [x] Build and render the raised-moss boulder revision.
+- [x] Build and compare three Moss Boulder variants at the same scale.
+- [x] Review and approve the three boulders.
+- [x] Import and verify the three boulders in Godot.
+- [x] Match Moss Mound to the boulders' moss and render the revision.
+- [x] Review and approve the Olive Cushion mound style.
+- [x] Build and compare three Moss Mound variants at the same scale.
+- [x] Review and approve the Moss Mound set.
+- [x] Import and verify the Moss Mound palette entries.
+
+**Player-visible check.** Moss Boulder looks like a First Steps creek stone, and Moss Mound reads as soft ground cover.
+
+#### 2. [VaultRoot and NaturalGate](changelog/2026-11-28-first-steps-root-arches.md)
+
+- [ ] Sculpt both rounded root forms and compare them with the First Steps concept.
+- [ ] Verify Dry Crossing vault reach and trailhead clearance when integrating the approved art.
+
+**Player-visible check.** Both forms read as growing tree roots, with a readable vault and a clear trailhead passage.
+
+#### 3. [BalanceLog birch dressing](changelog/2026-11-28-first-steps-balance-log.md)
+
+- [ ] Make a fallen birch trunk and compare its silhouette and bark with the supplied reference.
+- [ ] Verify the visible log aligns with the balance path and run Dry Crossing after integration.
+
+**Player-visible check.** The crossing looks like a fallen birch and reads as a continuous route between the landings.
+
 ### Character editor · Shared wardrobe
 
 **Owner** Codex · **Checkpoint** 3 of 3 · **Status** Atlas picker approved, New Chibi editor mockup in progress · **Current tasks** 0/3 · **User-approved checkpoints** 2/3

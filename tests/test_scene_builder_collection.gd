@@ -6,6 +6,15 @@ const BALANCE_BEAM_ITEM_PATH := "res://Data/scene_builder/items/first_steps_bala
 const BALANCE_BEAM_ITEM_UID := "uid://v6q3k2m4n5j0a"
 const RUNNER_SCENE_PATH := "res://features/runner/chibi_runner.tscn"
 const PLACEMENT_ACTION := preload("res://addons/scene_builder/scene_builder_placement.gd")
+const WOODLAND_PATH := "res://assets/environment/woodland/"
+const WOODLAND_VARIANTS := {
+	"Moss Boulder - Creek Skimmer": "boulder_variants/creek_skimmer.glb",
+	"Moss Boulder - Olive Cushion": "boulder_variants/olive_cushion.glb",
+	"Moss Boulder - Bank Boulder": "boulder_variants/bank_boulder.glb",
+	"Moss Mound - Trail Cushion": "mound_variants/trail_cushion.glb",
+	"Moss Mound - Olive Cushion": "mound_variants/olive_cushion.glb",
+	"Moss Mound - Creek Bank Mat": "mound_variants/creek_bank_mat.glb",
+}
 
 
 func _initialize() -> void:
@@ -21,7 +30,12 @@ func _run() -> void:
 
 	var database = load(DATABASE_PATH)
 	_assert(database != null, "scene builder database loads")
-	_assert(database.has_item("Woodland", "Moss Boulder"), "woodland rock is in the collection")
+	for item_name in WOODLAND_VARIANTS:
+		var item_data: Dictionary = database.get_item("Woodland", item_name)
+		var uid_id := ResourceUID.text_to_id(item_data.get("uid", ""))
+		var expected_path := WOODLAND_PATH.path_join(WOODLAND_VARIANTS[item_name])
+		_assert(ResourceUID.has_id(uid_id) and ResourceUID.get_id_path(uid_id) == expected_path,
+			"%s points to its own imported scene" % item_name)
 	_assert(database.has_item("Gameplay", "Balance Beam"), "existing balance beam is in the collection")
 	_assert(database.get_item("Gameplay", "Balance Beam").uid == BALANCE_BEAM_ITEM_UID, "beam preview UID matches its scene")
 
@@ -38,6 +52,7 @@ func _run() -> void:
 				_assert(instance is Node3D, "%s/%s has a Node3D root" % [collection_name, item_name])
 				instance.free()
 
+	_verify_mound_placement_reopens(database)
 	await _verify_tuning_survives_reopen(load(BALANCE_BEAM_ITEM_PATH) as PackedScene)
 	_verify_placement_undo_redo()
 	await _exercise_placed_balance_beam()
@@ -54,6 +69,47 @@ func _assert(condition: bool, message: String) -> void:
 	else:
 		_failure_count += 1
 		push_error("FAIL: " + message)
+
+
+func _verify_mound_placement_reopens(database: SceneBuilderDatabase) -> void:
+	var scene_owner := Node3D.new()
+	root.add_child(scene_owner)
+	var manager := UndoRedo.new()
+	var sources: Dictionary[String, String] = {}
+	for item_name: String in WOODLAND_VARIANTS:
+		if not item_name.begins_with("Moss Mound"):
+			continue
+		var item_data := database.get_item("Woodland", item_name)
+		var uid_id := ResourceUID.text_to_id(item_data.get("uid", ""))
+		if not ResourceUID.has_id(uid_id):
+			continue
+		var scene_path := ResourceUID.get_id_path(uid_id)
+		var item_scene := load(scene_path) as PackedScene
+		if item_scene == null:
+			continue
+		var mound := item_scene.instantiate() as Node3D
+		var transform := Transform3D(Basis.IDENTITY, Vector3(sources.size() * 6.0, 2.0, -4.0))
+		PLACEMENT_ACTION.commit_item_placement(manager, scene_owner, scene_owner, mound, transform)
+		sources[mound.name] = scene_path
+	var packed := PackedScene.new()
+	_assert(sources.size() == 3 and packed.pack(scene_owner) == OK,
+		"all three moss mounds pack after placement")
+	var save_path := "user://scene_builder_mounds_reopen_check.tscn"
+	if ResourceSaver.save(packed, save_path) == OK:
+		var reopened_scene := load(save_path) as PackedScene
+		var reopened := reopened_scene.instantiate() as Node3D
+		for name: String in sources:
+			var placed := reopened.get_node_or_null(NodePath(name)) as Node3D
+			_assert(placed != null and placed.scene_file_path == sources[name]
+				and placed.scale.is_equal_approx(Vector3.ONE),
+				"%s reopens as the original mound scene at authored scale" % name)
+		reopened.free()
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(save_path))
+	else:
+		_assert(false, "placed moss mounds save")
+	manager.clear_history()
+	scene_owner.free()
+	manager.free()
 
 
 func _exercise_placed_balance_beam() -> void:

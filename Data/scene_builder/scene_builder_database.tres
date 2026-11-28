@@ -21,17 +21,82 @@ collections = {
 }
 },
 "Woodland": {
-"Moss Boulder": {
+"Moss Boulder - Bank Boulder": {
 "random_offset_y_max": 0.0,
 "random_offset_y_min": 0.0,
 "random_rot_x": 0.0,
 "random_rot_y": 360.0,
 "random_rot_z": 0.0,
-"random_scale_max": 1.1,
-"random_scale_min": 0.9,
-"uid": "uid://rihffoda2jl4",
+"random_scale_max": 1.0,
+"random_scale_min": 1.0,
+"uid": "uid://mgwgd511ppvh",
 "use_random_rotation": true,
-"use_random_scale": true,
+"use_random_scale": false,
+"use_random_vertical_offset": false
+},
+"Moss Boulder - Creek Skimmer": {
+"random_offset_y_max": 0.0,
+"random_offset_y_min": 0.0,
+"random_rot_x": 0.0,
+"random_rot_y": 360.0,
+"random_rot_z": 0.0,
+"random_scale_max": 1.0,
+"random_scale_min": 1.0,
+"uid": "uid://bpu75s7h4cigq",
+"use_random_rotation": true,
+"use_random_scale": false,
+"use_random_vertical_offset": false
+},
+"Moss Boulder - Olive Cushion": {
+"random_offset_y_max": 0.0,
+"random_offset_y_min": 0.0,
+"random_rot_x": 0.0,
+"random_rot_y": 360.0,
+"random_rot_z": 0.0,
+"random_scale_max": 1.0,
+"random_scale_min": 1.0,
+"uid": "uid://b3qleuhl6uwqj",
+"use_random_rotation": true,
+"use_random_scale": false,
+"use_random_vertical_offset": false
+},
+"Moss Mound - Creek Bank Mat": {
+"random_offset_y_max": 0.0,
+"random_offset_y_min": 0.0,
+"random_rot_x": 0.0,
+"random_rot_y": 360.0,
+"random_rot_z": 0.0,
+"random_scale_max": 1.0,
+"random_scale_min": 1.0,
+"uid": "uid://w25cs5ytwrv1",
+"use_random_rotation": true,
+"use_random_scale": false,
+"use_random_vertical_offset": false
+},
+"Moss Mound - Olive Cushion": {
+"random_offset_y_max": 0.0,
+"random_offset_y_min": 0.0,
+"random_rot_x": 0.0,
+"random_rot_y": 360.0,
+"random_rot_z": 0.0,
+"random_scale_max": 1.0,
+"random_scale_min": 1.0,
+"uid": "uid://opacde6pig3x",
+"use_random_rotation": true,
+"use_random_scale": false,
+"use_random_vertical_offset": false
+},
+"Moss Mound - Trail Cushion": {
+"random_offset_y_max": 0.0,
+"random_offset_y_min": 0.0,
+"random_rot_x": 0.0,
+"random_rot_y": 360.0,
+"random_rot_z": 0.0,
+"random_scale_max": 1.0,
+"random_scale_min": 1.0,
+"uid": "uid://hawdtiuek1b4",
+"use_random_rotation": true,
+"use_random_scale": false,
 "use_random_vertical_offset": false
 }
 }
