@@ -39,9 +39,11 @@ func _run() -> void:
 	_assert(database.has_item("Gameplay", "Balance Beam"), "existing balance beam is in the collection")
 	_assert(database.get_item("Gameplay", "Balance Beam").uid == BALANCE_BEAM_ITEM_UID, "beam preview UID matches its scene")
 
+	var has_legacy_boulder := false
 	for collection_name in database.get_collection_names():
 		for item_name in database.get_item_names(collection_name):
 			var item_data: Dictionary = database.get_item(collection_name, item_name)
+			has_legacy_boulder = has_legacy_boulder or item_data.uid == "uid://rihffoda2jl4"
 			var uid_id := ResourceUID.text_to_id(item_data.uid)
 			_assert(ResourceUID.has_id(uid_id), "%s/%s has a registered resource UID" % [collection_name, item_name])
 			var item_path := ResourceUID.get_id_path(uid_id)
@@ -51,6 +53,7 @@ func _run() -> void:
 				var instance := packed.instantiate()
 				_assert(instance is Node3D, "%s/%s has a Node3D root" % [collection_name, item_name])
 				instance.free()
+	_assert(not has_legacy_boulder, "the retired Moss Boulder UID is absent from Scene Builder")
 
 	_verify_mound_placement_reopens(database)
 	await _verify_tuning_survives_reopen(load(BALANCE_BEAM_ITEM_PATH) as PackedScene)

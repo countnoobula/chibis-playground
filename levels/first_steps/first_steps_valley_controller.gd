@@ -9,6 +9,7 @@ const ReliefSurfaceShader := preload("res://levels/first_steps/terrain/materials
 const WaterCausticSurfaceShader := preload("res://levels/first_steps/terrain/materials/water_caustic_surface_shader.gd")
 const FootprintSurfaceShader := preload("res://levels/first_steps/terrain/materials/footprint_surface_shader.gd")
 const ValleyFootsteps := preload("res://levels/first_steps/terrain/valley_footsteps.gd")
+const BoulderMossResponse := preload("res://levels/first_steps/boulder_moss_response.gd")
 const WATER_CAUSTIC_RECEIVER_GROUP: StringName = &"water_caustic_receivers"
 const SECTION_CHECKPOINT_GROUP: StringName = &"first_steps_section_checkpoints"
 const DEFAULT_CAMERA_PITCH := -0.22
@@ -73,6 +74,11 @@ func _ready() -> void:
 	var creek_terrain := get_node_or_null("CreekTerrain") as Terrain3D
 	var footprints_ready := _runner != null and creek_terrain != null \
 		and FootprintSurfaceShader.install(creek_terrain.material, creek_terrain.tessellation_level > 0)
+	if _runner != null:
+		var boulder_moss := BoulderMossResponse.new()
+		boulder_moss.name = "BoulderMossResponse"
+		add_child(boulder_moss)
+		boulder_moss.setup(self, _runner)
 	_configure_water_caustics()
 	if footprints_ready:
 		var footsteps := ValleyFootsteps.new()

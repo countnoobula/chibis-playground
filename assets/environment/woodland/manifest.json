@@ -2287,35 +2287,6 @@
         11.02512
       ]
     },
-    "forest/moss_boulder.glb": {
-      "source": "FBX/ForestV2/SM_Forest_MossBoulder.fbx",
-      "editable_source": "ForestKit_V2.blend",
-      "materials": {
-        "Woodland_00": {
-          "source_slot": "MI_Forest_MossBoulder",
-          "color": "#adaaa6",
-          "roughness": 0.68,
-          "normal_strength": 0.65,
-          "albedo": "T_Forest_CreekPebbles_D",
-          "normal": "T_Forest_CreekPebbles_N"
-        }
-      },
-      "bounds_min": [
-        -1.58714,
-        -0.12332,
-        -1.26563
-      ],
-      "bounds_max": [
-        1.38923,
-        1.38093,
-        1.13067
-      ],
-      "dimensions": [
-        2.97637,
-        1.50425,
-        2.3963
-      ]
-    },
     "forest/moss_terrain.glb": {
       "source": "FBX/ForestV2/SM_Forest_MossTerrain.fbx",
       "editable_source": "ForestKit_V2.blend",

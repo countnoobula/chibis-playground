@@ -1,0 +1,39 @@
+shader_type spatial;
+render_mode cull_back, diffuse_burley, specular_schlick_ggx;
+
+#include "res://features/water/shaders/water_caustics.gdshaderinc"
+
+uniform vec4 base_color : source_color = vec4(1.0);
+uniform sampler2D base_texture : source_color, hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform float roughness : hint_range(0.0, 1.0) = 0.96;
+uniform float base_specular : hint_range(0.0, 1.0) = 0.5;
+uniform vec4 moss_contacts[4];
+
+varying vec3 world_position;
+varying vec3 world_normal;
+varying float moss_press;
+
+void vertex() {
+	vec3 rest_world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	world_normal = normalize(MODEL_NORMAL_MATRIX * NORMAL);
+	moss_press = 0.0;
+	for (int index = 0; index < 4; index++) {
+		vec4 contact = moss_contacts[index];
+		float radius = index < 2 ? 0.17 : 0.14;
+		float patch = 1.0 - smoothstep(0.0, radius, distance(rest_world, contact.xyz));
+		moss_press = max(moss_press, patch * contact.w);
+	}
+	vec3 deformation = world_normal * (0.028 * moss_press);
+	VERTEX -= inverse(mat3(MODEL_MATRIX)) * deformation;
+	world_position = rest_world - deformation;
+}
+
+void fragment() {
+	vec3 base = base_color.rgb * texture(base_texture, UV).rgb * (1.0 - 0.14 * moss_press);
+	float face_weight = mix(0.22, 1.0, smoothstep(-0.12, 0.76, normalize(world_normal).y));
+	vec3 caustics = water_caustic_color.rgb * water_caustic_light(world_position) * face_weight * water_caustic_strength;
+	ALBEDO = base + caustics * 0.34;
+	EMISSION = caustics * 0.16;
+	ROUGHNESS = roughness;
+	SPECULAR = base_specular;
+}

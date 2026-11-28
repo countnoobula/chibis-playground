@@ -1,7 +1,7 @@
 extends SceneTree
 
 const VALLEY_SCENE_PATH := "res://levels/first_steps/first_steps_valley.tscn"
-const ROCK_SCENE_PATH := "res://assets/environment/woodland/forest/moss_boulder.glb"
+const ROCK_SCENE_PATH := "res://assets/environment/woodland/boulder_variants/olive_cushion.glb"
 const PLACEMENT_ACTION := preload("res://addons/scene_builder/scene_builder_placement.gd")
 const TEST_SAVE_PATH := "user://codex_scene_builder_terrain_placement_check.tscn"
 const STARTER_SCENE_PATH := "res://levels/first_steps/terrain/woodland_terrain_starter.tscn"

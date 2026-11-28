@@ -48,6 +48,7 @@ EXCLUDED = {
     "SM_Forest_AcornCottage", "SM_Forest_AcornCottage_V2", "SM_Forest_PetalLantern",
     "SM_Forest_RootAlcove", "SM_Forest_TwigBridge", "SM_Forest_TwigFence",
     "SM_Forest_SkyDome", "SM_Forest_MossMound",
+    "SM_Forest_MossBoulder",
 }
 TEXTURE_FAMILIES = (
     "CloverBank", "ValleyFlora", "ValleyUnderstory", "ValleyCliffs", "ValleyGround",
@@ -205,7 +206,7 @@ def material_config(family, model, material, has_color):
     elif slot == "M_ValleyCreekGravel":
         maps("T_ValleyPebbles", "_D", "_N")
         data["roughness"] = 0.88
-    elif slot in ("MI_Forest_MossBoulder", "MI_Forest_RiverPebble"):
+    elif slot == "MI_Forest_RiverPebble":
         data.update(albedo="T_Forest_CreekPebbles_D", normal="T_Forest_CreekPebbles_N")
     elif slot == "M_Forest_DewDrop":
         data.update(transparent=True)

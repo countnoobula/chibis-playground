@@ -1016,6 +1016,31 @@ func get_ground_contact_target_world(side: int, missing: Vector3 = Vector3.ZERO)
 	return foot.sole_world()
 
 
+func get_ground_press_contact(side: int) -> Dictionary:
+	if side < 0 or side >= _ground_feet.size():
+		return {}
+	var foot := _ground_feet[side]
+	if not _can_use_ground_contacts() or not foot.anchored or foot.releasing \
+			or foot.weight < 0.3 or not _ground_actual_valid[side] or not is_instance_valid(foot.support) \
+			or _ground_actual_sole_world[side].distance_squared_to(foot.sole_world()) > 0.002025:
+		return {}
+	return {"support": foot.support, "point": foot.sole_world(), "normal": foot.normal_world()}
+
+
+func get_hand_press_contact(side: int) -> Dictionary:
+	if _ledge_weight < 0.5 or side < 0 or side >= _arms.size():
+		return {}
+	var arm := _arms[side]
+	if not arm.active or not arm.grip.is_valid():
+		return {}
+	var grip := arm.grip
+	var frame := grip.world_transform()
+	# During a shimmy, the moving palm can lift away from its next grip target.
+	if arm.wrist_world.distance_squared_to(frame.origin) > 0.0064:
+		return {}
+	return {"support": grip.support, "point": frame.origin, "normal": frame.basis.y}
+
+
 func get_visible_sole_world(side: int) -> Vector3:
 	var skel := get_skeleton()
 	if not _bones_ready or skel == null or side < 0 or side >= _leg_bones.size():
