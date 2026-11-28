@@ -26,3 +26,5 @@ Chibi can swim from the creek bend into a short downhill reach, drift with the c
 2026-11-29 · Checkpoint 2 is implemented and verified, awaiting gameplay review before approval, commit and push. Checkpoint 3 remains pending.
 
 2026-11-29 · User approved the playable downhill current and authorized a dedicated commit and push. Checkpoint 3 is approved for implementation and will stop for visual review.
+
+2026-11-29 · Published the dedicated current commit `07b0a92` and confirmed it on `origin/main`. The commit included the river scene link, movement and water queries, and focused regressions.

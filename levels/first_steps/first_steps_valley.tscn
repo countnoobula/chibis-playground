@@ -1,4 +1,4 @@
-[gd_scene load_steps=47 format=3]
+[gd_scene load_steps=49 format=3]
 
 [ext_resource type="Script" path="res://levels/first_steps/root_bark_relief.gd" id="36_gate_bark_relief"]
 [ext_resource type="Script" path="res://levels/first_steps/first_steps_valley_controller.gd" id="1_controller"]
@@ -29,6 +29,8 @@
 [ext_resource type="PackedScene" uid="uid://opacde6pig3x" path="res://assets/environment/woodland/mound_variants/olive_cushion.glb" id="mound_olive_cushion"]
 [ext_resource type="PackedScene" uid="uid://w25cs5ytwrv1" path="res://assets/environment/woodland/mound_variants/creek_bank_mat.glb" id="mound_creek_bank_mat"]
 [ext_resource type="PackedScene" path="res://features/water/water_body_3d.tscn" id="28_water_body"]
+[ext_resource type="Resource" path="res://levels/first_steps/terrain/first_steps_river_profile.tres" id="river_effects_profile"]
+[ext_resource type="Script" path="res://features/water/river/river_foam_marker_3d.gd" id="river_foam_marker"]
 [ext_resource type="Script" uid="uid://5whsjyvhmga2" path="res://features/water/river/river_placement_3d.gd" id="river_placement"]
 [ext_resource type="Script" uid="uid://bywhyop6s7thq" path="res://features/water/river/river_section_3d.gd" id="river_section"]
 [ext_resource type="PackedScene" path="res://levels/first_steps/dry_crossing.tscn" id="29_dry_crossing"]
@@ -107,7 +109,9 @@ directional_shadow_max_distance = 82.0
 position = Vector3(-8, 1.1, -18)
 outline = PackedVector2Array(-15, 8, -11, 8, -7, 7, -5, 4, -2, 5, 2, 4, 6, 2, 10, 1, 14, 1, 15, -1, 13, -4, 9, -6, 4, -6, -2, -5, -9, -5, -15, -3, -18, 0, -19, 4)
 max_depth = 3.8
+profile = ExtResource("river_effects_profile")
 river_placement_path = NodePath("../SoutheastRiverPreview")
+obstacle_foam_markers = Array[NodePath]([NodePath("../Dressing/Bend/WaterRocks/ExitBoundaryRock/FoamFootprint"), NodePath("../Dressing/Bend/WaterRocks/StreamBoulder/FoamFootprint")])
 
 [node name="SoutheastRiverPreview" type="Node3D" parent="." unique_id=907198627]
 script = ExtResource("river_placement")
@@ -654,6 +658,29 @@ scale = Vector3(1.2, 1.2, 1.2)
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Dressing/Bend/WaterRocks/ExitBoundaryRock" unique_id=546491453]
 scale = Vector3(1.2, 1.2, 1.2)
 shape = ExtResource("collision_olive_cushion")
+
+[node name="FoamFootprint" type="Marker3D" parent="Dressing/Bend/WaterRocks/ExitBoundaryRock"]
+position = Vector3(0.04, 0.3478, -0.02)
+script = ExtResource("river_foam_marker")
+radius = 0.5
+wake_length = 0.0
+strength = 0.75
+
+[node name="StreamBoulder" type="StaticBody3D" parent="Dressing/Bend/WaterRocks"]
+position = Vector3(13, 0.28, -22.8)
+
+[node name="Rock" parent="Dressing/Bend/WaterRocks/StreamBoulder" instance=ExtResource("boulder_bank_boulder")]
+transform = Transform3D(1.15, 0, 0, 0, 1.15, 0, 0, 0, 1.15, 0, 0, 0)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Dressing/Bend/WaterRocks/StreamBoulder"]
+transform = Transform3D(1.15, 0, 0, 0, 1.15, 0, 0, 0, 1.15, 0, 0, 0)
+shape = ExtResource("collision_bank_boulder")
+
+[node name="FoamFootprint" type="Marker3D" parent="Dressing/Bend/WaterRocks/StreamBoulder"]
+position = Vector3(0.04, 0.577, -0.015)
+script = ExtResource("river_foam_marker")
+radius = 0.55
+wake_length = 2.2
 
 [node name="TrailStrawberry" parent="Dressing/Trailhead" instance=ExtResource("16_strawberry")]
 position = Vector3(-7.5, 3.81, 14)

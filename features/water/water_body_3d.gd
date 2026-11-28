@@ -10,6 +10,8 @@ const RIPPLE_SHADER: Shader = preload("res://features/water/shaders/water_ripple
 const BUBBLE_SHADER: Shader = preload("res://features/water/shaders/water_bubble.gdshader")
 const CAUSTIC_RECEIVER_SHADER: Shader = preload("res://features/water/shaders/water_caustic_receiver.gdshader")
 const RiverSurface := preload("res://features/water/river/river_runtime_surface_3d.gd")
+const RiverFoamMarker := preload("res://features/water/river/river_foam_marker_3d.gd")
+const MAX_FOAM_MARKERS: int = 6
 
 ## Simple shoreline polygon in local XZ, with 3–32 points. Keep the surface level.
 @export var outline: PackedVector2Array = PackedVector2Array([
@@ -24,6 +26,8 @@ const RiverSurface := preload("res://features/water/river/river_runtime_surface_
 @export var selection_priority: int = 0
 ## Optional authored reach continuing the open shoreline.
 @export var river_placement_path: NodePath
+## Fixed waterline footprints for obstacle foam.
+@export var obstacle_foam_markers: Array[NodePath] = []
 
 static var _next_registration_serial: int = 1
 
@@ -358,6 +362,42 @@ func _apply_surface_profile() -> void:
 	_surface_material.set_shader_parameter("water_depth", max_depth)
 	_apply_caustic_parameters(_surface_material)
 	_apply_river_shoreline()
+	_apply_river_accents(settings)
+
+
+func _apply_river_accents(settings: WaterProfile) -> void:
+	var river_active := _river_surface != null and _river_surface.has_water_volume()
+	_surface_material.set_shader_parameter("shore_wave_strength", settings.shore_wave_strength if river_active else 0.0)
+	_surface_material.set_shader_parameter("shore_wave_scale", settings.shore_wave_scale)
+	_surface_material.set_shader_parameter("shore_wave_speed", settings.shore_wave_speed)
+	var foam_strength := settings.obstacle_foam_strength if river_active else 0.0
+	_surface_material.set_shader_parameter("obstacle_foam_strength", foam_strength)
+	_surface_material.set_shader_parameter("obstacle_foam_decay", settings.obstacle_foam_decay)
+	_surface_material.set_shader_parameter("obstacle_foam_marker_count", 0)
+	if foam_strength <= 0.0 or obstacle_foam_markers.is_empty():
+		return
+
+	var marker_values := PackedVector4Array()
+	var flow_values := PackedVector4Array()
+	for path in obstacle_foam_markers:
+		if marker_values.size() >= MAX_FOAM_MARKERS:
+			break
+		var marker := get_node_or_null(path) as RiverFoamMarker
+		if marker == null or marker.strength <= 0.0:
+			continue
+		var center := marker.global_position
+		if not contains_horizontal(center):
+			continue
+		var current := get_current_at(center)
+		var direction := Vector2(current.x, current.z).normalized()
+		marker_values.append(Vector4(center.x, center.z, marker.radius, marker.wake_length))
+		flow_values.append(Vector4(direction.x, direction.y, current.length(), marker.strength))
+	var count := marker_values.size()
+	marker_values.resize(MAX_FOAM_MARKERS)
+	flow_values.resize(MAX_FOAM_MARKERS)
+	_surface_material.set_shader_parameter("obstacle_foam_markers", marker_values)
+	_surface_material.set_shader_parameter("obstacle_foam_flows", flow_values)
+	_surface_material.set_shader_parameter("obstacle_foam_marker_count", count)
 
 
 func _rebuild_river_surface() -> void:
