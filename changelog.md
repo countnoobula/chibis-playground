@@ -4,7 +4,7 @@
 
 ### Roaming Atlas and First Steps Valley
 
-**Owner** Codex · **Checkpoint** 11 of 11 · **Status** verified, player review pending · **Current tasks** 5/5 · **User-approved checkpoints** 8/11
+**Owner** Codex · **Checkpoint** 11 of 11 · **Status** verified, player review pending · **Current tasks** 5/5 · **User-approved checkpoints** 9/11
 
 #### 1. Art and tracker
 
@@ -121,7 +121,7 @@ User-approved. [Verification and review decision](changelog/2026-11-27-atlas-art
 
 **Review.** Catch, release, and ride the line. Deliberately release early and recover.
 
-[Implementation plan, acceptance checks and handoff](changelog/atlas-09-canopy-gap.md) · Verified. Player review pending.
+[Implementation plan, acceptance checks and handoff](changelog/atlas-09-canopy-gap.md) · User-approved.
 
 #### 10. Strong wind and finish
 

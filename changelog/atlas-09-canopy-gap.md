@@ -1,6 +1,6 @@
 # Checkpoint 9 · Canopy gap
 
-**Owner** Codex lead for integration and evidence, with scoped Luna Max implementation. **Status** Implemented and verified. Overnight checkpoint published for player review.
+**Owner** Codex lead for integration and evidence, with scoped Luna Max implementation. **Status** Implemented, verified and user-approved.
 
 [Previous checkpoint](atlas-08-root-ledges.md) · [Milestone tracker](../changelog.md) · [Project instructions](../AGENTS.md)
 
@@ -41,3 +41,5 @@ Godot 4.7.2 / Windows x64 / Vulkan Forward Mobile / 1280 × 720 / simulated cont
 Player review deferred for the overnight run. Judge sightlines, the release window and how clearly the landing reads from the shelf.
 
 The packaged canopy regression passed 25 checks. A separate four-tick early release steered off the course to dry ground at (17.53, 2.99, -12.84), then retried at the shelf. The updated Root Ledges regression passed 26 checks.
+
+Player review on 2026-11-28 confirmed the canopy gap feels good. Checkpoint 9 approved.
