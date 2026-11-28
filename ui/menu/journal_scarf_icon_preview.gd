@@ -11,8 +11,10 @@ const WEAVE_TEXTURE: Texture2D = preload("res://assets/characters/chibi_scarf_we
 const PREVIEW_MARGIN := 1.24
 const MIN_PREVIEW_SIZE := Vector2(88.0, 72.0)
 const CAMERA_FOV_DEGREES := 38.0
+const PREVIEW_RENDER_SCALE := 2.0
+const PREVIEW_MAX_RENDER_DIMENSION := 1024
 
-var _preview_container: SubViewportContainer
+var _preview_container: TextureRect
 var _preview_viewport: SubViewport
 var _preview_camera: Camera3D
 var _canopy_root: Node3D
@@ -34,12 +36,12 @@ func _ready() -> void:
 
 
 func _create_preview_viewport() -> void:
-	_preview_container = SubViewportContainer.new()
+	_preview_container = TextureRect.new()
 	_preview_container.name = "TransparentScarfThumbnail"
 	_preview_container.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	# Match the SubViewport size to this Control in _sync_preview_size; leaving
-	# stretch off avoids Godot's redundant stretch-resize warning.
-	_preview_container.stretch = false
+	_preview_container.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_preview_container.stretch_mode = TextureRect.STRETCH_SCALE
+	_preview_container.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	add_child(_preview_container)
 	_preview_container.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
@@ -49,7 +51,8 @@ func _create_preview_viewport() -> void:
 	_preview_viewport.own_world_3d = true
 	_preview_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	_preview_viewport.msaa_3d = Viewport.MSAA_2X
-	_preview_container.add_child(_preview_viewport)
+	add_child(_preview_viewport)
+	_preview_container.texture = _preview_viewport.get_texture()
 
 
 func _create_preview_world() -> void:
@@ -127,12 +130,18 @@ func _create_canopy() -> void:
 func _sync_preview_size() -> void:
 	if _preview_viewport == null or _preview_camera == null:
 		return
-	var pixel_size := Vector2i(
+	var logical_size := Vector2i(
 		maxi(roundi(size.x), 1),
 		maxi(roundi(size.y), 1)
 	)
-	_preview_viewport.size = pixel_size
-	_fit_camera_to_preview(pixel_size)
+	var largest_dimension := maxf(float(logical_size.x), float(logical_size.y))
+	var render_scale := minf(PREVIEW_RENDER_SCALE, float(PREVIEW_MAX_RENDER_DIMENSION) / largest_dimension)
+	var render_size := Vector2i(
+		maxi(roundi(logical_size.x * render_scale), 1),
+		maxi(roundi(logical_size.y * render_scale), 1)
+	)
+	_preview_viewport.size = render_size
+	_fit_camera_to_preview(render_size)
 
 
 func _fit_camera_to_preview(pixel_size: Vector2i) -> void:

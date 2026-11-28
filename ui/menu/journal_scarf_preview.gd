@@ -14,8 +14,10 @@ const MIN_PREVIEW_SIZE := Vector2(140.0, 190.0)
 const CAMERA_FOV_DEGREES := 34.0
 const MODEL_YAW_DEGREES := -8.0
 const SWIM_YAW_OFFSET := -52.0
+const PREVIEW_RENDER_SCALE := 2.0
+const PREVIEW_MAX_RENDER_DIMENSION := 1024
 
-var _preview_container: SubViewportContainer
+var _preview_container: TextureRect
 var _preview_viewport: SubViewport
 var _preview_camera: Camera3D
 var _chibi_model: Node3D
@@ -32,10 +34,12 @@ var _selected_item := 0
 var _model_width := 0.64
 var _model_height := 1.2
 var _model_center_y := 0.62
+var _preview_render_scale := Vector2.ONE
 
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	custom_minimum_size = MIN_PREVIEW_SIZE
 	_create_shadow()
 	_create_preview_viewport()
@@ -49,12 +53,12 @@ func _ready() -> void:
 
 
 func _create_preview_viewport() -> void:
-	_preview_container = SubViewportContainer.new()
+	_preview_container = TextureRect.new()
 	_preview_container.name = "TransparentPreview"
 	_preview_container.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	# Match the SubViewport size to this Control in _sync_preview_size; leaving
-	# stretch off avoids Godot's redundant stretch-resize warning.
-	_preview_container.stretch = false
+	_preview_container.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_preview_container.stretch_mode = TextureRect.STRETCH_SCALE
+	_preview_container.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	add_child(_preview_container)
 	_preview_container.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
@@ -64,7 +68,8 @@ func _create_preview_viewport() -> void:
 	_preview_viewport.own_world_3d = true
 	_preview_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	_preview_viewport.msaa_3d = Viewport.MSAA_2X
-	_preview_container.add_child(_preview_viewport)
+	add_child(_preview_viewport)
+	_preview_container.texture = _preview_viewport.get_texture()
 
 
 func _create_preview_world() -> void:
@@ -190,12 +195,19 @@ func set_selected_item(item_index: int, glide_requested: bool = false) -> void:
 func _sync_preview_size() -> void:
 	if _preview_viewport == null or _preview_camera == null:
 		return
-	var pixel_size := Vector2i(
+	var logical_size := Vector2i(
 		maxi(roundi(size.x), 1),
 		maxi(roundi(size.y), 1)
 	)
-	_preview_viewport.size = pixel_size
-	_fit_camera_to_preview(pixel_size)
+	var largest_dimension := maxf(float(logical_size.x), float(logical_size.y))
+	var render_scale := minf(PREVIEW_RENDER_SCALE, float(PREVIEW_MAX_RENDER_DIMENSION) / largest_dimension)
+	var render_size := Vector2i(
+		maxi(roundi(logical_size.x * render_scale), 1),
+		maxi(roundi(logical_size.y * render_scale), 1)
+	)
+	_preview_viewport.size = render_size
+	_preview_render_scale = Vector2(render_size) / Vector2(logical_size)
+	_fit_camera_to_preview(render_size)
 
 
 func _fit_camera_to_preview(pixel_size: Vector2i) -> void:
@@ -234,8 +246,15 @@ func _sync_render_mode() -> void:
 
 func _create_shadow() -> void:
 	var ramp := Gradient.new()
-	ramp.colors = PackedColorArray([Color(0.29, 0.15, 0.10, 0.30), Color(0.29, 0.15, 0.10, 0.0)])
+	ramp.offsets = PackedFloat32Array([0.0, 0.34, 1.0])
+	ramp.colors = PackedColorArray([
+		Color(0.29, 0.15, 0.10, 0.18),
+		Color(0.29, 0.15, 0.10, 0.07),
+		Color(0.29, 0.15, 0.10, 0.0),
+	])
 	_shadow = GradientTexture2D.new()
+	_shadow.width = 256
+	_shadow.height = 128
 	_shadow.gradient = ramp
 	_shadow.fill = GradientTexture2D.FILL_RADIAL
 	_shadow.fill_from = Vector2(0.5, 0.5)
@@ -245,11 +264,25 @@ func _create_shadow() -> void:
 func _draw() -> void:
 	if _shadow == null or _preview_camera == null:
 		return
-	var foot := _preview_camera.unproject_position(Vector3.ZERO) + Vector2(0.0, size.y * 0.018)
-	var shadow_size := Vector2(0.28, 0.045) * size.y
+	var foot := _preview_camera.unproject_position(Vector3.ZERO) / _preview_render_scale
+	var shadow_shape := Vector2(0.31, 0.06)
+	var shadow_strength := 1.0
 	if _selected_item == 1:
 		foot = Vector2(size.x * 0.5, size.y * 0.84)
-	draw_texture_rect(_shadow, Rect2(foot - shadow_size * 0.5, shadow_size), false)
+		shadow_shape = Vector2(0.38, 0.09)
+		shadow_strength = 0.38
+	elif _gliding:
+		shadow_shape = Vector2(0.42, 0.10)
+		shadow_strength = 0.22
+	else:
+		foot += Vector2(0.0, size.y * 0.018)
+	var shadow_size := shadow_shape * size.y
+	draw_texture_rect(
+		_shadow,
+		Rect2(foot - shadow_size * 0.5, shadow_size),
+		false,
+		Color(1.0, 1.0, 1.0, shadow_strength)
+	)
 
 
 func _gui_input(event: InputEvent) -> void:

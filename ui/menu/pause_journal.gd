@@ -198,6 +198,7 @@ func _build_gear_page() -> void:
 	_gear_overlay.add_child(_scarf_icon_preview)
 
 	_gear_details_title = _new_label(_gear_overlay, "GearDetailsTitle", 27)
+	_gear_details_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_gear_details_body = _new_label(_gear_overlay, "GearDetailsBody", 20)
 	_gear_details_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
@@ -487,12 +488,6 @@ func _layout_controls() -> void:
 		_gear_preview.size = Vector2(274.0, 246.0)
 		_scarf_icon_preview.position = Vector2(151.0, 94.0)
 		_scarf_icon_preview.size = Vector2(130.0, 126.0)
-		_gear_details_title.position = Vector2(520.0, 299.0)
-		_gear_details_title.size = Vector2(270.0, 34.0)
-		_gear_details_title.add_theme_font_size_override("font_size", 21)
-		_gear_details_body.position = Vector2(520.0, 329.0)
-		_gear_details_body.size = Vector2(270.0, 50.0)
-		_gear_details_body.add_theme_font_size_override("font_size", 16)
 		_berry_count_label.position = Vector2(130.0, 124.0)
 		_berry_count_label.size = Vector2(321.0, 35.0)
 		_berry_count_label.add_theme_font_size_override("font_size", 19)
@@ -513,12 +508,6 @@ func _layout_controls() -> void:
 		_gear_preview.size = Vector2(404.0, 350.0)
 		_scarf_icon_preview.position = Vector2(201.0, 263.0)
 		_scarf_icon_preview.size = Vector2(180.0, 152.0)
-		_gear_details_title.position = Vector2(715.0, 462.0)
-		_gear_details_title.size = Vector2(316.0, 38.0)
-		_gear_details_title.add_theme_font_size_override("font_size", 27)
-		_gear_details_body.position = Vector2(715.0, 503.0)
-		_gear_details_body.size = Vector2(314.0, 67.0)
-		_gear_details_body.add_theme_font_size_override("font_size", 19)
 		_berry_count_label.position = Vector2(164.0, 260.0)
 		_berry_count_label.size = Vector2(434.0, 43.0)
 		_berry_count_label.add_theme_font_size_override("font_size", 28)
@@ -561,6 +550,37 @@ func _layout_controls() -> void:
 	if _category_tabs != null:
 		_category_tabs.visible = _mobile and _active_page == Page.OPTIONS
 	_update_gear_details()
+
+
+func _layout_gear_details() -> void:
+	var portrait_rect := _gear_preview.get_rect()
+	var center_x := portrait_rect.get_center().x
+	var title_width := 224.0 if _mobile else 370.0
+	var body_width := 370.0
+	var bottom := 571.0
+	if _mobile:
+		# Wrapped lines stay inside the page to the left of Resume.
+		body_width = (_resume_button.position.x - center_x - 1.0) * 2.0
+		bottom = 386.0
+	_gear_details_title.add_theme_font_size_override("font_size", 19 if _mobile else 27)
+	_gear_details_body.add_theme_font_size_override("font_size", 15 if _mobile else 19)
+
+	# Give each Label its final wrap width before measuring the selected text.
+	_gear_details_title.size = Vector2(title_width, 0.0)
+	_gear_details_body.size = Vector2(body_width, 0.0)
+	_gear_details_title.text = GEAR_TITLES[_selected_gear]
+	_gear_details_body.text = GEAR_DESCRIPTIONS[_selected_gear]
+	var title_height := _gear_details_title.get_minimum_size().y
+	var body_height := _gear_details_body.get_minimum_size().y
+	_gear_details_title.size = Vector2(title_width, title_height)
+	_gear_details_body.size = Vector2(body_width, body_height)
+
+	var gap := 4.0
+	var top := portrait_rect.end.y + 4.0
+	var caption_height := title_height + gap + body_height
+	var caption_top := top + maxf(bottom - top - caption_height, 0.0) * 0.5
+	_gear_details_title.position = Vector2(center_x - title_width * 0.5, caption_top)
+	_gear_details_body.position = Vector2(center_x - body_width * 0.5, caption_top + title_height + gap)
 
 
 func _tab_rect(index: int) -> Rect2:
@@ -697,8 +717,7 @@ func _update_gear_details() -> void:
 	_gear_selection.size = slot.size
 	_gear_details_title.visible = true
 	_gear_details_body.visible = true
-	_gear_details_title.text = GEAR_TITLES[_selected_gear]
-	_gear_details_body.text = GEAR_DESCRIPTIONS[_selected_gear]
+	_layout_gear_details()
 	if _gear_preview != null and _gear_preview.has_method("set_selected_item"):
 		_gear_preview.call("set_selected_item", _selected_gear, _show_glide_preview)
 

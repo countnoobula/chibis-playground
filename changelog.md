@@ -39,6 +39,8 @@ Add each active target here with its owner, status, and a short description. Che
 
 ## Completed work
 
+- **In-game Gear preview polish · 2026-11-29** · User-approved. Centered the Gear captions, restored visible descriptions, smoothed the live previews and contact shadow, and repaired the landscape page stitching. Verified desktop and simulated landscape-touch menu flow and 370 gameplay checks. [Plan and verification record](changelog/2026-11-28-gear-preview-polish.md)
+
 - **First Steps Boulder Shelves and VaultFooting · 2026-11-28** · User-approved. Replaced both creek shelves with rounded mossy outcrops and the vault plinth with a continuous stone landing. Preserved the authored landing collider. Verified Dry Crossing, the full First Steps journey, and the gameplay suite. [Plan and verification record](changelog/2026-11-28-first-steps-boulder-shelves-vault-footing.md)
 
 - **First Steps boulders and moss compression · 2026-11-28** · User-approved. Fitted full-rock collision to seven boulders, removed both landing caps, replaced all three Moss Pillows, and added moss compression under Chibi’s feet and hands. Kept the three approved boulders in Scene Builder and retired the original. Dry Crossing, the First Steps journey, and 370 gameplay checks passed in isolation. [Plan and verification record](changelog/2026-11-28-first-steps-boulder-collision.md)
