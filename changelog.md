@@ -9,6 +9,8 @@ Add each active target here with its owner, status, and a short description. Che
 
 ## Completed work
 
+- **First Steps woodland tree collection · 2026-11-28** · User-approved. Eight editable Blender trees with species-specific foliage, rounded overlapping roots and a recessed, tilted oak hollow. Verified in Blender and the Godot Mobile preview. Includes two matched review sheets and the oak close-up. [Plan and verification record](changelog/2026-11-28-first-steps-tree-collection.md)
+
 - **Jade and Chibi UV repair · 2026-11-28** · User-approved. Added missing UVs to Jade, modular Chibi, and the original Chibi runner. Verified the Godot imports, wardrobe and gameplay tests, and matched Rooftop Gym renders. [Plan and verification record](changelog/2026-11-28-jade-chibi-uvs.md)
 
 - **Shaun wardrobe UV repair · 2026-11-28** · User-approved. Added the 35 missing UV maps and verified the clean Godot import, wardrobe tests, and matched Rooftop Gym renders. [Plan and verification record](changelog/2026-11-28-shaun-wardrobe-uvs.md)
