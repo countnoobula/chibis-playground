@@ -1869,7 +1869,7 @@
     },
     "forest/strawberry_plant.glb": {
       "source": "FBX/Forest/SM_Forest_StrawberryPlant.fbx",
-      "editable_source": "ForestKit.blend",
+      "editable_source": "ForestStrawberryPlants/ForestStrawberryPlant.blend",
       "materials": {
         "Woodland_00": {
           "source_slot": "MI_Forest_StrawberryLeaf",
@@ -1899,6 +1899,15 @@
           "normal_strength": 0.65,
           "wind": 0.016,
           "two_sided": true
+        },
+        "Woodland_04": {
+          "source_slot": "M_FirstStepsStrawberryLeaflet",
+          "color": "#ffffff",
+          "roughness": 0.84,
+          "normal_strength": 0.65,
+          "wind": 0.016,
+          "vertex_tint": 1.0,
+          "two_sided": true
         }
       },
       "bounds_min": [
@@ -1908,12 +1917,12 @@
       ],
       "bounds_max": [
         1.29114,
-        3.01423,
+        3.04775,
         3.86616
       ],
       "dimensions": [
         2.30978,
-        3.04756,
+        3.08108,
         3.88444
       ]
     },
@@ -2446,7 +2455,7 @@
     },
     "forest/strawberry_plant_v2.glb": {
       "source": "FBX/ForestV2/SM_Forest_StrawberryPlant_V2.fbx",
-      "editable_source": "ForestKit_V2.blend",
+      "editable_source": "ForestStrawberryPlants/ForestStrawberryPlantV2.blend",
       "materials": {
         "Woodland_00": {
           "source_slot": "MI_Forest_StrawberryLeaf",
@@ -2484,22 +2493,31 @@
           "normal_strength": 0.65,
           "wind": 0.016,
           "two_sided": true
+        },
+        "Woodland_05": {
+          "source_slot": "M_FirstStepsStrawberryLeaflet",
+          "color": "#ffffff",
+          "roughness": 0.84,
+          "normal_strength": 0.65,
+          "wind": 0.016,
+          "vertex_tint": 1.0,
+          "two_sided": true
         }
       },
       "bounds_min": [
-        -1.24137,
+        -1.05264,
         -0.12674,
         -0.11698
       ],
       "bounds_max": [
-        1.25782,
-        2.66517,
-        3.54518
+        1.17699,
+        2.67293,
+        3.42675
       ],
       "dimensions": [
-        2.4992,
-        2.79191,
-        3.66216
+        2.22962,
+        2.79967,
+        3.54374
       ]
     },
     "unreal_extract/first_steps_river_gravel.glb": {

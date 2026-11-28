@@ -31,6 +31,8 @@ Add each active target here with its owner, status, and a short description. Che
 
 ## Completed work
 
+- **First Steps Forest Strawberry foliage · 2026-11-29** · User-approved. Rebuilt the large leaf blades on both Forest Strawberry Plants with rounded olive foliage and light veins. Preserved the fruit, blossoms, dew, stems, and saved placements. Verified the foliage shader and 227 Scene Builder checks. [Plan and verification record](changelog/2026-11-29-woodland-foliage-02-forest-strawberry-leaves.md)
+
 - **First Steps Autumn Leaf Bridge · 2026-11-29** · User-approved. Added a rolled edge, raised veins and matte amber-to-rust color. Preserved the original bounds and palette settings. Verified the saved placement, 51 central-span samples, and 227 Scene Builder checks. [Plan and verification record](changelog/2026-11-29-woodland-foliage-01-autumn-leaf-bridge.md)
 
 - **Landscape touch pause page cleanup · 2026-11-29** · User-approved. Removed the cover fringe on Map, Journal, and Options, cleaned the Journal Resume edge, and blended stray marks into the Journal paper. Verified the simulated-touch menu flow and matched 1560 × 720 Forward Mobile captures. [Plan and verification record](changelog/2026-11-29-landscape-pause-page-cleanup.md)

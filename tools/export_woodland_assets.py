@@ -212,6 +212,9 @@ def material_config(family, model, material, has_color):
         data.update(albedo="T_Forest_CreekPebbles_D", normal="T_Forest_CreekPebbles_N")
     elif slot == "M_Forest_DewDrop":
         data.update(transparent=True)
+    elif slot == "M_FirstStepsStrawberryLeaflet":
+        data.update(color="#ffffff" if has_color else "#789845", roughness=0.84)
+        foliage(0.016, 1.0)
     elif slot in (
         "MI_Forest_Clover", "MI_Forest_StrawberryLeaf", "MI_Forest_LavenderFlower",
         "MI_Forest_BlossomWhite", "MI_Forest_BlossomCenter", "MI_Forest_PinkPetal",
@@ -427,6 +430,10 @@ def model_sources(source, extraction):
                 yield path, family, "ValleyLotus/Valley_LotusBloom.blend"
             elif path.stem == "SM_Forest_AutumnLeafBridge":
                 yield path, family, "AutumnLeafBridge/AutumnLeafBridge.blend"
+            elif path.stem == "SM_Forest_StrawberryPlant":
+                yield path, family, "ForestStrawberryPlants/ForestStrawberryPlant.blend"
+            elif path.stem == "SM_Forest_StrawberryPlant_V2":
+                yield path, family, "ForestStrawberryPlants/ForestStrawberryPlantV2.blend"
             else:
                 yield path, family, blend
     metadata_path = extraction / "Metadata/unreal_asset_metadata.json"
