@@ -9,6 +9,7 @@ const WATER_SURFACE_SHADER: Shader = preload("res://features/water/shaders/water
 const RIPPLE_SHADER: Shader = preload("res://features/water/shaders/water_ripple.gdshader")
 const BUBBLE_SHADER: Shader = preload("res://features/water/shaders/water_bubble.gdshader")
 const CAUSTIC_RECEIVER_SHADER: Shader = preload("res://features/water/shaders/water_caustic_receiver.gdshader")
+const RiverSurface := preload("res://features/water/river/river_runtime_surface_3d.gd")
 
 ## Simple shoreline polygon in local XZ, with 3–32 points. Keep the surface level.
 @export var outline: PackedVector2Array = PackedVector2Array([
@@ -21,6 +22,8 @@ const CAUSTIC_RECEIVER_SHADER: Shader = preload("res://features/water/shaders/wa
 @export_range(0.0, 20.0, 0.01, "or_greater") var ceiling_below_surface: float = 0.0
 @export var profile: WaterProfile
 @export var selection_priority: int = 0
+## Optional authored reach continuing the open shoreline.
+@export var river_placement_path: NodePath
 
 static var _next_registration_serial: int = 1
 
@@ -28,6 +31,7 @@ var _registration_serial: int = 0
 var _is_registered: bool = false
 var _surface: MeshInstance3D
 var _surface_material: ShaderMaterial
+var _river_surface: RiverSurface
 var _outline_snapshot: PackedVector2Array = PackedVector2Array()
 var _last_transform: Transform3D
 var _depth_snapshot: float = -1.0
@@ -47,6 +51,7 @@ func _ready() -> void:
 		_surface.name = "Surface"
 		add_child(_surface)
 	_initialize_surface_material()
+	_rebuild_river_surface()
 	_rebuild_surface()
 	_register_if_valid()
 	_last_transform = global_transform
@@ -73,14 +78,16 @@ func _exit_tree() -> void:
 func _process(delta: float) -> void:
 	var depth_changed := not is_equal_approx(max_depth, _depth_snapshot)
 	var ceiling_changed := not is_equal_approx(ceiling_below_surface, _ceiling_snapshot)
-	if outline != _outline_snapshot or depth_changed or ceiling_changed:
-		_rebuild_surface()
-		_register_if_valid()
-		_depth_snapshot = max_depth
-		_ceiling_snapshot = ceiling_below_surface
-		_sync_surface_visibility()
-		_update_receiver_uniforms()
-	if global_transform != _last_transform:
+	var outline_changed := outline != _outline_snapshot or depth_changed or ceiling_changed
+	var transform_changed := global_transform != _last_transform
+	if outline_changed or transform_changed:
+		_rebuild_river_surface()
+		if outline_changed:
+			_rebuild_surface()
+			_register_if_valid()
+			_depth_snapshot = max_depth
+			_ceiling_snapshot = ceiling_below_surface
+			_sync_surface_visibility()
 		_last_transform = global_transform
 		_update_receiver_uniforms()
 	_update_effects(delta)
@@ -96,8 +103,36 @@ func get_volume_ceiling_height() -> float:
 	return get_surface_height() - ceiling_below_surface * absf(global_transform.basis.y.y)
 
 
-## Tests whether a world-space point lies inside the local-XZ outline.
+## Returns the world-space surface at this position, using the flat plane elsewhere.
+func get_surface_height_at(point: Vector3) -> float:
+	if _river_surface != null:
+		var height := _river_surface.get_surface_height_at(point)
+		if is_finite(height):
+			return height
+	return get_surface_height()
+
+
+func get_volume_ceiling_height_at(point: Vector3) -> float:
+	return get_surface_height_at(point) - ceiling_below_surface * absf(global_transform.basis.y.y)
+
+
+## Maximum usable water depth in world metres at a position.
+func get_max_depth_at(point: Vector3) -> float:
+	if _river_surface != null and not _contains_flat_outline(point):
+		return _river_surface.get_max_depth_at(point)
+	return max_depth * absf(global_transform.basis.y.y)
+
+
+## Horizontal world-space water velocity in metres per second.
+func get_current_at(point: Vector3) -> Vector3:
+	return _river_surface.get_current_at(point) if _river_surface != null else Vector3.ZERO
+
+
 func contains_horizontal(point: Vector3) -> bool:
+	return _contains_flat_outline(point) or (_river_surface != null and _river_surface.contains_horizontal(point))
+
+
+func _contains_flat_outline(point: Vector3) -> bool:
 	if outline.size() < 3:
 		return false
 	var local_point := to_local(point)
@@ -117,10 +152,14 @@ func contains_horizontal(point: Vector3) -> bool:
 func emit_ripple(point: Vector3, diameter: float) -> void:
 	if ceiling_below_surface > 0.0 or diameter <= 0.01 or not is_inside_tree() or not contains_horizontal(point):
 		return
-	var local := to_local(point)
-	local.y = 0.018
+	var surface_y := get_surface_height_at(point)
+	var local := to_local(Vector3(point.x, surface_y, point.z))
+	local.y += 0.018
 	var node := MeshInstance3D.new()
 	node.name = "Ripple"
+	if _river_surface != null and not _contains_flat_outline(point):
+		var local_normal := (global_transform.basis.inverse() * _river_surface.get_surface_normal_at(point)).normalized()
+		node.quaternion = Quaternion(Vector3.UP, local_normal)
 	node.mesh = _get_ring_mesh()
 	var material := ShaderMaterial.new()
 	material.shader = RIPPLE_SHADER
@@ -142,7 +181,8 @@ func emit_bubble(point: Vector3) -> bool:
 	if not is_inside_tree() or not contains_horizontal(point):
 		return false
 	var local := to_local(point)
-	if local.y >= -ceiling_below_surface - 0.025:
+	var local_surface := to_local(Vector3(point.x, get_volume_ceiling_height_at(point), point.z))
+	if local.y >= local_surface.y - 0.025:
 		return false
 	var settings := get_profile()
 	for i in range(3):
@@ -236,31 +276,30 @@ static func find_at(anchor: Node3D, point: Vector3, previous: WaterBody3D = null
 			continue
 		if body.get_world_3d() != target_world or not body.contains_horizontal(point):
 			continue
-		var ceiling_y := body.get_volume_ceiling_height()
+		var ceiling_y := body.get_volume_ceiling_height_at(point)
 		# Preserve the old exposed-water camera tolerance, while never allowing it
 		# to extend a roofed volume through its physical ceiling.
 		var allowed_above_ceiling := maxf(upper_tolerance, 0.0) if body.ceiling_below_surface <= 0.0 else 0.0
 		if point.y > ceiling_y + allowed_above_ceiling:
 			continue
-		var surface_y := body.get_surface_height()
-		var vertical_scale := absf(body.global_transform.basis.y.y)
-		var floor_y := surface_y - body.max_depth * vertical_scale
-		if point.y < floor_y - 0.02:
+		var depth := body.get_max_depth_at(point)
+		var floor_y := body.get_surface_height_at(point) - depth
+		if depth <= 0.0 or point.y < floor_y - 0.02:
 			continue
-		if best == null or _is_better_candidate(body, best, previous):
+		if best == null or _is_better_candidate(body, best, previous, point):
 			best = body
 	return best
 
 
-static func _is_better_candidate(candidate: WaterBody3D, current: WaterBody3D, previous: WaterBody3D) -> bool:
+static func _is_better_candidate(candidate: WaterBody3D, current: WaterBody3D, previous: WaterBody3D, point: Vector3) -> bool:
 	if candidate.selection_priority != current.selection_priority:
 		return candidate.selection_priority > current.selection_priority
 	if candidate == previous and current != previous:
 		return true
 	if current == previous and candidate != previous:
 		return false
-	var candidate_surface := candidate.get_surface_height()
-	var current_surface := current.get_surface_height()
+	var candidate_surface := candidate.get_surface_height_at(point)
+	var current_surface := current.get_surface_height_at(point)
 	if not is_equal_approx(candidate_surface, current_surface):
 		return candidate_surface > current_surface
 	return candidate._registration_serial > current._registration_serial
@@ -318,6 +357,42 @@ func _apply_surface_profile() -> void:
 	_surface_material.set_shader_parameter("shoreline_width", settings.shoreline_width)
 	_surface_material.set_shader_parameter("water_depth", max_depth)
 	_apply_caustic_parameters(_surface_material)
+	_apply_river_shoreline()
+
+
+func _rebuild_river_surface() -> void:
+	var placement := get_node_or_null(river_placement_path) as Node3D if not river_placement_path.is_empty() else null
+	if placement == null or ceiling_below_surface > 0.0:
+		if _river_surface != null:
+			_river_surface.queue_free()
+			_river_surface = null
+		return
+	if _river_surface == null:
+		_river_surface = RiverSurface.new()
+		_river_surface.name = "RiverSurface"
+		_river_surface.material_override = _surface_material
+		add_child(_river_surface)
+	_river_surface.rebuild(placement, self, outline, max_depth * absf(global_transform.basis.y.y))
+
+
+func _apply_river_shoreline() -> void:
+	if _river_surface == null or not _river_surface.has_water_volume():
+		return
+	var creek_world := PackedVector2Array()
+	for point in outline:
+		var world := to_global(Vector3(point.x, 0.0, point.y))
+		creek_world.append(Vector2(world.x, world.z))
+	var connected := Geometry2D.merge_polygons(creek_world, _river_surface.get_outline_world_xz())
+	if connected.size() != 1 or connected[0].size() > MAX_SHADER_OUTLINE_POINTS:
+		# Use scene depth for shoreline blending on a reach with a complex outline.
+		_surface_material.set_shader_parameter("water_outline_count", 0)
+		return
+	var combined_outline: PackedVector2Array = connected[0]
+	var count := combined_outline.size()
+	combined_outline.resize(MAX_SHADER_OUTLINE_POINTS)
+	# Surface shading uses the connected outline. The terrain keeps its flat caustic region.
+	_surface_material.set_shader_parameter("water_outline_points", combined_outline)
+	_surface_material.set_shader_parameter("water_outline_count", count)
 
 
 func _rebuild_surface() -> void:
@@ -515,14 +590,16 @@ func _update_effects(delta: float) -> void:
 		var spread := smoothstep(0.0, 0.24, age)
 		node.position = origin + Vector3(sin(phase + age * 2.1) * 0.055 * spread,
 			age * speed, cos(phase + age * 1.8) * 0.045 * spread)
-		var bubble_top := -ceiling_below_surface
+		var world := node.global_position
+		var local_surface_y := to_local(Vector3(world.x, get_surface_height_at(world), world.z)).y
+		var bubble_top := local_surface_y - ceiling_below_surface
 		if age >= lifetime or node.position.y >= bubble_top - 0.012:
 			node.queue_free()
 			continue
 		var pop := 1.0 - smoothstep(0.78, 1.0, progress)
 		node.scale = Vector3.ONE * float(effect.get("size", 0.05)) * (1.0 + 0.25 * sin(age * 5.0)) * pop
 		if material != null:
-			material.set_shader_parameter("bubble_opacity", (1.0 - progress) * pop * smoothstep(0.015, 0.10, -node.position.y))
+			material.set_shader_parameter("bubble_opacity", (1.0 - progress) * pop * smoothstep(0.015, 0.10, local_surface_y - node.position.y))
 		effect["age"] = age
 		bubble_kept.append(effect)
 	_bubble_effects = bubble_kept

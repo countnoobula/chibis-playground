@@ -84,7 +84,7 @@ func prepare_physics() -> void:
 		return
 
 	_player.set_active_water_body(body)
-	var surface_y := body.get_surface_height()
+	var surface_y := body.get_surface_height_at(_player.global_position)
 	_wet_depth = surface_y - _player.global_position.y
 	_floor_depth = _probe_floor_depth(body, surface_y)
 
@@ -122,7 +122,7 @@ func swim_physics(delta: float) -> void:
 	var rise := player.chibi_input.rise_held if player.chibi_input != null else false
 	var dive := not rise and player.chibi_input != null and player.chibi_input.dive_held
 	var open_water := body.ceiling_below_surface <= 0.0
-	var surface_h := body.get_surface_height() - 0.04
+	var surface_h := body.get_surface_height_at(player.global_position) - 0.04
 	var center_y := player.get_capsule_center().y
 
 	if not open_water:
@@ -135,14 +135,25 @@ func swim_physics(delta: float) -> void:
 		if open_water and center_y >= surface_h - 0.16:
 			_surface_swimming = true
 	var kick := _dive_kick_time / SWIM_DIVE_KICK_TIME
-	var horizontal := _steer_swim(wish, delta)
+	var current := body.get_current_at(player.global_position)
+	var current_horizontal := Vector3(current.x, 0.0, current.z)
+	var current_active := current_horizontal.length_squared() > 0.000001
+	var relative_horizontal := Vector3(player.velocity.x, 0.0, player.velocity.z) - current_horizontal
+	# Steer water-relative velocity, then add the sampled current once to the movement target.
+	var horizontal := current_horizontal + _steer_swim(wish, delta, relative_horizontal)
 	var vertical_speed := _swim_vertical_target(body, surface_h, center_y, rise, dive, kick)
 	_dive_kick_time = maxf(0.0, _dive_kick_time - delta)
 	var vertical_response := 11.0 if rise or _surface_swimming else 8.5
 	player.velocity = Vector3(horizontal.x, lerpf(player.velocity.y, vertical_speed, 1.0 - exp(-vertical_response * delta)), horizontal.z)
 	player.move_and_slide()
 	var resolved := player.get_real_velocity()
-	_update_swim_heading(wish, Vector3(resolved.x, 0.0, resolved.z), delta)
+	var resolved_current := body.get_current_at(player.global_position)
+	var relative_resolved := Vector3(
+		resolved.x - resolved_current.x,
+		resolved.y,
+		resolved.z - resolved_current.z
+	)
+	_update_swim_heading(wish, Vector3(relative_resolved.x, 0.0, relative_resolved.z), delta)
 
 	if rise and open_water and player.try_climb_out_of_pool():
 		_swimming = false
@@ -151,11 +162,11 @@ func swim_physics(delta: float) -> void:
 		_reset_swim_visual_state()
 		return
 
-	_update_swim_pose(body, resolved, wish.length(), rise, dive, kick, delta)
+	_update_swim_pose(body, relative_resolved, wish.length(), rise, dive, kick, current_active, delta)
 
 
-func _steer_swim(wish: Vector3, delta: float) -> Vector3:
-	var horizontal := Vector3(_player.velocity.x, 0.0, _player.velocity.z)
+func _steer_swim(wish: Vector3, delta: float, relative_horizontal: Vector3) -> Vector3:
+	var horizontal := Vector3(relative_horizontal.x, 0.0, relative_horizontal.z)
 	var speed := horizontal.length()
 	var input_strength := wish.length()
 	if input_strength <= 0.05:
@@ -203,7 +214,7 @@ func _swim_vertical_target(body: WaterBody3D, surface_h: float, center_y: float,
 	var target := 0.0
 	if body.ceiling_below_surface > 0.0 and rise:
 		var half_height := center_y - _player.global_position.y
-		var headroom := body.get_volume_ceiling_height() - (center_y + half_height) - 0.04
+		var headroom := body.get_volume_ceiling_height_at(_player.global_position) - (center_y + half_height) - 0.04
 		target = clampf(headroom * 5.0, -0.65, MAX_VERTICAL_SWIM_SPEED)
 	elif _surface_swimming or rise:
 		target = clampf((surface_h - center_y) * 4.8, -0.75, MAX_VERTICAL_SWIM_SPEED)
@@ -219,8 +230,11 @@ func _swim_vertical_target(body: WaterBody3D, surface_h: float, center_y: float,
 	return target
 
 
-func _update_swim_pose(body: WaterBody3D, resolved: Vector3, input_strength: float, rise: bool, dive: bool, kick: float, delta: float) -> void:
-	var surface_y := body.get_surface_height()
+func _update_swim_pose(
+	body: WaterBody3D, resolved: Vector3, input_strength: float,
+	rise: bool, dive: bool, kick: float, current_active: bool, delta: float
+) -> void:
+	var surface_y := body.get_surface_height_at(_player.global_position)
 	var center_depth := surface_y - _player.get_capsule_center().y
 	var near_surface := 1.0 - smoothstep(0.14, 0.52, center_depth)
 	var open_water := body.ceiling_below_surface <= 0.0
@@ -232,7 +246,9 @@ func _update_swim_pose(body: WaterBody3D, resolved: Vector3, input_strength: flo
 	_surface_weight = lerpf(_surface_weight, surface_target, 1.0 - exp(-8.0 * delta))
 
 	var horizontal_speed := Vector2(resolved.x, resolved.z).length()
-	var travel_speed := resolved.length()
+	# Ignore vertical surface tracking as swim effort during passive drift down a slope.
+	var ignore_passive_vertical_motion := current_active and not rise and not dive and kick <= 0.0
+	var travel_speed := horizontal_speed if ignore_passive_vertical_motion else resolved.length()
 	var drive := maxf(input_strength, maxf(1.0 if (rise or dive) else 0.0, kick))
 	var effort := maxf(travel_speed, maxf(input_strength, kick) * 0.38)
 	var idle_target := 1.0 - smoothstep(0.10, 1.13, effort)
@@ -245,7 +261,8 @@ func _update_swim_pose(body: WaterBody3D, resolved: Vector3, input_strength: flo
 	_dive_pose = lerpf(_dive_pose, dive_target, gesture_blend)
 	_rise_pose = lerpf(_rise_pose, rise_target, gesture_blend)
 
-	var travel_pitch := rad_to_deg(atan2(resolved.y, maxf(0.65, horizontal_speed)))
+	var pose_vertical_speed := 0.0 if ignore_passive_vertical_motion else resolved.y
+	var travel_pitch := rad_to_deg(atan2(pose_vertical_speed, maxf(0.65, horizontal_speed)))
 	var submerged_pitch := clampf(travel_pitch - 15.0 * _dive_pose, -58.0, 49.0)
 	var surface_lean := -lerpf(13.0, 19.0, _glide_pose) * smoothstep(0.14, 1.25, horizontal_speed)
 	var pitch_target := lerpf(submerged_pitch, surface_lean, _surface_weight)
@@ -298,27 +315,31 @@ func _switch_water_body(body: WaterBody3D) -> void:
 func _probe_floor_depth(body: WaterBody3D, surface_y: float) -> float:
 	var world := _player.get_world_3d()
 	if world == null:
-		return body.max_depth
+		return body.get_max_depth_at(_player.global_position)
 	# Start near Chibi's feet so submerged shelves above the swimmer don't masquerade as the floor.
 	var ray_start_y := minf(surface_y - 0.03, _player.global_position.y + 0.08)
 	var origin := Vector3(_player.global_position.x, ray_start_y, _player.global_position.z)
-	var end := Vector3(origin.x, surface_y - body.max_depth - 0.10, origin.z)
+	var max_depth := body.get_max_depth_at(origin)
+	var end := Vector3(origin.x, surface_y - max_depth - 0.10, origin.z)
 	var query := PhysicsRayQueryParameters3D.create(origin, end, WORLD_MASK, [_player.get_rid()])
 	query.hit_from_inside = true
 	var hit := world.direct_space_state.intersect_ray(query)
 	if hit.is_empty():
-		return body.max_depth
+		return max_depth
 	var hit_position: Vector3 = hit.get("position", origin)
 	if not body.contains_horizontal(hit_position):
-		return body.max_depth
-	return clampf(surface_y - hit_position.y, 0.0, body.max_depth)
+		return max_depth
+	var hit_surface_y := body.get_surface_height_at(hit_position)
+	var hit_max_depth := body.get_max_depth_at(hit_position)
+	return clampf(hit_surface_y - hit_position.y, 0.0, hit_max_depth)
 
 
 func _begin_swimming(body: WaterBody3D, surface_y: float) -> void:
 	var center_y := _player.get_capsule_center().y
 	_surface_swimming = body.ceiling_below_surface <= 0.0 and center_y > surface_y - 0.55
 	_surface_weight = 1.0 - smoothstep(0.14, 0.52, surface_y - center_y) if _surface_swimming else 0.0
-	var speed := Vector2(_player.velocity.x, _player.velocity.z).length()
+	var current := body.get_current_at(_player.global_position)
+	var speed := Vector2(_player.velocity.x - current.x, _player.velocity.z - current.z).length()
 	_tread_weight = 1.0 - smoothstep(0.10, 1.15, speed)
 	_dive_kick_time = 0.0
 	_swim_pitch = 0.0
@@ -375,7 +396,7 @@ func _tick_wading_effects(delta: float, body: WaterBody3D) -> void:
 	var low_foot := 1 if right_foot.y < left_foot.y else 0
 	var boot := right_foot if low_foot == 1 else left_foot
 	var shallow := _wet_depth < 0.18
-	if not shallow or (low_foot != _foot_idx and boot.y - 0.08 < body.get_surface_height() + 0.02):
+	if not shallow or (low_foot != _foot_idx and boot.y - 0.08 < body.get_surface_height_at(boot) + 0.02):
 		body.emit_ripple(boot, lerpf(0.26, 0.49, _wading_weight))
 		_foot_idx = low_foot
 	if _wet_depth > 0.28:
@@ -390,7 +411,7 @@ func _emit_wade_hand_ripple(body: WaterBody3D, diameter: float) -> void:
 		return
 	var wrist := _player.pose_mod.get_wade_wrist_world(_wade_hand_side)
 	_wade_hand_side = 1 - _wade_hand_side
-	if wrist.is_finite() and absf(wrist.y - body.get_surface_height()) < 0.07:
+	if wrist.is_finite() and absf(wrist.y - body.get_surface_height_at(wrist)) < 0.07:
 		body.emit_ripple(wrist, diameter)
 
 

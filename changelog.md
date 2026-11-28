@@ -4,7 +4,7 @@
 
 ### First Steps Valley · Terrain3D river placement and current
 
-**Owner** Codex · **Current checkpoint** 2 of 3, approved for implementation · **Current tasks** 0 of 4 · **Approved checkpoints** 1 of 3
+**Owner** Codex · **Current checkpoint** 3 of 3, approved for implementation · **Current tasks** 0 of 3 · **Approved checkpoints** 2 of 3
 
 #### 1. [Terrain3D placement](changelog/2026-11-28-first-steps-river-01-placement.md)
 
@@ -17,12 +17,12 @@
 
 #### 2. [Downhill reach and swimmable current](changelog/2026-11-28-first-steps-river-02-current.md)
 
-- [ ] Generate the runtime surface and water queries from the approved path.
-- [ ] Update water lookup, swimming, camera, and effects for a spatial waterline.
-- [ ] Tune downstream drift, steering, and bank exits.
-- [ ] Verify the playable river, existing water flows, and export. Stop for review.
+- [x] Generate the runtime surface and water queries from the approved path.
+- [x] Update water lookup, swimming, camera, and effects for a spatial waterline.
+- [x] Tune downstream drift, steering, and bank exits.
+- [x] Verify the playable river, existing water flows, and export. Stop for review.
 
-**Player-visible check.** Chibi drifts downhill, can steer and swim against the gentle current, and can leave at the downstream bank.
+**Player-visible check.** Chibi drifts downhill, can steer and swim against the gentle current, and can leave at the downstream bank. User approved 2026-11-29.
 
 #### 3. [Shoreline waves and obstacle foam](changelog/2026-11-28-first-steps-river-03-shoreline.md)
 

@@ -2774,7 +2774,7 @@ func get_active_water() -> WaterBody3D:
 
 func set_active_water_body(water_body: WaterBody3D) -> void:
 	_active_water_body = water_body if is_instance_valid(water_body) else null
-	_pool_surface_y = _active_water_body.get_surface_height() if _active_water_body != null else 0.0
+	_pool_surface_y = _active_water_body.get_surface_height_at(global_position) if _active_water_body != null else 0.0
 
 
 func enter_pool_swim(water_body: WaterBody3D, surface_y: float) -> void:
@@ -2861,7 +2861,7 @@ func _sync_pose_modifier(delta: float) -> void:
 	pose_mod.wade_weight_target = _swim_controller.get_wade_pose_weight() if current_state == "Locomotion" and is_on_floor() else 0.0
 	var water := get_active_water()
 	if is_instance_valid(water):
-		pose_mod.wade_surface_y = water.get_surface_height()
+		pose_mod.wade_surface_y = water.get_surface_height_at(global_position)
 	pose_mod.update_ledge_targets(delta)
 	pose_mod.update_ground_targets(delta)
 

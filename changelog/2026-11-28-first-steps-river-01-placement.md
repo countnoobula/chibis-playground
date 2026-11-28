@@ -24,3 +24,5 @@ A designer can select `CreekTerrain`, choose **Place River**, click along a shor
 2026-11-28 · The full gameplay suite passed 370 checks. Four focused checks confirmed the authored path loads through the normal valley scene, its editor mesh stays out of gameplay, and the existing creek still registers as playable water. The headless title-to-atlas test passed both level launches and pause/resume. Checkpoint 1 is ready for review before commit and push. Checkpoints 2 and 3 remain pending.
 
 2026-11-28 · User approved checkpoint 1 and authorized its commit and push to the tracking branch. Checkpoint 2 is approved for implementation and will stop at gameplay review.
+
+2026-11-28 · Published the dedicated placement commit `0b5712e` and verified it on `origin/main`. Staged only the approved path, tool, plugin registration, and tracker. The separately edited scene content stayed in the working tree.

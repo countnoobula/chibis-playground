@@ -236,8 +236,9 @@ func _process(delta: float) -> void:
 	_current_offset = _current_offset.lerp(target_offset, 1.0 - exp(-view_rate * delta))
 	if tunnel != null:
 		# Keep the cast origin clear when a rising swimmer reaches the ceiling.
-		var ceiling := tunnel.get_volume_ceiling_height()
-		var follow_y := follow.get_global_transform_interpolated().origin.y
+		var follow_position := follow.get_global_transform_interpolated().origin
+		var ceiling := tunnel.get_volume_ceiling_height_at(follow_position)
+		var follow_y := follow_position.y
 		_current_offset.y = minf(_current_offset.y, ceiling - follow_y - TUNNEL_CAMERA_CLEARANCE)
 	current_roll_deg = lerpf(current_roll_deg, target_roll_deg, 1.0 - exp(-6.0 * delta))
 	_apply_parkour_view()
@@ -276,7 +277,7 @@ func _update_water_presentation_after_host(delta: float) -> void:
 	_camera_water = WaterBody3D.find_at(camera, camera.global_position, previous_water, CAMERA_WATER_UPPER_TOLERANCE)
 	var target_weight := 0.0
 	if _camera_water != null:
-		var depth_below_surface := _camera_water.get_surface_height() - camera.global_position.y
+		var depth_below_surface := _camera_water.get_surface_height_at(camera.global_position) - camera.global_position.y
 		target_weight = smoothstep(CAMERA_WATER_FADE_START_DEPTH, CAMERA_WATER_FADE_END_DEPTH, depth_below_surface)
 		if _is_enclosed_water(_camera_water):
 			target_weight = 1.0

@@ -1236,7 +1236,7 @@ func _process_modification_with_delta(_delta: float) -> void:
 		var depth := 0.0
 		var water := runner_body.get_active_water()
 		if is_instance_valid(water):
-			depth = water.get_surface_height() - runner_body.global_position.y
+			depth = water.get_surface_height_at(runner_body.global_position) - runner_body.global_position.y
 		dive_gear.advance(_delta, parkour_state, depth)
 
 	_advance_wall_climb_pose(_delta)
@@ -1915,7 +1915,11 @@ func _apply_wade_arms(skel: Skeleton3D, delta: float) -> void:
 		var ahead := lerpf(0.055 + 0.045 * sin(idle_phase), 0.035 + 0.14 * sin(walk_phase), _wade_move)
 		var ripple_height := lerpf(0.016 * sin(idle_phase + 0.6), 0.027 * cos(walk_phase), _wade_move)
 		var target := upper.origin + actor.x * (sign_side * outward) - actor.z * ahead
-		target.y = clampf(wade_surface_y + 0.018 + ripple_height, upper.origin.y - 0.30, upper.origin.y - 0.045)
+		var surface_y := wade_surface_y
+		var water := runner_body.get_active_water()
+		if is_instance_valid(water):
+			surface_y = water.get_surface_height_at(target)
+		target.y = clampf(surface_y + 0.018 + ripple_height, upper.origin.y - 0.30, upper.origin.y - 0.045)
 
 		var elbow := actor * Vector3(sign_side * 0.58, -0.60, 0.52)
 		var solved := TwoBoneIK.solve_chain(upper, lower, wrist, target, elbow)
