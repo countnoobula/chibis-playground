@@ -1,4 +1,4 @@
-[gd_scene load_steps=48 format=3]
+[gd_scene load_steps=47 format=3]
 
 [ext_resource type="Script" path="res://levels/first_steps/root_bark_relief.gd" id="36_gate_bark_relief"]
 [ext_resource type="Script" path="res://levels/first_steps/first_steps_valley_controller.gd" id="1_controller"]
@@ -7,8 +7,6 @@
 [ext_resource type="PackedScene" path="res://assets/environment/woodland/valley_root/moss_root_arch.glb" id="4_root_arch"]
 [ext_resource type="PackedScene" path="res://assets/environment/woodland/valley_trees/elder_trunk.glb" id="5_elder_trunk"]
 [ext_resource type="PackedScene" path="res://assets/environment/woodland/valley_trees/hazel_bough.glb" id="6_hazel_bough"]
-[ext_resource type="PackedScene" path="res://assets/environment/woodland/valley_cliffs/moss_cliff_shelf.glb" id="7_cliff_shelf"]
-[ext_resource type="PackedScene" path="res://assets/environment/woodland/valley_cliffs/moss_promontory.glb" id="8_promontory"]
 [ext_resource type="PackedScene" path="res://assets/environment/woodland/valley_cliffs/moss_creek_boulder.glb" id="9_creek_boulder"]
 [ext_resource type="PackedScene" path="res://assets/environment/woodland/valley_cliffs/creek_boulder_low_wedge.glb" id="10_low_wedge"]
 [ext_resource type="PackedScene" path="res://assets/environment/woodland/valley_cliffs/creek_boulder_stepped_flank.glb" id="11_stepped_flank"]
@@ -43,6 +41,7 @@
 [ext_resource type="ConcavePolygonShape3D" path="res://assets/environment/woodland/boulder_variants/collision/bank_boulder_collision.tres" id="collision_bank_boulder"]
 [ext_resource type="PackedScene" uid="uid://b3qleuhl6uwqj" path="res://assets/environment/woodland/boulder_variants/olive_cushion.glb" id="boulder_olive_cushion"]
 [ext_resource type="ConcavePolygonShape3D" path="res://assets/environment/woodland/boulder_variants/collision/olive_cushion_collision.tres" id="collision_olive_cushion"]
+[ext_resource type="PackedScene" uid="uid://bpu75s7h4cigq" path="res://assets/environment/woodland/boulder_variants/creek_skimmer.glb" id="boulder_creek_skimmer"]
 
 [sub_resource type="ProceduralSkyMaterial" id="SkyMaterial_summer"]
 sky_top_color = Color(0.29803923, 0.56078434, 0.6901961, 1)
@@ -570,15 +569,29 @@ rotation = Vector3(0, 2.15, 0)
 scale = Vector3(1.2, 1.2, 1.2)
 shape = ExtResource("collision_olive_cushion")
 
-[node name="BoulderShelfWest" parent="Dressing/Bend" instance=ExtResource("7_cliff_shelf")]
-position = Vector3(-28, 3.25, -19)
-rotation = Vector3(0, 0.45, 0)
-scale = Vector3(0.9, 0.9, 0.9)
+[node name="BoulderShelfWest" type="Node3D" parent="Dressing/Bend" unique_id=712457974]
+transform = Transform3D(0.90044713, 0, 0.43496552, 0, 1, 0, -0.43496552, 0, 0.90044713, -28, 3.05, -19)
 
-[node name="BoulderShelfEast" parent="Dressing/Bend" instance=ExtResource("8_promontory")]
-position = Vector3(26, 3.8, -19)
-rotation = Vector3(0, -0.7, 0)
-scale = Vector3(1.2, 1.2, 1.2)
+[node name="WestBankBoulder" parent="Dressing/Bend/BoulderShelfWest" unique_id=160313853 instance=ExtResource("boulder_bank_boulder")]
+transform = Transform3D(2.7362614, 0, 0.14475846, 0, 1.15, 0, -0.2745419, 0, 1.442756, 0, 0, 0)
+
+[node name="WestOliveCushion" parent="Dressing/Bend/BoulderShelfWest" unique_id=422815946 instance=ExtResource("boulder_olive_cushion")]
+transform = Transform3D(0.8525245, 0, -0.52268726, 0, 1, 0, 0.52268726, 0, 0.8525245, -1.25, 0.16, -0.2)
+
+[node name="WestCreekSkimmer" parent="Dressing/Bend/BoulderShelfWest" unique_id=2131582324 instance=ExtResource("boulder_creek_skimmer")]
+transform = Transform3D(1.2740865, 0, 0.2384032, 0, 1, 0, -0.2582701, 0, 1.17608, 0.25, -0.04, 0.58)
+
+[node name="BoulderShelfEast" type="Node3D" parent="Dressing/Bend" unique_id=1168460177]
+transform = Transform3D(0.7648422, 0, -0.64421767, 0, 1, 0, 0.64421767, 0, 0.7648422, 25.2, 3.6, -19)
+
+[node name="EastBankBoulder" parent="Dressing/Bend/BoulderShelfEast" unique_id=1896488427 instance=ExtResource("boulder_bank_boulder")]
+transform = Transform3D(2.4875104, 0, 0.14975013, 0, 1.12, 0, -0.24958356, 0, 1.4925063, 0, 0, 0)
+
+[node name="EastOliveCushion" parent="Dressing/Bend/BoulderShelfEast" unique_id=1725100835 instance=ExtResource("boulder_olive_cushion")]
+transform = Transform3D(0.8525245, 0, 0.52268726, 0, 1, 0, -0.52268726, 0, 0.8525245, -1.05, 0.13, -0.18)
+
+[node name="EastCreekSkimmer" parent="Dressing/Bend/BoulderShelfEast" unique_id=674451079 instance=ExtResource("boulder_creek_skimmer")]
+transform = Transform3D(1.2111405, 0, -0.29688478, 0, 1, 0, 0.30925494, 0, 1.1626949, 0.25, -0.04, 0.5)
 
 [node name="SteppedFlankWest" type="StaticBody3D" parent="Dressing/Bend" unique_id=1032713516 groups=["compressible_moss_boulder"]]
 position = Vector3(-24.7, 3.3555, -8)

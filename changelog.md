@@ -39,6 +39,8 @@ Add each active target here with its owner, status, and a short description. Che
 
 ## Completed work
 
+- **First Steps Boulder Shelves and VaultFooting · 2026-11-28** · User-approved. Replaced both creek shelves with rounded mossy outcrops and the vault plinth with a continuous stone landing. Preserved the authored landing collider. Verified Dry Crossing, the full First Steps journey, and the gameplay suite. [Plan and verification record](changelog/2026-11-28-first-steps-boulder-shelves-vault-footing.md)
+
 - **First Steps boulders and moss compression · 2026-11-28** · User-approved. Fitted full-rock collision to seven boulders, removed both landing caps, replaced all three Moss Pillows, and added moss compression under Chibi’s feet and hands. Kept the three approved boulders in Scene Builder and retired the original. Dry Crossing, the First Steps journey, and 370 gameplay checks passed in isolation. [Plan and verification record](changelog/2026-11-28-first-steps-boulder-collision.md)
 
 - **First Steps Mossy Stone footprint ripples · 2026-11-28** · User-approved. Each footfall sends a subtle ripple through the painted moss while the footprint recovers at its existing pace. Verified in Godot with 69 desktop footprint and capture checks, 27 checks with subdivision disabled, and 370 gameplay checks. [Plan and verification record](changelog/2026-11-28-mossy-stone-footprint-ripples.md)
