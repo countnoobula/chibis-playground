@@ -232,6 +232,7 @@ func _prepare_journal() -> void:
 		_menu_root.add_child(_journal)
 		_journal.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		_journal.resume_requested.connect(set_menu_open.bind(false))
+		_journal.quit_to_main_menu_requested.connect(_quit_to_main_menu, CONNECT_DEFERRED)
 		_journal.toggle_touch_requested.connect(func() -> void: set_touch_visible(not touch_visible))
 		_journal.toggle_inspector_requested.connect(_toggle_state_debugger)
 	else:
@@ -316,6 +317,19 @@ func set_menu_open(open_menu: bool) -> void:
 		_journal.close_guide()
 		get_tree().quit_on_go_back = _prior_quit_on_back
 		get_tree().paused = _previously_paused
+
+
+func _quit_to_main_menu() -> void:
+	if not menu_open:
+		return
+	var tree := get_tree()
+	var main_scene: String = ProjectSettings.get_setting("application/run/main_scene")
+	var result := tree.change_scene_to_file(main_scene)
+	if result != OK:
+		push_error("Could not return to the main menu: %s" % error_string(result))
+		return
+	_previously_paused = false
+	tree.paused = false
 
 
 func _sync_visibility() -> void:

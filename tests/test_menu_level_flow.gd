@@ -238,6 +238,11 @@ func _run() -> void:
 		_fail("Postcard Play should launch Rooftop Gym.")
 		return
 
+	for _frame in range(180):
+		if root.get_node_or_null("AtlasCloudTransition") == null and root.get_node_or_null("TransitionRevealOwner") == null:
+			break
+		await process_frame
+
 	var runner := current_scene.get_node_or_null("ChibiRunner") as ParkourController
 	if not _check(runner != null and runner.touch_hud != null, "Rooftop Gym should provide the playable runner and HUD."):
 		return
@@ -252,12 +257,50 @@ func _run() -> void:
 	if not _check(not paused and not runner.touch_hud.menu_open, "Resume should return input to Rooftop Gym."):
 		return
 
+	_action(&"ui_cancel", true)
+	await process_frame
+	_action(&"ui_cancel", false)
+	var options_tab := runner.touch_hud.find_child("OptionsTabButton", true, false) as BaseButton
+	if not _check(options_tab != null and options_tab.is_visible_in_tree(), "The paused journal should show Options."):
+		return
+	_click(_center(options_tab), touch_input)
+	await process_frame
+	var quit_button := runner.touch_hud.find_child("QuitToMainMenuButton", true, false) as Button
+	if not _check(quit_button != null and quit_button.is_visible_in_tree() and quit_button.text == "Quit to Main Menu", "Options should show Quit to Main Menu."):
+		return
+	if touch_input:
+		_click(_center(quit_button), true)
+	else:
+		_action(&"ui_down", true)
+		_action(&"ui_down", false)
+		await process_frame
+		if not _check(quit_button.has_focus(), "Down from Options should focus Quit to Main Menu."):
+			return
+		_gamepad_button(JOY_BUTTON_A)
+
+	if not await _wait_for_scene(entry, 240):
+		_fail("Quit to Main Menu should return to the title.")
+		return
+	play = current_scene.get_node_or_null("ArtworkCanvas/TitleControls/PlayButton") as BaseButton
+	if not _check(not paused and play != null and play.has_focus(), "The title should be unpaused with Play focused."):
+		return
+	_click(_center(play), touch_input)
+	await create_timer(0.5).timeout
+	launch_button = current_scene.get_node_or_null("AtlasPreview/DesignCanvas/Postcard/LaunchButton") as BaseButton
+	if not _check(launch_button != null and launch_button.is_visible_in_tree(), "Play should reopen the Atlas after quitting a level."):
+		return
+	_click(_center(launch_button), touch_input)
+	if not await _wait_for_scene("res://levels/first_steps/first_steps_valley.tscn", 240):
+		_fail("A level should be playable after quitting to the title.")
+		return
+
+	await create_timer(0.5).timeout
 	unload_current_scene()
-	# Let the audio mixer release rooftop wind playback on its own clock.
+	# Let the audio mixer release level playback on its own clock.
 	var settle_until := Time.get_ticks_msec() + 350
 	while Time.get_ticks_msec() < settle_until:
 		await process_frame
-	print("PASS: Title, four atlas pins, Intro/Lake pending, First Steps and Rooftop launches, pause/resume")
+	print("PASS: Title, four atlas pins, Intro/Lake pending, First Steps and Rooftop launches, pause/resume, quit to title and replay")
 	quit(0)
 
 

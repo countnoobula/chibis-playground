@@ -1,6 +1,7 @@
 extends Control
 
 signal resume_requested
+signal quit_to_main_menu_requested
 signal toggle_touch_requested
 signal toggle_inspector_requested
 
@@ -254,6 +255,7 @@ func _build_settings_page() -> void:
 	_settings_control.name = "SettingsPage"
 	_settings_control.mouse_filter = Control.MOUSE_FILTER_STOP
 	_design_canvas.add_child(_settings_control)
+	_settings_control.connect("quit_to_main_menu_requested", quit_to_main_menu_requested.emit)
 	if _settings_control.has_signal("toggle_touch_requested"):
 		_settings_control.connect("toggle_touch_requested", _forward_touch_toggle)
 	if _settings_control.has_signal("toggle_inspector_requested"):
@@ -296,7 +298,11 @@ func _build_navigation() -> void:
 	_gear_buttons[2].focus_neighbor_right = _gear_buttons[2].get_path_to(_gear_buttons[1])
 	_gear_buttons[2].focus_neighbor_left = _gear_buttons[2].get_path_to(_gear_buttons[0])
 	_tab_buttons.back().focus_neighbor_right = _tab_buttons.back().get_path_to(_resume_button)
-	_resume_button.focus_neighbor_left = _resume_button.get_path_to(_tab_buttons.back())
+	var options_tab: Button = _tab_buttons[Page.OPTIONS]
+	var quit_button := _settings_control.get_node("QuitToMainMenuButton") as Button
+	options_tab.focus_neighbor_bottom = options_tab.get_path_to(quit_button)
+	quit_button.focus_neighbor_top = quit_button.get_path_to(options_tab)
+	_resume_button.focus_neighbor_left = _resume_button.get_path_to(options_tab)
 	_resume_button.focus_neighbor_right = _resume_button.get_path_to(_tab_buttons[0])
 
 
@@ -359,6 +365,13 @@ func _connect_dashed_outline(button: Button, is_tab: bool) -> void:
 
 func _input(event: InputEvent) -> void:
 	if not is_visible_in_tree():
+		return
+	if event is InputEventJoypadButton and event.button_index == JOY_BUTTON_A and not event.is_action(&"ui_accept"):
+		var confirm := InputEventAction.new()
+		confirm.action = &"ui_accept"
+		confirm.pressed = event.pressed
+		get_viewport().set_input_as_handled()
+		get_viewport().push_input(confirm, true)
 		return
 	var keyboard_focus := _show_keyboard_focus
 	if event is InputEventMouseMotion or (event is InputEventMouseButton and event.pressed):

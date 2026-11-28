@@ -41,6 +41,8 @@ Add each active target here with its owner, status, and a short description. Che
 
 ## Completed work
 
+- **Quit to Main Menu · 2026-11-28** · User-approved. Pause Options returns to the title. Desktop and landscape-touch flows passed, along with all 370 gameplay checks. [Plan and verification record](changelog/2026-11-28-quit-to-main-menu.md)
+
 - **Roaming Atlas and First Steps Valley · 2026-11-28** · User-approved, **11/11 checkpoints**. Final checkpoint tasks completed **7/7**.
   1. [Art and tracker](changelog/2026-11-27-atlas-art-and-tracker.md)
   2. [Title and transition](changelog/2026-11-27-title-and-transition.md)

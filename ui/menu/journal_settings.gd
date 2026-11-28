@@ -1,5 +1,6 @@
 extends Control
 
+signal quit_to_main_menu_requested
 signal toggle_touch_requested
 signal toggle_inspector_requested
 
@@ -101,6 +102,7 @@ var _guide_rows: VBoxContainer
 var _touch_toggle: Button
 var _inspector_toggle: Button
 var _guide_close_button: Button
+var _quit_to_main_menu_button: Button
 var _return_focus: Control
 var _touch_enabled := false
 var _inspector_enabled := false
@@ -200,6 +202,8 @@ func _create_pages() -> void:
 	_create_audio_page()
 	_create_camera_page()
 	_create_graphics_page()
+	_quit_to_main_menu_button = _new_button(self, "QuitToMainMenuButton", "Quit to Main Menu")
+	_quit_to_main_menu_button.pressed.connect(quit_to_main_menu_requested.emit)
 
 
 func _new_page(page_name: String) -> Control:
@@ -508,6 +512,11 @@ func _layout_content() -> void:
 		_set_rect(_view_controls_button, width * 0.58, height * 0.66, width * 0.35, height * 0.14)
 		_set_font_size(_view_controls_button, button_size)
 
+	if _mobile:
+		_set_rect(_quit_to_main_menu_button, width * 0.64, height * 0.76, width * 0.265, height * 0.15)
+	else:
+		_set_rect(_quit_to_main_menu_button, width * 0.58, height * 0.83, width * 0.35, height * 0.115)
+	_set_font_size(_quit_to_main_menu_button, button_size)
 	_update_section_visibility()
 	_update_quality_label()
 	_layout_guide()
