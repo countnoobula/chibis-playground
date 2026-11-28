@@ -196,7 +196,6 @@ func _launch_scene(scene_path: String) -> void:
 		var load_progress: Array = []
 		var load_status := ResourceLoader.load_threaded_get_status(scene_path, load_progress)
 		if load_status == ResourceLoader.THREAD_LOAD_LOADED:
-			transition_layer.call("set_progress", 1.0)
 			target_scene = ResourceLoader.load_threaded_get(scene_path) as PackedScene
 			if target_scene == null:
 				await _restore_atlas_after_launch_failure(
@@ -207,6 +206,7 @@ func _launch_scene(scene_path: String) -> void:
 					transition_layer
 				)
 				return
+			transition_layer.call("set_progress", 1.0)
 			break
 		if load_status != ResourceLoader.THREAD_LOAD_IN_PROGRESS:
 			await _restore_atlas_after_launch_failure(
@@ -221,7 +221,7 @@ func _launch_scene(scene_path: String) -> void:
 		transition_layer.call("set_progress", progress_value)
 		await get_tree().process_frame
 
-	while not bool(transition_layer.call("is_covered")):
+	while not bool(transition_layer.call("is_covered")) or not bool(transition_layer.call("is_progress_complete")):
 		await get_tree().process_frame
 	if DisplayServer.get_name() == "headless":
 		await get_tree().process_frame
