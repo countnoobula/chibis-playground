@@ -1,0 +1,9 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://features/items/scripts/pickup_item.gd" id="1_pickup"]
+[ext_resource type="PackedScene" path="res://features/items/strawberry/art/strawberry_pickup_model.glb" id="2_model"]
+
+[node name="StrawberryPickup" type="Node3D"]
+script = ExtResource("1_pickup")
+
+[node name="Model" parent="." instance=ExtResource("2_model")]

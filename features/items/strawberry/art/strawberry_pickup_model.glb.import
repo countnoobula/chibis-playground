@@ -4,12 +4,12 @@ importer="scene"
 importer_version=1
 type="PackedScene"
 uid="uid://ct4f1rvbu8rtx"
-path="res://.godot/imported/strawberry_pickup_model.glb-4584115b00b93332d30e2de9f018b907.scn"
+path="res://.godot/imported/strawberry_pickup_model.glb-1ac29b5c80d603e50f8c509a6f50b163.scn"
 
 [deps]
 
-source_file="res://features/items/strawberry_pickup_model.glb"
-dest_files=["res://.godot/imported/strawberry_pickup_model.glb-4584115b00b93332d30e2de9f018b907.scn"]
+source_file="res://features/items/strawberry/art/strawberry_pickup_model.glb"
+dest_files=["res://.godot/imported/strawberry_pickup_model.glb-1ac29b5c80d603e50f8c509a6f50b163.scn"]
 
 [params]
 

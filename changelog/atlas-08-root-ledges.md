@@ -12,7 +12,7 @@ The next route section connects a pole entry to a climbable root face and a mant
 
 The player starts from the approved creek crossing. Reuse shared pole behavior and the existing climb-capability contract. Root dressing, mantle geometry and camera clearance belong to the valley.
 
-- [parkour_pole.tscn](<../features/stations/parkour_pole.tscn>)
+- [parkour_pole.tscn](<../features/stations/pole/parkour_pole.tscn>)
 - [rooftop_climb_tower.gd](<../levels/rooftop_gym/stations/rooftop_climb_tower.gd>)
 - [tower_climb_checks.gd](<../tests/tower_climb_checks.gd>)
 - [test_wall_climb_geometry.gd](<../tests/test_wall_climb_geometry.gd>)

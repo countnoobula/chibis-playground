@@ -12,9 +12,9 @@ Chibi catches a rope at the canopy gap, releases onto a visible landing and ride
 
 Begin at the mantle shelf. Use the existing rope solver and shared line scene; keep anchor positions, equipment dressing and recovery geometry local to this route.
 
-- [parkour_rope_swing.tscn](<../features/stations/parkour_rope_swing.tscn>)
-- [rope_swing_solver.gd](<../features/stations/rope_swing_solver.gd>)
-- [parkour_line.tscn](<../features/stations/parkour_line.tscn>)
+- [parkour_rope_swing.tscn](<../features/stations/rope_swing/parkour_rope_swing.tscn>)
+- [rope_swing_solver.gd](<../features/stations/rope_swing/scripts/rope_swing_solver.gd>)
+- [parkour_line.tscn](<../features/stations/line/parkour_line.tscn>)
 - [rooftop_station_regressions.gd](<../tests/rooftop_station_regressions.gd>)
 
 ## Implementation checklist

@@ -110,7 +110,7 @@ func _run() -> void:
 	_check(bool(clean.get("boulder_b", false)),
 		"The second hop lands on BoulderHopB's top marker at %s" % str(clean.get("boulder_b_position", Vector3.ZERO)))
 	_check(bool(clean.get("beam", false)) and bool(clean.get("beam_traversed", false))
-		and String(balance_log.get_script().resource_path).ends_with("/features/stations/parkour_balance_beam.gd"),
+		and String(balance_log.get_script().resource_path).ends_with("/features/stations/balance_beam/scripts/parkour_balance_beam.gd"),
 		"The shared balance beam supports Chibi across the creek")
 	_check(bool(clean.get("finish", false)) and String(player.get("current_state")) == "Locomotion"
 		and player.is_on_floor() and player.call("get_active_water") == null,
@@ -193,7 +193,7 @@ func _drive_course(player: CharacterBody3D, input: Node, camera: Node, water: Ob
 		"boulder_b": false, "beam": false, "beam_traversed": false, "finish": false,
 		"miss_swum": false, "boulder_a_position": Vector3.ZERO, "boulder_b_position": Vector3.ZERO}
 	var beam_script := balance_log.get_script() as Script
-	_check(beam_script != null and beam_script.resource_path.ends_with("/features/stations/parkour_balance_beam.gd"),
+	_check(beam_script != null and beam_script.resource_path.ends_with("/features/stations/balance_beam/scripts/parkour_balance_beam.gd"),
 		"BalanceLog is the shared ParkourBalanceBeam scene")
 	var takeoff_x := root_obstacle.global_position.x - 1.30
 	var vault_landing_x := root_obstacle.global_position.x + 1.20

@@ -1,7 +1,7 @@
 [gd_scene load_steps=14 format=3]
 
 [ext_resource type="PackedScene" path="res://assets/environment/woodland/valley_root/root_walk_shell.glb" id="1_root_shell"]
-[ext_resource type="PackedScene" path="res://features/stations/parkour_balance_beam.tscn" id="4_balance_beam"]
+[ext_resource type="PackedScene" path="res://features/stations/balance_beam/parkour_balance_beam.tscn" id="4_balance_beam"]
 [ext_resource type="PackedScene" path="res://assets/environment/woodland/boulder_variants/creek_skimmer.glb" id="boulder_creek_skimmer"]
 [ext_resource type="PackedScene" path="res://assets/environment/woodland/boulder_variants/bank_boulder.glb" id="boulder_bank_boulder"]
 [ext_resource type="PackedScene" path="res://assets/environment/woodland/boulder_variants/olive_cushion.glb" id="boulder_olive_cushion"]

@@ -804,7 +804,7 @@ func _test_contextual_pickup(gym: Node3D, chibi: ParkourController) -> void:
 	_assert_true(not is_instance_valid(item) and not button.visible and chibi.current_state == "Locomotion",
 		"Tapping the strawberry collects it, hides the circle, and preserves locomotion")
 
-	var second_item := preload("res://features/items/strawberry_pickup.tscn").instantiate() as Node3D
+	var second_item := preload("res://features/items/strawberry/strawberry_pickup.tscn").instantiate() as Node3D
 	gym.add_child(second_item)
 	second_item.global_position = approach + Vector3(0.65, 0.32, 0.0)
 	await _wait_physics_frames(3)

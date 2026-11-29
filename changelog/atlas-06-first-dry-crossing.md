@@ -12,7 +12,7 @@ A readable route across the same creek offers a root vault, two boulder hops and
 
 Build valley-specific shapes around the movement already exercised in Rooftop Gym. Use the actual runner capsule and chase camera to tune spacing. Preserve the approved swim entry and exit.
 
-- [parkour_balance_beam.tscn](<../features/stations/parkour_balance_beam.tscn>)
+- [parkour_balance_beam.tscn](<../features/stations/balance_beam/parkour_balance_beam.tscn>)
 - [balance_footing_regression.gd](<../tests/balance_footing_regression.gd>)
 - [rooftop_ledge_vault_regressions.gd](<../tests/rooftop_ledge_vault_regressions.gd>)
 - [rooftop_gym_controller.gd](<../levels/rooftop_gym/rooftop_gym_controller.gd>)

@@ -12,7 +12,7 @@ A visible gust tells the player where the woodland trampoline will launch them. 
 
 Keep ambient breeze behavior from checkpoint 7. Model the strong zone on the existing runner wind field and the rooftop wind tunnel. Only this authored field can apply movement force.
 
-- [parkour_trampoline.tscn](<../features/stations/parkour_trampoline.tscn>)
+- [parkour_trampoline.tscn](<../features/stations/trampoline/parkour_trampoline.tscn>)
 - [wind_field_3d.gd](<../features/runner/wind_field_3d.gd>)
 - [rooftop_wind_tunnel.gd](<../levels/rooftop_gym/stations/rooftop_wind_tunnel.gd>)
 - [wind_assisted_glide_regressions.gd](<../tests/wind_assisted_glide_regressions.gd>)

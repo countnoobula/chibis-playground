@@ -5,7 +5,7 @@ class_name FirstStepsBalanceBeamItem
 ## Editor-visible preview for the runtime-built balance beam.
 ## The existing balance-beam scene creates its mesh and collision at runtime,
 ## so Scene Builder needs a visible editor proxy while designers place it.
-const BALANCE_BEAM_SCENE := preload("res://features/stations/parkour_balance_beam.tscn")
+const BALANCE_BEAM_SCENE := preload("res://features/stations/balance_beam/parkour_balance_beam.tscn")
 
 @export_range(1.0, 32.0, 0.25) var beam_length: float = 8.0:
 	set(value):

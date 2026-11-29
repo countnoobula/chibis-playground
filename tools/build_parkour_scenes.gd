@@ -465,7 +465,7 @@ func _build_rooftop_gym_scene() -> void:
 	var z1 := Node3D.new()
 	z1.name = "Zone1_FlowAndSlides"
 	root.add_child(z1)
-	var berry := preload("res://features/items/strawberry_pickup.tscn").instantiate() as Node3D
+	var berry := preload("res://features/items/strawberry/strawberry_pickup.tscn").instantiate() as Node3D
 	berry.position = Vector3(3.35, 0.24, 3.7)
 	z1.add_child(berry)
 	_add_box_visual(z1, "VaultLane", Vector3(0.0, 0.003, -3.45), Vector3(5.5, 0.012, 16.4), mat_lane, 0.0)
@@ -526,7 +526,7 @@ func _build_rooftop_gym_scene() -> void:
 	root.add_child(z4)
 
 	# Trampoline -> Elevated Launch Deck (4.2 m top: super bounce 4.98 m clears cleanly, normal bounce 3.34 m grabs ledge)
-	var tramp := preload("res://features/stations/parkour_trampoline.tscn").instantiate() as ParkourTrampoline
+	var tramp := preload("res://features/stations/trampoline/parkour_trampoline.tscn").instantiate() as ParkourTrampoline
 	tramp.name = "Trampoline_01"
 	tramp.position = Vector3(-5.0, 0.0, -25.0)
 	z4.add_child(tramp)
@@ -542,7 +542,7 @@ func _build_rooftop_gym_scene() -> void:
 		Vector3(0.0, 1.2, -37.0),
 	]
 	for i in pole_offsets.size():
-		var pole := preload("res://features/stations/parkour_pole.tscn").instantiate() as ParkourPole
+		var pole := preload("res://features/stations/pole/parkour_pole.tscn").instantiate() as ParkourPole
 		pole.name = "ParkourPole_%02d" % (i + 1)
 		pole.position = pole_offsets[i]
 		z4.add_child(pole)
@@ -550,7 +550,7 @@ func _build_rooftop_gym_scene() -> void:
 
 	# Balance Beam
 	_add_box(z4, "BeamStartPad", Vector3(6.5, 0.8, -24.5), Vector3(3.0, 1.6, 2.8), mat_white, mat_lavender, 0.11)
-	var beam := preload("res://features/stations/parkour_balance_beam.tscn").instantiate() as ParkourBalanceBeam
+	var beam := preload("res://features/stations/balance_beam/parkour_balance_beam.tscn").instantiate() as ParkourBalanceBeam
 	beam.name = "BalanceBeam_01"
 	beam.position = Vector3(6.5, 1.6, -26.0)
 	z4.add_child(beam)
@@ -559,7 +559,7 @@ func _build_rooftop_gym_scene() -> void:
 	# SlothCrawl Line (+1.10 m side step to climb onto 2.20 m tower)
 	_add_box(z4, "SlothStartStep", Vector3(12.0, 0.55, -21.8), Vector3(2.4, 1.10, 1.4), mat_white, mat_peach, 0.11)
 	_add_box(z4, "SlothStartTower", Vector3(12.0, 1.1, -24.0), Vector3(3.0, 2.2, 2.8), mat_white, mat_peach, 0.12)
-	var sloth := preload("res://features/stations/parkour_line.tscn").instantiate() as ParkourLine
+	var sloth := preload("res://features/stations/line/parkour_line.tscn").instantiate() as ParkourLine
 	sloth.name = "SlothLine_01"
 	sloth.set("is_zip_line", false)
 	sloth.set("end_offset", Vector3(0.0, 0.0, -9.0))
@@ -573,7 +573,7 @@ func _build_rooftop_gym_scene() -> void:
 	_add_box(z4, "ZipStartPostL", Vector3(15.1, 3.775, -25.55), Vector3(0.20, 1.75, 0.20), mat_support)
 	_add_box(z4, "ZipStartPostR", Vector3(17.9, 3.775, -25.55), Vector3(0.20, 1.75, 0.20), mat_support)
 	_add_box(z4, "ZipStartBar", Vector3(16.5, 4.60, -25.55), Vector3(3.0, 0.20, 0.20), mat_support)
-	var zipline := preload("res://features/stations/parkour_line.tscn").instantiate() as ParkourLine
+	var zipline := preload("res://features/stations/line/parkour_line.tscn").instantiate() as ParkourLine
 	zipline.name = "ZipLine_01"
 	zipline.set("is_zip_line", true)
 	zipline.set("end_offset", Vector3(0.0, -2.30, -11.0))
@@ -588,7 +588,7 @@ func _build_rooftop_gym_scene() -> void:
 	_add_box(z4, "SwingStartStep", Vector3(-11.5, 0.55, -22.2), Vector3(2.4, 1.10, 1.4), mat_white, mat_peach, 0.11)
 	_add_box(z4, "SwingStartPad", Vector3(-11.5, 1.1, -24.5), Vector3(3.4, 2.2, 3.0), mat_white, mat_coral, 0.12)
 	_add_box(z4, "SwingGantry", Vector3(-11.5, 5.5, -30.0), Vector3(4.2, 0.35, 0.35), mat_support)
-	var swing := preload("res://features/stations/parkour_rope_swing.tscn").instantiate() as ParkourRopeSwing
+	var swing := preload("res://features/stations/rope_swing/parkour_rope_swing.tscn").instantiate() as ParkourRopeSwing
 	swing.name = "RopeSwing_01"
 	swing.position = Vector3(-11.5, 5.3, -30.0)
 	z4.add_child(swing)

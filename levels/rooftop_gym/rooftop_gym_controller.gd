@@ -199,7 +199,7 @@ func _update_cloud_phase() -> void:
 
 
 func _register_strawberry(node: Node) -> void:
-	if node.scene_file_path != "res://features/items/strawberry_pickup.tscn" or not is_ancestor_of(node):
+	if node.scene_file_path != "res://features/items/strawberry/strawberry_pickup.tscn" or not is_ancestor_of(node):
 		return
 	if not node.is_connected(&"picked_up", _on_strawberry_picked_up):
 		_journal_progress_provider.register_strawberry()
