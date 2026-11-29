@@ -33,7 +33,7 @@ Play the dry sequence and recovery route from the normal entry. Save chase-camer
 
 ### 2026-11-28 · Course and checkpoint
 
-- The dedicated checkpoint 5 commit reached origin/main as 6e7b2f8 before work on this crossing began. This checkpoint adds a placeable [dry crossing scene](../levels/first_steps/dry_crossing.tscn) under First Steps Valley and uses the approved terrain regions and creek volume.
+- The dedicated checkpoint 5 commit reached origin/main as 6e7b2f8 before work on this crossing began. This checkpoint adds a placeable [dry crossing scene](../levels/first_steps/course/dry_crossing.tscn) under First Steps Valley and uses the approved terrain regions and creek volume.
 - Follow the west bank, then face east along z = −16. The low root triggers the shared speed vault. A firm footing on its far side supports the transition from vault to jump. Two moss-topped boulders lead to the fallen log. Its eight-metre span uses the shared balance station to manage Chibi’s feet and speed.
 - The physical checkpoint saves a marker facing the crossing. In the Windows debug build, **1** goes straight to that marker from anywhere in the valley. **R** or the HUD **Retry** button returns Chibi there once activated. The checkpoint camera looks down far enough to see the root and both boulder tops. The normal atlas launch still starts at the trailhead.
 - Measured full-stick and 76% stick crossings at 60 physics ticks per second. Both entered SpeedVault, touched the two landing tops, entered BalanceBeam, and walked onto the far bank without activating the water volume. The full-speed run landed on the first rock at x = −13.59 m and on the second at x = −9.26 m.

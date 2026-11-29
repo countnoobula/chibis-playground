@@ -8,7 +8,7 @@
 [ext_resource type="ConcavePolygonShape3D" path="res://assets/environment/woodland/boulder_variants/collision/creek_skimmer_collision.tres" id="collision_creek_skimmer"]
 [ext_resource type="ConcavePolygonShape3D" path="res://assets/environment/woodland/boulder_variants/collision/bank_boulder_collision.tres" id="collision_bank_boulder"]
 [ext_resource type="PackedScene" path="res://levels/first_steps/art/balance_log/fallen_birch.glb" id="5_birch_log"]
-[ext_resource type="Script" path="res://levels/first_steps/root_bark_relief.gd" id="8_vault_bark_relief"]
+[ext_resource type="Script" path="res://levels/first_steps/environment/scripts/root_bark_relief.gd" id="8_vault_bark_relief"]
 [ext_resource type="Texture2D" path="res://levels/first_steps/art/balance_log/birch_scar_height.png" id="9_birch_scar_height"]
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_vault_root"]

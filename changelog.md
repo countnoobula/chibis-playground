@@ -4,7 +4,7 @@
 
 ### Migrate existing scenes, scripts, and assets
 
-**Owner** Codex · **Current checkpoint** 2 of 4 · **Status** Verified and user-approved · **Current tasks** 2/2 · **Checkpoints approved** 2/4
+**Owner** Codex · **Current checkpoint** 3 of 4 · **Status** Verified and user-approved · **Current tasks** 2/2 · **Checkpoints approved** 3/4
 
 #### 1. [Shared stations and strawberry pickup](changelog/2026-11-29-structure-01-shared-placeables.md)
 
@@ -24,8 +24,8 @@
 
 #### 3. [First Steps Valley and water](changelog/2026-11-29-structure-03-valley-and-water.md)
 
-- [ ] Group valley course and environment files and organize shared water internals.
-- [ ] Verify traversal, creek visuals, terrain paint, and standalone water loading.
+- [x] Group valley course and environment files and organize shared water internals.
+- [x] Verify traversal, creek visuals, terrain paint, and standalone water loading.
 
 **Player-visible check.** The valley route, river, and interactive meadow behave and look the same from the Atlas entry.
 

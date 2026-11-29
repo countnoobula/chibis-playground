@@ -14,7 +14,7 @@ Use the existing Chibi water system and its rocky basin as the behavioral baseli
 
 - [rocky_basin.tscn](<../features/water/examples/rocky_basin.tscn>)
 - [water_body_3d.tscn](<../features/water/water_body_3d.tscn>)
-- [default_water_profile.tres](<../features/water/default_water_profile.tres>)
+- [default_water_profile.tres](<../features/water/profiles/default_water_profile.tres>)
 - [water_caustics.gdshaderinc](<../features/water/shaders/water_caustics.gdshaderinc>)
 - [water_caustic_receiver.gdshader](<../features/water/shaders/water_caustic_receiver.gdshader>)
 - [chibi_swim_controller.gd](<../features/runner/movement/chibi_swim_controller.gd>)

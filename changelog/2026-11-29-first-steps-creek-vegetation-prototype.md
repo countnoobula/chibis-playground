@@ -9,7 +9,7 @@ Bellflower stems and a leafy plant sway in the valley breeze and bend aside as C
 ## Starting files and dependencies
 
 - Use a current First Steps Valley snapshot with its existing Terrain3D, woodland materials and ambient breeze. Place three test props in a short dry stretch of the west bank and load them through the normal title and atlas.
-- Reuse [the woodland foliage material](../assets/environment/woodland/foliage.gdshader) and [First Steps wind setup](../levels/first_steps/ambient_breeze.gd). Reuse the runner's grounded and visible sole contacts used by the [boulder moss implementation](../levels/first_steps/boulder_moss_response.gd). Use the existing bellflower, shrub and Trail Cushion assets.
+- Reuse [the woodland foliage material](../assets/environment/woodland/foliage.gdshader) and [First Steps wind setup](../levels/first_steps/environment/scripts/ambient_breeze.gd). Reuse the runner's grounded and visible sole contacts used by the [boulder moss implementation](../levels/first_steps/environment/scripts/boulder_moss_response.gd). Use the existing bellflower, shrub and Trail Cushion assets.
 - Verify in Godot 4.7.2 Forward Mobile/Vulkan. The prototype uses the existing assets and Godot shaders.
 
 ## Checkpoint tasks

@@ -2,7 +2,7 @@ extends MeshInstance3D
 class_name RiverRuntimeSurface3D
 
 const RIVER_SECTION_SCRIPT: Script = preload("res://features/water/river/river_section_3d.gd")
-const WaterSurfaceMeshBuilder := preload("res://features/water/water_surface_mesh_builder.gd")
+const WaterSurfaceMeshBuilder := preload("res://features/water/scripts/water_surface_mesh_builder.gd")
 const INVALID_TERRAIN_HEIGHT: float = 1.0e20
 const JOIN_SURFACE_BLEND_DISTANCE: float = 0.85
 const JOIN_CURRENT_BLEND_DISTANCE: float = 1.35

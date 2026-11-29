@@ -6,7 +6,7 @@ extends Node
 
 const FOLIAGE_SHADER: Shader = preload("res://assets/environment/woodland/foliage.gdshader")
 const WIND_ANGULAR_SPEED := 1.122
-const BREEZE_MODIFIER_SCRIPT := preload("res://levels/first_steps/ambient_breeze_modifier.gd")
+const BREEZE_MODIFIER_SCRIPT := preload("res://levels/first_steps/environment/scripts/ambient_breeze_modifier.gd")
 
 @export var runner_path: NodePath = NodePath("../ChibiRunner")
 @export var foliage_root_path: NodePath = NodePath("../Dressing")

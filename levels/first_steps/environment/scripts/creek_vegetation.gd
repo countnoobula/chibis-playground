@@ -1,6 +1,6 @@
 extends Node3D
 
-const MOSS_SHADER := preload("res://levels/first_steps/creek_cushion_response.gdshader")
+const MOSS_SHADER := preload("res://levels/first_steps/shaders/creek_cushion_response.gdshader")
 const GRASS_INTERACTION_LAYER := 17
 const GRASS_ENTER_RADIUS := 9.0
 const GRASS_EXIT_RADIUS := 11.0

@@ -4,14 +4,14 @@ class_name WaterBody3D
 ## Reusable, local-XZ polygon water volume. Public point arguments are in world space.
 const WATER_GROUP: StringName = &"water_bodies"
 const MAX_SHADER_OUTLINE_POINTS: int = 32
-const DEFAULT_PROFILE: WaterProfile = preload("res://features/water/default_water_profile.tres")
+const DEFAULT_PROFILE: WaterProfile = preload("res://features/water/profiles/default_water_profile.tres")
 const WATER_SURFACE_SHADER: Shader = preload("res://features/water/shaders/water_surface.gdshader")
 const RIPPLE_SHADER: Shader = preload("res://features/water/shaders/water_ripple.gdshader")
 const BUBBLE_SHADER: Shader = preload("res://features/water/shaders/water_bubble.gdshader")
 const CAUSTIC_RECEIVER_SHADER: Shader = preload("res://features/water/shaders/water_caustic_receiver.gdshader")
 const RiverSurface := preload("res://features/water/river/river_runtime_surface_3d.gd")
 const RiverFoamMarker := preload("res://features/water/river/river_foam_marker_3d.gd")
-const WaterSurfaceMeshBuilder := preload("res://features/water/water_surface_mesh_builder.gd")
+const WaterSurfaceMeshBuilder := preload("res://features/water/scripts/water_surface_mesh_builder.gd")
 const MAX_FOAM_MARKERS: int = 6
 
 ## Simple shoreline polygon in local XZ, with 3–32 points. Keep the surface level.

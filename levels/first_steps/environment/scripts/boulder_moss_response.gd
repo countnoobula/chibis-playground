@@ -1,6 +1,6 @@
 extends Node3D
 
-const PRESS_SHADER: Shader = preload("res://levels/first_steps/boulder_moss_press.gdshader")
+const PRESS_SHADER: Shader = preload("res://levels/first_steps/shaders/boulder_moss_press.gdshader")
 const BODY_GROUP := &"compressible_moss_boulder"
 const FADE_IN := 0.040
 const RECOVERY := 0.20
