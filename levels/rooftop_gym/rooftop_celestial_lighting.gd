@@ -40,10 +40,12 @@ const PRESETS: Array[Dictionary] = [
 const MOON_COLOR := Color("#b9cfff")
 const FULL_MOON_ENERGY := 0.43
 const PREVIEW_SHADER := preload("res://levels/rooftop_gym/shaders/rooftop_celestial_sky.gdshader")
+const RAIN_SHADER := preload("res://levels/rooftop_gym/shaders/rooftop_rain_sky.gdshader")
 
 var _environment: Environment
 var _authored_sky_material: ShaderMaterial
 var _preview_sky_material: ShaderMaterial
+var _rain_sky_material: ShaderMaterial
 var _sun: DirectionalLight3D
 var _fill: DirectionalLight3D
 var _camera: ChibiCameraController
@@ -52,6 +54,9 @@ var _authored_sun_basis: Basis
 var _authored_sun_color: Color
 var _authored_sun_energy: float
 var _authored_fill_energy: float
+var _key_energy: float
+var _overcast := 0.0
+var _previewing := false
 
 
 func setup(world: WorldEnvironment, sun: DirectionalLight3D, fill: DirectionalLight3D, camera: ChibiCameraController) -> void:
@@ -59,12 +64,6 @@ func setup(world: WorldEnvironment, sun: DirectionalLight3D, fill: DirectionalLi
 	_environment = _authored_environment.duplicate() as Environment
 	_environment.sky = _authored_environment.sky.duplicate() as Sky
 	_authored_sky_material = _environment.sky.sky_material as ShaderMaterial
-	_preview_sky_material = ShaderMaterial.new()
-	_preview_sky_material.shader = PREVIEW_SHADER
-	for uniform in _authored_sky_material.shader.get_shader_uniform_list():
-		var value: Variant = _authored_sky_material.get_shader_parameter(uniform.name)
-		if value != null:
-			_preview_sky_material.set_shader_parameter(uniform.name, value)
 	world.environment = _environment
 	_sun = sun
 	_fill = fill
@@ -73,6 +72,9 @@ func setup(world: WorldEnvironment, sun: DirectionalLight3D, fill: DirectionalLi
 	_authored_sun_color = sun.light_color
 	_authored_sun_energy = sun.light_energy
 	_authored_fill_energy = fill.light_energy
+	_key_energy = _authored_sun_energy
+	if is_instance_valid(_camera):
+		_camera.replace_dry_environment(_authored_environment, _environment)
 
 
 static func moon_fraction(phase: float) -> float:
@@ -111,7 +113,8 @@ func apply_preview(hour: float, phase: float) -> void:
 	var key_direction := moon_direction if use_moon else sun_direction
 	_sun.basis = Basis.looking_at(-key_direction)
 	_sun.light_color = MOON_COLOR if use_moon else (start.sun_color as Color).lerp(end.sun_color, weight)
-	_sun.light_energy = moonlight if use_moon else sunlight
+	_key_energy = moonlight if use_moon else sunlight
+	_sun.light_energy = _key_energy * (1.0 - _overcast * 0.40)
 	_fill.light_energy = lerpf(start.fill, end.fill, weight)
 
 	_environment.ambient_light_color = (start.ambient as Color).lerp(end.ambient, weight)
@@ -129,20 +132,53 @@ func apply_preview(hour: float, phase: float) -> void:
 	RenderingServer.global_shader_parameter_set(&"rooftop_sky_cloud", Vector4(cloud_tint.x, cloud_tint.y, cloud_tint.z, lunar_visibility))
 	RenderingServer.global_shader_parameter_set(&"rooftop_sky_zenith", _linear_color(zenith))
 	RenderingServer.global_shader_parameter_set(&"rooftop_sky_horizon", _linear_color(horizon))
-	if _environment.sky.sky_material != _preview_sky_material:
-		_environment.sky.sky_material = _preview_sky_material
+	if _preview_sky_material == null:
+		_preview_sky_material = _make_sky_material(PREVIEW_SHADER)
+	_previewing = true
+	_environment.sky.sky_material = _preview_sky_material
 
 
 func restore_authored() -> void:
-	_environment.sky.sky_material = _authored_sky_material
+	_previewing = false
+	_apply_weather_sky()
 	_sun.basis = _authored_sun_basis
 	_sun.light_color = _authored_sun_color
-	_sun.light_energy = _authored_sun_energy
+	_key_energy = _authored_sun_energy
+	_sun.light_energy = _key_energy * (1.0 - _overcast * 0.40)
 	_fill.light_energy = _authored_fill_energy
 	_environment.ambient_light_color = _authored_environment.ambient_light_color
 	_environment.ambient_light_energy = _authored_environment.ambient_light_energy
 	_environment.fog_light_color = _authored_environment.fog_light_color
 	_sync_water_lighting()
+
+
+func set_rain_lighting(overcast: float, wet: bool) -> void:
+	if _overcast != overcast:
+		_overcast = overcast
+		_sun.light_energy = _key_energy * (1.0 - _overcast * 0.40)
+		_apply_weather_sky()
+	var reflections := Environment.REFLECTION_SOURCE_SKY if wet else _authored_environment.reflected_light_source
+	if _environment.reflected_light_source != reflections:
+		_environment.reflected_light_source = reflections
+		_sync_water_lighting()
+
+
+func _apply_weather_sky() -> void:
+	if _previewing:
+		return
+	if _overcast > 0.0 and _rain_sky_material == null:
+		_rain_sky_material = _make_sky_material(RAIN_SHADER)
+	_environment.sky.sky_material = _rain_sky_material if _overcast > 0.0 else _authored_sky_material
+
+
+func _make_sky_material(shader: Shader) -> ShaderMaterial:
+	var material := ShaderMaterial.new()
+	material.shader = shader
+	for uniform in _authored_sky_material.shader.get_shader_uniform_list():
+		var value: Variant = _authored_sky_material.get_shader_parameter(uniform.name)
+		if value != null:
+			material.set_shader_parameter(uniform.name, value)
+	return material
 
 
 func _sync_water_lighting() -> void:

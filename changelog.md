@@ -2,6 +2,10 @@
 
 ## In progress
 
+### Rooftop rain and wet surfaces
+
+**Owner** Codex · **Status** Static deck probe benchmarked and parked on `idea/weather` for later review. The probe is opt-in and rain requires an explicit trigger. [Plan and verification results](changelog/2026-11-28-rooftop-rain-and-wet-surfaces.md)
+
 ### Roaming Atlas and First Steps Valley
 
 **Owner** Codex · **Checkpoint** 6 of 11 · **Status** dry crossing implemented and verified, awaiting player review · **Current tasks** 5/5 · **User-approved checkpoints** 5/11

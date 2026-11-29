@@ -68,6 +68,20 @@ static func get_cap_deck_rows() -> PackedVector3Array:
 	return rows
 
 
+func is_rain_sheltered(world_position: Vector3) -> bool:
+	var point := to_local(world_position)
+	if point.y >= CHANNEL_CEILING_Y or point.x < TUNNEL_CAP_MIN_X or point.x > TUNNEL_CAP_MAX_X:
+		return false
+	for index in range(1, CAP_PROFILE.size()):
+		var end: Vector3 = CAP_PROFILE[index]
+		if point.x > end.x:
+			continue
+		var start: Vector3 = CAP_PROFILE[index - 1]
+		var edge := start.lerp(end, inverse_lerp(start.x, end.x, point.x))
+		return absf(point.z - edge.y) < edge.z
+	return false
+
+
 func _ready() -> void:
 	_porcelain = _make_matte(PALETTE.PORCELAIN)
 	_interior = _make_matte(Color("b8d7cf"))
@@ -334,6 +348,8 @@ func _station_normal(index: int) -> Vector2:
 func _add_box_visual(node_name: String, position: Vector3, size: Vector3, material: Material, basis: Basis = Basis.IDENTITY) -> void:
 	var visual := MeshInstance3D.new()
 	visual.name = node_name
+	if node_name.begins_with("GuideBand_"):
+		visual.add_to_group(&"rooftop_rain_shelter")
 	var mesh := BoxMesh.new()
 	mesh.size = size
 	visual.mesh = mesh
@@ -345,6 +361,8 @@ func _add_box_visual(node_name: String, position: Vector3, size: Vector3, materi
 func _add_box_body(node_name: String, position: Vector3, size: Vector3, material: Material, basis: Basis = Basis.IDENTITY) -> void:
 	var body := StaticBody3D.new()
 	body.name = node_name
+	if node_name.begins_with("TunnelWall"):
+		body.add_to_group(&"rooftop_rain_shelter")
 	body.transform = Transform3D(basis, position)
 	add_child(body)
 	var mesh_instance := MeshInstance3D.new()
@@ -367,6 +385,10 @@ func _add_mesh_body(node_name: String, surface: SurfaceTool, material: Material)
 	var mesh := surface.commit()
 	var body := StaticBody3D.new()
 	body.name = node_name
+	if node_name == "TunnelFloor":
+		body.add_to_group(&"rooftop_rain_shelter")
+	elif node_name == "TunnelCap":
+		body.add_to_group(&"rooftop_rain_roof")
 	add_child(body)
 	var visual := MeshInstance3D.new()
 	visual.name = "Body"

@@ -434,6 +434,15 @@ func sync_water_ambient_lighting() -> void:
 		return
 	_water_environment.ambient_light_color = _dry_environment.ambient_light_color
 	_water_environment.ambient_light_energy = _dry_environment.ambient_light_energy
+	_water_environment.reflected_light_source = _dry_environment.reflected_light_source
+
+
+func replace_dry_environment(previous: Environment, replacement: Environment) -> void:
+	if _dry_environment != previous or _water_environment == null:
+		return
+	_dry_environment = replacement
+	_water_environment.sky = replacement.sky
+	sync_water_ambient_lighting()
 
 
 func _apply_camera_water_environment() -> void:

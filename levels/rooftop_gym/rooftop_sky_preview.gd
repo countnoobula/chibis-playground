@@ -1,6 +1,7 @@
 extends CanvasLayer
 
 const Lighting := preload("res://levels/rooftop_gym/rooftop_celestial_lighting.gd")
+const Rain := preload("res://levels/rooftop_gym/rooftop_rain.gd")
 const TouchPointer := preload("res://ui/hud/menu_touch_pointer.gd")
 const PHASE_NAMES := [
 	"New moon", "Waxing crescent", "First quarter", "Waxing gibbous",
@@ -8,6 +9,7 @@ const PHASE_NAMES := [
 ]
 
 var _lighting: Lighting
+var _rain: Rain
 var _input_handler: ChibiInput
 var _touch_hud: CanvasLayer
 var _pointer := TouchPointer.new()
@@ -17,11 +19,13 @@ var _time: HSlider
 var _phase: HSlider
 var _time_label: Label
 var _phase_label: Label
+var _rain_button: Button
 var _touch_was_processing := true
 
 
-func setup(lighting: Lighting, player: ParkourController) -> void:
+func setup(lighting: Lighting, player: ParkourController, rain: Rain) -> void:
 	_lighting = lighting
+	_rain = rain
 	_input_handler = player.chibi_input
 	_touch_hud = player.touch_hud
 
@@ -62,6 +66,18 @@ func _ready() -> void:
 	header.add_child(title)
 	_button(header, "Default", _restore)
 	_button(header, "Close", _toggle)
+	var weather := HBoxContainer.new()
+	column.add_child(weather)
+	_rain_button = _button(weather, "Rain · Off", func() -> void: _rain.set_raining(not _rain.enabled))
+	_rain_button.name = "RainToggle"
+	_rain_button.toggle_mode = true
+	_rain.rain_changed.connect(_sync_rain_button)
+	_sync_rain_button(_rain.enabled)
+	var probe_button := _button(weather, "Deck probe", Callable())
+	probe_button.name = "DeckProbeToggle"
+	probe_button.toggle_mode = true
+	probe_button.set_pressed_no_signal(_rain.deck_probe_enabled)
+	probe_button.toggled.connect(_rain.set_deck_probe_enabled)
 
 	var presets := HBoxContainer.new()
 	column.add_child(presets)
@@ -123,7 +139,8 @@ func _button(parent: Container, text: String, action: Callable) -> Button:
 	var button := Button.new()
 	button.text = text
 	button.custom_minimum_size = Vector2(62.0, 42.0)
-	button.pressed.connect(action)
+	if action.is_valid():
+		button.pressed.connect(action)
 	parent.add_child(button)
 	return button
 
@@ -162,3 +179,8 @@ func _update_phase_label() -> void:
 func _restore() -> void:
 	_lighting.restore_authored()
 	_time_label.text = "Time of day · Authored"
+
+
+func _sync_rain_button(active: bool) -> void:
+	_rain_button.set_pressed_no_signal(active)
+	_rain_button.text = "Rain · On" if active else "Rain · Off"

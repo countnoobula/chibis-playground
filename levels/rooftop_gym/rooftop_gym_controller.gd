@@ -7,6 +7,8 @@ const RunnerWindField3D := preload("res://features/runner/wind_field_3d.gd")
 
 const LevelProgressProvider := preload("res://ui/hud/journal_level_progress_provider.gd")
 const CLOUD_DRIFT_PERIOD_SECONDS := 300.0
+const Lighting := preload("res://levels/rooftop_gym/rooftop_celestial_lighting.gd")
+const Rain := preload("res://levels/rooftop_gym/rooftop_rain.gd")
 
 @export var player_path: NodePath = NodePath("ChibiRunner")
 @export var journal_area_name := "Rooftop Parkour Gym"
@@ -28,6 +30,8 @@ var strawberries_total: int:
 var _player: ParkourController
 var _pending_zone := -1
 var _journal_progress_provider: LevelProgressProvider
+var _lighting: Lighting
+var _rain: Rain
 
 
 func _ready() -> void:
@@ -56,14 +60,31 @@ func _ready() -> void:
 
 
 func _add_sky_preview() -> void:
-	var lighting := preload("res://levels/rooftop_gym/rooftop_celestial_lighting.gd").new()
-	lighting.name = "CelestialLighting"
-	lighting.setup($WorldEnvironment, $SunLight, $SkyFill, _player.camera_ctrl)
-	add_child(lighting)
+	_ensure_rain()
 	var preview := preload("res://levels/rooftop_gym/rooftop_sky_preview.gd").new()
 	preview.name = "SkyPreview"
-	preview.setup(lighting, _player)
+	preview.setup(_lighting, _player, _rain)
 	add_child(preview)
+
+
+## Weather is authored per event and remains in that state until explicitly changed.
+func set_rain_enabled(active: bool) -> void:
+	if active or _rain != null:
+		_ensure_rain()
+		_rain.set_raining(active)
+
+
+func _ensure_rain() -> void:
+	if _rain != null:
+		return
+	_lighting = Lighting.new()
+	_lighting.name = "CelestialLighting"
+	_lighting.setup($WorldEnvironment, $SunLight, $SkyFill, _player.camera_ctrl if _player != null else null)
+	add_child(_lighting)
+	_rain = Rain.new()
+	_rain.name = "RooftopRain"
+	_rain.setup(self, _lighting, _player)
+	add_child(_rain)
 
 
 func _update_cloud_phase() -> void:
