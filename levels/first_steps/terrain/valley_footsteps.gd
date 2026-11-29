@@ -6,6 +6,7 @@ const GRASS_TUFTS := preload("res://features/runner/vfx/footstep_grass_tufts.tsc
 
 # Paint slots are authored in woodland_terrain_assets.tres.
 const MEADOW_GRASS := 0
+const INTERACTIVE_MEADOW := 4
 const WARM_PATH := 1
 const CREEK_EARTH := 2
 const MOSSY_STONE := 3
@@ -104,9 +105,9 @@ func _on_footstep(side: StringName, position: Vector3, normal: Vector3, forward:
 		_add_moss_ripple(position, moss_strength)
 		_press_moss(0 if side == FOOT_SIDES[0] else 1, position, forward)
 	var surface := int(paint.y if paint.z >= 0.5 else paint.x)
-	if surface != MEADOW_GRASS and surface != WARM_PATH and surface != CREEK_EARTH:
+	var grass := surface == MEADOW_GRASS or surface == INTERACTIVE_MEADOW
+	if not grass and surface != WARM_PATH and surface != CREEK_EARTH:
 		return
-	var grass := surface == MEADOW_GRASS
 	_trail.stamp(position, forward, side, GRASS_PRINT_DEPTH if grass else DIRT_PRINT_DEPTH, grass)
 	if _particles_enabled:
 		var burst := (GRASS_TUFTS if grass else DIRT_PUFF).instantiate() as Node3D

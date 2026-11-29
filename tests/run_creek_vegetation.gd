@@ -64,7 +64,7 @@ func _run() -> void:
 	for tick in range(24):
 		await physics_frame
 	var grass_system := root.get_node("SimpleGrass")
-	var grass := _prototype.get_node("CreekGrass") as MultiMeshInstance3D
+	var grass := _prototype.get_node("InteractiveMeadow/CreekGrass") as MultiMeshInstance3D
 	var grass_material := grass.material_override as ShaderMaterial
 	var proxy := _runner.get_node_or_null("GrassInteractionProxy") as MeshInstance3D
 	var grass_ready: bool = grass.multimesh.instance_count > 0 \

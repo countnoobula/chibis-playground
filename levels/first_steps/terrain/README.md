@@ -32,8 +32,15 @@ Terrain3D asset IDs are stable and ordered left to right in the preview:
 | 1 | Warm Path | Woodland Path |
 | 2 | Creek Earth | Valley Earth |
 | 3 | Mossy Stone | Valley Moss |
+| 4 | Interactive Meadow | Moss Ground 01 |
 
 The source maps are packed into `materials/*_albedo_height.png` and `materials/*_normal_roughness.png` for Terrain3D. DirectX normal maps are converted to OpenGL green-channel orientation. Texture import companions should keep VRAM compression enabled, normal-map processing disabled, and mipmaps enabled because Terrain3D samples the packed normal and roughness channels itself.
+
+## Painting Interactive Meadow
+
+Select `CreekTerrain` in First Steps Valley. In Terrain3D’s **Textures** dock, select **Interactive Meadow** and paint the west bank between X −24 and −17, Z −10 and −5. The preview generates tinted interactive grass and small bellflowers. Overlay blends taper grass density. Paint **Creek Earth** over an area to clear the generated plants.
+
+Place a standard woodland stone from Scene Builder on the painted bank. The preview clears instances beneath the stone’s footprint and restores them when the stone moves away or is removed. Add a custom stone’s root to the `meadow_vegetation_blocker` group to opt it in. The terrain region stores the paint, and opening the scene regenerates the preview. The hand-placed bellflower, shrub, and cushion remain scene objects.
 
 ## Local grass and dirt relief
 

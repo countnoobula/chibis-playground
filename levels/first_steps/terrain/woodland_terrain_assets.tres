@@ -1,4 +1,4 @@
-[gd_resource type="Terrain3DAssets" load_steps=13 format=3]
+[gd_resource type="Terrain3DAssets" load_steps=14 format=3]
 
 [ext_resource type="Texture2D" path="res://levels/first_steps/terrain/materials/meadow_grass_albedo_height.png" id="1_meadow_albedo"]
 [ext_resource type="Texture2D" path="res://levels/first_steps/terrain/materials/meadow_grass_normal_roughness.png" id="2_meadow_normal"]
@@ -57,5 +57,17 @@ uv_scale = 0.5
 displacement_scale = 0.0
 displacement_offset = 0.0
 
+[sub_resource type="Terrain3DTextureAsset" id="InteractiveMeadowTexture"]
+name = "Interactive Meadow"
+id = 4
+albedo_texture = ExtResource("1_meadow_albedo")
+normal_texture = ExtResource("2_meadow_normal")
+albedo_color = Color(0.75, 0.88, 0.8, 1)
+normal_depth = 0.45
+roughness = 0.12
+uv_scale = 0.5145
+displacement_scale = 2.0
+displacement_offset = -0.004519
+
 [resource]
-texture_list = Array[Terrain3DTextureAsset]([SubResource("MeadowGrassTexture"), SubResource("WarmPathTexture"), SubResource("CreekEarthTexture"), SubResource("MossyStoneTexture")])
+texture_list = Array[Terrain3DTextureAsset]([SubResource("MeadowGrassTexture"), SubResource("WarmPathTexture"), SubResource("CreekEarthTexture"), SubResource("MossyStoneTexture"), SubResource("InteractiveMeadowTexture")])

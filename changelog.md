@@ -9,6 +9,8 @@ Add each active target here with its owner, status, and a short description. Che
 
 ## Completed work
 
+- **First Steps Valley Interactive Meadow paint · 2026-11-29** · User-approved. Added a Terrain3D swatch that grows interactive grass and bellflowers on the creek bank. Stones clear vegetation under their footprint, and moving or removing them restores the original scatter. Verified native brush operations, the playable route and Forward Mobile performance. [Plan and verification record](changelog/2026-11-29-first-steps-interactive-meadow-paint.md)
+
 - **First Steps Valley interactive creek vegetation · 2026-11-29** · User-approved. Added tinted interactive grass, rooted plant bending, and a cushion that compresses, leans, and rebounds on the west creek approach. Verified the exported route, reentry, desktop and landscape-touch menus, 387 gameplay checks, and paired Forward Mobile timings. [Main integration](changelog/2026-11-29-first-steps-interactive-creek-vegetation.md) · [Grass test](changelog/2026-11-29-first-steps-interactive-grass-test.md) · [Grass tint](changelog/2026-11-29-first-steps-creek-grass-tint.md) · [Plant and moss prototype](changelog/2026-11-29-first-steps-creek-vegetation-prototype.md)
 
 - **First Steps woodland Scene Builder palette · 2026-11-29** · User-approved. Added 14 flowers, nine plants and leaf props, four decorative strawberries, and eight updated trees. Verified terrain placement, save and reopen, and all 35 additions in a Windows export. [Plan and verification record](changelog/2026-11-28-woodland-palette.md)

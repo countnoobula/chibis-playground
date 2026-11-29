@@ -1,7 +1,6 @@
 extends Node3D
 
 const MOSS_SHADER := preload("res://levels/first_steps/creek_cushion_response.gdshader")
-const GRASS_TINT_SHADER := preload("res://levels/first_steps/terrain/creek_grass_tinted.gdshader")
 const GRASS_INTERACTION_LAYER := 17
 const GRASS_ENTER_RADIUS := 9.0
 const GRASS_EXIT_RADIUS := 11.0
@@ -48,13 +47,17 @@ var _grass_system: Node
 var _grass_proxy: MeshInstance3D
 var _grass_center: Vector2
 var _grass_active := false
+var _render_grass_interaction := false
 var _local_plants_active := false
+var _meadow_flowers: Array[PlantSpring] = []
 
 
 func _ready() -> void:
 	response_enabled = not OS.get_cmdline_user_args().has("--vegetation-response=off")
 	process_priority = -1
 	_setup_grass()
+	$InteractiveMeadow.flowers_changed.connect(_sync_meadow_flowers)
+	_sync_meadow_flowers()
 	var bloom := $Bellflower as Node3D
 	bloom.global_position.y = terrain.data.get_height(bloom.global_position)
 	flower.mesh = _mesh_in(bloom)
@@ -77,21 +80,13 @@ func _ready() -> void:
 
 
 func _setup_grass() -> void:
-	_grass = $CreekGrass
+	var meadow := $InteractiveMeadow
+	_grass = meadow.grass
 	_grass_system = get_tree().root.get_node("SimpleGrass")
-	var center := _grass.to_global(_grass.multimesh.get_aabb().get_center())
-	_grass_center = Vector2(center.x, center.z)
-	var material := _grass.material_override as ShaderMaterial
-	var values: Dictionary[StringName, Variant] = {}
-	for uniform_info in material.shader.get_shader_uniform_list():
-		var uniform_name := StringName(uniform_info["name"])
-		values[uniform_name] = material.get_shader_parameter(uniform_name)
-	material.shader = GRASS_TINT_SHADER
-	for uniform_name in values:
-		material.set_shader_parameter(uniform_name, values[uniform_name])
-	material.set_shader_parameter("interactive_mode", false)
+	_grass_center = meadow.paint_bounds.get_center()
 	_grass_system.set_process(true)
-	if not response_enabled:
+	_render_grass_interaction = response_enabled and DisplayServer.get_name() != "headless"
+	if not _render_grass_interaction:
 		return
 	var sphere := SphereMesh.new()
 	sphere.radius = 0.37
@@ -108,9 +103,12 @@ func _setup_grass() -> void:
 
 
 func _process(_delta: float) -> void:
+	if not _render_grass_interaction:
+		return
 	var player := runner.get_global_transform_interpolated().origin
 	var active_radius := GRASS_EXIT_RADIUS if _grass_active else GRASS_ENTER_RADIUS
 	var near_grass := _distance_squared_to_patch(player) < active_radius * active_radius
+	near_grass = near_grass and _grass.multimesh.instance_count > 0
 	if near_grass:
 		_grass_system.set_player_position(player)
 	if near_grass != _grass_active:
@@ -124,6 +122,17 @@ func _exit_tree() -> void:
 	if is_instance_valid(_grass_system):
 		_grass_system.set_interactive(false)
 		_grass_system.set_process(false)
+
+
+func _sync_meadow_flowers() -> void:
+	_meadow_flowers.clear()
+	for mesh: MeshInstance3D in $InteractiveMeadow.flower_meshes:
+		var plant := PlantSpring.new()
+		plant.mesh = mesh
+		plant.reach = 0.50
+		plant.strength = 0.17
+		mesh.extra_cull_margin = maxf(mesh.extra_cull_margin, 0.22)
+		_meadow_flowers.append(plant)
 
 
 func _mesh_in(prop: Node3D) -> MeshInstance3D:
@@ -160,6 +169,8 @@ func _physics_process(delta: float) -> void:
 			_local_plants_active = false
 			flower.reset()
 			shrub.reset()
+			for plant in _meadow_flowers:
+				plant.reset()
 			cushion_pose = Vector3.ZERO
 			_cushion_velocity = Vector3.ZERO
 			sole_contacts = [Vector3.ZERO, Vector3.ZERO]
@@ -172,6 +183,9 @@ func _physics_process(delta: float) -> void:
 	var shrub_height := player.y - shrub.mesh.global_position.y
 	flower.tick(player, 1.0 - smoothstep(0.3, 0.8, absf(flower_height)) if dry else 0.0, delta)
 	shrub.tick(player, 1.0 - smoothstep(0.3, 0.8, absf(shrub_height)) if dry else 0.0, delta)
+	for plant in _meadow_flowers:
+		var height := player.y - plant.mesh.global_position.y
+		plant.tick(player, 1.0 - smoothstep(0.3, 0.8, absf(height)) if dry else 0.0, delta)
 	_update_contact(0, grounded, delta)
 	_update_contact(1, grounded, delta)
 	var body := _cushion.to_local(player)
