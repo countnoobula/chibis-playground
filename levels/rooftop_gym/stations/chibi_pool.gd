@@ -35,7 +35,7 @@ const SECTIONS := [
 
 const WATER_SCENE := preload("res://features/water/water_body_3d.tscn")
 const RECEIVER_SHADER := preload("res://features/water/shaders/water_caustic_receiver.gdshader")
-const PALETTE := preload("res://levels/rooftop_gym/rooftop_palette.gd")
+const PALETTE := preload("res://levels/rooftop_gym/scripts/rooftop_palette.gd")
 
 @export var deck_material: Material
 ## Opens the east (+local Z) coping wall below the tunnel crown.

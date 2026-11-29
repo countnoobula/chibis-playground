@@ -5,7 +5,7 @@ extends Node3D
 ## Authored in rooftop world coordinates so the scene can be added at identity.
 
 const WATER_SCENE := preload("res://features/water/water_body_3d.tscn")
-const PALETTE := preload("res://levels/rooftop_gym/rooftop_palette.gd")
+const PALETTE := preload("res://levels/rooftop_gym/scripts/rooftop_palette.gd")
 
 const WATER_SURFACE_Y := 1.45
 const WATER_DEPTH := 3.60

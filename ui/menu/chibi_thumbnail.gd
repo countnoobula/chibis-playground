@@ -1,7 +1,7 @@
 extends RefCounted
 ## Renders the saved appearance once so scrolling the picker needs no live cameras.
 
-const Wardrobe := preload("res://features/runner/runner_appearance.gd")
+const Wardrobe := preload("res://features/runner/appearance/runner_appearance.gd")
 const MODEL := preload("res://assets/characters/chibi_runner.glb")
 const REQUEST := &"wardrobe_thumbnail"
 const CACHE_LIMIT := 40

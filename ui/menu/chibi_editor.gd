@@ -3,7 +3,7 @@ extends Control
 signal applied(draft: Dictionary)
 signal cancelled
 
-const Wardrobe := preload("res://features/runner/runner_appearance.gd")
+const Wardrobe := preload("res://features/runner/appearance/runner_appearance.gd")
 const Thumbnail := preload("res://ui/menu/chibi_thumbnail.gd")
 const CHIBI_MODEL: PackedScene = preload("res://assets/characters/chibi_runner.glb")
 const FONT: Font = preload("res://ui/menu/berry_journal_font.tres")

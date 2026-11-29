@@ -2,7 +2,7 @@ extends SceneTree
 ## Run with Forward Mobile and --resolution 420x520 to refresh the atlas art.
 ## Pass -- --hair to render only the editor's isolated hairstyle thumbnails.
 
-const Wardrobe := preload("res://features/runner/runner_appearance.gd")
+const Wardrobe := preload("res://features/runner/appearance/runner_appearance.gd")
 const RUNNER := preload("res://assets/characters/chibi_runner.glb")
 const OUTPUT := "res://ui/menu/art/atlas/characters"
 

@@ -18,7 +18,7 @@ class StitchOverlay extends Control:
 const AtlasCatalog := preload("res://ui/menu/atlas_catalog.gd")
 const TitleControls := preload("res://ui/menu/title_controls.gd")
 const CharacterPicker := preload("res://ui/menu/atlas_character_picker.gd")
-const Wardrobe := preload("res://features/runner/runner_appearance.gd")
+const Wardrobe := preload("res://features/runner/appearance/runner_appearance.gd")
 const Thumbnail := preload("res://ui/menu/chibi_thumbnail.gd")
 const BUTTON_BASE := preload("res://ui/menu/art/buttons/patch_base.png")
 const CARD_FONT := preload("res://ui/menu/berry_journal_font.tres")

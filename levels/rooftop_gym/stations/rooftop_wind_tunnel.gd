@@ -1,11 +1,11 @@
 class_name RooftopWindTunnel
-extends "res://features/runner/wind_field_3d.gd"
+extends "res://features/runner/movement/wind_field_3d.gd"
 
 ## Open rooftop gust lane. The authored flow points along local -Z; all query
 ## positions are world-space and the returned flow is world-space metres/sec.
 ## The fixture meshes are decorative only, leaving the whole volume overhead-free.
 
-const PALETTE := preload("res://levels/rooftop_gym/rooftop_palette.gd")
+const PALETTE := preload("res://levels/rooftop_gym/scripts/rooftop_palette.gd")
 const WIND_AUDIO := preload("res://assets/audio/SFX_TowerWind.wav")
 
 const HALF_WIDTH := 2.25

@@ -6,7 +6,7 @@ This reference describes how a larger shared world should build on Chibi’s cur
 
 [First Steps Valley](../../levels/first_steps/first_steps_valley.tscn) is the playable woodland level. Its [Terrain3D scene](../../levels/first_steps/terrain/creek_terrain.tscn) points to the Valley’s own region data. The [terrain guide](../../levels/first_steps/terrain/README.md) records the 64 meter region size, the four current Valley regions, and the separate starter data directory. The [Valley controller](../../levels/first_steps/first_steps_valley_controller.gd) binds the runner, checkpoints, terrain effects, and journal progress for that level.
 
-The project autoload list is in [project.godot](../../project.godot). It currently has no authoritative world clock. [Rooftop sky preview](../../levels/rooftop_gym/rooftop_sky_preview.gd) has a designer time-of-day control for previewing sky and moon settings. It is an editor preview, not a shared gameplay clock.
+The project autoload list is in [project.godot](../../project.godot). It currently has no authoritative world clock. [Rooftop sky preview](../../levels/rooftop_gym/scripts/rooftop_sky_preview.gd) has a designer time-of-day control for previewing sky and moon settings. It is an editor preview, not a shared gameplay clock.
 
 ## Terrain and gameplay chunks
 

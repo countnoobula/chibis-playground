@@ -13,8 +13,8 @@ Plants, Chibi’s scarf and her ahoge move in the summer breeze while the same s
 Ambient wind is presentation only. Reserve runner redirection for explicitly authored strong-wind zones in checkpoint 10. Preserve scarf and glide behavior already in use.
 
 - [foliage.gdshader](<../assets/environment/woodland/foliage.gdshader>)
-- [chibi_scarf_glider.gd](<../features/runner/chibi_scarf_glider.gd>)
-- [wind_field_3d.gd](<../features/runner/wind_field_3d.gd>)
+- [chibi_scarf_glider.gd](<../features/runner/movement/chibi_scarf_glider.gd>)
+- [wind_field_3d.gd](<../features/runner/movement/wind_field_3d.gd>)
 - [scarf_glide_regressions.gd](<../tests/scarf_glide_regressions.gd>)
 
 ## Implementation checklist

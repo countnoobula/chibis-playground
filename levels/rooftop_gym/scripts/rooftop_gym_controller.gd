@@ -1,9 +1,9 @@
 class_name RooftopGymController
 extends Node3D
 
-const RunnerWindField3D := preload("res://features/runner/wind_field_3d.gd")
+const RunnerWindField3D := preload("res://features/runner/movement/wind_field_3d.gd")
 const FootprintTrail := preload("res://features/runner/vfx/footprint_trail.gd")
-const RooftopFootprintReceiver := preload("res://levels/rooftop_gym/rooftop_footprint_receiver.gd")
+const RooftopFootprintReceiver := preload("res://levels/rooftop_gym/scripts/rooftop_footprint_receiver.gd")
 const FOOTPRINT_SHADER_PATH := "res://levels/rooftop_gym/shaders/gym_grid.gdshader"
 
 ## Handles quick zone teleports (keys 1-5) and fall-out-of-world safety respawn in the gym.
@@ -49,7 +49,7 @@ func _ready() -> void:
 	_player = get_node_or_null(player_path) as ParkourController
 	if _player != null:
 		_setup_rooftop_footprints()
-		var reactions := preload("res://features/runner/rooftop_reactions.gd").new()
+		var reactions := preload("res://levels/rooftop_gym/scripts/rooftop_reactions.gd").new()
 		reactions.name = "RooftopReactions"
 		add_child(reactions)
 		reactions.setup(_player)
@@ -181,11 +181,11 @@ func _clear_rooftop_footprints() -> void:
 
 
 func _add_sky_preview() -> void:
-	var lighting := preload("res://levels/rooftop_gym/rooftop_celestial_lighting.gd").new()
+	var lighting := preload("res://levels/rooftop_gym/scripts/rooftop_celestial_lighting.gd").new()
 	lighting.name = "CelestialLighting"
 	lighting.setup($WorldEnvironment, $SunLight, $SkyFill, _player.camera_ctrl)
 	add_child(lighting)
-	var preview := preload("res://levels/rooftop_gym/rooftop_sky_preview.gd").new()
+	var preview := preload("res://levels/rooftop_gym/scripts/rooftop_sky_preview.gd").new()
 	preview.name = "SkyPreview"
 	preview.setup(lighting, _player)
 	add_child(preview)

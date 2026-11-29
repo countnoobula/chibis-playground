@@ -53,7 +53,7 @@ func prepare_rooftop() -> void:
 
 func _ensure_face() -> void:
 	if _face == null:
-		_face = preload("res://features/runner/expression_face.gd").new()
+		_face = preload("res://features/runner/expressions/scripts/expression_face.gd").new()
 		_face.name = "ExpressionFace"
 		add_child(_face)
 		_face.setup(get_parent())
@@ -133,7 +133,7 @@ func _refresh() -> void:
 	var cloud_index := -1 if cloud_handle < 0 else int(_requests[cloud_handle].index)
 	if cloud_index != _cloud_index:
 		if _cloud == null:
-			_cloud = preload("res://features/runner/expression_cloud.gd").new()
+			_cloud = preload("res://features/runner/expressions/scripts/expression_cloud.gd").new()
 			_cloud.name = "ExpressionCloud"
 			get_parent().add_child(_cloud)
 		if cloud_handle >= 0:

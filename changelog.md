@@ -4,7 +4,7 @@
 
 ### Migrate existing scenes, scripts, and assets
 
-**Owner** Codex · **Current checkpoint** 1 of 4 · **Status** Verified and user-approved · **Current tasks** 4/4 · **Checkpoints approved** 1/4
+**Owner** Codex · **Current checkpoint** 2 of 4 · **Status** Verified and user-approved · **Current tasks** 2/2 · **Checkpoints approved** 2/4
 
 #### 1. [Shared stations and strawberry pickup](changelog/2026-11-29-structure-01-shared-placeables.md)
 
@@ -17,8 +17,8 @@
 
 #### 2. [Runner and Rooftop Gym](changelog/2026-11-29-structure-02-runner-and-rooftop.md)
 
-- [ ] Group runner internals and put rooftop-specific behavior with the gym.
-- [ ] Verify generated scenes, runner behavior, expressions, and exported resources.
+- [x] Group runner internals and put rooftop-specific behavior with the gym.
+- [x] Verify generated scenes, runner behavior, expressions, and exported resources.
 
 **Player-visible check.** Chibi moves, reacts, and changes gear as before, and rooftop course behavior remains intact.
 

@@ -1,4 +1,4 @@
-extends "res://features/runner/wind_field_3d.gd"
+extends "res://features/runner/movement/wind_field_3d.gd"
 
 ## Strong, bounded tailwind for the First Steps overlook glide.
 

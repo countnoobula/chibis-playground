@@ -1,6 +1,6 @@
 [gd_scene format=4]
 
-[ext_resource type="Script" path="res://levels/rooftop_gym/rooftop_gym_controller.gd" id="1_ypun4"]
+[ext_resource type="Script" path="res://levels/rooftop_gym/scripts/rooftop_gym_controller.gd" id="1_ypun4"]
 [ext_resource type="Shader" path="res://levels/rooftop_gym/shaders/rooftop_sky.gdshader" id="2_6upp3"]
 [ext_resource type="Shader" path="res://levels/rooftop_gym/shaders/gym_grid.gdshader" id="3_cl0si"]
 [ext_resource type="PackedScene" path="res://features/items/strawberry/strawberry_pickup.tscn" id="4_pxcmd"]
@@ -17,9 +17,9 @@
 [ext_resource type="PackedScene" path="res://levels/rooftop_gym/stations/rooftop_climb_tower.tscn" id="17_wwikr"]
 [ext_resource type="Script" path="res://levels/rooftop_gym/stations/rooftop_climb_tower.gd" id="18_kb0j8"]
 [ext_resource type="PackedScene" path="res://features/runner/chibi_runner.tscn" id="19_rq8an"]
-[ext_resource type="Script" path="res://features/runner/parkour_controller.gd" id="20_rvh20"]
-[ext_resource type="Script" path="res://features/runner/parkour_config.gd" id="21_1i2iw"]
-[ext_resource type="Script" path="res://levels/rooftop_gym/tower_fall_meter.gd" id="22_pk840"]
+[ext_resource type="Script" path="res://features/runner/movement/parkour_controller.gd" id="20_rvh20"]
+[ext_resource type="Script" path="res://features/runner/movement/parkour_config.gd" id="21_1i2iw"]
+[ext_resource type="Script" path="res://levels/rooftop_gym/scripts/tower_fall_meter.gd" id="22_pk840"]
 [ext_resource type="PackedScene" path="res://levels/rooftop_gym/stations/rooftop_wind_tunnel.tscn" id="23_wind"]
 [ext_resource type="PackedScene" path="res://levels/rooftop_gym/stations/rooftop_wind_launch_perch.tscn" id="24_wind_launch"]
 

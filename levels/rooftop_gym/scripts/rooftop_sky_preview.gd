@@ -1,6 +1,6 @@
 extends CanvasLayer
 
-const Lighting := preload("res://levels/rooftop_gym/rooftop_celestial_lighting.gd")
+const Lighting := preload("res://levels/rooftop_gym/scripts/rooftop_celestial_lighting.gd")
 const TouchPointer := preload("res://ui/hud/menu_touch_pointer.gd")
 const PHASE_NAMES := [
 	"New moon", "Waxing crescent", "First quarter", "Waxing gibbous",

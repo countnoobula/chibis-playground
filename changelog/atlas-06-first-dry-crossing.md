@@ -15,7 +15,7 @@ Build valley-specific shapes around the movement already exercised in Rooftop Gy
 - [parkour_balance_beam.tscn](<../features/stations/balance_beam/parkour_balance_beam.tscn>)
 - [balance_footing_regression.gd](<../tests/balance_footing_regression.gd>)
 - [rooftop_ledge_vault_regressions.gd](<../tests/rooftop_ledge_vault_regressions.gd>)
-- [rooftop_gym_controller.gd](<../levels/rooftop_gym/rooftop_gym_controller.gd>)
+- [rooftop_gym_controller.gd](<../levels/rooftop_gym/scripts/rooftop_gym_controller.gd>)
 
 ## Implementation checklist
 

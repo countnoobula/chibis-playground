@@ -4,7 +4,7 @@ extends CharacterBody3D
 signal ground_footstep_planted(side: StringName, position: Vector3, normal: Vector3, forward: Vector3, support: Node3D, support_rid: RID)
 signal ground_footsteps_reset
 
-const ExpressionDirector := preload("res://features/runner/expression_director.gd")
+const ExpressionDirector := preload("res://features/runner/expressions/scripts/expression_director.gd")
 
 ## Full 15-state Parkour controller ported 1:1 from Unreal AC_ParkourComponent,
 ## orchestrated through Godot State Charts, Phantom Camera, AnimationTree, and ChibiPoseModifier.
@@ -22,7 +22,7 @@ const LEDGE_DROP_LATERAL_BRAKE_SCALE := 0.30
 const VAULT_PHASES := [0.0, 0.24, 0.42, 0.72, 1.0]
 const WallClimbMotion := preload("res://features/runner/climbing/wall_climb_motion.gd")
 const WallClimbGeometry := preload("res://features/runner/climbing/wall_climb_geometry.gd")
-const RunnerWindField3D := preload("res://features/runner/wind_field_3d.gd")
+const RunnerWindField3D := preload("res://features/runner/movement/wind_field_3d.gd")
 const PickupItem := preload("res://features/items/scripts/pickup_item.gd")
 const BALANCE_WALK_SPEED := 1.70
 const BALANCE_TURN_SPEED := 10.5
@@ -168,7 +168,7 @@ var _pole_hop_duration: float = 0.48
 var _pole_hop_arc: float = 0.65
 
 var _beam: ParkourBalanceBeam
-var _beam_footing := preload("res://features/runner/balance_footing.gd").new()
+var _beam_footing := preload("res://features/runner/movement/balance_footing.gd").new()
 var _beam_progress: float = 0.0
 var _beam_direction := 1.0
 

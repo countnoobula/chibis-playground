@@ -6,7 +6,7 @@ Use this reference to exercise the same gameplay actions across desktop and land
 
 [The project settings](../../project.godot) use a 1280 × 720 base viewport, `canvas_items` stretch with aspect expansion, and Godot's Mobile renderer. Windows uses Vulkan as its rendering driver. Godot describes the Mobile renderer and its platform tradeoffs in the [renderer overview](https://docs.godotengine.org/en/stable/tutorials/rendering/renderers.html).
 
-[ChibiInput](../../features/runner/chibi_input.gd) gathers keyboard, mouse, gamepad, and touch values into the runner's shared movement and action interface. [TouchControlsHUD](../../ui/hud/touch_controls.gd) routes each finger to the control where that touch began. The current HUD exposes movement, camera look, jump, slide, pickup, and pause. It clears held touch state when the app loses focus.
+[ChibiInput](../../features/runner/movement/chibi_input.gd) gathers keyboard, mouse, gamepad, and touch values into the runner's shared movement and action interface. [TouchControlsHUD](../../ui/hud/touch_controls.gd) routes each finger to the control where that touch began. The current HUD exposes movement, camera look, jump, slide, pickup, and pause. It clears held touch state when the app loses focus.
 
 The current touch HUD and title controls fit their interactive layout to the safe display area when available. New UI should continue to respect cutouts and system bars with `DisplayServer.get_display_safe_area()`. The [DisplayServer reference](https://docs.godotengine.org/en/stable/classes/class_displayserver.html#class-displayserver-method-get-display-safe-area) defines this as the unobscured area for interactive controls. The desktop preview uses a fallback rectangle, so device verification still matters.
 

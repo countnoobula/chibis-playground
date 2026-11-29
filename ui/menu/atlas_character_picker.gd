@@ -5,7 +5,7 @@ signal dismissed
 signal new_character_requested
 signal edit_character_requested(id: String)
 
-const Wardrobe := preload("res://features/runner/runner_appearance.gd")
+const Wardrobe := preload("res://features/runner/appearance/runner_appearance.gd")
 const Thumbnail := preload("res://ui/menu/chibi_thumbnail.gd")
 const FONT := preload("res://ui/menu/berry_journal_font.tres")
 const EDIT_CRAYON := preload("res://ui/menu/art/atlas/edit-crayon.svg")

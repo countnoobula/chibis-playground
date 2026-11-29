@@ -1,6 +1,6 @@
 extends SceneTree
 
-const Wardrobe := preload("res://features/runner/runner_appearance.gd")
+const Wardrobe := preload("res://features/runner/appearance/runner_appearance.gd")
 const TITLE := preload("res://ui/menu/main_menu.tscn")
 const GYM := preload("res://levels/rooftop_gym/rooftop_parkour_gym.tscn")
 const DECK := Vector3(4.0, 0.08, 21.0)

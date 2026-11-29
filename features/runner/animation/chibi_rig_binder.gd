@@ -2,8 +2,8 @@ class_name ChibiRigBinder
 extends Node
 
 const GlideWindWispsScript := preload("res://features/runner/vfx/glide_wind_wisps.gd")
-const ChibiScarfTailScript := preload("res://features/runner/chibi_scarf_tail.gd")
-const Wardrobe := preload("res://features/runner/runner_appearance.gd")
+const ChibiScarfTailScript := preload("res://features/runner/gear/chibi_scarf_tail.gd")
+const Wardrobe := preload("res://features/runner/appearance/runner_appearance.gd")
 const SCARF_TOSS_GUARD_DURATION := 0.68
 const SCARF_TAIL_MIN_STOW_OPEN := 0.72
 const SCARF_WIND_FORCE_SCALE := 0.28

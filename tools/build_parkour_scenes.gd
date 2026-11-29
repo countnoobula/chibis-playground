@@ -16,14 +16,14 @@ const PCAM_3D_SCRIPT := preload("res://addons/phantom_camera/scripts/phantom_cam
 const PCAM_HOST_SCRIPT := preload("res://addons/phantom_camera/scripts/phantom_camera_host/phantom_camera_host.gd")
 const PCAM_TWEEN_SCRIPT := preload("res://addons/phantom_camera/scripts/resources/tween_resource.gd")
 const CAM_RES_SCRIPT := preload("res://addons/phantom_camera/scripts/resources/camera_3d_resource.gd")
-const PALETTE := preload("res://levels/rooftop_gym/rooftop_palette.gd")
+const PALETTE := preload("res://levels/rooftop_gym/scripts/rooftop_palette.gd")
 const POOL_SCRIPT := preload("res://levels/rooftop_gym/stations/chibi_pool.gd")
 const DROP_COURSE_SCRIPT := preload("res://levels/rooftop_gym/stations/drop_well_tunnel.gd")
 const DROP_COURSE_SCENE := preload("res://levels/rooftop_gym/stations/drop_well_tunnel.tscn")
 const CLIMB_TOWER_SCENE := preload("res://levels/rooftop_gym/stations/rooftop_climb_tower.tscn")
 const WIND_TUNNEL_SCENE := preload("res://levels/rooftop_gym/stations/rooftop_wind_tunnel.tscn")
 const WIND_LAUNCH_PERCH_SCENE := preload("res://levels/rooftop_gym/stations/rooftop_wind_launch_perch.tscn")
-const TOWER_METER_SCRIPT := preload("res://levels/rooftop_gym/tower_fall_meter.gd")
+const TOWER_METER_SCRIPT := preload("res://levels/rooftop_gym/scripts/tower_fall_meter.gd")
 const ROOFTOP_POOL_POSITION := Vector3(24.0, 0.0, -22.0)
 const CLIMB_TOWER_POSITION := Vector3(38.5, 0.0, -28.2)
 const WIND_TUNNEL_POSITION := Vector3(16.0, 0.0, 15.0)
@@ -111,7 +111,7 @@ func _make_burst_vfx(path: String, col: Color, amount: int, lifetime: float, rad
 func _build_chibi_runner_scene() -> void:
 	var root := CharacterBody3D.new()
 	root.name = "ChibiRunner"
-	root.set_script(preload("res://features/runner/parkour_controller.gd"))
+	root.set_script(preload("res://features/runner/movement/parkour_controller.gd"))
 	root.collision_layer = 2 # Layer 2: Player
 	root.collision_mask = 1 | 4 # World + Climbable
 	root.add_to_group("player", true)
@@ -159,12 +159,12 @@ func _build_chibi_runner_scene() -> void:
 	# Subsystems
 	var input_node := Node.new()
 	input_node.name = "ChibiInput"
-	input_node.set_script(preload("res://features/runner/chibi_input.gd"))
+	input_node.set_script(preload("res://features/runner/movement/chibi_input.gd"))
 	root.add_child(input_node)
 
 	var anim_ctrl := Node.new()
 	anim_ctrl.name = "ChibiAnimController"
-	anim_ctrl.set_script(preload("res://features/runner/chibi_anim_controller.gd"))
+	anim_ctrl.set_script(preload("res://features/runner/animation/chibi_anim_controller.gd"))
 	root.add_child(anim_ctrl)
 
 	var sfx_player := AudioStreamPlayer3D.new()
@@ -181,7 +181,7 @@ func _build_chibi_runner_scene() -> void:
 
 	var juice := Node.new()
 	juice.name = "ChibiJuice"
-	juice.set_script(preload("res://features/runner/chibi_juice.gd"))
+	juice.set_script(preload("res://features/runner/vfx/chibi_juice.gd"))
 	juice.set("config", cfg)
 	juice.set("visual_pivot", pivot)
 	juice.set("sfx_player", sfx_player)
@@ -250,7 +250,7 @@ func _build_chibi_runner_scene() -> void:
 
 	var cam_ctrl := Node.new()
 	cam_ctrl.name = "ChibiCameraController"
-	cam_ctrl.set_script(preload("res://features/runner/chibi_camera_controller.gd"))
+	cam_ctrl.set_script(preload("res://features/runner/camera/chibi_camera_controller.gd"))
 	cam_ctrl.set("config", cfg)
 	cam_ctrl.set("parkour_pcam", parkour_pcam)
 	cam_ctrl.set("climb_pcam", climb_pcam)
@@ -268,7 +268,7 @@ func _build_chibi_runner_scene() -> void:
 	# Rig Binder (binds Skeleton3D, AnimationTree, ChibiPoseModifier, SpringBoneSimulator3D)
 	var binder := Node.new()
 	binder.name = "ChibiRigBinder"
-	binder.set_script(preload("res://features/runner/chibi_rig_binder.gd"))
+	binder.set_script(preload("res://features/runner/animation/chibi_rig_binder.gd"))
 	binder.set("controller", root)
 	binder.set("visual_pivot", pivot)
 	binder.set("anim_tree", anim_tree)
@@ -366,7 +366,7 @@ func _build_state_chart() -> Node:
 func _build_rooftop_gym_scene() -> void:
 	var root := Node3D.new()
 	root.name = "RooftopParkourGym"
-	root.set_script(preload("res://levels/rooftop_gym/rooftop_gym_controller.gd"))
+	root.set_script(preload("res://levels/rooftop_gym/scripts/rooftop_gym_controller.gd"))
 
 	# Low evening sun and lavender fill keep shaded route cues readable.
 	var env := Environment.new()

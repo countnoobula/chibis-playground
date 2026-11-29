@@ -1,7 +1,7 @@
 extends SceneTree
 
 const GYM_SCENE_PATH := "res://levels/rooftop_gym/rooftop_parkour_gym.tscn"
-const EXPRESSION_DIRECTOR := preload("res://features/runner/expression_director.gd")
+const EXPRESSION_DIRECTOR := preload("res://features/runner/expressions/scripts/expression_director.gd")
 
 var failures := 0
 var gym: Node3D

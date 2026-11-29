@@ -7,7 +7,7 @@ extends Control
 const CHIBI_MODEL: PackedScene = preload("res://assets/characters/chibi_runner.glb")
 const IDLE_ANIMATION: StringName = &"Anim_Chibi_Idle"
 const SWIM_ANIMATION: StringName = &"Anim_Chibi_Swim"
-const DIVE_GEAR_SCRIPT: Script = preload("res://features/runner/chibi_dive_gear.gd")
+const DIVE_GEAR_SCRIPT: Script = preload("res://features/runner/gear/chibi_dive_gear.gd")
 
 const PREVIEW_MARGIN := 1.24
 const MIN_PREVIEW_SIZE := Vector2(140.0, 190.0)
