@@ -13,6 +13,7 @@ const RiverSurface := preload("res://features/water/river/river_runtime_surface_
 const RiverFoamMarker := preload("res://features/water/river/river_foam_marker_3d.gd")
 const WaterSurfaceMeshBuilder := preload("res://features/water/scripts/water_surface_mesh_builder.gd")
 const MAX_FOAM_MARKERS: int = 6
+const RiverSurfaceMap := preload("res://features/water/river/river_surface_map.gd")
 
 ## Simple shoreline polygon in local XZ, with 3–32 points. Keep the surface level.
 @export var outline: PackedVector2Array = PackedVector2Array([
@@ -27,6 +28,8 @@ const MAX_FOAM_MARKERS: int = 6
 @export var selection_priority: int = 0
 ## Optional authored reach continuing the open shoreline.
 @export var river_placement_path: NodePath
+## Uses only the authored reach, without the flat outline plane or join connector.
+@export var river_only: bool = false
 ## Fixed waterline footprints for obstacle foam.
 @export var obstacle_foam_markers: Array[NodePath] = []
 ## Directional light used by the sun sparkle effect.
@@ -41,10 +44,15 @@ var _surface_material: ShaderMaterial
 var _river_surface: RiverSurface
 var _outline_snapshot: PackedVector2Array = PackedVector2Array()
 var _last_transform: Transform3D
+var _river_placement_snapshot: Node3D
+var _river_placement_transform_snapshot: Transform3D = Transform3D.IDENTITY
 var _depth_snapshot: float = -1.0
 var _ceiling_snapshot: float = -1.0
+var _river_only_snapshot: bool = false
 var _ripple_mesh: ArrayMesh
 var _receiver_refs: Array[WeakRef] = []
+var _mapped_river_mesh: Mesh
+var _river_map: Dictionary = {}
 var _ripple_effects: Array[Dictionary] = []
 var _bubble_effects: Array[Dictionary] = []
 var _bubble_mesh: SphereMesh
@@ -64,6 +72,9 @@ func _ready() -> void:
 	_last_transform = global_transform
 	_depth_snapshot = max_depth
 	_ceiling_snapshot = ceiling_below_surface
+	_river_only_snapshot = river_only
+	_river_placement_snapshot = _get_river_placement()
+	_river_placement_transform_snapshot = _river_placement_snapshot.global_transform if _river_placement_snapshot != null else Transform3D.IDENTITY
 	_sync_surface_visibility()
 	set_process(true)
 
@@ -85,17 +96,26 @@ func _exit_tree() -> void:
 func _process(delta: float) -> void:
 	var depth_changed := not is_equal_approx(max_depth, _depth_snapshot)
 	var ceiling_changed := not is_equal_approx(ceiling_below_surface, _ceiling_snapshot)
-	var outline_changed := outline != _outline_snapshot or depth_changed or ceiling_changed
+	var river_only_changed := river_only != _river_only_snapshot
+	var outline_changed := outline != _outline_snapshot or depth_changed or ceiling_changed or river_only_changed
 	var transform_changed := global_transform != _last_transform
-	if outline_changed or transform_changed:
+	var placement := _get_river_placement()
+	var placement_changed := placement != _river_placement_snapshot or (
+		placement != null and placement.global_transform != _river_placement_transform_snapshot)
+	if outline_changed or transform_changed or placement_changed:
 		_rebuild_river_surface()
 		if outline_changed:
 			_rebuild_surface()
 			_register_if_valid()
 			_depth_snapshot = max_depth
 			_ceiling_snapshot = ceiling_below_surface
+			_river_only_snapshot = river_only
 			_sync_surface_visibility()
+		elif placement_changed:
+			_register_if_valid()
 		_last_transform = global_transform
+		_river_placement_snapshot = placement
+		_river_placement_transform_snapshot = placement.global_transform if placement != null else Transform3D.IDENTITY
 		_update_receiver_uniforms()
 	_update_effects(delta)
 
@@ -110,12 +130,15 @@ func get_volume_ceiling_height() -> float:
 	return get_surface_height() - ceiling_below_surface * absf(global_transform.basis.y.y)
 
 
-## Returns the world-space surface at this position, using the flat plane elsewhere.
+## Returns the world-space surface at this position, using the flat plane elsewhere
+## unless this body is configured to use the authored river alone.
 func get_surface_height_at(point: Vector3) -> float:
 	if _river_surface != null:
 		var height := _river_surface.get_surface_height_at(point)
 		if is_finite(height):
 			return height
+	if river_only:
+		return NAN
 	return get_surface_height()
 
 
@@ -125,6 +148,8 @@ func get_volume_ceiling_height_at(point: Vector3) -> float:
 
 ## Maximum usable water depth in world metres at a position.
 func get_max_depth_at(point: Vector3) -> float:
+	if river_only:
+		return _river_surface.get_max_depth_at(point) if _river_surface != null else 0.0
 	if _river_surface != null and not _contains_flat_outline(point):
 		return _river_surface.get_max_depth_at(point)
 	return max_depth * absf(global_transform.basis.y.y)
@@ -136,6 +161,8 @@ func get_current_at(point: Vector3) -> Vector3:
 
 
 func contains_horizontal(point: Vector3) -> bool:
+	if river_only:
+		return _river_surface != null and _river_surface.contains_horizontal(point)
 	return _contains_flat_outline(point) or (_river_surface != null and _river_surface.contains_horizontal(point))
 
 
@@ -164,7 +191,7 @@ func emit_ripple(point: Vector3, diameter: float) -> void:
 	local.y += 0.018
 	var node := MeshInstance3D.new()
 	node.name = "Ripple"
-	if _river_surface != null and not _contains_flat_outline(point):
+	if _river_surface != null and (river_only or not _contains_flat_outline(point)):
 		var local_normal := (global_transform.basis.inverse() * _river_surface.get_surface_normal_at(point)).normalized()
 		node.quaternion = Quaternion(Vector3.UP, local_normal)
 	node.mesh = _get_ring_mesh()
@@ -315,7 +342,12 @@ static func _is_better_candidate(candidate: WaterBody3D, current: WaterBody3D, p
 func _register_if_valid() -> void:
 	if not is_inside_tree():
 		return
-	if not _triangulate_surface_outline().is_empty():
+	var has_valid_volume := false
+	if river_only:
+		has_valid_volume = max_depth > 0.0 and _river_surface != null and _river_surface.has_water_volume()
+	else:
+		has_valid_volume = not _triangulate_surface_outline().is_empty()
+	if has_valid_volume:
 		if not _is_registered:
 			add_to_group(WATER_GROUP)
 			_registration_serial = _next_registration_serial
@@ -425,8 +457,14 @@ func _apply_river_accents(settings: WaterProfile) -> void:
 	_surface_material.set_shader_parameter("obstacle_foam_marker_count", count)
 
 
+func _get_river_placement() -> Node3D:
+	if river_placement_path.is_empty():
+		return null
+	return get_node_or_null(river_placement_path) as Node3D
+
+
 func _rebuild_river_surface() -> void:
-	var placement := get_node_or_null(river_placement_path) as Node3D if not river_placement_path.is_empty() else null
+	var placement := _get_river_placement()
 	if placement == null or ceiling_below_surface > 0.0:
 		if _river_surface != null:
 			_river_surface.queue_free()
@@ -437,11 +475,12 @@ func _rebuild_river_surface() -> void:
 		_river_surface.name = "RiverSurface"
 		_river_surface.material_override = _surface_material
 		add_child(_river_surface)
-	_river_surface.rebuild(placement, self, outline, max_depth * absf(global_transform.basis.y.y), get_profile().vertex_wave_amplitude)
+	_river_surface.rebuild(placement, self, outline, max_depth * absf(global_transform.basis.y.y),
+		get_profile().vertex_wave_amplitude, river_only)
 
 
 func _apply_river_shoreline() -> void:
-	if _river_surface == null or not _river_surface.has_water_volume():
+	if river_only or _river_surface == null or not _river_surface.has_water_volume():
 		return
 	var creek_world := PackedVector2Array()
 	for point in outline:
@@ -463,6 +502,11 @@ func _apply_river_shoreline() -> void:
 func _rebuild_surface() -> void:
 	_outline_snapshot = outline.duplicate()
 	if _surface == null:
+		return
+	if river_only:
+		_surface.mesh = null
+		_surface.visible = false
+		_apply_surface_profile()
 		return
 	var wave_amplitude := maxf(get_profile().vertex_wave_amplitude, 0.0)
 	_surface.extra_cull_margin = wave_amplitude + 0.01 if wave_amplitude > 0.0 else 0.0
@@ -539,7 +583,7 @@ func _distance_to_surface_outline(point: Vector2) -> float:
 
 func _sync_surface_visibility() -> void:
 	if _surface != null:
-		_surface.visible = ceiling_below_surface <= 0.0
+		_surface.visible = not river_only and ceiling_below_surface <= 0.0
 
 
 func get_profile() -> WaterProfile:
@@ -567,7 +611,7 @@ func _update_receiver_uniforms() -> void:
 
 func _apply_caustic_parameters(receiver: Object) -> void:
 	var settings := get_profile()
-	var point_count := mini(outline.size(), MAX_SHADER_OUTLINE_POINTS)
+	var point_count := 0 if river_only else mini(outline.size(), MAX_SHADER_OUTLINE_POINTS)
 	var world_outline := PackedVector2Array()
 	world_outline.resize(MAX_SHADER_OUTLINE_POINTS)
 	var bounds := Vector4(INF, INF, -INF, -INF)
@@ -595,11 +639,29 @@ func _apply_caustic_parameters(receiver: Object) -> void:
 		"water_caustic_speed": settings.caustic_speed,
 		"water_caustic_shore_fade": settings.caustic_shore_fade,
 	}
+	var river_map := _get_river_surface_map()
+	parameters["water_uses_river_surface_map"] = not river_map.is_empty()
+	if not river_map.is_empty():
+		var rect: Rect2 = river_map["rect"]
+		parameters["water_river_surface_rect"] = Vector4(rect.position.x, rect.position.y, rect.size.x, rect.size.y)
+		parameters["water_river_surface_map"] = river_map["texture"]
 	for parameter_name in parameters:
 		if receiver is ShaderMaterial:
 			(receiver as ShaderMaterial).set_shader_parameter(parameter_name, parameters[parameter_name])
 		else:
 			receiver.call("set_shader_param", parameter_name, parameters[parameter_name])
+
+
+func _get_river_surface_map() -> Dictionary:
+	if not river_only or _river_surface == null or not _river_surface.has_water_volume():
+		_mapped_river_mesh = null
+		_river_map.clear()
+		return _river_map
+	if _mapped_river_mesh != _river_surface.mesh:
+		_mapped_river_mesh = _river_surface.mesh
+		_river_map = RiverSurfaceMap.build(
+			_river_surface.get_river_surface_triangles_world(), _river_surface.get_outline_world_xz())
+	return _river_map
 
 
 func _get_ring_mesh() -> ArrayMesh:
@@ -693,7 +755,11 @@ func _update_effects(delta: float) -> void:
 		node.position = origin + Vector3(sin(phase + age * 2.1) * 0.055 * spread,
 			age * speed, cos(phase + age * 1.8) * 0.045 * spread)
 		var world := node.global_position
-		var local_surface_y := to_local(Vector3(world.x, get_surface_height_at(world), world.z)).y
+		var surface_y := get_surface_height_at(world)
+		if not is_finite(surface_y):
+			node.queue_free()
+			continue
+		var local_surface_y := to_local(Vector3(world.x, surface_y, world.z)).y
 		var bubble_top := local_surface_y - ceiling_below_surface
 		if age >= lifetime or node.position.y >= bubble_top - 0.012:
 			node.queue_free()

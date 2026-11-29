@@ -9,6 +9,8 @@ Add each active target here with its owner, status, and a short description. Che
 
 ## Completed work
 
+- **First Steps Valley continuous creek river · 2026-11-29** · User-approved. Extended one terrain-fitted river from the northwest inlet through the swimming bend to the southeast outlet, with local current, caustics, refraction, foam, waves, and sun sparkles. Verified the editor preview, swimming, and desktop Forward Mobile rendering. [Plan and verification record](changelog/2026-11-29-first-steps-continuous-creek-river.md)
+
 - **First Steps Valley terrain paint detiling · 2026-11-29** · User-approved. Terrain3D's built-in rotation and shift reduce visible repeats in Meadow Grass and Creek Earth. Verified native brush operations, matched Forward Mobile views and the Windows export. The full-journey dry-crossing failure reproduced with detiling off. [Plan and verification record](changelog/2026-11-29-terrain-paint-detiling.md)
 
 - **Stylized art direction and Blender skills · 2026-11-29** · User-approved. Added separate guides and skills for flowers, creatures, and terrain, with a shared Blender-to-Godot workflow. Verified the bellflower, Pip, and Terrain3D pilots in Godot and checked skill discovery and guidance in Codex and Antigravity. [Plan and verification record](changelog/2026-11-29-stylized-art-and-blender-skills.md)

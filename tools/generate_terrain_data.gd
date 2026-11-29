@@ -3,6 +3,7 @@ extends SceneTree
 const REGION_SIZE := 64
 const GRID_SIZE := 128
 const WORLD_MIN := -64
+const OutletGrade := preload("res://tools/grade_first_steps_outlet.gd")
 const VALLEY_DATA_DIR := "res://levels/first_steps/terrain/valley_data"
 const STARTER_DATA_DIR := "res://levels/first_steps/terrain/designer_starter_data"
 
@@ -200,7 +201,8 @@ func _valley_height(world_x: float, world_z: float) -> float:
 	# This shallow, rising lane gives the east/northeast bank a walkable exit.
 	var walk_out := _closest_height_on_points(Vector2(world_x, world_z), WALK_OUT_POINTS)
 	var walk_out_weight := 1.0 - smoothstep(1.5, 4.0, walk_out.x)
-	return lerpf(height, walk_out.y, walk_out_weight)
+	height = lerpf(height, walk_out.y, walk_out_weight)
+	return OutletGrade.grade_height(Vector2(world_x, world_z), height)
 
 
 func _paint_valley(data) -> void:

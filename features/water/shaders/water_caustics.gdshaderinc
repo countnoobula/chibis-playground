@@ -11,6 +11,10 @@ uniform float water_plane_y = 0.0;
 uniform float water_depth = 2.0;
 uniform vec2 water_outline_points[32];
 uniform int water_outline_count = 0;
+uniform bool water_uses_river_surface_map = false;
+uniform sampler2D water_river_surface_map : filter_linear, repeat_disable;
+// XY is the world-XZ origin. ZW is the mapped size in metres.
+uniform vec4 water_river_surface_rect = vec4(0.0);
 
 float water_hash21(vec2 p) {
 	p = fract(p * vec2(123.34, 456.21));
@@ -65,8 +69,21 @@ float water_voronoi_caustic(vec2 p, float phase) {
 	return water_voronoi_caustic_data(p, phase, false, ignored_signed_edge);
 }
 
+vec3 water_river_surface_at(vec2 point_xz) {
+	vec2 uv = (point_xz - water_river_surface_rect.xy) / water_river_surface_rect.zw;
+	if (any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)))) {
+		return vec3(0.0);
+	}
+	vec3 data = textureLod(water_river_surface_map, uv, 0.0).rgb;
+	return vec3(data.rg / max(data.b, 0.0001), data.b);
+}
+
 // Returns x=inside (0/1) and y=distance to the closest outline edge.
 vec2 water_outline_info(vec2 point_xz) {
+	if (water_uses_river_surface_map) {
+		vec3 data = water_river_surface_at(point_xz);
+		return vec2(step(0.5, data.z), data.y * smoothstep(0.5, 1.0, data.z));
+	}
 	if (water_outline_count < 3) {
 		return vec2(0.0, 100000.0);
 	}
@@ -98,16 +115,27 @@ float water_outline_distance(vec2 point_xz) {
 }
 
 float water_caustic_clip(vec3 world_position) {
-	float depth_below_surface = water_plane_y - world_position.y;
-	if (depth_below_surface <= 0.015 || depth_below_surface >= water_depth + 0.18) {
-		return 0.0;
-	}
-	if (water_outline_count < 3 ||
+	float surface_y = water_plane_y;
+	vec2 outline = vec2(0.0);
+	if (water_uses_river_surface_map) {
+		vec3 data = water_river_surface_at(world_position.xz);
+		if (data.z <= 0.55) {
+			return 0.0;
+		}
+		surface_y = data.x;
+		outline = vec2(smoothstep(0.55, 0.9, data.z), data.y);
+	} else if (water_outline_count < 3 ||
 		world_position.x < water_caustic_bounds.x || world_position.z < water_caustic_bounds.y ||
 		world_position.x > water_caustic_bounds.z || world_position.z > water_caustic_bounds.w) {
 		return 0.0;
 	}
-	vec2 outline = water_outline_info(world_position.xz);
+	float depth_below_surface = surface_y - world_position.y;
+	if (depth_below_surface <= 0.015 || depth_below_surface >= water_depth + 0.18) {
+		return 0.0;
+	}
+	if (!water_uses_river_surface_map) {
+		outline = water_outline_info(world_position.xz);
+	}
 	float shore = smoothstep(0.0, max(water_caustic_shore_fade, 0.001), outline.y);
 	float submerged = smoothstep(0.015, 0.20, depth_below_surface);
 	// Keep optical attenuation gradual through the basin, including its floor, then

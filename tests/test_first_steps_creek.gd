@@ -51,20 +51,20 @@ func run(tree: SceneTree, check: Callable) -> void:
 		Vector2(-18.0, -10.5), Vector2(-18.0, -12.5), Vector2(-17.0, -14.5),
 		Vector2(-16.0, -16.0), Vector2(-14.0, -18.0), Vector2(-8.5, -17.5),
 	]
-	var reached_pool := await _drive_route(tree, player, water, creek_entry, observations)
-	var pool_camera_xz := Vector2(player.global_position.x, player.global_position.z)
-	check.call(reached_pool and bool(observations["saw_wading"]) and bool(observations["saw_slow_wading"])
+	var reached_deep_bend := await _drive_route(tree, player, water, creek_entry, observations)
+	var bend_camera_xz := Vector2(player.global_position.x, player.global_position.z)
+	check.call(reached_deep_bend and bool(observations["saw_wading"]) and bool(observations["saw_slow_wading"])
 		and bool(observations["saw_swimming"]) and player.current_state == "PoolSwim"
 		and player.get_active_water() == water,
-		"One continuous trail walk crosses the slow wade shelf into creek swimming (wade cap %.2f, state %s, at %s)"
+		"One continuous trail walk crosses the slow wade shelf into the swimming bend (wade cap %.2f, state %s, at %s)"
 		% [float(observations["minimum_wade_cap"]), player.current_state, str(player.global_position)])
 	check.call(float(observations["travel_distance"]) > 40.0,
 		"The creek sequence is driven through in-game movement for %.1f m without respawning" % float(observations["travel_distance"]))
 
-	if reached_pool and player.current_state == "PoolSwim" and player.get_active_water() == water:
+	if reached_deep_bend and player.current_state == "PoolSwim" and player.get_active_water() == water:
 		await _exercise_dive_and_surface(tree, player, water, check)
 	else:
-		check.call(false, "Chibi reaches the deep pool before the dive and surface inputs")
+		check.call(false, "Chibi reaches the deep bend before the dive and surface inputs")
 
 	var exit_route: Array[Vector2] = [
 		Vector2(-2.5, -22.0), Vector2(1.0, -19.9), Vector2(5.5, -17.3), Vector2(7.0, -16.0),
@@ -104,9 +104,9 @@ func run(tree: SceneTree, check: Callable) -> void:
 		and player.get_active_water() == null,
 		"A second continuous swim back up the east ramp returns to dry ground")
 
-	# Exercise the water-camera presentation against the creek's actual outline
-	# and profile. Reuse observed water and bank coordinates from this traversal.
-	await _exercise_camera_water_state(tree, level, player, water, pool_camera_xz,
+	# Exercise the water-camera presentation against the continuous river profile.
+	# Reuse observed water and bank coordinates from this traversal.
+	await _exercise_camera_water_state(tree, level, player, water, bend_camera_xz,
 		Vector2(player.global_position.x, player.global_position.z), check)
 
 	player.chibi_input.clear_touch_input()
@@ -195,13 +195,13 @@ func _exercise_dive_and_surface(tree: SceneTree, player: ParkourController, wate
 
 
 func _exercise_camera_water_state(tree: SceneTree, level: Node3D, player: ParkourController,
-		water: WaterBody3D, pool_xz: Vector2, dry_xz: Vector2, check: Callable) -> void:
+		water: WaterBody3D, bend_xz: Vector2, dry_xz: Vector2, check: Callable) -> void:
 	var probe := Camera3D.new()
 	probe.name = "CreekCameraStateProbe"
 	level.add_child(probe)
 	probe.make_current()
 	var surface_y := water.get_surface_height()
-	probe.global_position = Vector3(pool_xz.x, surface_y + 0.75, pool_xz.y)
+	probe.global_position = Vector3(bend_xz.x, surface_y + 0.75, bend_xz.y)
 	probe.reset_physics_interpolation()
 	await _ticks(tree, 8)
 	var dry_environment := probe.environment

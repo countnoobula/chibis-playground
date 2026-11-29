@@ -14,6 +14,7 @@ const POINT_EPSILON: float = 0.0001
 var _placement: Node3D
 var _water_body: Node3D
 var _base_outline: PackedVector2Array = PackedVector2Array()
+var _river_only: bool = false
 var _fallback_depth: float = 1.2
 var _triangles: Array[Dictionary] = []
 var _mesh_triangles: Array[Dictionary] = []
@@ -22,13 +23,14 @@ var _river_outline_world_xz: PackedVector2Array = PackedVector2Array()
 
 
 ## Rebuilds the visible strip and query triangles from the designer's sampled path.
-## The flat body outline is clipped out, with the outside edge eased to the flat
-## body's waterline so both surfaces meet on the same stable seam.
+## Hybrid mode clips the strip against the flat body and eases the join to its
+## waterline. River-only mode uses the complete authored path with no connector.
 func rebuild(placement: Node3D, water_body: Node3D, flat_outline: PackedVector2Array,
-		fallback_depth: float, vertex_wave_amplitude: float = 0.0) -> void:
+		fallback_depth: float, vertex_wave_amplitude: float = 0.0, river_only: bool = false) -> void:
 	_placement = placement
 	_water_body = water_body
-	_base_outline = flat_outline.duplicate()
+	_river_only = river_only
+	_base_outline = PackedVector2Array() if _river_only else flat_outline.duplicate()
 	_fallback_depth = maxf(fallback_depth, 0.0)
 	_triangles.clear()
 	_mesh_triangles.clear()
@@ -65,7 +67,7 @@ func rebuild(placement: Node3D, water_body: Node3D, flat_outline: PackedVector2A
 	var connector_right := right_banks[0]
 	var connector_valid := false
 	var first_tangent := Vector2(centers[1].x - centers[0].x, centers[1].z - centers[0].z)
-	if first_tangent.length_squared() > POINT_EPSILON * POINT_EPSILON:
+	if not _river_only and first_tangent.length_squared() > POINT_EPSILON * POINT_EPSILON:
 		first_tangent = first_tangent.normalized()
 		connector_left = left_banks[0] - Vector3(first_tangent.x * JOIN_CONNECTOR_LENGTH, 0.0, first_tangent.y * JOIN_CONNECTOR_LENGTH)
 		connector_right = right_banks[0] - Vector3(first_tangent.x * JOIN_CONNECTOR_LENGTH, 0.0, first_tangent.y * JOIN_CONNECTOR_LENGTH)
@@ -83,6 +85,7 @@ func rebuild(placement: Node3D, water_body: Node3D, flat_outline: PackedVector2A
 		_append_outline_point(connector_right)
 
 	var station_currents := _station_currents(sections, centers)
+	var entry_distances := _distances_from_entry(centers)
 	var exit_distances := _distances_to_exit(centers)
 	var surface: SurfaceTool = null
 	if not enable_vertex_waves:
@@ -91,17 +94,17 @@ func rebuild(placement: Node3D, water_body: Node3D, flat_outline: PackedVector2A
 	if connector_valid:
 		var connector_exit_distance := exit_distances[0] + JOIN_CONNECTOR_LENGTH
 		var connector_current := Vector3.ZERO
-		var connector_left_source := _make_source_vertex(connector_left, sections[0], connector_current, connector_exit_distance)
-		var connector_right_source := _make_source_vertex(connector_right, sections[0], connector_current, connector_exit_distance)
-		var join_left_source := _make_source_vertex(left_banks[0], sections[0], station_currents[0], exit_distances[0])
-		var join_right_source := _make_source_vertex(right_banks[0], sections[0], station_currents[0], exit_distances[0])
+		var connector_left_source := _make_source_vertex(connector_left, sections[0], connector_current, entry_distances[0], connector_exit_distance)
+		var connector_right_source := _make_source_vertex(connector_right, sections[0], connector_current, entry_distances[0], connector_exit_distance)
+		var join_left_source := _make_source_vertex(left_banks[0], sections[0], station_currents[0], entry_distances[0], exit_distances[0])
+		var join_right_source := _make_source_vertex(right_banks[0], sections[0], station_currents[0], entry_distances[0], exit_distances[0])
 		_append_clipped_triangle(surface, [connector_left_source, connector_right_source, join_left_source])
 		_append_clipped_triangle(surface, [connector_right_source, join_right_source, join_left_source])
 	for index in sections.size() - 1:
-		var start_left := _make_source_vertex(left_banks[index], sections[index], station_currents[index], exit_distances[index])
-		var start_right := _make_source_vertex(right_banks[index], sections[index], station_currents[index], exit_distances[index])
-		var end_left := _make_source_vertex(left_banks[index + 1], sections[index + 1], station_currents[index + 1], exit_distances[index + 1])
-		var end_right := _make_source_vertex(right_banks[index + 1], sections[index + 1], station_currents[index + 1], exit_distances[index + 1])
+		var start_left := _make_source_vertex(left_banks[index], sections[index], station_currents[index], entry_distances[index], exit_distances[index])
+		var start_right := _make_source_vertex(right_banks[index], sections[index], station_currents[index], entry_distances[index], exit_distances[index])
+		var end_left := _make_source_vertex(left_banks[index + 1], sections[index + 1], station_currents[index + 1], entry_distances[index + 1], exit_distances[index + 1])
+		var end_right := _make_source_vertex(right_banks[index + 1], sections[index + 1], station_currents[index + 1], entry_distances[index + 1], exit_distances[index + 1])
 		_append_clipped_triangle(surface, [start_left, start_right, end_left])
 		_append_clipped_triangle(surface, [start_right, end_right, end_left])
 	var rebuilt: ArrayMesh
@@ -154,7 +157,9 @@ func get_current_at(world_point: Vector3) -> Vector3:
 	var local_position: Vector3 = sample["local_position"]
 	var point_xz := Vector2(local_position.x, local_position.z)
 	var current: Vector3 = sample["current"]
-	var entry_weight := smoothstep(0.0, JOIN_CURRENT_BLEND_DISTANCE, _distance_to_outline(point_xz, _base_outline))
+	var entry_weight := smoothstep(0.0, JOIN_CURRENT_BLEND_DISTANCE, float(sample["entry_distance"]))
+	if not _river_only:
+		entry_weight = smoothstep(0.0, JOIN_CURRENT_BLEND_DISTANCE, _distance_to_outline(point_xz, _base_outline))
 	var bank_weight := smoothstep(0.0, BANK_CURRENT_BLEND_DISTANCE, _distance_to_outline(point_xz, _river_outline_local))
 	var exit_weight := smoothstep(0.0, EXIT_CURRENT_BLEND_DISTANCE, float(sample["exit_distance"]))
 	return current * entry_weight * bank_weight * exit_weight
@@ -170,6 +175,22 @@ func get_surface_normal_at(world_point: Vector3) -> Vector3:
 
 func get_outline_world_xz() -> PackedVector2Array:
 	return _river_outline_world_xz.duplicate()
+
+
+## Returns the authored query triangles as world-space vertex triplets.
+## The array is [a, b, c, a, b, c, ...] in the same order used for water queries.
+func get_river_surface_triangles_world() -> PackedVector3Array:
+	var result := PackedVector3Array()
+	if not is_instance_valid(_water_body):
+		return result
+	for triangle in _triangles:
+		var a: Vector3 = triangle["a"]
+		var b: Vector3 = triangle["b"]
+		var c: Vector3 = triangle["c"]
+		result.append(_water_body.to_global(a))
+		result.append(_water_body.to_global(b))
+		result.append(_water_body.to_global(c))
+	return result
 
 
 func _append_outline_point(world_position: Vector3) -> void:
@@ -220,11 +241,27 @@ func _distances_to_exit(centers: Array[Vector3]) -> Array[float]:
 	return result
 
 
-func _make_source_vertex(world_position: Vector3, section: Node3D, current: Vector3, exit_distance: float) -> Dictionary:
+func _distances_from_entry(centers: Array[Vector3]) -> Array[float]:
+	var result: Array[float] = []
+	result.resize(centers.size())
+	if centers.is_empty():
+		return result
+	result[0] = 0.0
+	for index in range(1, centers.size()):
+		var previous := centers[index - 1]
+		var current := centers[index]
+		var segment_length := Vector2(current.x - previous.x, current.z - previous.z).length()
+		result[index] = result[index - 1] + segment_length
+	return result
+
+
+func _make_source_vertex(world_position: Vector3, section: Node3D, current: Vector3,
+		entry_distance: float, exit_distance: float) -> Dictionary:
 	return {
 		"local": _water_body.to_local(world_position),
 		"bed_offset": float(section.get("bed_offset")),
 		"current": current,
+		"entry_distance": entry_distance,
 		"exit_distance": exit_distance,
 	}
 
@@ -280,6 +317,9 @@ func _append_clipped_triangle(surface: SurfaceTool, source: Array[Dictionary]) -
 				"current_a": a["current"],
 				"current_b": b["current"],
 				"current_c": c["current"],
+				"entry_a": float(a["entry_distance"]),
+				"entry_b": float(b["entry_distance"]),
+				"entry_c": float(c["entry_distance"]),
 				"exit_a": float(a["exit_distance"]),
 				"exit_b": float(b["exit_distance"]),
 				"exit_c": float(c["exit_distance"]),
@@ -322,6 +362,7 @@ func _make_clipped_vertex(point: Vector2, source: Array[Dictionary]) -> Dictiona
 		"world": world_position,
 		"bed_offset": bed_offset,
 		"current": _interpolate_vector3(source, "current", weights),
+		"entry_distance": _interpolate_float(source, "entry_distance", weights),
 		"exit_distance": _interpolate_float(source, "exit_distance", weights),
 	}
 
@@ -364,10 +405,12 @@ func _triangle_at(world_point: Vector3) -> Dictionary:
 		var current_b: Vector3 = triangle["current_b"]
 		var current_c: Vector3 = triangle["current_c"]
 		var current := current_a * weights.x + current_b * weights.y + current_c * weights.z
+		var entry_distance := float(triangle["entry_a"]) * weights.x + float(triangle["entry_b"]) * weights.y + float(triangle["entry_c"]) * weights.z
 		return {
 			"local_position": Vector3(local_point.x, surface_local_y, local_point.z),
 			"bed_offset": bed_offset,
 			"current": current,
+			"entry_distance": entry_distance,
 			"exit_distance": float(triangle["exit_a"]) * weights.x + float(triangle["exit_b"]) * weights.y + float(triangle["exit_c"]) * weights.z,
 			"normal": triangle["normal"],
 		}
