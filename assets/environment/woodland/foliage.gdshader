@@ -20,13 +20,14 @@ uniform bool use_color_map = false;
 uniform bool use_detail_map = false;
 uniform bool use_roughness_map = false;
 uniform bool use_surface_map = false;
+instance uniform vec3 creek_contact_bend = vec3(0.0);
 
 void vertex() {
 	float anchor = clamp(VERTEX.y / plant_height, 0.0, 1.0);
 	vec2 base_world = MODEL_MATRIX[3].xz;
 	float phase = TIME * 1.122 + dot(base_world, vec2(1.2, 0.74));
 	vec3 wind = vec3(sin(phase), 0.0, 0.62 * sin(phase + 1.1));
-	VERTEX += wind * wind_amplitude * anchor * anchor;
+	VERTEX += (wind * wind_amplitude + creek_contact_bend) * anchor * anchor;
 }
 
 void fragment() {

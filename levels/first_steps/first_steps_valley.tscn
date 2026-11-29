@@ -3,6 +3,8 @@
 [ext_resource type="Script" path="res://levels/first_steps/root_bark_relief.gd" id="36_gate_bark_relief"]
 [ext_resource type="Script" path="res://levels/first_steps/first_steps_valley_controller.gd" id="1_controller"]
 [ext_resource type="PackedScene" path="res://levels/first_steps/terrain/creek_terrain.tscn" id="2_terrain"]
+[ext_resource type="Script" path="res://levels/first_steps/creek_vegetation.gd" id="creek_vegetation"]
+[ext_resource type="PackedScene" path="res://levels/first_steps/terrain/creek_grass.scn" id="creek_grass"]
 [ext_resource type="PackedScene" path="res://features/runner/chibi_runner.tscn" id="3_runner"]
 [ext_resource type="PackedScene" path="res://assets/environment/woodland/valley_root/moss_root_arch.glb" id="4_root_arch"]
 [ext_resource type="PackedScene" path="res://assets/environment/woodland/valley_cliffs/moss_creek_boulder.glb" id="9_creek_boulder"]
@@ -484,6 +486,21 @@ scale = Vector3(0.85, 0.85, 0.85)
 position = Vector3(20, 3.1, -8)
 rotation = Vector3(0, 1.3, 0)
 scale = Vector3(0.9, 0.9, 0.9)
+
+[node name="CreekVegetation" type="Node3D" parent="Dressing/Bend" node_paths=PackedStringArray("runner", "terrain", "leafy_plant")]
+script = ExtResource("creek_vegetation")
+runner = NodePath("../../../ChibiRunner")
+terrain = NodePath("../../../CreekTerrain")
+leafy_plant = NodePath("../CreekShrubWest")
+
+[node name="CreekGrass" parent="Dressing/Bend/CreekVegetation" instance=ExtResource("creek_grass")]
+
+[node name="Bellflower" parent="Dressing/Bend/CreekVegetation" instance=ExtResource("14_bellflowers")]
+position = Vector3(-19.55, 2.4, -8.3)
+scale = Vector3(0.83, 0.83, 0.83)
+
+[node name="TrailCushion" parent="Dressing/Bend/CreekVegetation" instance=ExtResource("mound_trail_cushion")]
+position = Vector3(-20.72, 2.49, -8.03)
 
 [node name="WaterRocks" type="Node3D" parent="Dressing/Bend"]
 
