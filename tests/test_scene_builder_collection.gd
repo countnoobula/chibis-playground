@@ -7,6 +7,36 @@ const BALANCE_BEAM_ITEM_UID := "uid://v6q3k2m4n5j0a"
 const RUNNER_SCENE_PATH := "res://features/runner/chibi_runner.tscn"
 const PLACEMENT_ACTION := preload("res://addons/scene_builder/scene_builder_placement.gd")
 const WOODLAND_PATH := "res://assets/environment/woodland/"
+const STONES_AND_MOSS := "Stones & Moss"
+const EXPECTED_COLLECTIONS := [STONES_AND_MOSS, "Flowers", "Plants & Leaves", "Strawberries", "Trees", "Gameplay"]
+const RETIRED_UIDS := ["uid://rihffoda2jl4", "uid://cq4b5fuymwnaq", "uid://cpfeltk6m3jnn"]
+const NEW_SCENERY := {
+	"Flowers": [
+		"valley_flora/crossing_arching_bellflowers.glb", "valley_flora/mixed_bellflower_cluster.glb",
+		"valley_flora/valley_bellflowers.glb", "valley_understory/crossing_rounded_blossoms.glb",
+		"valley_understory/painted_mixed_blooms.glb", "valley_understory/painted_violets.glb",
+		"valley_understory/painted_woodland_blooms.glb", "valley_understory/violet_tussock.glb",
+		"valley_understory/woodland_blossoms.glb", "valley_lotus/lotus_bloom.glb",
+		"forest/flower_cluster.glb", "forest/wildflower_sprout.glb", "forest/bellflower_arch.glb",
+		"forest/floating_petals.glb",
+	],
+	"Plants & Leaves": [
+		"clover_bank/bank_arch_tuft.glb", "clover_bank/bank_clover.glb", "clover_bank/bank_satin_grass.glb",
+		"valley_flora/valley_leaf_shrub.glb", "valley_understory/painted_clover.glb",
+		"valley_understory/painted_shrub.glb", "forest/clover_patch.glb", "forest/autumn_leaf_bridge.glb",
+		"valley_lotus/lotus_step.glb",
+	],
+	"Strawberries": [
+		"forest/strawberry_plant.glb", "forest/strawberry_plant_v2.glb",
+		"valley_flora/crossing_dimpled_strawberry.glb", "valley_flora/valley_strawberry.glb",
+	],
+	"Trees": [
+		"valley_trees/approved/berry_rowan.glb", "valley_trees/approved/broad_elder.glb",
+		"valley_trees/approved/forked_birch.glb", "valley_trees/approved/hollow_oak.glb",
+		"valley_trees/approved/leaning_creek_tree.glb", "valley_trees/approved/tiered_hazel.glb",
+		"valley_trees/approved/weeping_willow.glb", "valley_trees/approved/woodland_fir.glb",
+	],
+}
 const WOODLAND_VARIANTS := {
 	"Moss Boulder - Creek Skimmer": "boulder_variants/creek_skimmer.glb",
 	"Moss Boulder - Olive Cushion": "boulder_variants/olive_cushion.glb",
@@ -24,36 +54,63 @@ func _initialize() -> void:
 func _run() -> void:
 	var names = load(COLLECTION_NAMES_PATH)
 	_assert(names != null, "collection names resource loads")
+	if names == null:
+		quit(1)
+		return
 	_assert(names.palette_name_1 == "First Steps", "collection palette is named First Steps")
-	_assert(names.name_01 == "Woodland", "woodland collection is available")
-	_assert(names.name_02 == "Gameplay", "gameplay collection is available")
+	for index in EXPECTED_COLLECTIONS.size():
+		var category: String = EXPECTED_COLLECTIONS[index]
+		_assert(names.get("name_%02d" % (index + 1)) == category, "%s is visible in First Steps" % category)
 
-	var database = load(DATABASE_PATH)
+	var database := load(DATABASE_PATH) as SceneBuilderDatabase
 	_assert(database != null, "scene builder database loads")
+	if database == null:
+		quit(1)
+		return
+	_assert(database.get_collection_names().size() == EXPECTED_COLLECTIONS.size(), "First Steps has the expected collections")
+	for category: String in EXPECTED_COLLECTIONS:
+		_assert(database.has_collection(category), "%s has placeable items" % category)
+	_assert(database.get_item_names(STONES_AND_MOSS).size() == WOODLAND_VARIANTS.size(), "all six approved moss variants remain available")
 	for item_name in WOODLAND_VARIANTS:
-		var item_data: Dictionary = database.get_item("Woodland", item_name)
+		var item_data: Dictionary = database.get_item(STONES_AND_MOSS, item_name)
 		var uid_id := ResourceUID.text_to_id(item_data.get("uid", ""))
 		var expected_path := WOODLAND_PATH.path_join(WOODLAND_VARIANTS[item_name])
 		_assert(ResourceUID.has_id(uid_id) and ResourceUID.get_id_path(uid_id) == expected_path,
 			"%s points to its own imported scene" % item_name)
 	_assert(database.has_item("Gameplay", "Balance Beam"), "existing balance beam is in the collection")
-	_assert(database.get_item("Gameplay", "Balance Beam").uid == BALANCE_BEAM_ITEM_UID, "beam preview UID matches its scene")
+	_assert(database.get_item("Gameplay", "Balance Beam").get("uid", "") == BALANCE_BEAM_ITEM_UID,
+		"beam preview UID matches its scene")
 
-	var has_legacy_boulder := false
+	var seen_uids := {}
 	for collection_name in database.get_collection_names():
+		var scenery_paths: Array[String] = []
 		for item_name in database.get_item_names(collection_name):
 			var item_data: Dictionary = database.get_item(collection_name, item_name)
-			has_legacy_boulder = has_legacy_boulder or item_data.uid == "uid://rihffoda2jl4"
-			var uid_id := ResourceUID.text_to_id(item_data.uid)
+			var uid: String = item_data.get("uid", "")
+			_assert(not seen_uids.has(uid), "%s/%s uses a unique UID" % [collection_name, item_name])
+			seen_uids[uid] = true
+			var uid_id := ResourceUID.text_to_id(uid)
 			_assert(ResourceUID.has_id(uid_id), "%s/%s has a registered resource UID" % [collection_name, item_name])
+			if not ResourceUID.has_id(uid_id):
+				continue
 			var item_path := ResourceUID.get_id_path(uid_id)
+			scenery_paths.append(item_path.trim_prefix(WOODLAND_PATH))
 			var packed := load(item_path) as PackedScene
 			_assert(packed != null, "%s/%s points to a PackedScene" % [collection_name, item_name])
 			if packed:
 				var instance := packed.instantiate()
 				_assert(instance is Node3D, "%s/%s has a Node3D root" % [collection_name, item_name])
+				if collection_name == "Trees" or collection_name == "Strawberries":
+					_assert(instance.find_children("*", "CollisionObject3D", true, false).is_empty(),
+						"%s is decorative scenery" % item_name)
 				instance.free()
-	_assert(not has_legacy_boulder, "the retired Moss Boulder UID is absent from Scene Builder")
+		if NEW_SCENERY.has(collection_name):
+			var expected_paths: Array = NEW_SCENERY[collection_name].duplicate()
+			expected_paths.sort()
+			scenery_paths.sort()
+			_assert(scenery_paths == expected_paths, "%s matches the approved set of imports" % collection_name)
+	for retired_uid: String in RETIRED_UIDS:
+		_assert(not seen_uids.has(retired_uid), "retired scene %s stays out of First Steps" % retired_uid)
 
 	_verify_mound_placement_reopens(database)
 	await _verify_tuning_survives_reopen(load(BALANCE_BEAM_ITEM_PATH) as PackedScene)
@@ -82,7 +139,7 @@ func _verify_mound_placement_reopens(database: SceneBuilderDatabase) -> void:
 	for item_name: String in WOODLAND_VARIANTS:
 		if not item_name.begins_with("Moss Mound"):
 			continue
-		var item_data := database.get_item("Woodland", item_name)
+		var item_data := database.get_item(STONES_AND_MOSS, item_name)
 		var uid_id := ResourceUID.text_to_id(item_data.get("uid", ""))
 		if not ResourceUID.has_id(uid_id):
 			continue

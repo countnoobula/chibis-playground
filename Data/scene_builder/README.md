@@ -1,9 +1,14 @@
 # First Steps collection
 
-This checked-in collection is shown by the Scene Builder dock when the `First Steps` palette is selected.
+The checked-in Scene Builder palette lists First Steps scenery in these collections:
 
-- `Woodland` contains three Moss Boulders. Creek Skimmer is low and tapered, Olive Cushion has a broad rounded cap, and Bank Boulder has a taller sloping crown.
-- `Woodland` also contains three Moss Mounds. Trail Cushion fits tighter spots, Olive Cushion has broad, rounded clumps, and Creek Bank Mat spreads along the bank. Mounds place at their authored scale.
-- `Gameplay` contains the balance-beam preview item. It shows a beam in the editor and instantiates the existing `ParkourBalanceBeam` scene at runtime.
+- **Stones & Moss** contains the three approved Moss Boulder and three Moss Mound variants.
+- **Flowers** contains 14 imported bloom and petal scenes from Valley Flora, Valley Understory, Valley Lotus, and the woodland forest kit.
+- **Plants & Leaves** contains 9 groundcover, shrub, grass, and leaf scenes. Autumn Leaf Bridge and Lotus Step are larger scenery pieces; place and align them deliberately.
+- **Strawberries** contains four decorative strawberry models. These are scenery items, separate from the collectible strawberry.
+- **Trees** contains the eight approved First Steps valley tree models. The palette entries do not change the tree placements authored in the valley.
+- **Gameplay** contains the balance-beam preview item, which instantiates the existing ParkourBalanceBeam scene at runtime.
+
+Vegetation, strawberries, and trees keep their authored scale and receive a random yaw from 0 to 360 degrees when placed. Vertical offsets and random scaling are disabled. The leaf bridge and lotus step keep their authored orientation so they can be positioned to fit the terrain.
 
 If the collection changes, use **Reload all items** in the Scene Builder dock. Placement uses generated collision surfaces; on Terrain3D, generate or rebuild terrain collision in the editor after sculpting before placing props.
