@@ -4,3 +4,6 @@
 /builds/
 /addons/terrain_3d/bin/~*.dll*
 /source_art/**/*.blend[0-9]*
+
+# macOS Finder metadata
+.DS_Store
