@@ -1,0 +1,11 @@
+# Chibi game direction
+
+`docs/` is the source of truth for approved game direction. A page marked **Proposed** records design for review. Mark decisions approved when the user confirms them and record outstanding choices where the next contributor will find them.
+
+| Location | Owns |
+| --- | --- |
+| `gameplay/` | What the player does, minigame controls and feedback, world effects, and villager behavior. |
+| `player-skils/` | What earns XP, how levels are reached, what unlocks, and who receives credit. |
+| [References](references/) | Current system behavior, architecture, and technical verification guidance. |
+
+Change the owning page when a mechanic changes. Cross-link related rules and update any affected pages in the same change. If approved direction and observed behavior diverge, record the discrepancy and its resolution in the active changelog record.

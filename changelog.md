@@ -9,6 +9,8 @@ Add each active target here with its owner, status, and a short description. Che
 
 ## Completed work
 
+- **Game design documentation rules · 2026-11-29** · Documented where gameplay and progression rules belong and how to review player-skill changes. [Game direction index](docs/README.md)
+
 - **First Steps Valley and Rooftop Gym editor water previews · 2026-11-29** · User-approved. First Steps shows the continuous terrain-fitted river path and Rooftop Gym shows its translucent pool footprint. [Plan and verification record](changelog/2026-11-28-water-editor-preview.md)
 
 - **First Steps Valley continuous creek river · 2026-11-29** · User-approved. Extended one terrain-fitted river from the northwest inlet through the swimming bend to the southeast outlet, with local current, caustics, refraction, foam, waves, and sun sparkles. Verified the editor preview, swimming, and desktop Forward Mobile rendering. [Plan and verification record](changelog/2026-11-29-first-steps-continuous-creek-river.md)

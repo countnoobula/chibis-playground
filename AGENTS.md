@@ -55,6 +55,12 @@ Load the skills relevant to the current target. Their linked references distingu
 | Blender creature modeling, rigging, and motion export | [`chibi-blender-creatures`](.agents/skills/chibi-blender-creatures/SKILL.md) |
 | Blender rocks, roots, and surface bakes for Terrain3D | [`chibi-blender-terrain`](.agents/skills/chibi-blender-terrain/SKILL.md) |
 
+## Game direction and player-skill review
+
+- Treat [docs](docs/README.md) as the source of truth for Chibi’s game direction. Keep player-facing rules and minigame mechanics in `docs/gameplay/` and XP, levels, unlocks, and credit rules in `docs/player-skils/`. Update the affected documents with every approved mechanic change, including changes to existing behavior, before calling the work complete.
+- Before agreeing to any player-skill suggestion or improvement, read the relevant gameplay and skill pages, cross-linked technical references, and current implementation. Raise all related documented behavior with links. For each connection, say whether the suggestion is compatible, creates a dependency, or conflicts. Rate any conflict as low for local presentation or tuning, medium for a player-facing rule or cross-system interaction, or high for world authority, save compatibility, or a core design commitment.
+- Ask the user at least three substantive clarifying questions for each player-skill suggestion or improvement before agreeing to it. Tailor them to how it plays, how it connects to the world and other systems, and what the player gains or gives up. Record the answers, open choices, and approval in the relevant design pages.
+
 ## World rules
 
 - Use one shared library of reusable assets and feature scenes across levels. Levels and chunks own placements and local tuning. Give each new placeable feature one entry scene at its folder root and group private supporting files underneath as needed.
