@@ -51,6 +51,9 @@ Load the skills relevant to the current target. Their linked references distingu
 | Planting, placing or upgrading structures, or saving player edits | [`chibi-colony-building`](.agents/skills/chibi-colony-building/SKILL.md) |
 | Chibi’s motion and reactions, villager jobs, or typed transitions | [`chibi-actor-state-machines`](.agents/skills/chibi-actor-state-machines/SKILL.md) |
 | Desktop and touch input, export checks, or device profiling | [`chibi-desktop-mobile-verification`](.agents/skills/chibi-desktop-mobile-verification/SKILL.md) |
+| Blender flowers, foliage silhouettes, or repeated meadow assets | [`chibi-blender-flowers`](.agents/skills/chibi-blender-flowers/SKILL.md) |
+| Blender creature modeling, rigging, and motion export | [`chibi-blender-creatures`](.agents/skills/chibi-blender-creatures/SKILL.md) |
+| Blender rocks, roots, and surface bakes for Terrain3D | [`chibi-blender-terrain`](.agents/skills/chibi-blender-terrain/SKILL.md) |
 
 ## World rules
 
