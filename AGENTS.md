@@ -40,6 +40,24 @@ Run this from the Godot project root using the installed Godot executable if `go
 - Prefer a checked-in configuration file for designer-authored collections such as atlas destinations. Keep presentation and gameplay behavior in their respective scripts. Verify that the same configuration and referenced assets load from an exported pack.
 - Edit Roaming Atlas destinations in [config/roaming_atlas.json](config/roaming_atlas.json). The field reference and pin artwork dimensions are in [config/README.md](config/README.md).
 
+## Chibi skills
+
+Load the skills relevant to the current target. Their linked references distinguish current Godot workflows from design defaults for future systems.
+
+| Work | Skill |
+| --- | --- |
+| Terrain3D, Scene Builder, shared assets, editor previews, chunks, or world time | [`chibi-world-authoring`](.agents/skills/chibi-world-authoring/SKILL.md) |
+| XP, skill levels, unlocks, or credit for completed activities | [`chibi-activity-progression`](.agents/skills/chibi-activity-progression/SKILL.md) |
+| Planting, placing or upgrading structures, or saving player edits | [`chibi-colony-building`](.agents/skills/chibi-colony-building/SKILL.md) |
+| Chibi’s motion and reactions, villager jobs, or typed transitions | [`chibi-actor-state-machines`](.agents/skills/chibi-actor-state-machines/SKILL.md) |
+| Desktop and touch input, export checks, or device profiling | [`chibi-desktop-mobile-verification`](.agents/skills/chibi-desktop-mobile-verification/SKILL.md) |
+
+## World rules
+
+- Use one shared library of reusable assets and feature scenes across levels. Levels and chunks own placements and local tuning. Give each new placeable feature one entry scene at its folder root and group private supporting files underneath as needed.
+- Scene Builder is the editor placement catalog for shared scenes. Register Rooftop Gym test fixtures there as they are added. Reuse the playable feature scene when testing a mechanic in the gym. In-game build options can reference the same definitions and apply player unlocks and permissions.
+- Time-based world systems use one authoritative world clock across players and chunks. Derive growth, schedules, and environmental changes from that clock and saved timestamps. Editor time previews evaluate a chosen time without changing the live clock. See [world streaming and time](docs/references/world-streaming-and-time.md).
+
 ## Project structure
 
 | Location | What belongs here |
@@ -50,7 +68,7 @@ Run this from the Godot project root using the installed Godot executable if `go
 | `features/items/` | Pickups shared across levels, including the strawberry. |
 | `levels/rooftop_gym/` | The gym scene, course layout, spawns, palette, sky, pool, tower, wind tunnel, and rooftop-specific assemblies. |
 | `levels/first_steps/` | The First Steps Valley trailhead, creek bend and Terrain3D resources. Follow the [terrain starter guide](levels/first_steps/terrain/README.md) to give each new level its own editable region directory. |
-| `Data/scene_builder/` | The designer's First Steps placement palette. The [collection guide](Data/scene_builder/README.md) covers woodland props and reusable gameplay scenes. |
+| `Data/scene_builder/` | Editor placement catalog. The current [collection guide](Data/scene_builder/README.md) covers First Steps woodland props and reusable gameplay scenes. Register gym fixtures here when they are added. |
 | `ui/` and `settings/` | Title and journal scenes and artwork in `ui/menu/`, touch controls in `ui/hud/`, and persisted preferences in the GameSettings autoload. |
 | `assets/` and `source_art/` | Shared runtime models, audio, fonts, and the self-contained woodland kit. Editable Blender masters and regeneration inputs live under the Godot-ignored `source_art/` root. |
 | `addons/` | Vendored Godot integrations and editor plugins. Keep upstream files, version information, and licenses together. |

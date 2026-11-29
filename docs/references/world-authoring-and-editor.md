@@ -1,0 +1,51 @@
+# World Authoring and Editor Previews
+
+This reference sets ownership rules for shared world content and describes a bounded editor preview workflow. It builds on Chibi’s current Scene Builder palette, Terrain3D starter, and Interactive Meadow preview.
+
+## Shared content and level ownership
+
+Keep reusable feature scenes and assets in shared libraries. Each new placeable feature gets one entry scene at the root of its feature folder. Put helper scenes, shaders, and implementation details in folders beneath that entry scene. Levels and gameplay chunks own placements and local tuning such as dimensions, terrain data, lighting, and encounter layout.
+
+Use the same library in First Steps Valley and Rooftop Gym. A reusable feature should open without its containing level. The Rooftop Gym is also the fixture scene for checking reusable mechanics. Reuse the playable feature scene there when possible. Add gym fixtures to the editor placement catalog when they are introduced. A catalog entry grants editor placement and test access. Runtime build options still apply their own unlock and permission checks.
+
+Current examples include [the shared water feature](../../features/water/water_body_3d.tscn), [the runner feature](../../features/runner/chibi_runner.tscn), [the station feature directory](../../features/stations/), and [the Rooftop Gym](../../levels/rooftop_gym/). Course geometry and instance settings remain with the level.
+
+## Terrain authoring
+
+[First Steps terrain](../../levels/first_steps/terrain/README.md) documents the playable `creek_terrain.tscn`, a separate `woodland_terrain_starter.tscn`, and their distinct Terrain3D data directories. Start another level by copying the starter scene and the complete starter data directory into that level. Point the copied scene at the copied directory before opening it for painting. Keep the woodland texture palette shared until a level needs its own textures or shader tuning.
+
+Terrain edits belong to the level that uses them. Do not let a new level paint into the shared starter data or another level’s saved regions. Designer terrain edits in the playable level remain in its Terrain3D region resources. The current Terrain3D 1.1 package is recorded in [the vendor note](../../addons/terrain_3d/VENDOR.md).
+
+## Scene Builder catalog
+
+The checked-in [Scene Builder collection guide](../../Data/scene_builder/README.md) documents the First Steps palette. The [database](../../Data/scene_builder/scene_builder_database.tres) describes editor items and the [collection names](../../Data/scene_builder/collection_names.tres) group them for the dock. Catalog membership is an authoring choice. It does not grant a player permission or unlock.
+
+The Gameplay collection currently uses an editor proxy for the existing balance beam. Its [item scene](../../Data/scene_builder/items/first_steps_balance_beam_item.tscn) supplies an editor-visible preview while the existing gameplay scene creates its beam at runtime. This is a useful pattern when a playable scene cannot show a practical editor preview. Prefer the actual playable feature scene for Rooftop Gym checks when it can be placed directly.
+
+After changing the checked-in collections, use **Reload all items** in the Scene Builder dock. Placement depends on collision surfaces. Rebuild Terrain3D collision after sculpting before placing terrain props.
+
+## Bounded editor previews
+
+The current Scene Builder dock handles object placement in the editor. [Interactive Meadow](../../levels/first_steps/terrain/interactive_meadow.gd) is a local procedural preview pattern. It samples paint inside a small authored area and queues updates on Terrain3D paint or height changes. Its fixed random seeds make refreshes repeatable. Stone movement refreshes the vegetation mask for that patch. The [terrain guide](../../levels/first_steps/terrain/README.md#painting-interactive-meadow) explains the designer workflow.
+
+For a future world authoring preview, use lightweight map metadata for browsing and center the full-detail working set on the editor camera. Start with the two adjoining chunks in the [streaming prototype](world-streaming-and-time.md#two-region-prototype-acceptance). Let the author pin chunks for boundary work and count pinned chunks toward the preview budget. Prioritize the camera chunk and nearby or pinned work. Set larger working-set limits from measurements.
+
+Request scene resources with Godot’s [background loading API](https://docs.godotengine.org/en/4.7/tutorials/io/background_loading.html). Cap concurrent and queued requests. Poll their status and retrieve resources once ready. Discard results for chunks that are no longer wanted. Add scene instances to the editor tree on the main thread in measured batches.
+
+Treat each preview as derived, disposable data. Authored placements and edits go through the editor undo history. A preview refresh reads those records and the current camera selection, then replaces only the dirty cell and its direct dependents. The preview cache itself does not enter undo history and does not mark the source scene changed. Godot’s [EditorUndoRedoManager](https://docs.godotengine.org/en/4.7/classes/class_editorundoredomanager.html) associates edits with the right scene. The existing Scene Builder dock and the [river editor plugin](../../addons/chibi_river/) already use this manager for authored changes.
+
+Keep the default preview inexpensive. An isolated time preview can evaluate the same growth and lighting rules at a designer-selected time. During a placement drag, move the preview. On release, commit the placement as one undoable change and refresh the affected patch. Preserve unsaved edits when preview nodes leave the working set.
+
+Verify the workflow with a stone near a two-chunk boundary. Move it, pan away until the edited chunk’s preview unloads, then return and undo. Check that the scene and meadow agree after each action and after saving and reopening. Repeat the route and record preview count, queued loads, memory, and editor frame time.
+
+## Current entry points
+
+- [Scene Builder collection guide](../../Data/scene_builder/README.md) for catalog changes and terrain placement setup.
+- [Scene Builder database](../../Data/scene_builder/scene_builder_database.tres) and [collection names](../../Data/scene_builder/collection_names.tres) for the checked-in editor catalog.
+- [First Steps terrain guide](../../levels/first_steps/terrain/README.md) for terrain copies, paint slots, local preview behavior, and regeneration tools.
+- [Interactive Meadow script](../../levels/first_steps/terrain/interactive_meadow.gd) for local dirty refresh and stable procedural previews.
+- [Rooftop Gym](../../levels/rooftop_gym/) for reusable mechanics and test fixtures.
+
+## Further reading
+
+Godot’s [editor plugin guide](https://docs.godotengine.org/en/4.7/tutorials/plugins/editor/making_plugins.html) and [undo history API](https://docs.godotengine.org/en/4.7/classes/class_editorundoredomanager.html) cover the editor integration points. For modular building kits, Divergent AI has [GridMap, MeshLibrary, and CSG examples](https://github.com/thedivergentai/Game-Dev-Agentic-Skills/blob/db004d74c40686ca2f7a35fe067b119a9cda593e/skills/godot-3d-world-building/SKILL.md).

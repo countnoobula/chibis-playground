@@ -1,0 +1,64 @@
+# World Streaming and Time
+
+This reference describes how a larger shared world should build on Chibi’s current levels, feature scenes, and Terrain3D data. The project does not yet have a world chunk streamer or a shared world clock. Treat the architecture below as a future implementation target and verify each system with the two-region prototype described at the end.
+
+## Current project entry points
+
+[First Steps Valley](../../levels/first_steps/first_steps_valley.tscn) is the playable woodland level. Its [Terrain3D scene](../../levels/first_steps/terrain/creek_terrain.tscn) points to the Valley’s own region data. The [terrain guide](../../levels/first_steps/terrain/README.md) records the 64 meter region size, the four current Valley regions, and the separate starter data directory. The [Valley controller](../../levels/first_steps/first_steps_valley_controller.gd) binds the runner, checkpoints, terrain effects, and journal progress for that level.
+
+The project autoload list is in [project.godot](../../project.godot). It currently has no authoritative world clock. [Rooftop sky preview](../../levels/rooftop_gym/rooftop_sky_preview.gd) has a designer time-of-day control for previewing sky and moon settings. It is an editor preview, not a shared gameplay clock.
+
+## Terrain and gameplay chunks
+
+Keep gameplay chunks as the default content streaming unit over a continuous Terrain3D surface. A gameplay chunk owns its local placements, reusable feature instances, and nearby actors. Shared feature scenes remain in the feature library. The level or chunk owns the placement records and tuning. Scene Builder remains the editor catalog for shared scenes and Rooftop Gym fixtures, while player build eligibility stays in the in-game build rules.
+
+Keep terrain residency and gameplay object residency as separate budgets. Terrain3D 1.1 stores sparse region data and loads allocated regions into memory and VRAM. Its `max_regions` setting limits the regions rendered by its shader. It is not a runtime region streaming switch. The 1.1 performance guide says region streaming is being worked on for a later release. Keep a continuous Terrain3D node for the first gameplay streaming experiment, load and unload surrounding gameplay chunk scenes, and measure terrain RAM and VRAM separately. Revisit Terrain3D region residency only after the project has verified a compatible release and workflow. See the pinned [Terrain3D 1.1 performance guide](https://terrain3d.readthedocs.io/en/1.1/docs/performance.html) and [Terrain3D region model](https://terrain3d.readthedocs.io/en/1.1/docs/introduction.html).
+
+Align gameplay chunk coordinates with the world’s chosen terrain region grid when that keeps placement, collision, and persistence straightforward. Store the world identifier alongside the grid coordinate so separate levels can reuse the same coordinate space safely. A chunk’s root scene is its entry point. Keep private support scenes beneath the chunk folder.
+
+## Stream scenes in bounded work
+
+Use `ResourceLoader.load_threaded_request()` for chunk resources. Poll `load_threaded_get_status()` across frames. Call `load_threaded_get()` after the resource reports completion because retrieving it early can block. Create or remove nodes on the main thread. Queue resource preparation in the background, then add chunk nodes in bounded batches across frames. The [Godot background loading guide](https://docs.godotengine.org/en/4.7/tutorials/io/background_loading.html) documents these APIs and their blocking behavior.
+
+Keep the first runtime prototype deliberately small. Load two adjacent gameplay chunks over two adjacent regions of one continuous Terrain3D data set. Exercise both boundary directions. Unload and reload the far chunk after saving its durable changes. Capture load progress, frame time, object counts, collision readiness, RAM, and VRAM. Use those measurements to set later budgets for neighbor radius, concurrent resource requests, active chunks, and node creation per frame.
+
+The pinned [Divergent AI open-world guidance at revision `db004d74c40686ca2f7a35fe067b119a9cda593e`](https://github.com/thedivergentai/Game-Dev-Agentic-Skills/blob/db004d74c40686ca2f7a35fe067b119a9cda593e/skills/godot-genre-open-world/SKILL.md) calls for background loading, spatially bounded activity, and persistent deltas for unloaded regions. Chibi’s initial scale and single continuous terrain surface make a two-chunk experiment the right place to measure those patterns before choosing broader budgets.
+
+## Stable world records
+
+Use stable identifiers for worlds, chunks, feature definitions, players, and persistent objects. A persistent object ID must survive scene reloads and should come from authored data or a generated identifier saved with that data. Do not derive it from a NodePath or a runtime instance ID.
+
+Keep authored layout and player changes as world records. A chunk scene or resource stores its designed placements and local tuning. A saved world delta stores player or host actions such as a planting, a placed structure, a harvested object, or a changed state. Key each delta by its world, chunk, and stable object ID. Store a definition ID, owner where relevant, transform or state fields, schema version, and the authoritative world time of the change. A deletion record can suppress an authored item when the design permits player removal.
+
+Live nodes are runtime views of those records. On chunk load, build the authored layout and apply the saved deltas. Before unload, persist the changed records and release node references. Do not serialize the live node tree. Keep static world content in authored scenes or data, and save only changes that must survive a reload. This follows the delta persistence and stable state direction in the pinned open-world guidance while preserving the project’s scene based authorship.
+
+## Authoritative world clock
+
+Give the shared world one continuous authoritative time value. The default representation is a saved, monotonically increasing integer tick count with a defined rate. Use it for every player, gameplay chunk, and time-based world system. Crops derive growth from planting timestamps, AI schedules evaluate their next action against world time, and day/night, seasons, and weather consult the same clock. Apply one-time outcomes once even when their timestamps are evaluated again after a reload.
+
+Whether the world advances while closed remains a product decision. If offline advancement is selected, apply the elapsed interval once when the world opens, then resolve the result from timestamps or bounded catch-up work. Unloading an individual chunk never changes the clock’s rate.
+
+Make the host authoritative by default. In single-player, the local game process is the host. In multiplayer, the host advances the shared clock, stamps persistent actions, and sends time snapshots and world deltas to clients. Clients display the shared value and request changes through the host. They do not advance or persist the shared clock independently.
+
+Keep editor time preview isolated from gameplay time. A preview accepts a chosen world time and evaluates visuals or derived values without changing the saved clock, offline timestamp, crop records, or AI state. The Rooftop sky preview is the current local example of an explicit designer-selected time.
+
+## Two-region prototype acceptance
+
+Start from the existing Terrain3D materials and shared feature library. Build a small fixture with two adjacent data regions in one continuous Terrain3D node and two corresponding gameplay chunk entry scenes. Place one persistent object and one time-based object in each chunk. Keep this fixture separate from the saved Valley terrain until boundary and persistence behavior is understood.
+
+The prototype is ready to guide a larger implementation when it demonstrates all of the following:
+
+- The player crosses the shared boundary in both directions without a visible terrain seam or a gap in collision.
+- Background resource loading completes without a blocking retrieval. Chunk nodes become active in measured batches on the main thread.
+- The unloaded chunk releases its transient nodes. Returning to it restores the same stable object IDs, placement changes, and deleted-item records without duplication.
+- A crop calculates the same stage for the same time and saved inputs after returning to its chunk and after restarting from a save. Time continues while its chunk is unloaded.
+- An editor time preview changes its requested preview result without changing the persistent gameplay clock.
+- Measurements record the renderer, resolution, device, region count, chunk count, frame time, collision behavior, RAM, and VRAM. Terrain memory results remain separate from gameplay chunk streaming results.
+
+## Further reading
+
+- [World authoring and editor previews](world-authoring-and-editor.md) for shared feature ownership, Scene Builder, and editor preview limits.
+- [First Steps Terrain3D guide](../../levels/first_steps/terrain/README.md) for region layout, current data directories, and the two current terrain scenes.
+- [Terrain3D vendor record](../../addons/terrain_3d/VENDOR.md) for the installed 1.1.0 release, its declared Godot compatibility, and license.
+- [Godot background loading](https://docs.godotengine.org/en/4.7/tutorials/io/background_loading.html) for threaded resource requests and status polling.
+- [Terrain3D 1.1 performance](https://terrain3d.readthedocs.io/en/1.1/docs/performance.html) for region memory, VRAM use, and the state of region streaming in that release.
