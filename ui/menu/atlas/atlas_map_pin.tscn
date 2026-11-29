@@ -1,10 +1,10 @@
 [gd_scene load_steps=9 format=3]
 
-[ext_resource type="Script" path="res://ui/menu/atlas_map_pin.gd" id="1_script"]
+[ext_resource type="Script" path="res://ui/menu/atlas/atlas_map_pin.gd" id="1_script"]
 [ext_resource type="Texture2D" path="res://ui/menu/art/atlas/pins/ribbon.png" id="2_ribbon"]
 [ext_resource type="Font" path="res://ui/menu/berry_journal_font.tres" id="3_font"]
 
-[ext_resource type="Shader" path="res://ui/menu/atlas_ribbon_text.gdshader" id="4_text_curve"]
+[ext_resource type="Shader" path="res://ui/menu/atlas/atlas_ribbon_text.gdshader" id="4_text_curve"]
 
 [sub_resource type="ShaderMaterial" id="RibbonTextMaterial"]
 resource_local_to_scene = true

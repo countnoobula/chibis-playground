@@ -3,8 +3,8 @@ extends Control
 const DESIGN_SIZE := Vector2(1280, 720)
 const MOBILE_CROP_TOP_FRACTION := 0.10
 const TRANSITION_DURATION := 0.30
-const ATLAS_PREVIEW_SCENE := preload("res://ui/menu/atlas_preview.tscn")
-const CLOUD_TRANSITION_SCRIPT := preload("res://ui/menu/atlas_cloud_transition.gd")
+const ATLAS_PREVIEW_SCENE := preload("res://ui/menu/atlas/atlas_preview.tscn")
+const CLOUD_TRANSITION_SCRIPT := preload("res://ui/menu/atlas/atlas_cloud_transition.gd")
 static var _pending_atlas_return_destination: StringName = &""
 
 
@@ -87,7 +87,7 @@ func _open_options() -> void:
 	if _transitioning or is_instance_valid(_atlas_preview):
 		return
 	var mobile := bool(title_controls.get("mobile_layout"))
-	var scene: PackedScene = preload("res://ui/menu/mobile_options.tscn") if mobile else preload("res://ui/menu/options.tscn")
+	var scene: PackedScene = preload("res://ui/menu/options/mobile_options.tscn") if mobile else preload("res://ui/menu/options/options.tscn")
 	var options := scene.instantiate()
 	var parent: Control = self if mobile else artwork_canvas
 	title_art.hide()

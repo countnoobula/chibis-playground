@@ -3,9 +3,9 @@
 ## Implementation plan and starting files
 
 1. Derive a continuous playable map view from the two [approved concepts](2026-11-27-atlas-art-and-tracker.md). Preserve the creek-to-lake geography and the calm skyline, cottages and woods.
-2. Compose the clipped pin layer, moving landscape and fixed postcard in [the atlas scene](../ui/menu/atlas_preview.tscn). Anchor the pins by their pointed tips. Clamp panning at both illustrated ends.
+2. Compose the clipped pin layer, moving landscape and fixed postcard in [the atlas scene](../ui/menu/atlas/atlas_preview.tscn). Anchor the pins by their pointed tips. Clamp panning at both illustrated ends.
 3. Implement pointer/touch drag and controller navigation. Exercise drag starting on a pin and repeated confirm across the title transition. Separate selection from launch.
-4. Build the shared stamp, quote, divider and action in [the postcard](../ui/menu/atlas_postcard.tscn). Review both rounded card corners and the animated drag hint at desktop and landscape phone sizes.
+4. Build the shared stamp, quote, divider and action in [the postcard](../ui/menu/atlas/atlas_postcard.tscn). Review both rounded card corners and the animated drag hint at desktop and landscape phone sizes.
 5. Store destination records in [the atlas JSON](../config/roaming_atlas.json). Read title, optional map-label override, image, sticker, quote, description, state and destination scene from the same entry. Verify a new entry can be reached and edited without a menu-script change.
 6. Verify Title → Play → Atlas → Rooftop Gym → Play → pause → Resume, test pending entries and return to the title. Re-run the input flow in a fresh export to exercise the packaged JSON and art.
 

@@ -15,11 +15,11 @@ class StitchOverlay extends Control:
 			draw_line(Vector2(size.x - 7, y), Vector2(size.x - 7, y + 6), STITCH_COLOR, 1.5, true)
 
 
-const AtlasCatalog := preload("res://ui/menu/atlas_catalog.gd")
-const TitleControls := preload("res://ui/menu/title_controls.gd")
-const CharacterPicker := preload("res://ui/menu/atlas_character_picker.gd")
+const AtlasCatalog := preload("res://ui/menu/atlas/atlas_catalog.gd")
+const TitleControls := preload("res://ui/menu/title/title_controls.gd")
+const CharacterPicker := preload("res://ui/menu/atlas/atlas_character_picker.gd")
 const Wardrobe := preload("res://features/runner/appearance/runner_appearance.gd")
-const Thumbnail := preload("res://ui/menu/chibi_thumbnail.gd")
+const Thumbnail := preload("res://ui/menu/character/chibi_thumbnail.gd")
 const BUTTON_BASE := preload("res://ui/menu/art/buttons/patch_base.png")
 const CARD_FONT := preload("res://ui/menu/berry_journal_font.tres")
 
@@ -87,7 +87,7 @@ func _ready() -> void:
 	_character_button.add_theme_stylebox_override("pressed", CharacterPicker.style(Color("#f4c9b7"), ink, 38, 3))
 	_character_button.add_theme_stylebox_override("focus", CharacterPicker.style(Color.TRANSPARENT, Color("#fff2a9"), 38, 4))
 	var clipping := ShaderMaterial.new()
-	clipping.shader = preload("res://ui/menu/atlas_portrait_mask.gdshader")
+	clipping.shader = preload("res://ui/menu/atlas/atlas_portrait_mask.gdshader")
 	_character_art.material = clipping
 	_character_button.pressed.connect(character_picker_requested.emit)
 	refresh_character_portrait()

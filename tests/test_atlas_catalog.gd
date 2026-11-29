@@ -1,11 +1,11 @@
 extends SceneTree
 
-const ATLAS_CATALOG = preload("res://ui/menu/atlas_catalog.gd")
-const ATLAS_SCENE = preload("res://ui/menu/atlas_preview.tscn")
-const PIN_SCENE = preload("res://ui/menu/atlas_map_pin.tscn")
+const ATLAS_CATALOG = preload("res://ui/menu/atlas/atlas_catalog.gd")
+const ATLAS_SCENE = preload("res://ui/menu/atlas/atlas_preview.tscn")
+const PIN_SCENE = preload("res://ui/menu/atlas/atlas_map_pin.tscn")
 
 const CUSTOM_ID: StringName = &"synthetic_marker"
-const CUSTOM_SCENE := "res://ui/menu/options.tscn"
+const CUSTOM_SCENE := "res://ui/menu/options/options.tscn"
 const CUSTOM_IMAGE := "res://ui/menu/art/atlas/pins/intro.png"
 
 var _fixture_path := ""
@@ -175,11 +175,16 @@ func _check_runtime_atlas(record: Dictionary, expected_order: Array[StringName])
 	var back_button := atlas.get_node_or_null("DesignCanvas/BackButton") as Control
 	if not _check(back_button != null and back_button.get_node_or_null(back_button.focus_next) == pin, "Back focus should enter the configured default pin."):
 		return false
+	var character_button := postcard.get_node_or_null("CharacterPortrait") as Control
+	if not _check(character_button != null and character_button.get_node_or_null(character_button.focus_next) == launch_button, "Tab should reach Play from the character portrait."):
+		return false
 	for index in expected_order.size():
 		var destination_id: StringName = expected_order[index]
 		var current_pin := world_map.get_node_or_null(String(destination_id).to_pascal_case() + "Pin") as Control
-		var expected_next: Control = launch_button if destination_id == CUSTOM_ID else world_map.get_node_or_null(String(expected_order[(index + 1) % expected_order.size()]).to_pascal_case() + "Pin") as Control
-		if not _check(current_pin != null and current_pin.get_node_or_null(current_pin.focus_next) == expected_next, "Pin focus order should follow catalog order and reach Play from the selected default."):
+		var next_id := expected_order[(index + 1) % expected_order.size()]
+		var next_pin := world_map.get_node_or_null(String(next_id).to_pascal_case() + "Pin") as Control
+		var expected_next := character_button if destination_id == CUSTOM_ID else next_pin
+		if not _check(current_pin != null and current_pin.get_node_or_null(current_pin.focus_next) == expected_next, "Tab should follow catalog order and reach the character portrait from the selected pin."):
 			return false
 	var launch_events: Array[String] = []
 	atlas.connect("launch_requested", func(scene_path: String) -> void: launch_events.append(scene_path))

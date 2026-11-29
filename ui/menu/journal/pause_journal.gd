@@ -10,10 +10,10 @@ enum Page { GEAR, MAP, JOURNAL, OPTIONS }
 const DESKTOP_SIZE := Vector2(1280.0, 720.0)
 const MOBILE_SIZE := Vector2(923.0, 426.0)
 const JOURNAL_FONT: Font = preload("res://ui/menu/berry_journal_font.tres")
-const SCARF_PREVIEW_SCRIPT := preload("res://ui/menu/journal_scarf_preview.gd")
-const SCARF_ICON_PREVIEW_SCRIPT := preload("res://ui/menu/journal_scarf_icon_preview.gd")
-const SETTINGS_SCRIPT := preload("res://ui/menu/journal_settings.gd")
-const CATEGORY_TABS_SCRIPT := preload("res://ui/menu/journal_category_tabs.gd")
+const SCARF_PREVIEW_SCRIPT := preload("res://ui/menu/journal/journal_scarf_preview.gd")
+const SCARF_ICON_PREVIEW_SCRIPT := preload("res://ui/menu/journal/journal_scarf_icon_preview.gd")
+const SETTINGS_SCRIPT := preload("res://ui/menu/journal/journal_settings.gd")
+const CATEGORY_TABS_SCRIPT := preload("res://ui/menu/journal/journal_category_tabs.gd")
 const LevelProgressProvider := preload("res://ui/hud/journal_level_progress_provider.gd")
 
 const DESKTOP_ART_PATHS := [

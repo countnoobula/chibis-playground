@@ -10,7 +10,7 @@ Owner: Codex. Plan approved by the user. The preceding Gear seam fix remains in 
 - [x] Add horizontal mouse and single-finger drag to rotate the model, including during swimming. Cancel the drag on release or when the preview closes. Start with the authored portrait angle when opening Gear.
 - [x] Enter from the title, launch Rooftop Gym, pause and inspect Gear on desktop and landscape touch. Capture default and snorkel states at the same resolution and renderer. Check rotation, idle restoration, Lantern selection, and Resume. Run the desktop and touch menu-flow checks and the gameplay suite.
 
-Starting files are ui/menu/pause_journal.gd, ui/menu/journal_scarf_preview.gd, both Gear PNGs, and the existing dive gear and swimming assets. Use Godot's built-in viewport and input APIs. Coordinate around current changes to the journal and gameplay gear script. Record renderer, resolution, captures, and test results before user review.
+Starting files are ui/menu/journal/pause_journal.gd, ui/menu/journal/journal_scarf_preview.gd, both Gear PNGs, and the existing dive gear and swimming assets. Use Godot's built-in viewport and input APIs. Coordinate around current changes to the journal and gameplay gear script. Record renderer, resolution, captures, and test results before user review.
 
 ## Implementation and verification
 
@@ -30,7 +30,7 @@ Approved by the user. The deployed canopy must hide the neck scarf.
 
 Both Gear PNGs use the gameplay DivingMask and Snorkel meshes. The journal preview reuses the gameplay scarf pose, hand IK, and canopy rig, which makes the neck scarf fully transparent while deployed.
 
-The final desktop and landscape touch runs passed via the Rooftop Gym pause menu at 1280×720 on Godot 4.7.2 Vulkan Forward Mobile. Verified canopy deployment, hidden neck scarf, drag in glide, switching to swim and restoring the neck scarf, lantern selection, and Resume. Captures are C:/Users/count/AppData/Local/Temp/gear-glide-desktop.png and C:/Users/count/AppData/Local/Temp/gear-glide-mobile.png. The final Title-to-Gym rerun was blocked by the concurrent Atlas preload of missing ui/menu/chibi_editor.gd. Awaiting checkpoint review before commit and push.
+The final desktop and landscape touch runs passed via the Rooftop Gym pause menu at 1280×720 on Godot 4.7.2 Vulkan Forward Mobile. Verified canopy deployment, hidden neck scarf, drag in glide, switching to swim and restoring the neck scarf, lantern selection, and Resume. Captures are C:/Users/count/AppData/Local/Temp/gear-glide-desktop.png and C:/Users/count/AppData/Local/Temp/gear-glide-mobile.png. The final Title-to-Gym rerun was blocked because a concurrent Atlas preload could not resolve the Chibi editor script. Awaiting checkpoint review before commit and push.
 The updated headless gameplay suite passed all 370 checks.
 
 ## Scarf thumbnail refinement
@@ -38,7 +38,7 @@ The updated headless gameplay suite passed all 370 checks.
 - [x] Adjust the existing thumbnail camera and cloth tension to show the canopy from an angled view, with a rounded top, visible opening, and a readable peach print.
 - [x] Compare before and after in the Rooftop Gym pause journal at desktop and landscape touch sizes. Check that the canopy fits inside the tile and pressing it still opens the glide preview.
 
-Starting file: ui/menu/journal_scarf_icon_preview.gd. Approved with the requirement to keep the peach print visible.
+Starting file: ui/menu/journal/journal_scarf_icon_preview.gd. Approved with the requirement to keep the peach print visible.
 
 Adjusted the thumbnail camera, framing, and cloth tension. The thumbnail material turns the print upright for the new angle. Matched before and after captures at 1280×720 in Godot 4.7.2 on Vulkan Forward Mobile confirmed the visible canopy opening and print on desktop and landscape touch. Both Rooftop Gym pause-menu runs passed selection of the glide preview and Resume. Captures are C:/Users/count/AppData/Local/Temp/gear-icon-after-desktop.png and gear-icon-after-mobile.png. Awaiting checkpoint review before commit and push.
 

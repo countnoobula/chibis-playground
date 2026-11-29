@@ -2,46 +2,14 @@
 
 ## In progress
 
-### Migrate existing scenes, scripts, and assets
-
-**Owner** Codex · **Current checkpoint** 3 of 4 · **Status** Verified and user-approved · **Current tasks** 2/2 · **Checkpoints approved** 3/4
-
-#### 1. [Shared stations and strawberry pickup](changelog/2026-11-29-structure-01-shared-placeables.md)
-
-- [x] Inventory the first moves and identify Scene Builder, level, generator, and pickup callers.
-- [x] Capture the current playable and editor baseline in a clean checkout.
-- [x] Move the station packages and strawberry pickup, then update all consumers.
-- [x] Verify Scene Builder, both level launches, station interaction, and pickup progress.
-
-**Player-visible check.** The same stations can be placed and played, and the same strawberry can be collected and counted.
-
-#### 2. [Runner and Rooftop Gym](changelog/2026-11-29-structure-02-runner-and-rooftop.md)
-
-- [x] Group runner internals and put rooftop-specific behavior with the gym.
-- [x] Verify generated scenes, runner behavior, expressions, and exported resources.
-
-**Player-visible check.** Chibi moves, reacts, and changes gear as before, and rooftop course behavior remains intact.
-
-#### 3. [First Steps Valley and water](changelog/2026-11-29-structure-03-valley-and-water.md)
-
-- [x] Group valley course and environment files and organize shared water internals.
-- [x] Verify traversal, creek visuals, terrain paint, and standalone water loading.
-
-**Player-visible check.** The valley route, river, and interactive meadow behave and look the same from the Atlas entry.
-
-#### 4. [Menus and final dependency audit](changelog/2026-11-29-structure-04-menus-and-audit.md)
-
-- [ ] Group menu files and private art by responsibility, then reconcile the final layout documentation.
-- [ ] Verify desktop and landscape touch flows and fresh exports. Review the complete move inventory.
-
-**Player-visible check.** Players can launch, use the Atlas and wardrobe, pause, and resume on desktop and touch.
-
 ### Other active work
 
 
 Add each active target here with its owner, status, and a short description. Check the current project and reread this file before editing. Update your own entry and preserve edits from other agents. When work is verified, move it to the relevant section below with the date and the checks that ran.
 
 ## Completed work
+
+- **Scene, script, and asset migration · 2026-11-29** · All four checkpoints user-approved. Grouped shared features, level-specific files, and menus by responsibility. Audited 188 moves and 84 moved resource UIDs. Verified clean Godot import, gameplay, desktop and landscape-touch menus, the Windows resource pack, and Android package signing. [Shared placeables](changelog/2026-11-29-structure-01-shared-placeables.md) · [Runner and Rooftop Gym](changelog/2026-11-29-structure-02-runner-and-rooftop.md) · [First Steps Valley and water](changelog/2026-11-29-structure-03-valley-and-water.md) · [Menus and final dependency audit](changelog/2026-11-29-structure-04-menus-and-audit.md)
 
 - **Chibi contributor instructions and skills · 2026-11-29** · User-approved. Documented feature ownership, the shared world clock, and verification workflows. Verified five repository skills, six references, and the normal Godot startup. [Plan and verification record](changelog/2026-11-29-godot-best-practices-skill.md)
 

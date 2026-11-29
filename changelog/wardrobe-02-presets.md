@@ -29,7 +29,7 @@ Selecting a preset closes the overlay, updates the postcard portrait, and leaves
 
 ### 2026-11-28 · Atlas picker verification
 
-The player approved the revision with New Chibi as a placeholder. The [postcard](../ui/menu/atlas_postcard.tscn) displays a circular face beside Play and the [picker](../ui/menu/atlas_character_picker.gd) shows three standing presets and the disabled New Chibi card. The portrait and standing art come from the playable models via [the render script](../source_art/wardrobe/render_atlas_portraits.gd). Selection updates the portrait without reopening the level selector or changing the destination.
+The player approved the revision with New Chibi as a placeholder. The [postcard](../ui/menu/atlas/atlas_postcard.tscn) displays a circular face beside Play and the [picker](../ui/menu/atlas/atlas_character_picker.gd) shows three standing presets and the disabled New Chibi card. The portrait and standing art come from the playable models via [the render script](../source_art/wardrobe/render_atlas_portraits.gd). Selection updates the portrait without reopening the level selector or changing the destination.
 
 Captured [the postcard with Jade selected](<../source_art/wardrobe/Atlas character portrait.png>) and [the open picker](<../source_art/wardrobe/Atlas character overlay.png>) at 1280 × 720. Also captured [the landscape picker](<../source_art/wardrobe/Atlas character overlay landscape.png>) at 1560 × 720. Both runs used Godot 4.7.2 Forward Mobile with Vulkan on Windows. The first capture exposed the postcard stitching above the overlay. Raising the modal draw order fixed it.
 

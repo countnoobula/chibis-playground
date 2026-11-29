@@ -16,7 +16,7 @@ class StitchOverlay extends Control:
 			draw_line(Vector2(size.x - inset, y), Vector2(size.x - inset, y + 7), THREAD_COLOR, 1.5, true)
 
 
-const MAIN_MENU_SCRIPT := preload("res://ui/menu/main_menu.gd")
+const MAIN_MENU_SCRIPT := preload("res://ui/menu/scripts/main_menu.gd")
 const MAIN_MENU_SCENE := "res://ui/menu/main_menu.tscn"
 const FIRST_STEPS_SCENE := "res://levels/first_steps/first_steps_valley.tscn"
 const FIRST_STEPS_ID: StringName = &"first_steps"
@@ -25,7 +25,7 @@ const BODY_FONT: Font = preload("res://assets/fonts/lora/Lora.ttf")
 const DESKTOP_PAPER: Texture2D = preload("res://ui/menu/art/pause_journal/desktop_paper_tile.png")
 const DESKTOP_RIBBON: Texture2D = preload("res://ui/menu/art/buttons/ribbon_base.png")
 const MOBILE_PATCH: Texture2D = preload("res://ui/menu/art/buttons/patch_base.png")
-const FOCUS_BERRY: Texture2D = preload("res://ui/menu/art/title_berry.png")
+const FOCUS_BERRY: Texture2D = preload("res://ui/menu/art/shared/title_berry.png")
 
 @onready var _dimmer: ColorRect = $Dimmer
 @onready var _card_rim: Panel = $CardRim

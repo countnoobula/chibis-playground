@@ -3,9 +3,9 @@ extends Control
 signal back_requested
 
 const DESIGN_SIZE := Vector2(1280.0, 720.0)
-const BACKGROUND_PATH := "res://ui/menu/art/options_background.png"
+const BACKGROUND_PATH := "res://ui/menu/art/options/options_background.png"
 const BERRY_JOURNAL_FONT: Font = preload("res://ui/menu/berry_journal_font.tres")
-const OPTIONS_VISUALS_SCRIPT := preload("res://ui/menu/options_visuals.gd")
+const OPTIONS_VISUALS_SCRIPT := preload("res://ui/menu/options/options_visuals.gd")
 const SFX_PREVIEW_STREAM := preload("res://assets/audio/SFX_Jump.wav")
 
 const SLIDER_NODE_NAMES := {

@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://d4bnugripqeti"
-path="res://.godot/imported/title_berry_stroke_3.png-a4da230db078393313c300c9071aa2b8.ctex"
+uid="uid://bsjpfjk0v5orl"
+path="res://.godot/imported/options_background.png-7f0e3be6a6a55591e145f9afaef2c85b.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://ui/menu/art/title_berry_stroke_3.png"
-dest_files=["res://.godot/imported/title_berry_stroke_3.png-a4da230db078393313c300c9071aa2b8.ctex"]
+source_file="res://ui/menu/art/options/options_background.png"
+dest_files=["res://.godot/imported/options_background.png-7f0e3be6a6a55591e145f9afaef2c85b.ctex"]
 
 [params]
 

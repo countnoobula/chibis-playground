@@ -1,12 +1,12 @@
 [gd_scene load_steps=8 format=3]
 
-[ext_resource type="Script" path="res://ui/menu/atlas_preview.gd" id="1_script"]
+[ext_resource type="Script" path="res://ui/menu/atlas/atlas_preview.gd" id="1_script"]
 [ext_resource type="Texture2D" path="res://ui/menu/art/atlas/world.png" id="2_world"]
 [ext_resource type="Texture2D" path="res://ui/menu/art/atlas/back.png" id="4_back"]
 [ext_resource type="Texture2D" path="res://ui/menu/art/atlas/hint_static.png" id="5_hint"]
 
 [ext_resource type="Texture2D" path="res://ui/menu/art/atlas/hint_finger.png" id="6_finger"]
-[ext_resource type="Script" path="res://ui/menu/atlas_hint_finger.gd" id="7_swipe"]
+[ext_resource type="Script" path="res://ui/menu/atlas/atlas_hint_finger.gd" id="7_swipe"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxBackFocusRing"]
 bg_color = Color(0, 0, 0, 0)

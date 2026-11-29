@@ -12,7 +12,7 @@ enum Role { NONE, MOVE, LOOK, JUMP, SLIDE, PICKUP, GEAR }
 const STICK_RANGE := 48.0
 const STICK_DEADZONE := 7.0
 const ACTION_ROLES := [Role.JUMP, Role.SLIDE, Role.PICKUP]
-const Journal := preload("res://ui/menu/pause_journal.gd")
+const Journal := preload("res://ui/menu/journal/pause_journal.gd")
 const LevelProgressProvider := preload("res://ui/hud/journal_level_progress_provider.gd")
 
 @export var chibi_input: ChibiInput

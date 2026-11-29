@@ -11,11 +11,11 @@ const MAP_SCROLL_MAX_X := 600.0
 const INITIAL_MAP_SCROLL_X := 600.0
 const MAP_PAN_STEP := 160.0
 const DRAG_THRESHOLD := 12.0
-const CATALOG = preload("res://ui/menu/atlas_catalog.gd")
-const PIN_SCENE := preload("res://ui/menu/atlas_map_pin.tscn")
-const POSTCARD_SCENE_PATH := "res://ui/menu/atlas_postcard.tscn"
-const CharacterPicker := preload("res://ui/menu/atlas_character_picker.gd")
-const CharacterEditor := preload("res://ui/menu/chibi_editor.gd")
+const CATALOG = preload("res://ui/menu/atlas/atlas_catalog.gd")
+const PIN_SCENE := preload("res://ui/menu/atlas/atlas_map_pin.tscn")
+const POSTCARD_SCENE_PATH := "res://ui/menu/atlas/atlas_postcard.tscn"
+const CharacterPicker := preload("res://ui/menu/atlas/atlas_character_picker.gd")
+const CharacterEditor := preload("res://ui/menu/character/chibi_editor.gd")
 const Wardrobe := preload("res://features/runner/appearance/runner_appearance.gd")
 
 @export_file("*.json") var catalog_path: String = CATALOG.DEFAULT_PATH

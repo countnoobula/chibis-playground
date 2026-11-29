@@ -11,8 +11,8 @@ const RIBBON_SEGMENTS := 64
 const DUST_LIFETIME := 0.52
 const SWEEP_RATE := 2.8
 const MENU_FONT: Font = preload("res://ui/menu/berry_journal_font.tres")
-const CLOUD_FIELD_SHADER: Shader = preload("res://ui/menu/atlas_cloud_transition.gdshader")
-const RIBBON_SHADER: Shader = preload("res://ui/menu/atlas_loading_ribbon.gdshader")
+const CLOUD_FIELD_SHADER: Shader = preload("res://ui/menu/atlas/atlas_cloud_transition.gdshader")
+const RIBBON_SHADER: Shader = preload("res://ui/menu/atlas/atlas_loading_ribbon.gdshader")
 
 
 class TransitionCanvas extends Control:

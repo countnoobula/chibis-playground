@@ -14,7 +14,7 @@ The [generated concept](<../source_art/wardrobe/New Chibi editor concept.png>) u
 
 New Chibi opens the editor above the Atlas. Choose Chibi, Jade or Shaun as the starting look and enter a name. Select a piece and color by category. The live preview rotates and switches between face and full-body framing. Apply saves a separate character and highlights it in the picker. Its Edit button reopens that character with the same ID. Restore base clears draft styles and colors while keeping the name. Cancel discards draft edits and returns focus to the picker.
 
-The [editor](../ui/menu/chibi_editor.gd) and [Atlas picker](../ui/menu/atlas_character_picker.gd) use the production appearance builder. Edited characters appear on a scrollable rail with New Chibi pinned. The [thumbnail renderer](../ui/menu/chibi_thumbnail.gd) renders the saved look for the card and postcard portrait. [GameSettings](../settings/game_settings.gd) saves IDs, names, base presets, styles, colors and the selected ID. It preserves other settings and only updates the active record after the settings file has been replaced successfully.
+The [editor](../ui/menu/character/chibi_editor.gd) and [Atlas picker](../ui/menu/atlas/atlas_character_picker.gd) use the production appearance builder. Edited characters appear on a scrollable rail with New Chibi pinned. The [thumbnail renderer](../ui/menu/character/chibi_thumbnail.gd) renders the saved look for the card and postcard portrait. [GameSettings](../settings/game_settings.gd) saves IDs, names, base presets, styles, colors and the selected ID. It preserves other settings and only updates the active record after the settings file has been replaced successfully.
 
 Captured [the in-game editor](<../source_art/wardrobe/New Chibi editor in-game.png>) and [Juniper’s saved card](<../source_art/wardrobe/Saved Chibi in Atlas.png>) in Godot 4.7.2 with Vulkan Forward Mobile at 1280 × 720. The same flow passed at 1560 × 720 with simulated landscape touch. The [wardrobe regression](../tests/test_wardrobe_presets.gd) checked named creation, distinct IDs for two characters using Jade as a base, live previews, custom color, Cancel and Restore base, edit and reload, card selection, and launch of the chosen mix and tint into Rooftop Gym. The Atlas menu regression passed on desktop and landscape touch. The gameplay suite passed 370/370.
 
@@ -44,7 +44,7 @@ The player asked to bring the in-game menu stitching onto the editor tabs, pad t
 
 Verify the Atlas-to-editor flow at desktop and landscape sizes. Check both rotation buttons, drag rotation, the two framing buttons, and the four category tabs. Capture the updated editor in Godot for review.
 
-The [editor](../ui/menu/chibi_editor.gd) uses the journal’s purple for selected tabs and contrasting stitching around every tab. The name field has 14 pixels of horizontal inset. Mirrored arrow icons turn the preview in 45-degree steps, and dragging turns it continuously. The full-body and face icons have hover tooltips and accessible names.
+The [editor](../ui/menu/character/chibi_editor.gd) uses the journal’s purple for selected tabs and contrasting stitching around every tab. The name field has 14 pixels of horizontal inset. Mirrored arrow icons turn the preview in 45-degree steps, and dragging turns it continuously. The full-body and face icons have hover tooltips and accessible names.
 
 The [wardrobe regression](../tests/test_wardrobe_presets.gd) passed on Godot 4.7.2 Forward Mobile at 1280 × 720 with mouse input and 1560 × 720 with simulated landscape touch. It verifies category switching, both turn buttons, drag and release, and both preview modes. The headless gameplay suite passed 370/370. [In-game capture](<../source_art/wardrobe/New Chibi stitched tabs and preview.png>)
 
@@ -62,7 +62,7 @@ The wardrobe regression passed on Godot 4.7.2 Forward Mobile at 1280 × 720 desk
 
 ### 2026-11-28 · Shared hair on Face cards
 
-The player approved the close-up framing and asked to compare faces with the selected hairstyle. The Face cards now render each face with the draft’s hair style and tint using [the shared thumbnail renderer](../ui/menu/chibi_thumbnail.gd). The cards use larger head portraits at the same scale, with default facial colors and a clear view of the eyes.
+The player approved the close-up framing and asked to compare faces with the selected hairstyle. The Face cards now render each face with the draft’s hair style and tint using [the shared thumbnail renderer](../ui/menu/character/chibi_thumbnail.gd). The cards use larger head portraits at the same scale, with default facial colors and a clear view of the eyes.
 
 The wardrobe regression passed in Godot 4.7.2 Forward Mobile at 1280 × 720 desktop and 1560 × 720 simulated landscape touch. It checks that all three portraits render and that all three update after changing hair. [Face comparison capture](<../source_art/wardrobe/New Chibi matching hair Face cards.png>)
 

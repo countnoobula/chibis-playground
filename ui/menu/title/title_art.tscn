@@ -1,11 +1,11 @@
 [gd_scene load_steps=7 format=3]
 
-[ext_resource type="Script" path="res://ui/menu/title_art.gd" id="1"]
-[ext_resource type="Texture2D" path="res://ui/menu/art/title_background.png" id="2"]
-[ext_resource type="Texture2D" path="res://ui/menu/art/title_berry.png" id="3"]
-[ext_resource type="Texture2D" path="res://ui/menu/art/title_berry_stroke_1.png" id="4"]
-[ext_resource type="Texture2D" path="res://ui/menu/art/title_berry_stroke_2.png" id="5"]
-[ext_resource type="Texture2D" path="res://ui/menu/art/title_berry_stroke_3.png" id="6"]
+[ext_resource type="Script" path="res://ui/menu/title/title_art.gd" id="1"]
+[ext_resource type="Texture2D" path="res://ui/menu/art/title/title_background.png" id="2"]
+[ext_resource type="Texture2D" path="res://ui/menu/art/shared/title_berry.png" id="3"]
+[ext_resource type="Texture2D" path="res://ui/menu/art/title/title_berry_stroke_1.png" id="4"]
+[ext_resource type="Texture2D" path="res://ui/menu/art/title/title_berry_stroke_2.png" id="5"]
+[ext_resource type="Texture2D" path="res://ui/menu/art/title/title_berry_stroke_3.png" id="6"]
 
 [node name="TitleArt" type="Control"]
 offset_right = 1280.0

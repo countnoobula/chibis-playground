@@ -62,14 +62,14 @@ Load the skills relevant to the current target. Their linked references distingu
 
 | Location | What belongs here |
 | --- | --- |
-| `features/water/` | Water volumes, profiles, shaders, and the playable rocky basin example. Place `water_body_3d.tscn` in a level and set its outline, depth, and profile. |
+| `features/water/` | Place `water_body_3d.tscn` in a level and set its outline, depth, and profile. Shared scripts, profiles, river tools, shaders, and examples have their own subfolders. |
 | `features/runner/` | The playable `chibi_runner.tscn`, movement and climbing, camera, animation, gear, swimming, and runner effects. |
 | `features/stations/` | Placeable beam, pole, line, swing, and trampoline scenes, their behavior, and equipment paint defaults. Set station dimensions and line mode on each instance. |
 | `features/items/` | Pickups shared across levels, including the strawberry. |
 | `levels/rooftop_gym/` | The gym scene, course layout, spawns, palette, sky, pool, tower, wind tunnel, and rooftop-specific assemblies. |
-| `levels/first_steps/` | The First Steps Valley trailhead, creek bend and Terrain3D resources. Follow the [terrain starter guide](levels/first_steps/terrain/README.md) to give each new level its own editable region directory. |
+| `levels/first_steps/` | Play `first_steps_valley.tscn`. Course sections, environment, level scripts, shaders, and Terrain3D data have their own subfolders. Follow the [terrain starter guide](levels/first_steps/terrain/README.md) to give each new level its own editable region directory. |
 | `Data/scene_builder/` | Editor placement catalog. The current [collection guide](Data/scene_builder/README.md) covers First Steps woodland props and reusable gameplay scenes. Register gym fixtures here when they are added. |
-| `ui/` and `settings/` | Title and journal scenes and artwork in `ui/menu/`, touch controls in `ui/hud/`, and persisted preferences in the GameSettings autoload. |
+| `ui/` and `settings/` | Start at `ui/menu/main_menu.tscn`. The controller lives in `ui/menu/scripts/`. Under `ui/menu/`, use `title/` for title presentation, `atlas/` for destinations and launch transitions, `options/` for title settings, `journal/` for pause and Gear, and `character/` for the editor and thumbnails. Menu art lives in `ui/menu/art/`, touch controls in `ui/hud/`, and persisted preferences in the GameSettings autoload. |
 | `assets/` and `source_art/` | Shared runtime models, audio, fonts, and the self-contained woodland kit. Editable Blender masters and regeneration inputs live under the Godot-ignored `source_art/` root. |
 | `addons/` | Vendored Godot integrations and editor plugins. Keep upstream files, version information, and licenses together. |
 

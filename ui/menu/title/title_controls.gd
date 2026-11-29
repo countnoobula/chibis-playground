@@ -27,7 +27,7 @@ const MOBILE_POSITIONS: Array[Vector2] = [
 ]
 const MOBILE_BUTTON_SIZE := Vector2(290.0, 112.0)
 
-const IDLE_RIM := preload("res://ui/menu/title_idle_rim.gdshader")
+const IDLE_RIM := preload("res://ui/menu/title/title_idle_rim.gdshader")
 const FOCUS_SCALE := Vector2(1.055, 1.055)
 const FOCUS_LIFT := 7.0
 const MOBILE_FOCUS_SCALE := Vector2(1.08, 1.08)
@@ -96,7 +96,7 @@ func _dress_button(button: TextureButton, action: int) -> void:
 
 	var berry := TextureRect.new()
 	berry.name = "FocusBerry"
-	berry.texture = preload("res://ui/menu/art/title_berry.png")
+	berry.texture = preload("res://ui/menu/art/shared/title_berry.png")
 	berry.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	berry.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	berry.mouse_filter = Control.MOUSE_FILTER_IGNORE

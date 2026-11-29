@@ -7,7 +7,7 @@ const BACKGROUND_PATH := "res://ui/menu/art/mobile_options/background.png"
 const SELECTED_TAB_OVERLAY_PATH := "res://ui/menu/art/mobile_options/tab_selected_overlay.png"
 const AUDIO_INACTIVE_OVERLAY_PATH := "res://ui/menu/art/mobile_options/tab_audio_inactive.png"
 const BERRY_JOURNAL_FONT: Font = preload("res://ui/menu/berry_journal_font.tres")
-const VISUALS_SCRIPT := preload("res://ui/menu/mobile_options_visuals.gd")
+const VISUALS_SCRIPT := preload("res://ui/menu/options/mobile_options_visuals.gd")
 const HUD_CIRCLE_SCRIPT := preload("res://ui/hud/touch_control_circle.gd")
 const SFX_PREVIEW_STREAM := preload("res://assets/audio/SFX_Jump.wav")
 
