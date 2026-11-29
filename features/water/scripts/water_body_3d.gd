@@ -1,9 +1,11 @@
+@tool
 extends Node3D
 class_name WaterBody3D
 
 ## Reusable, local-XZ polygon water volume. Public point arguments are in world space.
 const WATER_GROUP: StringName = &"water_bodies"
 const MAX_SHADER_OUTLINE_POINTS: int = 32
+const EDITOR_SURFACE_NAME: StringName = &"EditorWaterSurface"
 const DEFAULT_PROFILE: WaterProfile = preload("res://features/water/profiles/default_water_profile.tres")
 const WATER_SURFACE_SHADER: Shader = preload("res://features/water/shaders/water_surface.gdshader")
 const RIPPLE_SHADER: Shader = preload("res://features/water/shaders/water_ripple.gdshader")
@@ -42,6 +44,11 @@ var _is_registered: bool = false
 var _surface: MeshInstance3D
 var _surface_material: ShaderMaterial
 var _river_surface: RiverSurface
+var _editor_surface: MeshInstance3D
+var _editor_outline_snapshot: PackedVector2Array = PackedVector2Array()
+var _editor_depth_snapshot: float = -1.0
+var _editor_ceiling_snapshot: float = -1.0
+var _editor_river_only_snapshot: bool = false
 var _outline_snapshot: PackedVector2Array = PackedVector2Array()
 var _last_transform: Transform3D
 var _river_placement_snapshot: Node3D
@@ -60,6 +67,10 @@ var _bubble_material: ShaderMaterial
 
 
 func _ready() -> void:
+	if Engine.is_editor_hint():
+		_initialize_editor_preview()
+		set_process(true)
+		return
 	_surface = get_node_or_null("Surface") as MeshInstance3D
 	if _surface == null:
 		_surface = MeshInstance3D.new()
@@ -94,6 +105,9 @@ func _exit_tree() -> void:
 
 
 func _process(delta: float) -> void:
+	if Engine.is_editor_hint():
+		_update_editor_preview()
+		return
 	var depth_changed := not is_equal_approx(max_depth, _depth_snapshot)
 	var ceiling_changed := not is_equal_approx(ceiling_below_surface, _ceiling_snapshot)
 	var river_only_changed := river_only != _river_only_snapshot
@@ -579,6 +593,51 @@ func _distance_to_surface_outline(point: Vector2) -> float:
 		var closest := Geometry2D.get_closest_point_to_segment(point, outline[index], outline[(index + 1) % outline.size()])
 		minimum_distance = minf(minimum_distance, closest.distance_to(point))
 	return minimum_distance
+
+
+func _initialize_editor_preview() -> void:
+	_editor_surface = get_node_or_null(^"EditorWaterSurface") as MeshInstance3D
+	if _editor_surface == null:
+		_editor_surface = MeshInstance3D.new()
+		_editor_surface.name = EDITOR_SURFACE_NAME
+		add_child(_editor_surface)
+	var preview_material := _editor_surface.material_override as StandardMaterial3D
+	if preview_material == null:
+		preview_material = StandardMaterial3D.new()
+		preview_material.albedo_color = Color(0.08, 0.48, 0.66, 0.48)
+		preview_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		preview_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		preview_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+		_editor_surface.material_override = preview_material
+	_editor_surface.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_editor_surface.owner = null
+	_editor_surface.mesh = null if river_only else _build_surface_mesh()
+	_editor_outline_snapshot = outline.duplicate()
+	_editor_depth_snapshot = max_depth
+	_editor_ceiling_snapshot = ceiling_below_surface
+	_editor_river_only_snapshot = river_only
+	_sync_editor_preview_visibility()
+
+
+func _update_editor_preview() -> void:
+	if not is_instance_valid(_editor_surface):
+		_initialize_editor_preview()
+		return
+	var depth_changed := not is_equal_approx(max_depth, _editor_depth_snapshot)
+	var ceiling_changed := not is_equal_approx(ceiling_below_surface, _editor_ceiling_snapshot)
+	var river_only_changed := river_only != _editor_river_only_snapshot
+	if outline != _editor_outline_snapshot or depth_changed or ceiling_changed or river_only_changed:
+		_editor_surface.mesh = null if river_only else _build_surface_mesh()
+		_editor_outline_snapshot = outline.duplicate()
+		_editor_depth_snapshot = max_depth
+		_editor_ceiling_snapshot = ceiling_below_surface
+		_editor_river_only_snapshot = river_only
+		_sync_editor_preview_visibility()
+
+
+func _sync_editor_preview_visibility() -> void:
+	if _editor_surface != null:
+		_editor_surface.visible = not river_only and ceiling_below_surface <= 0.0 and _editor_surface.mesh != null
 
 
 func _sync_surface_visibility() -> void:

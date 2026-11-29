@@ -1,3 +1,4 @@
+@tool
 class_name ChibiPool
 extends Node3D
 
@@ -70,6 +71,8 @@ func _ready() -> void:
 	water_body.max_depth = POOL_DEPTH
 	water_body.outline = outline
 	add_child(water_body)
+	if Engine.is_editor_hint():
+		return
 
 	var ceramic := ShaderMaterial.new()
 	ceramic.shader = RECEIVER_SHADER
