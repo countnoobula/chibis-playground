@@ -9,6 +9,8 @@ Add each active target here with its owner, status, and a short description. Che
 
 ## Completed work
 
+- **First Steps Valley terrain paint detiling · 2026-11-29** · User-approved. Terrain3D's built-in rotation and shift reduce visible repeats in Meadow Grass and Creek Earth. Verified native brush operations, matched Forward Mobile views and the Windows export. The full-journey dry-crossing failure reproduced with detiling off. [Plan and verification record](changelog/2026-11-29-terrain-paint-detiling.md)
+
 - **Stylized art direction and Blender skills · 2026-11-29** · User-approved. Added separate guides and skills for flowers, creatures, and terrain, with a shared Blender-to-Godot workflow. Verified the bellflower, Pip, and Terrain3D pilots in Godot and checked skill discovery and guidance in Codex and Antigravity. [Plan and verification record](changelog/2026-11-29-stylized-art-and-blender-skills.md)
 
 - **Scene, script, and asset migration · 2026-11-29** · All four checkpoints user-approved. Grouped shared features, level-specific files, and menus by responsibility. Audited 188 moves and 84 moved resource UIDs. Verified clean Godot import, gameplay, desktop and landscape-touch menus, the Windows resource pack, and Android package signing. [Shared placeables](changelog/2026-11-29-structure-01-shared-placeables.md) · [Runner and Rooftop Gym](changelog/2026-11-29-structure-02-runner-and-rooftop.md) · [First Steps Valley and water](changelog/2026-11-29-structure-03-valley-and-water.md) · [Menus and final dependency audit](changelog/2026-11-29-structure-04-menus-and-audit.md)

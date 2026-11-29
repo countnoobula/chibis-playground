@@ -20,6 +20,8 @@ roughness = 0.12
 uv_scale = 0.5145
 displacement_scale = 2.0
 displacement_offset = -0.004519
+detiling_rotation = 0.1
+detiling_shift = 0.1
 
 [sub_resource type="Terrain3DTextureAsset" id="WarmPathTexture"]
 name = "Warm Path"
@@ -44,6 +46,8 @@ roughness = 0.1
 uv_scale = 0.5
 displacement_scale = 0.0
 displacement_offset = 0.0
+detiling_rotation = 0.16
+detiling_shift = 0.12
 
 [sub_resource type="Terrain3DTextureAsset" id="MossyStoneTexture"]
 name = "Mossy Stone"
