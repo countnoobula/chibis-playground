@@ -59,6 +59,13 @@ Add each active target here with its owner, status, and a short description. Che
 
 - **First Steps woodland tree collection · 2026-11-28** · User-approved. Eight editable Blender trees with species-specific foliage, rounded overlapping roots and a recessed, tilted oak hollow. Verified in Blender and the Godot Mobile preview. Includes two matched review sheets and the oak close-up. [Plan and verification record](changelog/2026-11-28-first-steps-tree-collection.md)
 
+- **Jade and Shaun Blender plan · 2026-11-28** · The player marked the standalone plan superseded by the approved [character editor and shared wardrobe](#character-editor--shared-wardrobe).
+
+  1. [Model proportions and clothing](changelog/jade-shaun-01-models.md) · Retained as the original art and likeness record.
+  2. [Body rig and deformation](changelog/jade-shaun-02-body.md) · Superseded by the [shared fit on Chibi’s rig](changelog/wardrobe-01-fit.md).
+  3. [Faces and expressions](changelog/jade-shaun-03-faces.md) · Superseded by the [shared expression implementation and captures](changelog/wardrobe-01-fit.md).
+  4. [Godot motion and export review](changelog/jade-shaun-04-godot.md) · Superseded by the [playable presets](changelog/wardrobe-02-presets.md) and [editor and export verification](changelog/wardrobe-03-editor.md).
+
 - **Jade and Chibi UV repair · 2026-11-28** · User-approved. Added missing UVs to Jade, modular Chibi, and the original Chibi runner. Verified the Godot imports, wardrobe and gameplay tests, and matched Rooftop Gym renders. [Plan and verification record](changelog/2026-11-28-jade-chibi-uvs.md)
 
 - **Shaun wardrobe UV repair · 2026-11-28** · User-approved. Added the 35 missing UV maps and verified the clean Godot import, wardrobe tests, and matched Rooftop Gym renders. [Plan and verification record](changelog/2026-11-28-shaun-wardrobe-uvs.md)
