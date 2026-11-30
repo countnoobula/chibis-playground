@@ -32,3 +32,5 @@ Use `source_art/concept_art/Maps/FirstSteps.png` as a visual reference for the b
 2026-11-28 · Captured the [matched NaturalGate comparison](../source_art/ValleyRoot/FirstSteps-NaturalGate-MatchedStyle.png) through the title and atlas in Godot 4.7.2 Forward Mobile on Vulkan at 1280 × 720 per frame. Chibi walked through NaturalGate with 1.41 m of headroom, and all five root checks and 70 journey checks passed in the isolated worktree. The shared checkout's concurrent footprint changes currently reference a missing `footprint_surface_shader.gd`. The isolated verification excludes those changes. Checkpoint 2 awaits visual approval.
 
 2026-11-28 · User approved checkpoint 2 and requested commit and push before starting the BalanceLog birch dressing. Stage the two root assets, their source and maps, the bark fade scene bindings, and this record. Preserve concurrent First Steps and changelog edits in the working tree.
+
+2026-11-28 · Published checkpoint 2 in `e7b612c01efa75d4dcb1b723f94e0351a94eb382` and verified the commit on `origin/main` before starting the BalanceLog dressing.

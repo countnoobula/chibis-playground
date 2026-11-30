@@ -28,6 +28,8 @@ Make the First Steps Valley creek and Rooftop Gym pool visible when a designer o
 
 ### 2026-11-29 · Publication scope
 
+- 2026-11-29 · Published as `67320ea` and confirmed on `origin/main`.
+
 - User approved publication of the remaining editor previews. First Steps uses the continuous `CreekRiverPath` preview from the published river and suppresses the old flat surface in river-only mode. Rooftop Gym uses the transient translucent preview built from the authored pool outline. The editor branch returns before generating runtime basin geometry.
 - On the current main branch layout, Godot 4.7.2 passed 20 editor assertions and all 390 gameplay checks. The First Steps preview spans all 33 sections and rebuilds after a section edit. Both previews stay out of packed scenes.
 - Windows Forward Mobile/Vulkan on an RTX 4070 Ti SUPER produced matched 960 × 540 preview-on and preview-off captures for both levels. The isolated Rooftop capture passed 13 checks and exited with code 0. Godot emitted resource cleanup diagnostics at exit. [First Steps](C:/Users/count/AppData/Local/Temp/chibi-editor-water-publication/first-steps-with-preview.png) · [Rooftop Gym](C:/Users/count/AppData/Local/Temp/chibi-editor-water-publication/rooftop-gym-with-preview.png)
