@@ -26,7 +26,7 @@ After changing the checked-in collections, use **Reload all items** in the Scene
 
 ## Bounded editor previews
 
-The current Scene Builder dock handles object placement in the editor. [Interactive Meadow](../../levels/first_steps/terrain/interactive_meadow.gd) is a local procedural preview pattern. It samples paint inside a small authored area and queues updates on Terrain3D paint or height changes. Its fixed random seeds make refreshes repeatable. Stone movement refreshes the vegetation mask for that patch. The [terrain guide](../../levels/first_steps/terrain/README.md#painting-interactive-meadow) explains the designer workflow.
+The current Scene Builder dock handles object placement in the editor. [Interactive Meadow](../../levels/first_steps/terrain/interactive_meadow.gd) reads paint across the Valley’s Terrain3D regions. It samples grass and flowers on a deterministic world grid and groups them into small batches. Brush and height edits queue nearby batches, and moving a stone refreshes its old and new footprints. The [terrain guide](../../levels/first_steps/terrain/README.md#painting-interactive-meadow) explains the designer workflow.
 
 For a future world authoring preview, use lightweight map metadata for browsing and center the full-detail working set on the editor camera. Start with the two adjoining chunks in the [streaming prototype](world-streaming-and-time.md#two-region-prototype-acceptance). Let the author pin chunks for boundary work and count pinned chunks toward the preview budget. Prioritize the camera chunk and nearby or pinned work. Set larger working-set limits from measurements.
 

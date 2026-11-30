@@ -64,14 +64,17 @@ func _run() -> void:
 	for tick in range(24):
 		await physics_frame
 	var grass_system := root.get_node("SimpleGrass")
-	var grass := _prototype.get_node("InteractiveMeadow/CreekGrass") as MultiMeshInstance3D
-	var grass_material := grass.material_override as ShaderMaterial
+	var meadow := _prototype.get_node("InteractiveMeadow")
+	var grass_batches: Array[MultiMeshInstance3D] = meadow.grass_batches_near(spawn, 9.0)
 	var proxy := _runner.get_node_or_null("GrassInteractionProxy") as MeshInstance3D
-	var grass_ready: bool = grass.multimesh.instance_count > 0 \
-		and grass_material.shader.resource_path.ends_with("/creek_grass_tinted.gdshader") \
+	var grass_ready: bool = not grass_batches.is_empty() \
 		and grass_system.is_interactive() == active \
-		and grass_material.get_shader_parameter("interactive_mode") == active \
 		and (proxy != null and proxy.visible and proxy.layers == 65536) == active
+	for grass in grass_batches:
+		var material := grass.material_override as ShaderMaterial
+		grass_ready = grass_ready and grass.multimesh.instance_count > 0 \
+			and material.shader.resource_path.ends_with("/creek_grass_tinted.gdshader") \
+			and material.get_shader_parameter("interactive_mode") == active
 	if not grass_ready:
 		_fail("The grass geometry, tint, or interactive render pass is absent.")
 		return
@@ -85,7 +88,7 @@ func _run() -> void:
 	if not breeze_ok:
 		_fail("The original wind must be active in both modes.")
 		return
-	print("SETUP response=", active, " breeze=", breeze_ok, " grass=", grass.multimesh.instance_count,
+	print("SETUP response=", active, " breeze=", breeze_ok, " grass=", meadow.grass_positions.size(),
 		" grass_interactive=", grass_system.is_interactive(), " size=", root.size,
 		" scale=", root.scaling_3d_scale, " vsync=", DisplayServer.window_get_vsync_mode(),
 		" cap=", Engine.max_fps, " spawn=", _runner.global_position, " camera=", root.get_camera_3d() == camera)

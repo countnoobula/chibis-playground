@@ -4,6 +4,7 @@ const MOSS_SHADER := preload("res://levels/first_steps/shaders/creek_cushion_res
 const GRASS_INTERACTION_LAYER := 17
 const GRASS_ENTER_RADIUS := 9.0
 const GRASS_EXIT_RADIUS := 11.0
+const FLOWER_RESPONSE_RADIUS := 1.5
 
 class PlantSpring:
 	var mesh: MeshInstance3D
@@ -42,22 +43,20 @@ var _cushion: MeshInstance3D
 var _moss_material: ShaderMaterial
 var _moss_bounds: AABB
 var _cushion_velocity := Vector3.ZERO
-var _grass: MultiMeshInstance3D
 var _grass_system: Node
 var _grass_proxy: MeshInstance3D
-var _grass_center: Vector2
 var _grass_active := false
 var _render_grass_interaction := false
 var _local_plants_active := false
-var _meadow_flowers: Array[PlantSpring] = []
+var _meadow_flowers: Dictionary[int, PlantSpring] = {}
+
+@onready var _meadow := $InteractiveMeadow
 
 
 func _ready() -> void:
 	response_enabled = not OS.get_cmdline_user_args().has("--vegetation-response=off")
 	process_priority = -1
 	_setup_grass()
-	$InteractiveMeadow.flowers_changed.connect(_sync_meadow_flowers)
-	_sync_meadow_flowers()
 	var bloom := $Bellflower as Node3D
 	bloom.global_position.y = terrain.data.get_height(bloom.global_position)
 	flower.mesh = _mesh_in(bloom)
@@ -80,10 +79,7 @@ func _ready() -> void:
 
 
 func _setup_grass() -> void:
-	var meadow := $InteractiveMeadow
-	_grass = meadow.grass
 	_grass_system = get_tree().root.get_node("SimpleGrass")
-	_grass_center = meadow.paint_bounds.get_center()
 	_grass_system.set_process(true)
 	_render_grass_interaction = response_enabled and DisplayServer.get_name() != "headless"
 	if not _render_grass_interaction:
@@ -107,13 +103,11 @@ func _process(_delta: float) -> void:
 		return
 	var player := runner.get_global_transform_interpolated().origin
 	var active_radius := GRASS_EXIT_RADIUS if _grass_active else GRASS_ENTER_RADIUS
-	var near_grass := _distance_squared_to_patch(player) < active_radius * active_radius
-	near_grass = near_grass and _grass.multimesh.instance_count > 0
+	var near_grass: bool = _meadow.update_grass_interaction(player, active_radius)
 	if near_grass:
 		_grass_system.set_player_position(player)
 	if near_grass != _grass_active:
 		_grass_active = near_grass
-		_grass.set("interactive", near_grass)
 		_grass_proxy.visible = near_grass
 		_grass_system.set_interactive(near_grass)
 
@@ -124,15 +118,26 @@ func _exit_tree() -> void:
 		_grass_system.set_process(false)
 
 
-func _sync_meadow_flowers() -> void:
-	_meadow_flowers.clear()
-	for mesh: MeshInstance3D in $InteractiveMeadow.flower_meshes:
-		var plant := PlantSpring.new()
-		plant.mesh = mesh
-		plant.reach = 0.50
-		plant.strength = 0.17
-		mesh.extra_cull_margin = maxf(mesh.extra_cull_margin, 0.22)
-		_meadow_flowers.append(plant)
+func _tick_meadow_flowers(player: Vector3, dry: bool, delta: float) -> void:
+	var nearby: Array[MeshInstance3D] = _meadow.flowers_near(player, FLOWER_RESPONSE_RADIUS)
+	for id in _meadow_flowers.keys():
+		var plant := _meadow_flowers[id]
+		if not is_instance_valid(plant.mesh) or not nearby.has(plant.mesh):
+			if is_instance_valid(plant.mesh) and plant.mesh.is_inside_tree():
+				plant.reset()
+			_meadow_flowers.erase(id)
+	for mesh in nearby:
+		var id := mesh.get_instance_id()
+		var plant: PlantSpring = _meadow_flowers.get(id)
+		if plant == null:
+			plant = PlantSpring.new()
+			plant.mesh = mesh
+			plant.reach = 0.50
+			plant.strength = 0.17
+			_meadow_flowers[id] = plant
+		var height := player.y - mesh.global_position.y
+		var weight := 1.0 - smoothstep(0.3, 0.8, absf(height)) if dry else 0.0
+		plant.tick(player, weight, delta)
 
 
 func _mesh_in(prop: Node3D) -> MeshInstance3D:
@@ -164,28 +169,24 @@ func _setup_moss() -> void:
 
 func _physics_process(delta: float) -> void:
 	var player := runner.global_position
-	if _distance_squared_to_patch(player) > GRASS_EXIT_RADIUS * GRASS_EXIT_RADIUS:
+	var dry := runner.get_active_water() == null
+	_tick_meadow_flowers(player, dry, delta)
+	if player.distance_squared_to(_cushion.global_position) > GRASS_EXIT_RADIUS * GRASS_EXIT_RADIUS:
 		if _local_plants_active:
 			_local_plants_active = false
 			flower.reset()
 			shrub.reset()
-			for plant in _meadow_flowers:
-				plant.reset()
 			cushion_pose = Vector3.ZERO
 			_cushion_velocity = Vector3.ZERO
 			sole_contacts = [Vector3.ZERO, Vector3.ZERO]
 			_upload_moss_pose()
 		return
 	_local_plants_active = true
-	var dry := runner.get_active_water() == null
 	var grounded := dry and runner.is_on_floor() and runner.current_state == "Locomotion"
 	var flower_height := player.y - flower.mesh.global_position.y
 	var shrub_height := player.y - shrub.mesh.global_position.y
 	flower.tick(player, 1.0 - smoothstep(0.3, 0.8, absf(flower_height)) if dry else 0.0, delta)
 	shrub.tick(player, 1.0 - smoothstep(0.3, 0.8, absf(shrub_height)) if dry else 0.0, delta)
-	for plant in _meadow_flowers:
-		var height := player.y - plant.mesh.global_position.y
-		plant.tick(player, 1.0 - smoothstep(0.3, 0.8, absf(height)) if dry else 0.0, delta)
 	_update_contact(0, grounded, delta)
 	_update_contact(1, grounded, delta)
 	var body := _cushion.to_local(player)
@@ -225,7 +226,3 @@ func _radius_at(local_position: Vector3) -> float:
 	var center := _moss_bounds.get_center()
 	var half := _moss_bounds.size * 0.5
 	return Vector2((local_position.x - center.x) / half.x, (local_position.z - center.z) / half.z).length()
-
-
-func _distance_squared_to_patch(player: Vector3) -> float:
-	return Vector2(player.x, player.z).distance_squared_to(_grass_center)
