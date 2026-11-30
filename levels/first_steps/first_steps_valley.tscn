@@ -1,47 +1,42 @@
-[gd_scene load_steps=60 format=3]
+[gd_scene format=3 uid="uid://d2x1ljuxx47jx"]
 
-[ext_resource type="Script" path="res://levels/first_steps/environment/scripts/root_bark_relief.gd" id="36_gate_bark_relief"]
-[ext_resource type="Script" path="res://levels/first_steps/scripts/first_steps_valley_controller.gd" id="1_controller"]
+[ext_resource type="Script" uid="uid://7odcc42ihtfd" path="res://levels/first_steps/scripts/first_steps_valley_controller.gd" id="1_controller"]
 [ext_resource type="PackedScene" path="res://levels/first_steps/terrain/creek_terrain.tscn" id="2_terrain"]
 [ext_resource type="Script" path="res://levels/first_steps/environment/scripts/creek_vegetation.gd" id="creek_vegetation"]
 [ext_resource type="Script" path="res://levels/first_steps/terrain/interactive_meadow.gd" id="interactive_meadow"]
+[ext_resource type="Shader" uid="uid://cgg61fsdlfvee" path="res://levels/first_steps/terrain/materials/shaders/creek_displacement_buffer.gdshader" id="3_p7nqs"]
 [ext_resource type="PackedScene" path="res://features/runner/chibi_runner.tscn" id="3_runner"]
-[ext_resource type="PackedScene" path="res://assets/environment/woodland/valley_root/moss_root_arch.glb" id="4_root_arch"]
-[ext_resource type="PackedScene" path="res://assets/environment/woodland/valley_cliffs/moss_creek_boulder.glb" id="9_creek_boulder"]
-[ext_resource type="PackedScene" path="res://assets/environment/woodland/valley_cliffs/creek_boulder_low_wedge.glb" id="10_low_wedge"]
-[ext_resource type="PackedScene" path="res://assets/environment/woodland/valley_cliffs/creek_boulder_stepped_flank.glb" id="11_stepped_flank"]
-[ext_resource type="PackedScene" path="res://assets/environment/woodland/valley_flora/crossing_arching_bellflowers.glb" id="12_arching_bellflowers"]
-[ext_resource type="PackedScene" path="res://assets/environment/woodland/valley_flora/mixed_bellflower_cluster.glb" id="13_mixed_bellflowers"]
-[ext_resource type="PackedScene" path="res://assets/environment/woodland/valley_flora/valley_bellflowers.glb" id="14_bellflowers"]
-[ext_resource type="PackedScene" path="res://assets/environment/woodland/valley_flora/valley_leaf_shrub.glb" id="15_leaf_shrub"]
-[ext_resource type="PackedScene" path="res://assets/environment/woodland/valley_flora/valley_strawberry.glb" id="16_strawberry"]
-[ext_resource type="PackedScene" path="res://assets/environment/woodland/valley_understory/birch_trail_plush_moss.glb" id="17_plush_moss"]
-[ext_resource type="PackedScene" path="res://assets/environment/woodland/valley_understory/moss_pillow.glb" id="18_moss_pillow"]
-[ext_resource type="PackedScene" path="res://assets/environment/woodland/valley_understory/painted_mixed_blooms.glb" id="19_painted_blooms"]
-[ext_resource type="PackedScene" path="res://assets/environment/woodland/valley_understory/painted_pebbles.glb" id="20_painted_pebbles"]
-[ext_resource type="PackedScene" path="res://assets/environment/woodland/valley_understory/painted_clover.glb" id="24_painted_clover"]
-[ext_resource type="PackedScene" path="res://assets/environment/woodland/valley_understory/painted_shrub.glb" id="25_painted_shrub"]
-[ext_resource type="PackedScene" path="res://assets/environment/woodland/valley_understory/crossing_rounded_blossoms.glb" id="26_rounded_blossoms"]
-[ext_resource type="PackedScene" uid="uid://hawdtiuek1b4" path="res://assets/environment/woodland/mound_variants/trail_cushion.glb" id="mound_trail_cushion"]
-[ext_resource type="PackedScene" uid="uid://opacde6pig3x" path="res://assets/environment/woodland/mound_variants/olive_cushion.glb" id="mound_olive_cushion"]
-[ext_resource type="PackedScene" uid="uid://w25cs5ytwrv1" path="res://assets/environment/woodland/mound_variants/creek_bank_mat.glb" id="mound_creek_bank_mat"]
+[ext_resource type="PackedScene" uid="uid://bi0mmvm1dbdmu" path="res://assets/environment/woodland/valley_root/moss_root_arch.glb" id="4_root_arch"]
+[ext_resource type="PackedScene" uid="uid://dd7nxawgjobiv" path="res://assets/environment/woodland/valley_flora/crossing_arching_bellflowers.glb" id="12_arching_bellflowers"]
+[ext_resource type="PackedScene" uid="uid://cccu0v806qwdl" path="res://assets/environment/woodland/valley_flora/mixed_bellflower_cluster.glb" id="13_mixed_bellflowers"]
+[ext_resource type="PackedScene" uid="uid://sv56xsyrpos" path="res://assets/environment/woodland/valley_flora/valley_bellflowers.glb" id="14_bellflowers"]
+[ext_resource type="PackedScene" uid="uid://c0hfh4tf4be86" path="res://assets/environment/woodland/valley_flora/valley_leaf_shrub.glb" id="15_leaf_shrub"]
+[ext_resource type="PackedScene" uid="uid://b735dghdhqa7r" path="res://assets/environment/woodland/valley_flora/valley_strawberry.glb" id="16_strawberry"]
+[ext_resource type="PackedScene" uid="uid://cc6cml05quoy4" path="res://assets/environment/woodland/valley_understory/birch_trail_plush_moss.glb" id="17_plush_moss"]
+[ext_resource type="PackedScene" uid="uid://dajs17n2h1q0i" path="res://assets/environment/woodland/valley_understory/painted_mixed_blooms.glb" id="19_painted_blooms"]
+[ext_resource type="PackedScene" uid="uid://cgq0husutax6h" path="res://assets/environment/woodland/valley_understory/painted_pebbles.glb" id="20_painted_pebbles"]
+[ext_resource type="PackedScene" uid="uid://d1xog2t41sly7" path="res://assets/environment/woodland/valley_understory/painted_clover.glb" id="24_painted_clover"]
+[ext_resource type="PackedScene" uid="uid://bgshtsyw3vvnu" path="res://assets/environment/woodland/valley_understory/painted_shrub.glb" id="25_painted_shrub"]
+[ext_resource type="PackedScene" uid="uid://c7qva6ojxdm2a" path="res://assets/environment/woodland/valley_understory/crossing_rounded_blossoms.glb" id="26_rounded_blossoms"]
 [ext_resource type="PackedScene" path="res://features/water/water_body_3d.tscn" id="28_water_body"]
 [ext_resource type="Resource" path="res://levels/first_steps/terrain/first_steps_river_profile.tres" id="river_effects_profile"]
 [ext_resource type="Script" path="res://features/water/river/river_foam_marker_3d.gd" id="river_foam_marker"]
-[ext_resource type="Script" uid="uid://5whsjyvhmga2" path="res://features/water/river/river_placement_3d.gd" id="river_placement"]
-[ext_resource type="Script" uid="uid://bywhyop6s7thq" path="res://features/water/river/river_section_3d.gd" id="river_section"]
 [ext_resource type="PackedScene" path="res://levels/first_steps/course/dry_crossing.tscn" id="29_dry_crossing"]
 [ext_resource type="PackedScene" path="res://levels/first_steps/environment/ambient_breeze.tscn" id="30_ambient_breeze"]
 [ext_resource type="PackedScene" path="res://levels/first_steps/course/root_ledges.tscn" id="31_root_ledges"]
 [ext_resource type="PackedScene" path="res://levels/first_steps/course/canopy_gap.tscn" id="32_canopy_gap"]
 [ext_resource type="PackedScene" path="res://levels/first_steps/course/wind_overlook.tscn" id="33_wind_overlook"]
-
+[ext_resource type="Script" uid="uid://dson007yhll0v" path="res://levels/first_steps/environment/scripts/root_bark_relief.gd" id="36_gate_bark_relief"]
 [ext_resource type="PackedScene" uid="uid://mgwgd511ppvh" path="res://assets/environment/woodland/boulder_variants/bank_boulder.glb" id="boulder_bank_boulder"]
-[ext_resource type="ConcavePolygonShape3D" path="res://assets/environment/woodland/boulder_variants/collision/bank_boulder_collision.tres" id="collision_bank_boulder"]
-[ext_resource type="PackedScene" uid="uid://b3qleuhl6uwqj" path="res://assets/environment/woodland/boulder_variants/olive_cushion.glb" id="boulder_olive_cushion"]
-[ext_resource type="ConcavePolygonShape3D" path="res://assets/environment/woodland/boulder_variants/collision/olive_cushion_collision.tres" id="collision_olive_cushion"]
 [ext_resource type="PackedScene" uid="uid://bpu75s7h4cigq" path="res://assets/environment/woodland/boulder_variants/creek_skimmer.glb" id="boulder_creek_skimmer"]
-
+[ext_resource type="PackedScene" uid="uid://b3qleuhl6uwqj" path="res://assets/environment/woodland/boulder_variants/olive_cushion.glb" id="boulder_olive_cushion"]
+[ext_resource type="Shape3D" path="res://assets/environment/woodland/boulder_variants/collision/bank_boulder_collision.tres" id="collision_bank_boulder"]
+[ext_resource type="Shape3D" path="res://assets/environment/woodland/boulder_variants/collision/olive_cushion_collision.tres" id="collision_olive_cushion"]
+[ext_resource type="PackedScene" uid="uid://w25cs5ytwrv1" path="res://assets/environment/woodland/mound_variants/creek_bank_mat.glb" id="mound_creek_bank_mat"]
+[ext_resource type="PackedScene" uid="uid://opacde6pig3x" path="res://assets/environment/woodland/mound_variants/olive_cushion.glb" id="mound_olive_cushion"]
+[ext_resource type="PackedScene" uid="uid://hawdtiuek1b4" path="res://assets/environment/woodland/mound_variants/trail_cushion.glb" id="mound_trail_cushion"]
+[ext_resource type="Script" uid="uid://5whsjyvhmga2" path="res://features/water/river/river_placement_3d.gd" id="river_placement"]
+[ext_resource type="Script" uid="uid://bywhyop6s7thq" path="res://features/water/river/river_section_3d.gd" id="river_section"]
 [ext_resource type="PackedScene" uid="uid://ci0gsvxu4hd6j" path="res://assets/environment/woodland/valley_trees/approved/berry_rowan.glb" id="tree_berry_rowan"]
 [ext_resource type="PackedScene" uid="uid://g6fwnjmc8tt8" path="res://assets/environment/woodland/valley_trees/approved/broad_elder.glb" id="tree_broad_elder"]
 [ext_resource type="PackedScene" uid="uid://dpqpr3jlgdqie" path="res://assets/environment/woodland/valley_trees/approved/forked_birch.glb" id="tree_forked_birch"]
@@ -78,18 +73,6 @@ fog_sky_affect = 0.0
 fog_depth_begin = 26.0
 fog_depth_end = 92.0
 
-[sub_resource type="SphereShape3D" id="SphereShape3D_bank_rock"]
-radius = 0.68
-
-[sub_resource type="SphereShape3D" id="SphereShape3D_small_rock"]
-radius = 0.53
-
-[sub_resource type="SphereShape3D" id="SphereShape3D_pool_rock"]
-radius = 1.0
-
-[sub_resource type="SphereShape3D" id="SphereShape3D_exit_rock"]
-radius = 0.6
-
 [sub_resource type="CylinderShape3D" id="CylinderShape3D_tree_forked_birch"]
 height = 2.6
 radius = 0.82
@@ -114,24 +97,28 @@ radius = 0.52
 height = 3.0
 radius = 0.55
 
-[node name="FirstStepsValley" type="Node3D"]
+[node name="FirstStepsValley" type="Node3D" unique_id=1413662773]
 script = ExtResource("1_controller")
-fall_limit_y = -24.0
 
-[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+[node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=907068104]
 environment = SubResource("Environment_summer")
 
-[node name="Sun" type="DirectionalLight3D" parent="."]
-rotation = Vector3(-0.7853982, 0.61086524, 0)
+[node name="Sun" type="DirectionalLight3D" parent="." unique_id=820664339]
+transform = Transform3D(0.81915206, -0.4055798, 0.4055798, 0, 0.70710677, 0.70710677, -0.57357645, -0.579228, 0.579228, 0, 0, 0)
 light_color = Color(1, 0.85882354, 0.6901961, 1)
 light_energy = 1.05
 shadow_enabled = true
 shadow_blur = 1.8
 directional_shadow_max_distance = 82.0
 
-[node name="CreekTerrain" parent="." instance=ExtResource("2_terrain")]
+[node name="CreekTerrain" parent="." unique_id=1823273876 instance=ExtResource("2_terrain")]
+displacement_scale = 0.42
+buffer_shader_override_enabled = true
+buffer_shader_override = ExtResource("3_p7nqs")
+top_level = true
+metadata/_edit_lock_ = true
 
-[node name="CreekWater" parent="." instance=ExtResource("28_water_body")]
+[node name="CreekWater" parent="." unique_id=2136212329 instance=ExtResource("28_water_body")]
 position = Vector3(-8, 1.1, -18)
 outline = PackedVector2Array()
 max_depth = 3.8
@@ -376,22 +363,87 @@ left_width = 1.4
 right_width = 1.3
 speed = 0.25
 
-[node name="DryCrossing" parent="." instance=ExtResource("29_dry_crossing")]
+[node name="DryCrossing" parent="." unique_id=1181175250 instance=ExtResource("29_dry_crossing")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0011396408, -0.0073485374, 0.007496357)
 
-[node name="SafeSpawn" type="Marker3D" parent="."]
-position = Vector3(0, 5.08, 34)
+[node name="SectionStart" parent="DryCrossing" index="0"]
+transform = Transform3D(7.54979e-08, 0, -1, 0, 1, 0, 1, 0, 7.54979e-08, -22.5, 2.55, -16)
 
-[node name="ChibiRunner" parent="." instance=ExtResource("3_runner")]
-position = Vector3(0, 5.08, 34)
+[node name="DeveloperStart" parent="DryCrossing" index="1"]
+transform = Transform3D(7.54979e-08, 0, -1, 0, 1, 0, 1, 0, 7.54979e-08, -22.5, 2.55, -16)
 
-[node name="Dressing" type="Node3D" parent="."]
+[node name="CheckpointArea" parent="DryCrossing" index="2"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -22.5, 2.55, -16)
 
-[node name="Trailhead" type="Node3D" parent="Dressing"]
+[node name="Spawn" parent="DryCrossing/CheckpointArea" index="1"]
+transform = Transform3D(7.54979e-08, 0, -1, 0, 1, 0, 1, 0, 7.54979e-08, 0, 0, 0)
 
-[node name="NaturalGate" parent="Dressing/Trailhead" instance=ExtResource("4_root_arch")]
-position = Vector3(-3.5, 3.5, 25.5)
-rotation = Vector3(0, -0.12, 0.04)
-scale = Vector3(0.85, 0.85, 0.85)
+[node name="VaultRoot" parent="DryCrossing" index="3"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -19.3, 1.5, -16)
+
+[node name="CollisionShape3D" parent="DryCrossing/VaultRoot" index="0"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.48, 0)
+
+[node name="RootWalkShell" parent="DryCrossing/VaultRoot" index="1"]
+transform = Transform3D(1.509958e-08, 0, 0.2, 0, 0.2, 0, -0.2, 0, 1.509958e-08, 0, 0.15, 0)
+
+[node name="VaultFooting" parent="DryCrossing" index="4"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -17.79, 1.55, -16)
+
+[node name="LandingCrown" parent="DryCrossing/VaultFooting" index="1"]
+transform = Transform3D(1.77, 0, 0, 0, 0.78, 0, 0, 0, 1.82, -0.13, -0.334, 0)
+
+[node name="LandingSupportWest" parent="DryCrossing/VaultFooting" index="2"]
+transform = Transform3D(0.52215236, 0, 0.7049942, 0, 0.84, 0, -0.65799457, 0, 0.55944896, -0.76, -0.84, 0)
+
+[node name="LandingSupportEast" parent="DryCrossing/VaultFooting" index="3"]
+transform = Transform3D(0.7648422, 0, -0.6828707, 0, 1.15, 0, 0.64421767, 0, 0.8107327, 0.76, -0.84, 0.06)
+
+[node name="BoulderHopA" parent="DryCrossing" index="5"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -13.65, 0.468, -16)
+
+[node name="CollisionShape3D" parent="DryCrossing/BoulderHopA" index="0"]
+transform = Transform3D(2.6420965, 0, 1.3755041, 0, 2.9787054, 0, -1.3755041, 0, 2.6420965, 0, 0.0839, 0)
+
+[node name="Rock" parent="DryCrossing/BoulderHopA" index="1"]
+transform = Transform3D(2.6420965, 0, 1.3755041, 0, 2.9787054, 0, -1.3755041, 0, 2.6420965, 0, 0.0839, 0)
+
+[node name="Landing" parent="DryCrossing/BoulderHopA" index="2"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.926, 0)
+
+[node name="BoulderHopB" parent="DryCrossing" index="6"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -9.25, -0.747, -16)
+
+[node name="CollisionShape3D" parent="DryCrossing/BoulderHopB" index="0"]
+transform = Transform3D(3.4045496, 0, -0.65476245, 0, 3.46694, 0, 0.65476245, 0, 3.4045496, 0, -0.2409, 0.74)
+
+[node name="Rock" parent="DryCrossing/BoulderHopB" index="1"]
+transform = Transform3D(3.4045496, 0, -0.65476245, 0, 3.46694, 0, 0.65476245, 0, 3.4045496, 0, -0.2409, 0.74)
+
+[node name="Landing" parent="DryCrossing/BoulderHopB" index="2"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.944, 0)
+
+[node name="BalanceLog" parent="DryCrossing" index="7"]
+transform = Transform3D(7.54979e-08, 0, 1, 0, 1, 0, -1, 0, 7.54979e-08, 0.5, 1.4, -16)
+
+[node name="LogDressing" parent="DryCrossing/BalanceLog" index="0"]
+transform = Transform3D(1, 0, 0, 0, 7.54979e-08, -1, 0, 1, 7.54979e-08, 0, 0, -4)
+
+[node name="DryExit" parent="DryCrossing" index="8"]
+transform = Transform3D(7.54979e-08, 0, -1, 0, 1, 0, 1, 0, 7.54979e-08, 2, 1.85, -16)
+
+[node name="SafeSpawn" type="Marker3D" parent="." unique_id=602560458]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 5.08, 34)
+
+[node name="ChibiRunner" parent="." unique_id=1983744571 instance=ExtResource("3_runner")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 5.08, 34)
+
+[node name="Dressing" type="Node3D" parent="." unique_id=1123616748]
+
+[node name="Trailhead" type="Node3D" parent="Dressing" unique_id=1636861877]
+
+[node name="NaturalGate" parent="Dressing/Trailhead" unique_id=1975156606 instance=ExtResource("4_root_arch")]
+transform = Transform3D(0.84321237, -0.033746492, -0.10175537, 0.033990934, 0.8493201, 0, 0.10167398, -0.00406913, 0.8438874, -3.5, 3.5, 25.5)
 script = ExtResource("36_gate_bark_relief")
 
 [node name="TrailheadWestForkedBirch" type="StaticBody3D" parent="Dressing/Trailhead" unique_id=626743837]
@@ -416,7 +468,64 @@ shape = SubResource("CylinderShape3D_tree_berry_rowan")
 
 [node name="BerryRowan" parent="Dressing/Trailhead/TrailheadEastBerryRowan/Trunk" unique_id=1739310952 instance=ExtResource("tree_berry_rowan")]
 
-[node name="Bend" type="Node3D" parent="Dressing"]
+[node name="TrailStrawberry" parent="Dressing/Trailhead" unique_id=496543898 instance=ExtResource("16_strawberry")]
+transform = Transform3D(0.87202114, 0, -0.22266357, 0, 0.9, 0, 0.22266357, 0, 0.87202114, -7.5, 3.81, 14)
+
+[node name="MossAtTrailhead" parent="Dressing/Trailhead" unique_id=2071420247 instance=ExtResource("mound_trail_cushion")]
+transform = Transform3D(0.280826, 0, 0.153416, 0, 0.32, 0, -0.153416, 0, 0.280826, 7.2, 2.806995, 19)
+
+[node name="TrailFlowersWest" parent="Dressing/Trailhead" unique_id=842813631 instance=ExtResource("19_painted_blooms")]
+transform = Transform3D(0.28988618, 0, 0.7456313, 0, 0.8, 0, -0.7456313, 0, 0.28988618, -12, 3.35, 8)
+
+[node name="TrailFlowersEast" parent="Dressing/Trailhead" unique_id=1442545575 instance=ExtResource("19_painted_blooms")]
+transform = Transform3D(0.5905295, 0, -0.7441606, 0, 0.95, 0, 0.7441606, 0, 0.5905295, 9.5, 2.85, 11.5)
+
+[node name="TrailheadCoverWest" type="Node3D" parent="Dressing/Trailhead" unique_id=1506544749]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7, 3.15, 31)
+
+[node name="MossMound" parent="Dressing/Trailhead/TrailheadCoverWest" unique_id=2092590387 instance=ExtResource("mound_trail_cushion")]
+transform = Transform3D(0.649629, 0, 0.200954, 0, 0.68, 0, -0.200954, 0, 0.649629, -0.4, -0.048, 0)
+
+[node name="LeafShrub" parent="Dressing/Trailhead/TrailheadCoverWest" unique_id=1174327095 instance=ExtResource("15_leaf_shrub")]
+transform = Transform3D(0.64376175, 0, -0.44042113, 0, 0.78, 0, 0.44042113, 0, 0.64376175, 1.6, 0.02, -0.2)
+
+[node name="Clover" parent="Dressing/Trailhead/TrailheadCoverWest" unique_id=542509373 instance=ExtResource("24_painted_clover")]
+transform = Transform3D(0.62161, 0, 0.7833269, 0, 1, 0, -0.7833269, 0, 0.62161, -1.5, 0.02, 1.2)
+
+[node name="RoundedBlooms" parent="Dressing/Trailhead/TrailheadCoverWest" unique_id=1029787274 instance=ExtResource("26_rounded_blossoms")]
+transform = Transform3D(0.54431534, 0, -1.069449, 0, 1.2, 0, 1.069449, 0, 0.54431534, 1, 0.03, 1)
+
+[node name="TrailheadCoverEast" type="Node3D" parent="Dressing/Trailhead" unique_id=462584779]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 3.08, 31)
+
+[node name="MossMound" parent="Dressing/Trailhead/TrailheadCoverEast" unique_id=139506153 instance=ExtResource("mound_trail_cushion")]
+transform = Transform3D(0.558277, 0, -0.269679, 0, 0.62, 0, 0.269679, 0, 0.558277, 0.2, -0.108438, -0.1)
+
+[node name="PaintedShrub" parent="Dressing/Trailhead/TrailheadCoverEast" unique_id=394269666 instance=ExtResource("25_painted_shrub")]
+transform = Transform3D(0.62193555, 0, 0.57939297, 0, 0.85, 0, -0.57939297, 0, 0.62193555, -1.5, 0, 0.6)
+
+[node name="Clover" parent="Dressing/Trailhead/TrailheadCoverEast" unique_id=254632920 instance=ExtResource("24_painted_clover")]
+transform = Transform3D(0.78982425, 0, -0.43148297, 0, 0.9, 0, 0.43148297, 0, 0.78982425, 1.4, 0.02, 1.2)
+
+[node name="MixedBlooms" parent="Dressing/Trailhead/TrailheadCoverEast" unique_id=139760790 instance=ExtResource("19_painted_blooms")]
+transform = Transform3D(-0.28297985, 0, 0.61832225, 0, 0.68, 0, -0.61832225, 0, -0.28297985, 1.6, 0, -0.9)
+
+[node name="ApproachCoverWest" type="Node3D" parent="Dressing/Trailhead" unique_id=1024798284]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -14, 2.82, 10)
+
+[node name="PlushMoss" parent="Dressing/Trailhead/ApproachCoverWest" unique_id=1125155930 instance=ExtResource("mound_trail_cushion")]
+transform = Transform3D(0.222946, 0, 0.229554, 0, 0.32, 0, -0.229554, 0, 0.222946, -0.8, -0.078259, 0.3)
+
+[node name="PaintedShrub" parent="Dressing/Trailhead/ApproachCoverWest" unique_id=1040029388 instance=ExtResource("25_painted_shrub")]
+transform = Transform3D(0.48485577, 0, -0.610995, 0, 0.78, 0, 0.610995, 0, 0.48485577, 1.4, 0.03, -0.1)
+
+[node name="Clover" parent="Dressing/Trailhead/ApproachCoverWest" unique_id=919035579 instance=ExtResource("24_painted_clover")]
+transform = Transform3D(0.26749888, 0, 0.9635582, 0, 1, 0, -0.9635582, 0, 0.26749888, -1.7, 0.02, 1.1)
+
+[node name="RoundedBlooms" parent="Dressing/Trailhead/ApproachCoverWest" unique_id=189109653 instance=ExtResource("26_rounded_blossoms")]
+transform = Transform3D(1.0355142, 0, 0.50021034, 0, 1.15, 0, -0.50021034, 0, 1.0355142, 1.2, 0.03, 1.2)
+
+[node name="Bend" type="Node3D" parent="Dressing" unique_id=1869890243]
 
 [node name="BendTreeWest" type="StaticBody3D" parent="Dressing/Bend" unique_id=727963071]
 transform = Transform3D(0.895504, 0, 0.08985, 0, 0.9, 0, -0.08985, 0, 0.895504, -30, 3.5993, -20)
@@ -462,7 +571,199 @@ shape = SubResource("CylinderShape3D_tree_woodland_fir")
 
 [node name="WoodlandFir" parent="Dressing/Bend/BendEastWoodlandFir/Trunk" unique_id=377035054 instance=ExtResource("tree_woodland_fir")]
 
-[node name="BackGrove" type="Node3D" parent="Dressing"]
+[node name="BankRockWest" type="StaticBody3D" parent="Dressing/Bend" unique_id=35090648 groups=["compressible_moss_boulder"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -23.7, 3.1714, -13.8)
+
+[node name="Rock" parent="Dressing/Bend/BankRockWest" unique_id=2124899093 instance=ExtResource("boulder_bank_boulder")]
+transform = Transform3D(0.742802, 0, 0.50817823, 0, 0.9, 0, -0.50817823, 0, 0.742802, 0, 0, 0)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Dressing/Bend/BankRockWest" unique_id=1241180924]
+transform = Transform3D(0.742802, 0, 0.50817823, 0, 0.9, 0, -0.50817823, 0, 0.742802, 0, 0, 0)
+shape = ExtResource("collision_bank_boulder")
+
+[node name="BankRockEast" type="StaticBody3D" parent="Dressing/Bend" unique_id=384133668 groups=["compressible_moss_boulder"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 22, 3.1932, -13.2)
+
+[node name="Rock" parent="Dressing/Bend/BankRockEast" unique_id=714930100 instance=ExtResource("boulder_olive_cushion")]
+transform = Transform3D(-0.6568293, 0, 1.0042785, 0, 1.2, 0, -1.0042785, 0, -0.6568293, 0, 0, 0)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Dressing/Bend/BankRockEast" unique_id=2076307470]
+transform = Transform3D(-0.6568293, 0, 1.0042785, 0, 1.2, 0, -1.0042785, 0, -0.6568293, 0, 0, 0)
+shape = ExtResource("collision_olive_cushion")
+
+[node name="BoulderShelfWest" type="Node3D" parent="Dressing/Bend" unique_id=712457974]
+transform = Transform3D(0.90044713, 0, 0.43496552, 0, 1, 0, -0.43496552, 0, 0.90044713, -28, 3.05, -19)
+
+[node name="WestBankBoulder" parent="Dressing/Bend/BoulderShelfWest" unique_id=160313853 instance=ExtResource("boulder_bank_boulder")]
+transform = Transform3D(2.7362614, 0, 0.14475846, 0, 1.15, 0, -0.2745419, 0, 1.442756, 0, 0, 0)
+
+[node name="WestOliveCushion" parent="Dressing/Bend/BoulderShelfWest" unique_id=422815946 instance=ExtResource("boulder_olive_cushion")]
+transform = Transform3D(0.8525245, 0, -0.52268726, 0, 1, 0, 0.52268726, 0, 0.8525245, -1.25, 0.16, -0.2)
+
+[node name="WestCreekSkimmer" parent="Dressing/Bend/BoulderShelfWest" unique_id=2131582324 instance=ExtResource("boulder_creek_skimmer")]
+transform = Transform3D(1.2740865, 0, 0.2384032, 0, 1, 0, -0.2582701, 0, 1.17608, 0.25, -0.04, 0.58)
+
+[node name="BoulderShelfEast" type="Node3D" parent="Dressing/Bend" unique_id=1168460177]
+transform = Transform3D(0.7648422, 0, -0.64421767, 0, 1, 0, 0.64421767, 0, 0.7648422, 25.2, 3.6, -19)
+
+[node name="EastBankBoulder" parent="Dressing/Bend/BoulderShelfEast" unique_id=1896488427 instance=ExtResource("boulder_bank_boulder")]
+transform = Transform3D(2.4875104, 0, 0.14975013, 0, 1.12, 0, -0.24958356, 0, 1.4925063, 0, 0, 0)
+
+[node name="EastOliveCushion" parent="Dressing/Bend/BoulderShelfEast" unique_id=1725100835 instance=ExtResource("boulder_olive_cushion")]
+transform = Transform3D(0.8525245, 0, 0.52268726, 0, 1, 0, -0.52268726, 0, 0.8525245, -1.05, 0.13, -0.18)
+
+[node name="EastCreekSkimmer" parent="Dressing/Bend/BoulderShelfEast" unique_id=674451079 instance=ExtResource("boulder_creek_skimmer")]
+transform = Transform3D(1.2111405, 0, -0.29688478, 0, 1, 0, 0.30925494, 0, 1.1626949, 0.25, -0.04, 0.5)
+
+[node name="SteppedFlankWest" type="StaticBody3D" parent="Dressing/Bend" unique_id=1032713516 groups=["compressible_moss_boulder"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -24.7, 3.3555, -8)
+
+[node name="Rock" parent="Dressing/Bend/SteppedFlankWest" unique_id=522359847 instance=ExtResource("boulder_bank_boulder")]
+transform = Transform3D(-0.115960084, 0, 0.8924983, 0, 0.9, 0, -0.8924983, 0, -0.115960084, 0, 0, 0)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Dressing/Bend/SteppedFlankWest" unique_id=1719518068]
+transform = Transform3D(-0.115960084, 0, 0.8924983, 0, 0.9, 0, -0.8924983, 0, -0.115960084, 0, 0, 0)
+shape = ExtResource("collision_bank_boulder")
+
+[node name="CreekFloraWest" parent="Dressing/Bend" unique_id=850297346 instance=ExtResource("12_arching_bellflowers")]
+transform = Transform3D(0.6967067, 0, -0.7173561, 0, 1, 0, 0.7173561, 0, 0.6967067, -18.8, 2.45, -9.5)
+
+[node name="CreekFloraEast" parent="Dressing/Bend" unique_id=1169564861 instance=ExtResource("13_mixed_bellflowers")]
+transform = Transform3D(-0.7373938, 0, 0.67546314, 0, 1, 0, -0.67546314, 0, -0.7373938, 18.8, 2.98, -17.8)
+
+[node name="CreekFlowersWest" parent="Dressing/Bend" unique_id=778792594 instance=ExtResource("14_bellflowers")]
+transform = Transform3D(0.7648422, 0, 0.64421767, 0, 1, 0, -0.64421767, 0, 0.7648422, -25, 0.44, -22)
+
+[node name="CreekFlowersEast" parent="Dressing/Bend" unique_id=346049698 instance=ExtResource("14_bellflowers")]
+transform = Transform3D(-0.24992225, 0, -1.0712324, 0, 1.1, 0, 1.0712324, 0, -0.24992225, 22.5, 3.2, -7)
+
+[node name="CreekShrubWest" parent="Dressing/Bend" unique_id=937177267 instance=ExtResource("15_leaf_shrub")]
+transform = Transform3D(0.7829019, 0, 0.3310056, 0, 0.85, 0, -0.3310056, 0, 0.7829019, -22, 2.95, -8)
+
+[node name="CreekShrubEast" parent="Dressing/Bend" unique_id=1883209248 instance=ExtResource("15_leaf_shrub")]
+transform = Transform3D(0.24074899, 0, 0.86720234, 0, 0.9, 0, -0.86720234, 0, 0.24074899, 20, 3.1, -8)
+
+[node name="CreekVegetation" type="Node3D" parent="Dressing/Bend" node_paths=PackedStringArray("runner", "terrain", "leafy_plant")]
+script = ExtResource("creek_vegetation")
+runner = NodePath("../../../ChibiRunner")
+terrain = NodePath("../../../CreekTerrain")
+leafy_plant = NodePath("../CreekShrubWest")
+
+[node name="InteractiveMeadow" type="Node3D" parent="Dressing/Bend/CreekVegetation" node_paths=PackedStringArray("terrain", "authored_clearings")]
+script = ExtResource("interactive_meadow")
+terrain = NodePath("../../../../CreekTerrain")
+authored_clearings = [NodePath("../Bellflower"), NodePath("../TrailCushion")]
+
+[node name="Bellflower" parent="Dressing/Bend/CreekVegetation" instance=ExtResource("14_bellflowers")]
+position = Vector3(-19.55, 2.4, -8.3)
+scale = Vector3(0.83, 0.83, 0.83)
+
+[node name="TrailCushion" parent="Dressing/Bend/CreekVegetation" instance=ExtResource("mound_trail_cushion")]
+position = Vector3(-20.72, 2.49, -8.03)
+
+[node name="WaterRocks" type="Node3D" parent="Dressing/Bend" unique_id=1311353666]
+
+[node name="DivePocketRock" type="StaticBody3D" parent="Dressing/Bend/WaterRocks" unique_id=608337589 groups=["compressible_moss_boulder", "water_caustic_receivers"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -8.5, -0.9295, -19)
+
+[node name="Rock" parent="Dressing/Bend/WaterRocks/DivePocketRock" unique_id=1586810225 instance=ExtResource("boulder_bank_boulder")]
+transform = Transform3D(2, 0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 0)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Dressing/Bend/WaterRocks/DivePocketRock" unique_id=1817906640]
+transform = Transform3D(2, 0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 0)
+shape = ExtResource("collision_bank_boulder")
+
+[node name="ExitBoundaryRock" type="StaticBody3D" parent="Dressing/Bend/WaterRocks" unique_id=2116455594 groups=["compressible_moss_boulder", "water_caustic_receivers"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5, 0.7522, -22.5)
+
+[node name="Rock" parent="Dressing/Bend/WaterRocks/ExitBoundaryRock" unique_id=1167211773 instance=ExtResource("boulder_olive_cushion")]
+transform = Transform3D(1.2, 0, 0, 0, 1.2, 0, 0, 0, 1.2, 0, 0, 0)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Dressing/Bend/WaterRocks/ExitBoundaryRock" unique_id=546491453]
+transform = Transform3D(1.2, 0, 0, 0, 1.2, 0, 0, 0, 1.2, 0, 0, 0)
+shape = ExtResource("collision_olive_cushion")
+
+[node name="FoamFootprint" type="Marker3D" parent="Dressing/Bend/WaterRocks/ExitBoundaryRock"]
+position = Vector3(0.04, 0.3478, -0.02)
+script = ExtResource("river_foam_marker")
+radius = 0.5
+wake_length = 0.0
+strength = 0.75
+
+[node name="StreamBoulder" type="StaticBody3D" parent="Dressing/Bend/WaterRocks" groups=["water_caustic_receivers"]]
+position = Vector3(13, 0.28, -22.8)
+
+[node name="Rock" parent="Dressing/Bend/WaterRocks/StreamBoulder" instance=ExtResource("boulder_bank_boulder")]
+transform = Transform3D(1.15, 0, 0, 0, 1.15, 0, 0, 0, 1.15, 0, 0, 0)
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Dressing/Bend/WaterRocks/StreamBoulder"]
+transform = Transform3D(1.15, 0, 0, 0, 1.15, 0, 0, 0, 1.15, 0, 0, 0)
+shape = ExtResource("collision_bank_boulder")
+
+[node name="FoamFootprint" type="Marker3D" parent="Dressing/Bend/WaterRocks/StreamBoulder"]
+position = Vector3(0.04, 0.577, -0.015)
+script = ExtResource("river_foam_marker")
+radius = 0.55
+wake_length = 2.2
+
+[node name="MossPillowWest" parent="Dressing/Bend" unique_id=1861045705 instance=ExtResource("mound_trail_cushion")]
+transform = Transform3D(0.059488505, 0, -0.3449074, 0, 0.35, 0, 0.3449074, 0, 0.059488505, -15, 2.6247, -4)
+
+[node name="MossPillowEast" parent="Dressing/Bend" unique_id=554340932 instance=ExtResource("mound_trail_cushion")]
+transform = Transform3D(0.30715388, 0, 0.16779894, 0, 0.35, 0, -0.16779894, 0, 0.30715388, 12.4, 2.8736, -2.55)
+
+[node name="ApproachCoverEast" type="Node3D" parent="Dressing/Bend" unique_id=443667755]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12, 2.93, -4)
+
+[node name="MossMound" parent="Dressing/Bend/ApproachCoverEast" unique_id=1482381750 instance=ExtResource("mound_olive_cushion")]
+transform = Transform3D(0.385398, 0, 0.485663, 0, 0.62, 0, -0.485663, 0, 0.385398, 0.7, -0.057074, -0.2)
+
+[node name="LeafShrub" parent="Dressing/Bend/ApproachCoverEast" unique_id=124321084 instance=ExtResource("15_leaf_shrub")]
+transform = Transform3D(0.5434312, 0, 0.5595377, 0, 0.78, 0, -0.5595377, 0, 0.5434312, -1.4, 0.02, 0.2)
+
+[node name="PaintedBlooms" parent="Dressing/Bend/ApproachCoverEast" unique_id=1701078651 instance=ExtResource("19_painted_blooms")]
+transform = Transform3D(0.52253, 0, -0.53801703, 0, 0.75, 0, 0.53801703, 0, 0.52253, 1.4, 0.02, 1)
+
+[node name="Clover" parent="Dressing/Bend/ApproachCoverEast" unique_id=1431819169 instance=ExtResource("24_painted_clover")]
+transform = Transform3D(-0.12884454, 0, 0.9916648, 0, 1, 0, -0.9916648, 0, -0.12884454, -1.5, 0.02, -1)
+
+[node name="BendCoverWest" type="Node3D" parent="Dressing/Bend" unique_id=537550423]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -22, 2.98, -8)
+
+[node name="MossPillow" parent="Dressing/Bend/BendCoverWest" unique_id=1647367046 instance=ExtResource("mound_trail_cushion")]
+transform = Transform3D(0.3430233, 0, -0.069534265, 0, 0.35, 0, 0.069534265, 0, 0.3430233, -0.5, 0.1792, 0.4)
+
+[node name="PaintedShrub" parent="Dressing/Bend/BendCoverWest" unique_id=1519704260 instance=ExtResource("25_painted_shrub")]
+transform = Transform3D(0.70206606, 0, -0.38354045, 0, 0.8, 0, 0.38354045, 0, 0.70206606, -1.6, 0, -0.2)
+
+[node name="Clover" parent="Dressing/Bend/BendCoverWest" unique_id=14049750 instance=ExtResource("24_painted_clover")]
+transform = Transform3D(0.5403023, 0, 0.84147096, 0, 1, 0, -0.84147096, 0, 0.5403023, 1.3, 0.02, 0.9)
+
+[node name="RoundedBlooms" parent="Dressing/Bend/BendCoverWest" unique_id=922296389 instance=ExtResource("26_rounded_blossoms")]
+transform = Transform3D(-0.50484604, 0, 0.8632094, 0, 1, 0, -0.8632094, 0, -0.50484604, 0.6, 0.02, -1.2)
+
+[node name="BendCoverEast" type="Node3D" parent="Dressing/Bend" unique_id=1844949502]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 20, 3.15, -8)
+
+[node name="MossMound" parent="Dressing/Bend/BendCoverEast" unique_id=587121287 instance=ExtResource("mound_olive_cushion")]
+transform = Transform3D(0.577735, 0, -0.39525, 0, 0.7, 0, 0.39525, 0, 0.577735, 0.4, -0.063126, -0.1)
+
+[node name="PaintedShrub" parent="Dressing/Bend/BendCoverEast" unique_id=121365702 instance=ExtResource("25_painted_shrub")]
+transform = Transform3D(0.71961766, 0, 0.39312896, 0, 0.82, 0, -0.39312896, 0, 0.71961766, -1.5, 0.02, 0.6)
+
+[node name="Clover" parent="Dressing/Bend/BendCoverEast" unique_id=41561352 instance=ExtResource("24_painted_clover")]
+transform = Transform3D(0.26749888, 0, -0.9635582, 0, 1, 0, 0.9635582, 0, 0.26749888, 1.2, 0.02, 1)
+
+[node name="MixedBlooms" parent="Dressing/Bend/BendCoverEast" unique_id=5685612 instance=ExtResource("19_painted_blooms")]
+transform = Transform3D(-0.5998221, 0, 0.360851, 0, 0.7, 0, -0.360851, 0, -0.5998221, 1.5, 0.02, -1)
+
+[node name="PebblesWest" parent="Dressing/Bend" unique_id=960895964 instance=ExtResource("20_painted_pebbles")]
+transform = Transform3D(0.6967067, 0, 0.7173561, 0, 1, 0, -0.7173561, 0, 0.6967067, -20.8, 1.62, -16.3)
+
+[node name="PebblesEast" parent="Dressing/Bend" unique_id=1689618940 instance=ExtResource("20_painted_pebbles")]
+transform = Transform3D(0.5403023, 0, -0.84147096, 0, 1, 0, 0.84147096, 0, 0.5403023, 20.1, 3.03, -20.5)
+
+[node name="BackGrove" type="Node3D" parent="Dressing" unique_id=1797947542]
 
 [node name="GroveWestTallBroadElder" type="Node3D" parent="Dressing/BackGrove" unique_id=735940800]
 transform = Transform3D(1.078073, 0, -0.218536, 0, 1.1, 0, 0.218536, 0, 1.078073, -50, 5.9157, -40)
@@ -506,405 +807,91 @@ transform = Transform3D(0.803084, 0, -0.676429, 0, 1.05, 0, 0.676429, 0, 0.80308
 
 [node name="TieredHazel" parent="Dressing/BackGrove/GroveEastTieredHazel/Trunk" unique_id=1366228073 instance=ExtResource("tree_tiered_hazel")]
 
-[node name="BackBankCover" type="Node3D" parent="Dressing"]
+[node name="BackBankCover" type="Node3D" parent="Dressing" unique_id=37414015]
 
-[node name="ShoreClumpWest" type="Node3D" parent="Dressing/BackBankCover"]
-position = Vector3(-36, 2.22, -31)
+[node name="ShoreClumpWest" type="Node3D" parent="Dressing/BackBankCover" unique_id=1302490745]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -36, 2.22, -31)
 
-[node name="MossMound" parent="Dressing/BackBankCover/ShoreClumpWest" instance=ExtResource("mound_creek_bank_mat")]
+[node name="MossMound" parent="Dressing/BackBankCover/ShoreClumpWest" unique_id=1803996040 instance=ExtResource("mound_creek_bank_mat")]
 transform = Transform3D(0.443608, 0, 0.373646, 0, 0.58, 0, -0.373646, 0, 0.443608, -0.5, 0.515726, 0)
 
-[node name="PaintedShrub" parent="Dressing/BackBankCover/ShoreClumpWest" instance=ExtResource("25_painted_shrub")]
-position = Vector3(1.2, 0.02, -0.2)
-rotation = Vector3(0, -0.6, 0)
-scale = Vector3(0.75, 0.75, 0.75)
+[node name="PaintedShrub" parent="Dressing/BackBankCover/ShoreClumpWest" unique_id=1263734646 instance=ExtResource("25_painted_shrub")]
+transform = Transform3D(0.61900175, 0, -0.42348188, 0, 0.75, 0, 0.42348188, 0, 0.61900175, 1.2, 0.02, -0.2)
 
-[node name="Clover" parent="Dressing/BackBankCover/ShoreClumpWest" instance=ExtResource("24_painted_clover")]
-position = Vector3(-1.5, 0.02, 0.8)
-rotation = Vector3(0, 1.1, 0)
+[node name="Clover" parent="Dressing/BackBankCover/ShoreClumpWest" unique_id=1952103524 instance=ExtResource("24_painted_clover")]
+transform = Transform3D(0.4535961, 0, 0.8912074, 0, 1, 0, -0.8912074, 0, 0.4535961, -1.5, 0.02, 0.8)
 
-[node name="RoundedBlooms" parent="Dressing/BackBankCover/ShoreClumpWest" instance=ExtResource("26_rounded_blossoms")]
-position = Vector3(0.9, 0.02, 1.0)
-rotation = Vector3(0, -1.8, 0)
-scale = Vector3(1.15, 1.15, 1.15)
+[node name="RoundedBlooms" parent="Dressing/BackBankCover/ShoreClumpWest" unique_id=1576603899 instance=ExtResource("26_rounded_blossoms")]
+transform = Transform3D(-0.26128235, 0, -1.1199248, 0, 1.15, 0, 1.1199248, 0, -0.26128235, 0.9, 0.02, 1)
 
-[node name="ShoreClumpMidWest" type="Node3D" parent="Dressing/BackBankCover"]
-position = Vector3(-20, 3.17, -30)
+[node name="ShoreClumpMidWest" type="Node3D" parent="Dressing/BackBankCover" unique_id=3231119]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -20, 3.17, -30)
 
-[node name="PlushMoss" parent="Dressing/BackBankCover/ShoreClumpMidWest" instance=ExtResource("17_plush_moss")]
-position = Vector3(-0.8, 0.02, 0.2)
-rotation = Vector3(0, 0.3, 0)
-scale = Vector3(1.15, 1.15, 1.15)
+[node name="PlushMoss" parent="Dressing/BackBankCover/ShoreClumpMidWest" unique_id=1009194141 instance=ExtResource("17_plush_moss")]
+transform = Transform3D(1.098637, 0, 0.33984825, 0, 1.15, 0, -0.33984825, 0, 1.098637, -0.8, 0.02, 0.2)
 
-[node name="LeafShrub" parent="Dressing/BackBankCover/ShoreClumpMidWest" instance=ExtResource("15_leaf_shrub")]
-position = Vector3(1.3, 0.03, -0.2)
-rotation = Vector3(0, 0.7, 0)
-scale = Vector3(0.8, 0.8, 0.8)
+[node name="LeafShrub" parent="Dressing/BackBankCover/ShoreClumpMidWest" unique_id=1518244463 instance=ExtResource("15_leaf_shrub")]
+transform = Transform3D(0.6118738, 0, 0.5153741, 0, 0.8, 0, -0.5153741, 0, 0.6118738, 1.3, 0.03, -0.2)
 
-[node name="Clover" parent="Dressing/BackBankCover/ShoreClumpMidWest" instance=ExtResource("24_painted_clover")]
-position = Vector3(-1.4, 0.03, 1.0)
-rotation = Vector3(0, -0.8, 0)
+[node name="Clover" parent="Dressing/BackBankCover/ShoreClumpMidWest" unique_id=144889053 instance=ExtResource("24_painted_clover")]
+transform = Transform3D(0.6967067, 0, -0.7173561, 0, 1, 0, 0.7173561, 0, 0.6967067, -1.4, 0.03, 1)
 
-[node name="MixedBlooms" parent="Dressing/BackBankCover/ShoreClumpMidWest" instance=ExtResource("19_painted_blooms")]
-position = Vector3(1.5, 0.03, 1.0)
-rotation = Vector3(0, 1.5, 0)
-scale = Vector3(0.72, 0.72, 0.72)
+[node name="MixedBlooms" parent="Dressing/BackBankCover/ShoreClumpMidWest" unique_id=2018765539 instance=ExtResource("19_painted_blooms")]
+transform = Transform3D(0.050930783, 0, 0.71819645, 0, 0.72, 0, -0.71819645, 0, 0.050930783, 1.5, 0.03, 1)
 
-[node name="ShoreClumpMid" type="Node3D" parent="Dressing/BackBankCover"]
-position = Vector3(-8, 3.24, -30)
+[node name="ShoreClumpMid" type="Node3D" parent="Dressing/BackBankCover" unique_id=212835618]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -8, 3.24, -30)
 
-[node name="MossMound" parent="Dressing/BackBankCover/ShoreClumpMid" instance=ExtResource("mound_creek_bank_mat")]
+[node name="MossMound" parent="Dressing/BackBankCover/ShoreClumpMid" unique_id=1278296766 instance=ExtResource("mound_creek_bank_mat")]
 transform = Transform3D(0.390156, 0, -0.401719, 0, 0.56, 0, 0.401719, 0, 0.390156, 0.6, -0.030555, 0.2)
 
-[node name="PaintedShrub" parent="Dressing/BackBankCover/ShoreClumpMid" instance=ExtResource("25_painted_shrub")]
-position = Vector3(-1.3, 0.02, 0.3)
-rotation = Vector3(0, 0.8, 0)
-scale = Vector3(0.76, 0.76, 0.76)
+[node name="PaintedShrub" parent="Dressing/BackBankCover/ShoreClumpMid" unique_id=1763349586 instance=ExtResource("25_painted_shrub")]
+transform = Transform3D(0.5294971, 0, 0.54519063, 0, 0.76, 0, -0.54519063, 0, 0.5294971, -1.3, 0.02, 0.3)
 
-[node name="Clover" parent="Dressing/BackBankCover/ShoreClumpMid" instance=ExtResource("24_painted_clover")]
-position = Vector3(1.5, 0.02, 1.0)
-rotation = Vector3(0, -1.4, 0)
+[node name="Clover" parent="Dressing/BackBankCover/ShoreClumpMid" unique_id=880396200 instance=ExtResource("24_painted_clover")]
+transform = Transform3D(0.16996716, 0, -0.98544973, 0, 1, 0, 0.98544973, 0, 0.16996716, 1.5, 0.02, 1)
 
-[node name="RoundedBlooms" parent="Dressing/BackBankCover/ShoreClumpMid" instance=ExtResource("26_rounded_blossoms")]
-position = Vector3(-1.2, 0.02, -1.1)
-rotation = Vector3(0, 0.5, 0)
-scale = Vector3(1.2, 1.2, 1.2)
+[node name="RoundedBlooms" parent="Dressing/BackBankCover/ShoreClumpMid" unique_id=1851986731 instance=ExtResource("26_rounded_blossoms")]
+transform = Transform3D(1.0530992, 0, 0.5753107, 0, 1.2, 0, -0.5753107, 0, 1.0530992, -1.2, 0.02, -1.1)
 
-[node name="ShoreClumpEast" type="Node3D" parent="Dressing/BackBankCover"]
-position = Vector3(6, 3.04, -31)
+[node name="ShoreClumpEast" type="Node3D" parent="Dressing/BackBankCover" unique_id=1008730133]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6, 3.04, -31)
 
-[node name="MossMound" parent="Dressing/BackBankCover/ShoreClumpEast" instance=ExtResource("mound_creek_bank_mat")]
+[node name="MossMound" parent="Dressing/BackBankCover/ShoreClumpEast" unique_id=1516516208 instance=ExtResource("mound_creek_bank_mat")]
 transform = Transform3D(0.324181, 0, 0.504883, 0, 0.6, 0, -0.504883, 0, 0.324181, -0.5, 0.015079, 0.1)
 
-[node name="LeafShrub" parent="Dressing/BackBankCover/ShoreClumpEast" instance=ExtResource("15_leaf_shrub")]
-position = Vector3(1.4, 0.02, -0.2)
-rotation = Vector3(0, -0.5, 0)
-scale = Vector3(0.78, 0.78, 0.78)
+[node name="LeafShrub" parent="Dressing/BackBankCover/ShoreClumpEast" unique_id=604113116 instance=ExtResource("15_leaf_shrub")]
+transform = Transform3D(0.68451434, 0, -0.3739519, 0, 0.78, 0, 0.3739519, 0, 0.68451434, 1.4, 0.02, -0.2)
 
-[node name="Clover" parent="Dressing/BackBankCover/ShoreClumpEast" instance=ExtResource("24_painted_clover")]
-position = Vector3(-1.4, 0.02, 1.0)
-rotation = Vector3(0, 0.8, 0)
+[node name="Clover" parent="Dressing/BackBankCover/ShoreClumpEast" unique_id=2019076552 instance=ExtResource("24_painted_clover")]
+transform = Transform3D(0.6967067, 0, 0.7173561, 0, 1, 0, -0.7173561, 0, 0.6967067, -1.4, 0.02, 1)
 
-[node name="MixedBlooms" parent="Dressing/BackBankCover/ShoreClumpEast" instance=ExtResource("19_painted_blooms")]
-position = Vector3(1.3, 0.02, 1.2)
-rotation = Vector3(0, -1.2, 0)
-scale = Vector3(0.76, 0.76, 0.76)
+[node name="MixedBlooms" parent="Dressing/BackBankCover/ShoreClumpEast" unique_id=93357967 instance=ExtResource("19_painted_blooms")]
+transform = Transform3D(0.27539185, 0, -0.7083497, 0, 0.76, 0, 0.7083497, 0, 0.27539185, 1.3, 0.02, 1.2)
 
-[node name="BankRockWest" type="StaticBody3D" parent="Dressing/Bend" unique_id=35090648 groups=["compressible_moss_boulder"]]
-position = Vector3(-23.7, 3.1714, -13.8)
+[node name="AmbientBreeze" parent="." unique_id=1942248121 instance=ExtResource("30_ambient_breeze")]
 
-[node name="Rock" parent="Dressing/Bend/BankRockWest" unique_id=2124899093 instance=ExtResource("boulder_bank_boulder")]
-rotation = Vector3(0, 0.6, 0)
-scale = Vector3(0.9, 0.9, 0.9)
+[node name="RootLedges" parent="." unique_id=192286886 instance=ExtResource("31_root_ledges")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4, 0, -16)
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="Dressing/Bend/BankRockWest" unique_id=1241180924]
-rotation = Vector3(0, 0.6, 0)
-scale = Vector3(0.9, 0.9, 0.9)
-shape = ExtResource("collision_bank_boulder")
+[node name="CanopyGap" parent="." unique_id=300743907 instance=ExtResource("32_canopy_gap")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.5074034, -0.14039326, -16.201057)
 
-[node name="BankRockEast" type="StaticBody3D" parent="Dressing/Bend" unique_id=384133668 groups=["compressible_moss_boulder"]]
-position = Vector3(22, 3.1932, -13.2)
+[node name="WindOverlook" parent="." unique_id=1856454006 instance=ExtResource("33_wind_overlook")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -16)
 
-[node name="Rock" parent="Dressing/Bend/BankRockEast" unique_id=714930100 instance=ExtResource("boulder_olive_cushion")]
-rotation = Vector3(0, 2.15, 0)
-scale = Vector3(1.2, 1.2, 1.2)
+[node name="SceneBuilderTemp" type="Node" parent="." unique_id=157102275]
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="Dressing/Bend/BankRockEast" unique_id=2076307470]
-rotation = Vector3(0, 2.15, 0)
-scale = Vector3(1.2, 1.2, 1.2)
-shape = ExtResource("collision_olive_cushion")
+[node name="RiverPlacement" type="Node3D" parent="." unique_id=1275115202]
+script = ExtResource("river_placement")
+terrain_path = NodePath("../CreekTerrain")
 
-[node name="BoulderShelfWest" type="Node3D" parent="Dressing/Bend" unique_id=712457974]
-transform = Transform3D(0.90044713, 0, 0.43496552, 0, 1, 0, -0.43496552, 0, 0.90044713, -28, 3.05, -19)
+[node name="Section_00" type="Node3D" parent="RiverPlacement" unique_id=1096007760]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 14.60823, 0.6408069, -30.147758)
+script = ExtResource("river_section")
 
-[node name="WestBankBoulder" parent="Dressing/Bend/BoulderShelfWest" unique_id=160313853 instance=ExtResource("boulder_bank_boulder")]
-transform = Transform3D(2.7362614, 0, 0.14475846, 0, 1.15, 0, -0.2745419, 0, 1.442756, 0, 0, 0)
+[node name="RiverPlacement2" type="Node3D" parent="." unique_id=1574703864]
+script = ExtResource("river_placement")
+terrain_path = NodePath("../CreekTerrain")
 
-[node name="WestOliveCushion" parent="Dressing/Bend/BoulderShelfWest" unique_id=422815946 instance=ExtResource("boulder_olive_cushion")]
-transform = Transform3D(0.8525245, 0, -0.52268726, 0, 1, 0, 0.52268726, 0, 0.8525245, -1.25, 0.16, -0.2)
-
-[node name="WestCreekSkimmer" parent="Dressing/Bend/BoulderShelfWest" unique_id=2131582324 instance=ExtResource("boulder_creek_skimmer")]
-transform = Transform3D(1.2740865, 0, 0.2384032, 0, 1, 0, -0.2582701, 0, 1.17608, 0.25, -0.04, 0.58)
-
-[node name="BoulderShelfEast" type="Node3D" parent="Dressing/Bend" unique_id=1168460177]
-transform = Transform3D(0.7648422, 0, -0.64421767, 0, 1, 0, 0.64421767, 0, 0.7648422, 25.2, 3.6, -19)
-
-[node name="EastBankBoulder" parent="Dressing/Bend/BoulderShelfEast" unique_id=1896488427 instance=ExtResource("boulder_bank_boulder")]
-transform = Transform3D(2.4875104, 0, 0.14975013, 0, 1.12, 0, -0.24958356, 0, 1.4925063, 0, 0, 0)
-
-[node name="EastOliveCushion" parent="Dressing/Bend/BoulderShelfEast" unique_id=1725100835 instance=ExtResource("boulder_olive_cushion")]
-transform = Transform3D(0.8525245, 0, 0.52268726, 0, 1, 0, -0.52268726, 0, 0.8525245, -1.05, 0.13, -0.18)
-
-[node name="EastCreekSkimmer" parent="Dressing/Bend/BoulderShelfEast" unique_id=674451079 instance=ExtResource("boulder_creek_skimmer")]
-transform = Transform3D(1.2111405, 0, -0.29688478, 0, 1, 0, 0.30925494, 0, 1.1626949, 0.25, -0.04, 0.5)
-
-[node name="SteppedFlankWest" type="StaticBody3D" parent="Dressing/Bend" unique_id=1032713516 groups=["compressible_moss_boulder"]]
-position = Vector3(-24.7, 3.3555, -8)
-
-[node name="Rock" parent="Dressing/Bend/SteppedFlankWest" unique_id=522359847 instance=ExtResource("boulder_bank_boulder")]
-rotation = Vector3(0, 1.7, 0)
-scale = Vector3(0.9, 0.9, 0.9)
-
-[node name="CollisionShape3D" type="CollisionShape3D" parent="Dressing/Bend/SteppedFlankWest" unique_id=1719518068]
-rotation = Vector3(0, 1.7, 0)
-scale = Vector3(0.9, 0.9, 0.9)
-shape = ExtResource("collision_bank_boulder")
-
-[node name="CreekFloraWest" parent="Dressing/Bend" instance=ExtResource("12_arching_bellflowers")]
-position = Vector3(-18.8, 2.45, -9.5)
-rotation = Vector3(0, -0.8, 0)
-
-[node name="CreekFloraEast" parent="Dressing/Bend" instance=ExtResource("13_mixed_bellflowers")]
-position = Vector3(18.8, 2.98, -17.8)
-rotation = Vector3(0, 2.4, 0)
-
-[node name="CreekFlowersWest" parent="Dressing/Bend" instance=ExtResource("14_bellflowers")]
-position = Vector3(-25, 0.44, -22)
-rotation = Vector3(0, 0.7, 0)
-
-[node name="CreekFlowersEast" parent="Dressing/Bend" instance=ExtResource("14_bellflowers")]
-position = Vector3(22.5, 3.2, -7)
-rotation = Vector3(0, -1.8, 0)
-scale = Vector3(1.1, 1.1, 1.1)
-
-[node name="CreekShrubWest" parent="Dressing/Bend" instance=ExtResource("15_leaf_shrub")]
-position = Vector3(-22, 2.95, -8)
-rotation = Vector3(0, 0.4, 0)
-scale = Vector3(0.85, 0.85, 0.85)
-
-[node name="CreekShrubEast" parent="Dressing/Bend" instance=ExtResource("15_leaf_shrub")]
-position = Vector3(20, 3.1, -8)
-rotation = Vector3(0, 1.3, 0)
-scale = Vector3(0.9, 0.9, 0.9)
-
-[node name="CreekVegetation" type="Node3D" parent="Dressing/Bend" node_paths=PackedStringArray("runner", "terrain", "leafy_plant")]
-script = ExtResource("creek_vegetation")
-runner = NodePath("../../../ChibiRunner")
-terrain = NodePath("../../../CreekTerrain")
-leafy_plant = NodePath("../CreekShrubWest")
-
-[node name="InteractiveMeadow" type="Node3D" parent="Dressing/Bend/CreekVegetation" node_paths=PackedStringArray("terrain", "authored_clearings")]
-script = ExtResource("interactive_meadow")
-terrain = NodePath("../../../../CreekTerrain")
-authored_clearings = [NodePath("../Bellflower"), NodePath("../TrailCushion")]
-
-[node name="Bellflower" parent="Dressing/Bend/CreekVegetation" instance=ExtResource("14_bellflowers")]
-position = Vector3(-19.55, 2.4, -8.3)
-scale = Vector3(0.83, 0.83, 0.83)
-
-[node name="TrailCushion" parent="Dressing/Bend/CreekVegetation" instance=ExtResource("mound_trail_cushion")]
-position = Vector3(-20.72, 2.49, -8.03)
-
-[node name="WaterRocks" type="Node3D" parent="Dressing/Bend"]
-
-[node name="DivePocketRock" type="StaticBody3D" parent="Dressing/Bend/WaterRocks" unique_id=608337589 groups=["water_caustic_receivers", "compressible_moss_boulder"]]
-position = Vector3(-8.5, -0.9295, -19)
-
-[node name="Rock" parent="Dressing/Bend/WaterRocks/DivePocketRock" unique_id=1586810225 instance=ExtResource("boulder_bank_boulder")]
-scale = Vector3(2, 2, 2)
-
-[node name="CollisionShape3D" type="CollisionShape3D" parent="Dressing/Bend/WaterRocks/DivePocketRock" unique_id=1817906640]
-scale = Vector3(2, 2, 2)
-shape = ExtResource("collision_bank_boulder")
-
-[node name="ExitBoundaryRock" type="StaticBody3D" parent="Dressing/Bend/WaterRocks" unique_id=2116455594 groups=["water_caustic_receivers", "compressible_moss_boulder"]]
-position = Vector3(-5, 0.7522, -22.5)
-
-[node name="Rock" parent="Dressing/Bend/WaterRocks/ExitBoundaryRock" unique_id=1167211773 instance=ExtResource("boulder_olive_cushion")]
-scale = Vector3(1.2, 1.2, 1.2)
-
-[node name="CollisionShape3D" type="CollisionShape3D" parent="Dressing/Bend/WaterRocks/ExitBoundaryRock" unique_id=546491453]
-scale = Vector3(1.2, 1.2, 1.2)
-shape = ExtResource("collision_olive_cushion")
-
-[node name="FoamFootprint" type="Marker3D" parent="Dressing/Bend/WaterRocks/ExitBoundaryRock"]
-position = Vector3(0.04, 0.3478, -0.02)
-script = ExtResource("river_foam_marker")
-radius = 0.5
-wake_length = 0.0
-strength = 0.75
-
-[node name="StreamBoulder" type="StaticBody3D" parent="Dressing/Bend/WaterRocks" groups=["water_caustic_receivers"]]
-position = Vector3(13, 0.28, -22.8)
-
-[node name="Rock" parent="Dressing/Bend/WaterRocks/StreamBoulder" instance=ExtResource("boulder_bank_boulder")]
-transform = Transform3D(1.15, 0, 0, 0, 1.15, 0, 0, 0, 1.15, 0, 0, 0)
-
-[node name="CollisionShape3D" type="CollisionShape3D" parent="Dressing/Bend/WaterRocks/StreamBoulder"]
-transform = Transform3D(1.15, 0, 0, 0, 1.15, 0, 0, 0, 1.15, 0, 0, 0)
-shape = ExtResource("collision_bank_boulder")
-
-[node name="FoamFootprint" type="Marker3D" parent="Dressing/Bend/WaterRocks/StreamBoulder"]
-position = Vector3(0.04, 0.577, -0.015)
-script = ExtResource("river_foam_marker")
-radius = 0.55
-wake_length = 2.2
-
-[node name="TrailStrawberry" parent="Dressing/Trailhead" instance=ExtResource("16_strawberry")]
-position = Vector3(-7.5, 3.81, 14)
-rotation = Vector3(0, -0.25, 0)
-scale = Vector3(0.9, 0.9, 0.9)
-
-[node name="MossAtTrailhead" parent="Dressing/Trailhead" instance=ExtResource("mound_trail_cushion")]
-transform = Transform3D(0.280826, 0, 0.153416, 0, 0.32, 0, -0.153416, 0, 0.280826, 7.2, 2.806995, 19)
-
-[node name="TrailFlowersWest" parent="Dressing/Trailhead" instance=ExtResource("19_painted_blooms")]
-position = Vector3(-12, 3.35, 8)
-rotation = Vector3(0, 1.2, 0)
-scale = Vector3(0.8, 0.8, 0.8)
-
-[node name="TrailFlowersEast" parent="Dressing/Trailhead" instance=ExtResource("19_painted_blooms")]
-position = Vector3(9.5, 2.85, 11.5)
-rotation = Vector3(0, -0.9, 0)
-scale = Vector3(0.95, 0.95, 0.95)
-
-[node name="TrailheadCoverWest" type="Node3D" parent="Dressing/Trailhead"]
-position = Vector3(-7, 3.15, 31)
-
-[node name="MossMound" parent="Dressing/Trailhead/TrailheadCoverWest" instance=ExtResource("mound_trail_cushion")]
-transform = Transform3D(0.649629, 0, 0.200954, 0, 0.68, 0, -0.200954, 0, 0.649629, -0.4, -0.048, 0)
-
-[node name="LeafShrub" parent="Dressing/Trailhead/TrailheadCoverWest" instance=ExtResource("15_leaf_shrub")]
-position = Vector3(1.6, 0.02, -0.2)
-rotation = Vector3(0, -0.6, 0)
-scale = Vector3(0.78, 0.78, 0.78)
-
-[node name="Clover" parent="Dressing/Trailhead/TrailheadCoverWest" instance=ExtResource("24_painted_clover")]
-position = Vector3(-1.5, 0.02, 1.2)
-rotation = Vector3(0, 0.9, 0)
-
-[node name="RoundedBlooms" parent="Dressing/Trailhead/TrailheadCoverWest" instance=ExtResource("26_rounded_blossoms")]
-position = Vector3(1.0, 0.03, 1.0)
-rotation = Vector3(0, -1.1, 0)
-scale = Vector3(1.2, 1.2, 1.2)
-
-[node name="TrailheadCoverEast" type="Node3D" parent="Dressing/Trailhead"]
-position = Vector3(7, 3.08, 31)
-
-[node name="MossMound" parent="Dressing/Trailhead/TrailheadCoverEast" instance=ExtResource("mound_trail_cushion")]
-transform = Transform3D(0.558277, 0, -0.269679, 0, 0.62, 0, 0.269679, 0, 0.558277, 0.2, -0.108438, -0.1)
-
-[node name="PaintedShrub" parent="Dressing/Trailhead/TrailheadCoverEast" instance=ExtResource("25_painted_shrub")]
-position = Vector3(-1.5, 0.0, 0.6)
-rotation = Vector3(0, 0.75, 0)
-scale = Vector3(0.85, 0.85, 0.85)
-
-[node name="Clover" parent="Dressing/Trailhead/TrailheadCoverEast" instance=ExtResource("24_painted_clover")]
-position = Vector3(1.4, 0.02, 1.2)
-rotation = Vector3(0, -0.5, 0)
-scale = Vector3(0.9, 0.9, 0.9)
-
-[node name="MixedBlooms" parent="Dressing/Trailhead/TrailheadCoverEast" instance=ExtResource("19_painted_blooms")]
-position = Vector3(1.6, 0.0, -0.9)
-rotation = Vector3(0, 2.0, 0)
-scale = Vector3(0.68, 0.68, 0.68)
-
-[node name="MossPillowWest" parent="Dressing/Bend" unique_id=1861045705 instance=ExtResource("mound_trail_cushion")]
-position = Vector3(-15, 2.6247, -4)
-rotation = Vector3(0, -1.4, 0)
-scale = Vector3(0.35, 0.35, 0.35)
-
-[node name="MossPillowEast" parent="Dressing/Bend" unique_id=554340932 instance=ExtResource("mound_trail_cushion")]
-position = Vector3(12.4, 2.8736, -2.55)
-rotation = Vector3(0, 0.5, 0)
-scale = Vector3(0.35, 0.35, 0.35)
-
-[node name="ApproachCoverWest" type="Node3D" parent="Dressing/Trailhead"]
-position = Vector3(-14, 2.82, 10)
-
-[node name="PlushMoss" parent="Dressing/Trailhead/ApproachCoverWest" instance=ExtResource("mound_trail_cushion")]
-transform = Transform3D(0.222946, 0, 0.229554, 0, 0.32, 0, -0.229554, 0, 0.222946, -0.8, -0.078259, 0.3)
-
-[node name="PaintedShrub" parent="Dressing/Trailhead/ApproachCoverWest" instance=ExtResource("25_painted_shrub")]
-position = Vector3(1.4, 0.03, -0.1)
-rotation = Vector3(0, -0.9, 0)
-scale = Vector3(0.78, 0.78, 0.78)
-
-[node name="Clover" parent="Dressing/Trailhead/ApproachCoverWest" instance=ExtResource("24_painted_clover")]
-position = Vector3(-1.7, 0.02, 1.1)
-rotation = Vector3(0, 1.3, 0)
-
-[node name="RoundedBlooms" parent="Dressing/Trailhead/ApproachCoverWest" instance=ExtResource("26_rounded_blossoms")]
-position = Vector3(1.2, 0.03, 1.2)
-rotation = Vector3(0, 0.45, 0)
-scale = Vector3(1.15, 1.15, 1.15)
-
-[node name="ApproachCoverEast" type="Node3D" parent="Dressing/Bend"]
-position = Vector3(12, 2.93, -4)
-
-[node name="MossMound" parent="Dressing/Bend/ApproachCoverEast" instance=ExtResource("mound_olive_cushion")]
-transform = Transform3D(0.385398, 0, 0.485663, 0, 0.62, 0, -0.485663, 0, 0.385398, 0.7, -0.057074, -0.2)
-
-[node name="LeafShrub" parent="Dressing/Bend/ApproachCoverEast" instance=ExtResource("15_leaf_shrub")]
-position = Vector3(-1.4, 0.02, 0.2)
-rotation = Vector3(0, 0.8, 0)
-scale = Vector3(0.78, 0.78, 0.78)
-
-[node name="PaintedBlooms" parent="Dressing/Bend/ApproachCoverEast" instance=ExtResource("19_painted_blooms")]
-position = Vector3(1.4, 0.02, 1.0)
-rotation = Vector3(0, -0.8, 0)
-scale = Vector3(0.75, 0.75, 0.75)
-
-[node name="Clover" parent="Dressing/Bend/ApproachCoverEast" instance=ExtResource("24_painted_clover")]
-position = Vector3(-1.5, 0.02, -1.0)
-rotation = Vector3(0, 1.7, 0)
-
-[node name="BendCoverWest" type="Node3D" parent="Dressing/Bend"]
-position = Vector3(-22, 2.98, -8)
-
-[node name="MossPillow" parent="Dressing/Bend/BendCoverWest" unique_id=1647367046 instance=ExtResource("mound_trail_cushion")]
-position = Vector3(-0.5, 0.1792, 0.4)
-rotation = Vector3(0, -0.2, 0)
-scale = Vector3(0.35, 0.35, 0.35)
-
-[node name="PaintedShrub" parent="Dressing/Bend/BendCoverWest" instance=ExtResource("25_painted_shrub")]
-position = Vector3(-1.6, 0.0, -0.2)
-rotation = Vector3(0, -0.5, 0)
-scale = Vector3(0.8, 0.8, 0.8)
-
-[node name="Clover" parent="Dressing/Bend/BendCoverWest" instance=ExtResource("24_painted_clover")]
-position = Vector3(1.3, 0.02, 0.9)
-rotation = Vector3(0, 1.0, 0)
-
-[node name="RoundedBlooms" parent="Dressing/Bend/BendCoverWest" instance=ExtResource("26_rounded_blossoms")]
-position = Vector3(0.6, 0.02, -1.2)
-rotation = Vector3(0, 2.1, 0)
-
-[node name="BendCoverEast" type="Node3D" parent="Dressing/Bend"]
-position = Vector3(20, 3.15, -8)
-
-[node name="MossMound" parent="Dressing/Bend/BendCoverEast" instance=ExtResource("mound_olive_cushion")]
-transform = Transform3D(0.577735, 0, -0.39525, 0, 0.7, 0, 0.39525, 0, 0.577735, 0.4, -0.063126, -0.1)
-
-[node name="PaintedShrub" parent="Dressing/Bend/BendCoverEast" instance=ExtResource("25_painted_shrub")]
-position = Vector3(-1.5, 0.02, 0.6)
-rotation = Vector3(0, 0.5, 0)
-scale = Vector3(0.82, 0.82, 0.82)
-
-[node name="Clover" parent="Dressing/Bend/BendCoverEast" instance=ExtResource("24_painted_clover")]
-position = Vector3(1.2, 0.02, 1.0)
-rotation = Vector3(0, -1.3, 0)
-
-[node name="MixedBlooms" parent="Dressing/Bend/BendCoverEast" instance=ExtResource("19_painted_blooms")]
-position = Vector3(1.5, 0.02, -1.0)
-rotation = Vector3(0, 2.6, 0)
-scale = Vector3(0.7, 0.7, 0.7)
-
-[node name="AmbientBreeze" parent="." instance=ExtResource("30_ambient_breeze")]
-
-[node name="PebblesWest" parent="Dressing/Bend" instance=ExtResource("20_painted_pebbles")]
-position = Vector3(-20.8, 1.62, -16.3)
-rotation = Vector3(0, 0.8, 0)
-
-[node name="PebblesEast" parent="Dressing/Bend" instance=ExtResource("20_painted_pebbles")]
-position = Vector3(20.1, 3.03, -20.5)
-rotation = Vector3(0, -1.0, 0)
-
-[node name="RootLedges" parent="." instance=ExtResource("31_root_ledges")]
-position = Vector3(4, 0, -16)
-
-[node name="CanopyGap" parent="." instance=ExtResource("32_canopy_gap")]
-position = Vector3(0, 0, -16)
-
-[node name="WindOverlook" parent="." instance=ExtResource("33_wind_overlook")]
-position = Vector3(0, 0, -16)
+[editable path="DryCrossing"]
