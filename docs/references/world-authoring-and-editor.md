@@ -24,6 +24,15 @@ The Gameplay collection currently uses an editor proxy for the existing balance 
 
 After changing the checked-in collections, use **Reload all items** in the Scene Builder dock. Placement depends on collision surfaces. Rebuild Terrain3D collision after sculpting before placing terrain props.
 
+## Water Placement
+
+Open the **Chibi Water** dock to place or edit water. Both modes use the [shared water scene](../../features/water/water_body_3d.tscn) and accept a water appearance profile.
+
+- **Still** works in scenes with or without Terrain3D and has zero directional current. Set the surface height, start placement, and click in the 3D viewport. Select the resulting water node to edit height and depth in the dock or change the shoreline using **Outline** in the Inspector. Select the Rooftop Gym pool directly to change its water profile and see the height and depth derived from the basin.
+- **Flowing** creates a water body connected to a terrain-fitted path. Select Terrain3D and draw the sections in downstream order. Select the river, its water body, or a section to resume editing. The gizmo shows flow direction and lets you move the center, banks, and waterline. Use **Refit to Terrain** to resample the bed. The river path's **Terrain Fit Water Depth** sets the depth used when placing or refitting sections. For an older draft path, **Connect Water Body** creates the runtime link when you are ready.
+
+Save the scene to keep authored water and placement settings. The translucent viewport meshes regenerate when you reopen it. First Steps Valley uses the Flowing controls for `CreekRiverPath`. Rooftop Gym uses the Still controls when you select `Zone5_SlopedSwimPool`.
+
 ## Bounded editor previews
 
 The current Scene Builder dock handles object placement in the editor. [Interactive Meadow](../../levels/first_steps/terrain/interactive_meadow.gd) reads paint across the Valley’s Terrain3D regions. It samples grass and flowers on a deterministic world grid and groups them into small batches. Brush and height edits queue nearby batches, and moving a stone refreshes its old and new footprints. The [terrain guide](../../levels/first_steps/terrain/README.md#painting-interactive-meadow) explains the designer workflow.

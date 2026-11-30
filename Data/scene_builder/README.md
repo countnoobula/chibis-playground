@@ -1,4 +1,6 @@
-# First Steps collection
+# Scene Builder collections
+
+## First Steps palette
 
 The checked-in Scene Builder palette lists First Steps scenery in these collections:
 
@@ -8,6 +10,11 @@ The checked-in Scene Builder palette lists First Steps scenery in these collecti
 - **Strawberries** contains four decorative strawberry models. These are scenery items, separate from the collectible strawberry.
 - **Trees** contains the eight approved First Steps valley tree models. The palette entries do not change the tree placements authored in the valley.
 - **Gameplay** contains the balance-beam preview item, which instantiates the shared [balance-beam scene](../../features/stations/balance_beam/parkour_balance_beam.tscn) at runtime.
+
+## Water palette
+
+- **Still Water** contains the shared [WaterBody3D scene](../../features/water/water_body_3d.tscn), with a level outline and no directional current. Use the Water Placement dock to draw flowing rivers.
+- **Rooftop Pool** contains the [Rooftop Pool Fixture](../../levels/rooftop_gym/stations/chibi_pool.tscn). Place it in an empty/open area: it builds its own basin and collision and does not cut or edit the host deck. Its `fit_existing_deck` option is off for standalone placement; the shipped Rooftop Gym pool keeps that option on for its authored deck opening.
 
 Vegetation, strawberries, and trees keep their authored scale and receive a random yaw from 0 to 360 degrees when placed. Vertical offsets and random scaling are disabled. The leaf bridge and lotus step keep their authored orientation so they can be positioned to fit the terrain.
 

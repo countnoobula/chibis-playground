@@ -1,4 +1,5 @@
 @tool
+@icon("res://features/water/editor/water.svg")
 class_name ChibiPool
 extends Node3D
 
@@ -39,9 +40,19 @@ const RECEIVER_SHADER := preload("res://features/water/shaders/water_caustic_rec
 const PALETTE := preload("res://levels/rooftop_gym/scripts/rooftop_palette.gd")
 
 @export var deck_material: Material
+## Water appearance shared by the editor dock and this pool's runtime water body.
+## Null keeps the profile configured on the shared WaterBody3D scene.
+@export var water_profile: WaterProfile:
+	set(value):
+		water_profile = value
+		if is_instance_valid(water_body):
+			water_body.profile = value
 ## Opens the east (+local Z) coping wall below the tunnel crown.
 ## Disabled by default so existing pool instances keep their sealed side wall.
 @export var underwater_east_opening: bool = false
+## Adds the dry deck infill used by the authored Rooftop Gym opening.
+## Keep this disabled for the standalone Scene Builder fixture.
+@export var fit_existing_deck: bool = true
 
 var water_body: WaterBody3D
 
@@ -70,6 +81,8 @@ func _ready() -> void:
 	water_body.position.y = WATER_Y
 	water_body.max_depth = POOL_DEPTH
 	water_body.outline = outline
+	if water_profile != null:
+		water_body.profile = water_profile
 	add_child(water_body)
 	if Engine.is_editor_hint():
 		return
@@ -83,7 +96,12 @@ func _ready() -> void:
 	_build_bed(ceramic)
 	_build_coping(outline, ceramic)
 	_build_approach()
-	_close_dry_deck_gaps()
+	if fit_existing_deck:
+		_close_dry_deck_gaps()
+
+
+func get_editor_water_body() -> WaterBody3D:
+	return water_body
 
 
 func _build_bed(material: Material) -> MeshInstance3D:

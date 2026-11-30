@@ -9,6 +9,10 @@ const PLACEMENT_ACTION := preload("res://addons/scene_builder/scene_builder_plac
 const WOODLAND_PATH := "res://assets/environment/woodland/"
 const STONES_AND_MOSS := "Stones & Moss"
 const EXPECTED_COLLECTIONS := [STONES_AND_MOSS, "Flowers", "Plants & Leaves", "Strawberries", "Trees", "Gameplay"]
+const WATER_ITEMS := {
+	"Still Water": ["Still Water", "res://Data/scene_builder/items/still_water.tscn"],
+	"Rooftop Pool": ["Rooftop Pool Fixture - Open Area", "res://levels/rooftop_gym/stations/chibi_pool.tscn"],
+}
 const RETIRED_UIDS := ["uid://rihffoda2jl4", "uid://cq4b5fuymwnaq", "uid://cpfeltk6m3jnn"]
 const NEW_SCENERY := {
 	"Flowers": [
@@ -58,6 +62,7 @@ func _run() -> void:
 		quit(1)
 		return
 	_assert(names.palette_name_1 == "First Steps", "collection palette is named First Steps")
+	_assert(names.palette_name_2 == "Water", "the water items have their own palette")
 	for index in EXPECTED_COLLECTIONS.size():
 		var category: String = EXPECTED_COLLECTIONS[index]
 		_assert(names.get("name_%02d" % (index + 1)) == category, "%s is visible in First Steps" % category)
@@ -67,9 +72,19 @@ func _run() -> void:
 	if database == null:
 		quit(1)
 		return
-	_assert(database.get_collection_names().size() == EXPECTED_COLLECTIONS.size(), "First Steps has the expected collections")
+	_assert(database.get_collection_names().size() == EXPECTED_COLLECTIONS.size() + WATER_ITEMS.size(),
+		"Scene Builder has the expected First Steps and Water collections")
 	for category: String in EXPECTED_COLLECTIONS:
 		_assert(database.has_collection(category), "%s has placeable items" % category)
+	var water_categories := WATER_ITEMS.keys()
+	for index in water_categories.size():
+		var category: String = water_categories[index]
+		var item_name: String = WATER_ITEMS[category][0]
+		var item_data := database.get_item(category, item_name)
+		var uid := ResourceUID.text_to_id(item_data.get("uid", ""))
+		_assert(names.get("p2_name_%02d" % (index + 1)) == category, "%s is visible in the Water palette" % category)
+		_assert(database.has_item(category, item_name) and ResourceUID.has_id(uid)
+			and ResourceUID.get_id_path(uid) == WATER_ITEMS[category][1], "%s points to its own placeable scene" % item_name)
 	_assert(database.get_item_names(STONES_AND_MOSS).size() == WOODLAND_VARIANTS.size(), "all six approved moss variants remain available")
 	for item_name in WOODLAND_VARIANTS:
 		var item_data: Dictionary = database.get_item(STONES_AND_MOSS, item_name)
@@ -103,6 +118,12 @@ func _run() -> void:
 				if collection_name == "Trees" or collection_name == "Strawberries":
 					_assert(instance.find_children("*", "CollisionObject3D", true, false).is_empty(),
 						"%s is decorative scenery" % item_name)
+				if collection_name == "Still Water":
+					_assert(instance is WaterBody3D and instance.river_placement_path.is_empty(),
+						"Still Water instances the shared flat water body")
+				if collection_name == "Rooftop Pool":
+					_assert(instance is ChibiPool and not instance.fit_existing_deck and not instance.underwater_east_opening,
+						"The standalone rooftop pool has sealed sides and leaves host decks intact")
 				instance.free()
 		if NEW_SCENERY.has(collection_name):
 			var expected_paths: Array = NEW_SCENERY[collection_name].duplicate()

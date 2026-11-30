@@ -5,9 +5,12 @@
 [resource]
 script = ExtResource("1")
 palette_name_1 = "First Steps"
+palette_name_2 = "Water"
 name_01 = "Stones & Moss"
 name_02 = "Flowers"
 name_03 = "Plants & Leaves"
 name_04 = "Strawberries"
 name_05 = "Trees"
 name_06 = "Gameplay"
+p2_name_01 = "Still Water"
+p2_name_02 = "Rooftop Pool"

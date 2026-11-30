@@ -3,41 +3,69 @@ extends EditorPlugin
 
 const PLACEMENT_SCRIPT: Script = preload("res://features/water/river/river_placement_3d.gd")
 const SECTION_SCRIPT: Script = preload("res://features/water/river/river_section_3d.gd")
+const WATER_BODY_SCRIPT: Script = preload("res://features/water/scripts/water_body_3d.gd")
+const WATER_PROFILE_SCRIPT: Script = preload("res://features/water/scripts/water_profile.gd")
+const WATER_BODY_SCENE: PackedScene = preload("res://features/water/water_body_3d.tscn")
+const DEFAULT_WATER_PROFILE: Resource = preload("res://features/water/profiles/default_water_profile.tres")
 const RIVER_GIZMO_SCRIPT: Script = preload("res://addons/chibi_river/river_gizmo.gd")
 
+enum WaterMode { STILL, FLOWING }
+enum PlacementKind { NONE, STILL, RIVER }
+
 var river_gizmo: EditorNode3DGizmoPlugin
-var placement_panel: VBoxContainer
+var placement_panel: ScrollContainer
 var status_label: Label
+var help_label: Label
 var place_button: Button
 var finish_button: Button
 var add_point_button: Button
 var remove_point_button: Button
 var refit_button: Button
+var connect_water_button: Button
+var mode_option: OptionButton
+var surface_height_control: SpinBox
+var max_depth_control: SpinBox
+var flow_speed_control: SpinBox
+var profile_picker: EditorResourcePicker
 
 var _placement: Node3D
 var _terrain: Node3D
-var _placing_points: bool = false
+var _water_body: Node3D
+var _water_fixture: Node
+var _placement_kind: int = PlacementKind.NONE
+var _water_mode: int = WaterMode.STILL
 var _finish_after_next_point: bool = false
+var _syncing_controls: bool = false
+var _default_surface_height: float = 0.0
+var _default_max_depth: float = 1.2
+var _default_flow_speed: float = 0.7
+var _default_water_profile: Resource = DEFAULT_WATER_PROFILE
 
 
 func _enter_tree() -> void:
+	set_input_event_forwarding_always_enabled()
 	river_gizmo = RIVER_GIZMO_SCRIPT.new()
 	river_gizmo.undo_redo = get_undo_redo()
 	add_node_3d_gizmo_plugin(river_gizmo)
 	_build_panel()
 	add_control_to_dock(DOCK_SLOT_RIGHT_BL, placement_panel)
 	get_editor_interface().get_selection().selection_changed.connect(_on_selection_changed)
-	get_editor_interface().get_selection().selection_changed.connect(_refresh_panel)
+	get_undo_redo().history_changed.connect(_on_editor_history_changed)
+	get_undo_redo().version_changed.connect(_on_editor_history_changed)
 	scene_changed.connect(_on_scene_changed)
 	_refresh_selection()
 	_refresh_panel()
 
 
 func _exit_tree() -> void:
-	if get_editor_interface().get_selection().selection_changed.is_connected(_on_selection_changed):
-		get_editor_interface().get_selection().selection_changed.disconnect(_on_selection_changed)
-	if get_editor_interface().get_selection().selection_changed.is_connected(_refresh_panel):
-		get_editor_interface().get_selection().selection_changed.disconnect(_refresh_panel)
+	var selection := get_editor_interface().get_selection()
+	if selection.selection_changed.is_connected(_on_selection_changed):
+		selection.selection_changed.disconnect(_on_selection_changed)
+	var undo_redo := get_undo_redo()
+	if undo_redo.history_changed.is_connected(_on_editor_history_changed):
+		undo_redo.history_changed.disconnect(_on_editor_history_changed)
+	if undo_redo.version_changed.is_connected(_on_editor_history_changed):
+		undo_redo.version_changed.disconnect(_on_editor_history_changed)
 	if scene_changed.is_connected(_on_scene_changed):
 		scene_changed.disconnect(_on_scene_changed)
 	if placement_panel != null:
@@ -48,70 +76,183 @@ func _exit_tree() -> void:
 
 
 func _build_panel() -> void:
-	placement_panel = VBoxContainer.new()
-	placement_panel.name = "Chibi River"
-	placement_panel.custom_minimum_size = Vector2(190.0, 0.0)
+	placement_panel = ScrollContainer.new()
+	placement_panel.name = "Chibi Water"
+	placement_panel.custom_minimum_size = Vector2(240.0, 240.0)
+	placement_panel.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	placement_panel.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	placement_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	placement_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+
+	var content := VBoxContainer.new()
+	content.name = "WaterPlacementControls"
+	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	placement_panel.add_child(content)
 
 	var heading := Label.new()
-	heading.text = "River Placement"
+	heading.text = "Water Placement"
 	heading.add_theme_font_size_override("font_size", 16)
-	placement_panel.add_child(heading)
+	content.add_child(heading)
 
 	status_label = Label.new()
-	status_label.name = "Status"
+	status_label.name = "WaterStatus"
 	status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	status_label.custom_minimum_size = Vector2(190.0, 58.0)
-	placement_panel.add_child(status_label)
+	status_label.custom_minimum_size = Vector2(220.0, 54.0)
+	content.add_child(status_label)
+
+	mode_option = OptionButton.new()
+	mode_option.name = "WaterMode"
+	mode_option.add_item("Still", WaterMode.STILL)
+	mode_option.add_item("Flowing", WaterMode.FLOWING)
+	mode_option.item_selected.connect(_on_mode_selected)
+	_add_labeled_control(content, "Mode", mode_option)
 
 	place_button = Button.new()
-	place_button.name = "Place River"
-	place_button.text = "Place River"
+	place_button.name = "CreateWater"
 	place_button.pressed.connect(_on_place_pressed)
-	placement_panel.add_child(place_button)
+	content.add_child(place_button)
+
+	connect_water_button = Button.new()
+	connect_water_button.name = "ConnectWaterBody"
+	connect_water_button.text = "Connect Water Body"
+	connect_water_button.tooltip_text = "Add a saved WaterBody3D linked to this existing path."
+	connect_water_button.pressed.connect(_on_connect_water_pressed)
+	content.add_child(connect_water_button)
 
 	finish_button = Button.new()
-	finish_button.name = "Finish"
-	finish_button.text = "Finish"
+	finish_button.name = "FinishPlacement"
+	finish_button.text = "Finish Placement"
 	finish_button.pressed.connect(finish_placement)
-	placement_panel.add_child(finish_button)
+	content.add_child(finish_button)
 
 	add_point_button = Button.new()
-	add_point_button.name = "Add Point"
+	add_point_button.name = "AddPoint"
 	add_point_button.text = "Add Point at Click"
 	add_point_button.pressed.connect(_on_add_point_pressed)
-	placement_panel.add_child(add_point_button)
+	content.add_child(add_point_button)
 
 	remove_point_button = Button.new()
-	remove_point_button.name = "Remove Point"
+	remove_point_button.name = "RemovePoint"
 	remove_point_button.text = "Remove Point"
 	remove_point_button.pressed.connect(remove_selected_point)
-	placement_panel.add_child(remove_point_button)
+	content.add_child(remove_point_button)
 
 	refit_button = Button.new()
-	refit_button.name = "Refit to Terrain"
+	refit_button.name = "RefitToTerrain"
 	refit_button.text = "Refit to Terrain"
 	refit_button.tooltip_text = "Recompute each waterline from the current Terrain3D surface and the saved bed offset."
 	refit_button.pressed.connect(refit_to_terrain)
-	placement_panel.add_child(refit_button)
+	content.add_child(refit_button)
+
+	surface_height_control = _make_spin_box("SurfaceHeight", -500.0, 500.0, 0.05)
+	surface_height_control.tooltip_text = "Water surface elevation. Set this before Still placement or edit a selected water body."
+	surface_height_control.value_changed.connect(_on_surface_height_changed)
+	_add_labeled_control(content, "Surface Y", surface_height_control)
+
+	max_depth_control = _make_spin_box("MaxDepth", 0.01, 50.0, 0.01)
+	max_depth_control.tooltip_text = "Still-water maximum depth. For flowing water, this is only a fallback when terrain depth sampling is unavailable."
+	max_depth_control.value_changed.connect(_on_max_depth_changed)
+	_add_labeled_control(content, "Max depth", max_depth_control)
+
+	flow_speed_control = _make_spin_box("FlowSpeed", 0.0, 10.0, 0.05)
+	flow_speed_control.tooltip_text = "Edits the selected section, or every section when the path/body is selected. New sections use this value."
+	flow_speed_control.value_changed.connect(_on_flow_speed_changed)
+	_add_labeled_control(content, "Flow speed", flow_speed_control)
+
+	profile_picker = EditorResourcePicker.new()
+	profile_picker.name = "WaterProfile"
+	profile_picker.base_type = "WaterProfile"
+	profile_picker.custom_minimum_size = Vector2(0.0, 32.0)
+	profile_picker.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	profile_picker.resource_changed.connect(_on_profile_changed)
+	_add_labeled_control(content, "Appearance", profile_picker)
+
+	help_label = Label.new()
+	help_label.name = "WaterHelp"
+	help_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	help_label.text = "Still outline: select WaterBody3D and edit its Outline field in the Inspector. Still water has no directional current."
+	help_label.custom_minimum_size = Vector2(220.0, 48.0)
+	content.add_child(help_label)
 
 	var hint := Label.new()
-	hint.text = "Click along the channel to add points. Escape finishes placement. Drag center, bank, and waterline handles to refine the path."
+	hint.name = "PlacementHint"
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	hint.custom_minimum_size = Vector2(190.0, 64.0)
-	placement_panel.add_child(hint)
+	hint.text = "Still: click a horizontal water level. Flowing: select Terrain3D, place a river, then click ordered sections. Escape finishes placement."
+	hint.custom_minimum_size = Vector2(220.0, 48.0)
+	content.add_child(hint)
+
+
+func _add_labeled_control(parent: VBoxContainer, label_text: String, control: Control) -> void:
+	var row := HBoxContainer.new()
+	row.name = "%sRow" % control.name
+	var label := Label.new()
+	label.text = label_text
+	label.custom_minimum_size = Vector2(74.0, 0.0)
+	row.add_child(label)
+	row.add_child(control)
+	parent.add_child(row)
+
+
+func _make_spin_box(control_name: String, minimum: float, maximum: float, step: float) -> SpinBox:
+	var control := SpinBox.new()
+	control.name = control_name
+	control.min_value = minimum
+	control.max_value = maximum
+	control.step = step
+	control.allow_greater = true
+	control.allow_lesser = true
+	control.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	return control
+
+
+func _on_mode_selected(index: int) -> void:
+	_water_mode = int(mode_option.get_item_id(index))
+	_refresh_panel()
 
 
 func _on_place_pressed() -> void:
+	if _water_mode == WaterMode.STILL:
+		_placement_kind = PlacementKind.STILL
+		_finish_after_next_point = true
+		_set_status("Click the view to place still water at Y=%.2f. Change Surface Y first if needed; Escape cancels." % _default_surface_height)
+		_refresh_panel()
+		return
 	begin_placement()
+
+
+func _on_connect_water_pressed() -> void:
+	if not _is_live_placement(_placement):
+		_set_status("Select an existing river path before connecting a water body.")
+		return
+	if _find_water_body_for_placement(_placement) != null:
+		_set_status("This river already has a linked WaterBody3D.")
+		_refresh_selection()
+		_refresh_panel()
+		return
+	var scene_root := get_editor_interface().get_edited_scene_root()
+	if scene_root == null:
+		_set_status("Open a scene before connecting a WaterBody3D.")
+		return
+	var body := _make_river_water_body(scene_root, _placement)
+	if body == null:
+		_set_status("The river water body could not be created.")
+		return
+	_add_saved_node(scene_root, body, "Connect water body to river")
+	_water_body = body
+	_water_fixture = null
+	_set_status("Saved WaterBody3D connected to %s." % _placement.name)
+	_select_node(_placement)
+	_refresh_panel()
 
 
 func _on_add_point_pressed() -> void:
 	if not _is_live_placement(_placement):
 		_set_status("Select a river path before adding a point.")
 		return
-	_placing_points = true
+	_placement_kind = PlacementKind.RIVER
 	_finish_after_next_point = true
-	_set_status("Click the terrain once to add a point.")
+	_set_status("Click Terrain3D once to add a river point.")
+	_refresh_panel()
 
 
 func _on_selection_changed() -> void:
@@ -122,7 +263,9 @@ func _on_selection_changed() -> void:
 func _on_scene_changed(_root: Node) -> void:
 	_placement = null
 	_terrain = null
-	_placing_points = false
+	_water_body = null
+	_water_fixture = null
+	_placement_kind = PlacementKind.NONE
 	_finish_after_next_point = false
 	_refresh_selection()
 	_refresh_panel()
@@ -132,21 +275,13 @@ func _handles(object: Object) -> bool:
 	return _is_placement(object) or (_is_section(object) and _is_placement(object.get_parent()))
 
 
-func _edit(object: Object) -> void:
-	if _is_section(object) and _is_placement(object.get_parent()):
-		_placement = object.get_parent()
-		_terrain = _get_terrain_for_placement(_placement)
-	elif _is_placement(object):
-		_placement = object
-		_terrain = _get_terrain_for_placement(_placement)
-	else:
-		_placement = null
-		_terrain = null
+func _edit(_object: Object) -> void:
+	_refresh_selection()
 	_refresh_panel()
 
 
 func _forward_3d_gui_input(camera: Camera3D, event: InputEvent) -> AfterGUIInput:
-	if not _placing_points or not _is_live_placement(_placement):
+	if _placement_kind == PlacementKind.NONE:
 		return AFTER_GUI_INPUT_PASS
 	if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
 		finish_placement()
@@ -159,6 +294,23 @@ func _forward_3d_gui_input(camera: Camera3D, event: InputEvent) -> AfterGUIInput
 	if Input.is_key_pressed(KEY_ALT):
 		return AFTER_GUI_INPUT_PASS
 
+	if _placement_kind == PlacementKind.STILL:
+		var still_position := _horizontal_plane_intersection(camera, mouse_event.position, _default_surface_height)
+		if still_position == null:
+			_set_status("That click does not reach the selected horizontal water level. Adjust Surface Y or the view angle.")
+			return AFTER_GUI_INPUT_STOP
+		var created_water := _create_still_water(still_position)
+		if created_water == null:
+			return AFTER_GUI_INPUT_STOP
+		_placement_kind = PlacementKind.NONE
+		_finish_after_next_point = false
+		_set_status("Still WaterBody3D saved at Y=%.2f. Edit Outline in the Inspector or adjust Max depth and Appearance here." % created_water.global_position.y)
+		_refresh_panel()
+		return AFTER_GUI_INPUT_STOP
+
+	if not _is_live_placement(_placement):
+		_set_status("Select a river path before adding points.")
+		return AFTER_GUI_INPUT_STOP
 	var position := _terrain_intersection(camera, mouse_event.position)
 	if position == null:
 		_set_status("No Terrain3D surface at that click. Move over a loaded terrain region.")
@@ -169,67 +321,62 @@ func _forward_3d_gui_input(camera: Camera3D, event: InputEvent) -> AfterGUIInput
 		_finish_after_next_point = false
 		finish_placement()
 	else:
-		_set_status("Point added. Continue clicking, or choose Finish.")
+		_set_status("Point added. Continue clicking, or choose Finish Placement.")
 	return AFTER_GUI_INPUT_STOP
 
 
 ## Public entry point used by the placement dock and editor harnesses.
 func begin_placement(terrain: Node = null) -> Node3D:
+	if _is_live_placement(_placement):
+		_placement_kind = PlacementKind.RIVER
+		_finish_after_next_point = false
+		if _water_body == null:
+			_set_status("River draft selected. No runtime WaterBody3D is linked. Connect Water Body when you want to create one; path selection alone does not change it.")
+		else:
+			_set_status("Click Terrain3D to append points to %s. Its linked water body remains in place." % _placement.name)
+		_refresh_panel()
+		return _placement
+
 	if terrain == null:
+		terrain = _terrain
+	if not _is_terrain(terrain):
 		for selected in get_editor_interface().get_selection().get_selected_nodes():
-			if _is_section(selected) and _is_placement(selected.get_parent()):
-				_placement = selected.get_parent()
-				_terrain = _get_terrain_for_placement(_placement)
-				_placing_points = true
-				_finish_after_next_point = false
-				_set_status("Click the terrain to add ordered river points.")
-				return _placement
-			if _is_placement(selected):
-				_placement = selected
-				_terrain = _get_terrain_for_placement(selected)
-				_placing_points = true
-				_finish_after_next_point = false
-				_set_status("Click the terrain to add ordered river points.")
-				return _placement
 			if _is_terrain(selected):
 				terrain = selected
 				break
 	if not _is_terrain(terrain):
-		_set_status("Select a Terrain3D node to place a river.")
+		_set_status("Select a Terrain3D node to place a flowing river. Still water does not need Terrain3D.")
 		return null
 	var scene_root := get_editor_interface().get_edited_scene_root()
-	if scene_root == null or not scene_root.is_ancestor_of(terrain):
+	if scene_root == null or (scene_root != terrain and not scene_root.is_ancestor_of(terrain)):
 		_set_status("The selected Terrain3D node must belong to the open scene.")
 		return null
-
-	var created: Node3D = PLACEMENT_SCRIPT.new()
-	created.name = "RiverPlacement"
-	created.set("terrain_path", NodePath("../" + str(scene_root.get_path_to(terrain))))
-	var parent := scene_root
-	var undo_redo := get_undo_redo()
-	undo_redo.create_action("Create river placement", UndoRedo.MERGE_DISABLE, scene_root)
-	undo_redo.add_do_method(parent, "add_child", created, true)
-	undo_redo.add_do_property(created, "owner", scene_root)
-	undo_redo.add_undo_method(parent, "remove_child", created)
-	undo_redo.add_do_reference(created)
-	undo_redo.commit_action()
-	_placement = created
+	var created := _create_river_pair(scene_root, terrain)
+	if created.is_empty():
+		_set_status("The flowing water path and body could not be created.")
+		return null
+	_placement = created["placement"]
+	_water_body = created["water_body"]
+	_water_fixture = null
 	_terrain = terrain
-	get_editor_interface().get_selection().clear()
-	get_editor_interface().get_selection().add_node(created)
-	_placing_points = true
+	_placement_kind = PlacementKind.RIVER
 	_finish_after_next_point = false
-	_set_status("Click the terrain to add ordered river points.")
-	return created
+	_select_node(_placement)
+	_set_status("Click Terrain3D to add ordered river sections. Escape finishes placement. The saved WaterBody3D is linked to this path.")
+	_refresh_panel()
+	return _placement
 
 
 func finish_placement() -> void:
-	_placing_points = false
+	var was_still := _placement_kind == PlacementKind.STILL
+	_placement_kind = PlacementKind.NONE
 	_finish_after_next_point = false
-	if _is_live_placement(_placement):
+	if was_still:
+		_set_status("Still placement cancelled. No water body was created.")
+	elif _is_live_placement(_placement):
 		_set_status(_placement_status("Placement finished."))
 	else:
-		_set_status("Placement finished. Select Terrain3D to start another path.")
+		_set_status("Placement finished. Select Terrain3D to start another river.")
 	_refresh_panel()
 
 
@@ -245,6 +392,7 @@ func add_point_at(world_position: Vector3) -> Node3D:
 	var sections := river.get_sections()
 	var section := RiverSection3D.new()
 	section.name = "Section_%02d" % sections.size()
+	section.speed = _default_flow_speed
 	var index := sections.size()
 	if _finish_after_next_point and sections.size() >= 2:
 		var point := Vector2(world_position.x, world_position.z)
@@ -285,6 +433,7 @@ func _nearest_segment(sections: Array[RiverSection3D], point: Vector2) -> int:
 			best_distance = distance
 			best_index = index
 	return best_index
+
 
 func remove_selected_point() -> bool:
 	if not _is_live_placement(_placement):
@@ -362,6 +511,13 @@ func _selected_section(sections: Array) -> Node3D:
 	return sections[sections.size() - 1]
 
 
+func _explicitly_selected_section() -> Node3D:
+	for selected in get_editor_interface().get_selection().get_selected_nodes():
+		if _is_section(selected) and selected.get_parent() == _placement:
+			return selected
+	return null
+
+
 func _terrain_intersection(camera: Camera3D, screen_position: Vector2) -> Variant:
 	if not _is_live_placement(_placement):
 		return null
@@ -387,69 +543,404 @@ func _terrain_intersection(camera: Camera3D, screen_position: Vector2) -> Varian
 	return contact
 
 
+func _horizontal_plane_intersection(camera: Camera3D, screen_position: Vector2, height: float) -> Variant:
+	var origin := camera.project_ray_origin(screen_position)
+	var direction := camera.project_ray_normal(screen_position)
+	var intersection: Variant = Plane(Vector3.UP, height).intersects_ray(origin, direction)
+	if intersection == null:
+		return null
+	var point: Vector3 = intersection
+	if not point.is_finite() or (point - origin).dot(direction) < 0.0:
+		return null
+	return point
+
+
 func _refresh_selection() -> void:
-	var selected_placement: Node3D
-	var selected_terrain: Node3D
+	_placement = null
+	_terrain = null
+	_water_body = null
+	_water_fixture = null
 	for selected in get_editor_interface().get_selection().get_selected_nodes():
-		if _is_placement(selected):
-			selected_placement = selected
-			break
+		var fixture := _find_water_fixture_ancestor(selected)
+		if fixture != null:
+			var fixture_body := _editor_water_body(fixture)
+			if fixture_body != null and fixture_body.is_inside_tree():
+				_water_fixture = fixture
+				_water_body = fixture_body
+				_placement = _resolve_placement_from_body(_water_body)
+				_terrain = _get_terrain_for_placement(_placement)
+				_water_mode = WaterMode.STILL
+				_default_surface_height = _water_body.global_position.y
+				_default_max_depth = float(_water_body.get("max_depth"))
+				return
 		if _is_section(selected) and _is_placement(selected.get_parent()):
-			selected_placement = selected.get_parent()
-			break
+			_placement = selected.get_parent()
+			_water_body = _find_water_body_for_placement(_placement)
+			_terrain = _get_terrain_for_placement(_placement)
+			_water_mode = WaterMode.FLOWING
+			_sync_defaults_from_water_body()
+			return
+		if _is_placement(selected):
+			_placement = selected
+			_water_body = _find_water_body_for_placement(_placement)
+			_terrain = _get_terrain_for_placement(_placement)
+			_water_mode = WaterMode.FLOWING
+			_sync_defaults_from_water_body()
+			return
+		if _is_water_body(selected):
+			_water_body = selected
+			_placement = _resolve_placement_from_body(_water_body)
+			_terrain = _get_terrain_for_placement(_placement)
+			_water_mode = WaterMode.FLOWING if _placement != null else WaterMode.STILL
+			_sync_defaults_from_water_body()
+			return
 		if _is_terrain(selected):
-			selected_terrain = selected
-	if selected_placement != null:
-		_placement = selected_placement
-		_terrain = _get_terrain_for_placement(_placement)
-	elif selected_terrain != null:
-		_terrain = selected_terrain
-		_placement = null
-		_placing_points = false
-		_finish_after_next_point = false
-	else:
-		_placement = null
-		_terrain = null
-		_placing_points = false
-		_finish_after_next_point = false
+			_terrain = selected
+			_water_mode = WaterMode.FLOWING
+			return
+		if selected is Node3D:
+			_default_surface_height = selected.global_position.y
+			return
+
+
+func _sync_defaults_from_water_body() -> void:
+	if _water_body == null or not is_instance_valid(_water_body) or not _water_body.is_inside_tree():
+		return
+	_default_surface_height = _water_body.global_position.y
+	_default_max_depth = float(_water_body.get("max_depth"))
+	var selected_profile: Variant = null
+	if _water_fixture != null and _has_property(_water_fixture, &"water_profile"):
+		selected_profile = _water_fixture.get("water_profile")
+	if selected_profile == null:
+		selected_profile = _water_body.get("profile")
+	if selected_profile is Resource:
+		_default_water_profile = selected_profile
+	elif _water_body.has_method("get_profile"):
+		_default_water_profile = _water_body.call("get_profile")
 
 
 func _refresh_panel() -> void:
 	if placement_panel == null:
 		return
 	var has_placement := _is_live_placement(_placement)
+	var has_water_body := _water_body != null and is_instance_valid(_water_body) and _water_body.is_inside_tree()
 	var has_terrain := _is_terrain(_terrain)
-	place_button.disabled = not has_terrain and not has_placement
-	finish_button.disabled = not _placing_points
-	add_point_button.disabled = not has_placement or _placing_points
-	remove_point_button.disabled = not has_placement or _placement.call("get_sections").is_empty()
-	refit_button.disabled = not has_placement
-	if _placing_points:
-		_set_status("Click Terrain3D to add points. Escape finishes placement.")
+	var has_sections := false
+	if has_placement:
+		var current_sections: Array = _placement.call("get_sections")
+		has_sections = not current_sections.is_empty()
+	var selected_section := _explicitly_selected_section()
+
+	_syncing_controls = true
+	mode_option.select(_water_mode)
+	mode_option.disabled = _placement_kind != PlacementKind.NONE
+	place_button.text = _place_button_text(has_placement, has_water_body)
+	place_button.disabled = _water_mode == WaterMode.FLOWING and not has_placement and not has_terrain
+	connect_water_button.visible = _water_mode == WaterMode.FLOWING and has_placement and not has_water_body
+	connect_water_button.disabled = not connect_water_button.visible
+	finish_button.visible = _placement_kind != PlacementKind.NONE
+	add_point_button.visible = _water_mode == WaterMode.FLOWING
+	add_point_button.disabled = not has_placement or _placement_kind != PlacementKind.NONE
+	remove_point_button.visible = _water_mode == WaterMode.FLOWING
+	remove_point_button.disabled = not has_sections or _placement_kind != PlacementKind.NONE
+	refit_button.visible = _water_mode == WaterMode.FLOWING
+	refit_button.disabled = not has_placement or not has_terrain or _placement_kind != PlacementKind.NONE
+
+	var surface_y := _default_surface_height
+	var max_depth := _default_max_depth
+	var flow_speed := _default_flow_speed
+	if has_water_body:
+		surface_y = _water_body.global_position.y
+		max_depth = float(_water_body.get("max_depth"))
+	if has_sections:
+		var sections: Array = _placement.call("get_sections")
+		flow_speed = float(selected_section.get("speed")) if selected_section != null else float(sections[0].get("speed"))
+	surface_height_control.set_value_no_signal(surface_y)
+	max_depth_control.set_value_no_signal(max_depth)
+	flow_speed_control.set_value_no_signal(flow_speed)
+	profile_picker.edited_resource = _current_water_profile()
+
+	surface_height_control.get_parent().visible = _water_mode == WaterMode.STILL and not has_placement
+	surface_height_control.editable = _water_fixture == null
+	max_depth_control.editable = _water_fixture == null
+	var depth_label := max_depth_control.get_parent().get_child(0) as Label
+	depth_label.text = "Fallback depth" if _water_mode == WaterMode.FLOWING else "Max depth"
+	flow_speed_control.editable = has_placement and _water_mode == WaterMode.FLOWING
+	flow_speed_control.get_parent().visible = _water_mode == WaterMode.FLOWING
+	if _water_fixture != null:
+		help_label.text = "Rooftop pool footprint and waterline come from ChibiPool. Choose a WaterProfile here; the selected profile is saved on the fixture."
 	elif has_placement:
-		_set_status(_placement_status("River path selected."))
-	elif has_terrain:
-		_set_status("Terrain3D selected. Choose Place River to start a saved path.")
+		help_label.text = "Flowing outline uses ordered river sections. Select a section to edit its flow speed; select the path/body to apply one speed to every section."
 	else:
-		_set_status("Select Terrain3D or an existing RiverPlacement3D node.")
+		help_label.text = "Still outline: select WaterBody3D and edit its Outline field in the Inspector. Still water has no directional current."
+	_syncing_controls = false
+
+	if _placement_kind == PlacementKind.STILL:
+		_set_status("Click a horizontal plane at Y=%.2f to place still water, or Escape to cancel." % _default_surface_height)
+	elif _placement_kind == PlacementKind.RIVER:
+		if _is_live_placement(_placement):
+			_set_status("Click Terrain3D to add ordered river sections. Escape finishes placement.")
+		else:
+			_set_status("Select a river path or Terrain3D before adding flowing water.")
+	elif has_placement and not has_water_body:
+		_set_status("River draft selected. No runtime WaterBody3D is linked. Connect Water Body to create one; selection alone does not change this draft.\n%s" % _placement_summary())
+	elif has_placement:
+		_set_status("River path selected with a linked WaterBody3D.\n%s" % _placement_summary())
+	elif _water_fixture != null:
+		_set_status("Rooftop water selected. Its shoreline and depth follow the authored basin; appearance is saved on the fixture.")
+	elif has_water_body:
+		_set_status("WaterBody3D selected. Surface height, depth, and appearance edits are saved with this scene.")
+	elif has_terrain:
+		_set_status("Terrain3D selected. Choose Flowing and Place River to create a saved path and linked water body.")
+	else:
+		_set_status("Choose Still or Flowing, then place water. Still placement works without Terrain3D.")
 
 
-func _placement_status(prefix: String) -> String:
+func _place_button_text(has_placement: bool, has_water_body: bool) -> String:
+	if _water_mode == WaterMode.STILL:
+		return "Place Still Water"
+	if has_placement:
+		return "Add to River" if has_water_body else "Continue River Draft"
+	return "Place Flowing River"
+
+
+func _current_water_profile() -> Resource:
+	if _water_body != null and is_instance_valid(_water_body) and _water_body.is_inside_tree():
+		if _water_fixture != null and _has_property(_water_fixture, &"water_profile"):
+			var fixture_profile: Variant = _water_fixture.get("water_profile")
+			if fixture_profile is Resource:
+				return fixture_profile
+		var body_profile: Variant = _water_body.get("profile")
+		if body_profile is Resource:
+			return body_profile
+		if _water_body.has_method("get_profile"):
+			return _water_body.call("get_profile")
+	return _default_water_profile
+
+
+func _on_surface_height_changed(value: float) -> void:
+	if _syncing_controls:
+		return
+	_default_surface_height = value
+	if _water_body != null and is_instance_valid(_water_body) and _water_body.is_inside_tree() and _water_fixture == null:
+		var position := _water_body.global_position
+		position.y = value
+		_commit_property_change(_water_body, &"global_position", position, "Set water surface height")
+	_refresh_panel()
+
+
+func _on_max_depth_changed(value: float) -> void:
+	if _syncing_controls:
+		return
+	_default_max_depth = value
+	if _water_body != null and is_instance_valid(_water_body) and _water_body.is_inside_tree() and _water_fixture == null:
+		_commit_property_change(_water_body, &"max_depth", value, "Set water depth")
+	_refresh_panel()
+
+
+func _on_flow_speed_changed(value: float) -> void:
+	if _syncing_controls:
+		return
+	_default_flow_speed = value
 	if not _is_live_placement(_placement):
-		return prefix
-	var diagnostics: PackedStringArray = _placement.call("get_diagnostics")
-	if diagnostics.is_empty():
-		return "%s\nSections: %d" % [prefix, _placement.call("get_sections").size()]
-	return "%s\n%s" % [prefix, "; ".join(diagnostics)]
+		_refresh_panel()
+		return
+	var targets: Array[Node3D] = []
+	var selected_section := _explicitly_selected_section()
+	if selected_section != null:
+		targets.append(selected_section)
+	else:
+		for section in _placement.call("get_sections"):
+			targets.append(section)
+	if targets.is_empty():
+		_refresh_panel()
+		return
+	var undo_redo := get_undo_redo()
+	var changed := false
+	for section in targets:
+		if is_equal_approx(float(section.get("speed")), value):
+			continue
+		if not changed:
+			undo_redo.create_action("Set river flow speed", UndoRedo.MERGE_DISABLE, get_editor_interface().get_edited_scene_root())
+			changed = true
+		undo_redo.add_do_property(section, "speed", value)
+		undo_redo.add_undo_property(section, "speed", section.get("speed"))
+	if changed:
+		undo_redo.commit_action()
+	_refresh_panel()
 
 
-func _set_status(message: String) -> void:
-	if status_label != null:
-		status_label.text = message
+func _on_profile_changed(resource: Resource) -> void:
+	if _syncing_controls:
+		return
+	if resource != null and resource.get_script() != WATER_PROFILE_SCRIPT:
+		_set_status("Choose a WaterProfile resource for water appearance.")
+		_refresh_panel()
+		return
+	_default_water_profile = resource
+	if _water_body != null and is_instance_valid(_water_body) and _water_body.is_inside_tree():
+		if _water_fixture != null and _has_property(_water_fixture, &"water_profile"):
+			_commit_property_change(_water_fixture, &"water_profile", resource, "Set rooftop water appearance")
+		else:
+			_commit_property_change(_water_body, &"profile", resource, "Set water appearance")
+	_refresh_panel()
+
+
+func _commit_property_change(target: Object, property: StringName, value: Variant, action_name: String) -> void:
+	if target == null or not is_instance_valid(target):
+		return
+	var previous: Variant = target.get(property)
+	if previous == value:
+		return
+	var undo_redo := get_undo_redo()
+	undo_redo.create_action(action_name, UndoRedo.MERGE_DISABLE, get_editor_interface().get_edited_scene_root())
+	undo_redo.add_do_property(target, property, value)
+	undo_redo.add_undo_property(target, property, previous)
+	undo_redo.commit_action()
+
+
+func _create_still_water(world_position: Vector3) -> Node3D:
+	var scene_root := get_editor_interface().get_edited_scene_root()
+	if scene_root == null:
+		_set_status("Open a scene before placing water.")
+		return null
+	var body := WATER_BODY_SCENE.instantiate() as Node3D
+	body.name = _unique_child_name(scene_root, "StillWater")
+	body.set("outline", PackedVector2Array([
+		Vector2(-3.0, -3.0), Vector2(3.0, -3.0), Vector2(3.0, 3.0), Vector2(-3.0, 3.0)
+	]))
+	body.set("max_depth", _default_max_depth)
+	body.set("profile", _default_water_profile)
+	if scene_root is Node3D:
+		body.position = scene_root.to_local(world_position)
+	else:
+		body.position = world_position
+	_add_saved_node(scene_root, body, "Create still water")
+	_water_body = body
+	_water_fixture = null
+	_placement = null
+	_terrain = null
+	_select_node(body)
+	return body
+
+
+func _create_river_pair(scene_root: Node, terrain: Node) -> Dictionary:
+	var river := PLACEMENT_SCRIPT.new() as Node3D
+	river.name = _unique_child_name(scene_root, "RiverPlacement")
+	river.set("terrain_path", _path_from_new_sibling(scene_root, terrain))
+	var body := _make_river_water_body(scene_root, river)
+	if body == null:
+		river.free()
+		return {}
+	var undo_redo := get_undo_redo()
+	undo_redo.create_action("Create flowing water", UndoRedo.MERGE_DISABLE, scene_root)
+	undo_redo.add_do_method(scene_root, "add_child", river, true)
+	undo_redo.add_do_property(river, "owner", scene_root)
+	undo_redo.add_do_method(scene_root, "add_child", body, true)
+	undo_redo.add_do_property(body, "owner", scene_root)
+	undo_redo.add_undo_method(scene_root, "remove_child", body)
+	undo_redo.add_undo_method(scene_root, "remove_child", river)
+	undo_redo.add_do_reference(river)
+	undo_redo.add_do_reference(body)
+	undo_redo.commit_action()
+	return {"placement": river, "water_body": body}
+
+
+func _make_river_water_body(scene_root: Node, river: Node3D) -> Node3D:
+	var body := WATER_BODY_SCENE.instantiate() as Node3D
+	if body == null:
+		return null
+	body.name = _unique_child_name(scene_root, "RiverWater")
+	body.set("outline", PackedVector2Array())
+	body.set("max_depth", _default_max_depth)
+	body.set("profile", _default_water_profile)
+	body.set("river_only", true)
+	body.set("river_placement_path", _path_from_new_sibling(scene_root, river))
+	return body
+
+
+func _add_saved_node(scene_root: Node, node: Node, action_name: String) -> void:
+	var undo_redo := get_undo_redo()
+	undo_redo.create_action(action_name, UndoRedo.MERGE_DISABLE, scene_root)
+	undo_redo.add_do_method(scene_root, "add_child", node, true)
+	undo_redo.add_do_property(node, "owner", scene_root)
+	undo_redo.add_undo_method(scene_root, "remove_child", node)
+	undo_redo.add_do_reference(node)
+	undo_redo.commit_action()
+
+
+func _path_from_new_sibling(scene_root: Node, target: Node) -> NodePath:
+	if target == scene_root:
+		return NodePath("..")
+	if not target.is_inside_tree():
+		return NodePath("../" + String(target.name))
+	return NodePath("../" + str(scene_root.get_path_to(target)))
+
+
+func _unique_child_name(parent: Node, base_name: String) -> String:
+	var candidate := base_name
+	var suffix := 2
+	while parent.has_node(NodePath(candidate)):
+		candidate = "%s%d" % [base_name, suffix]
+		suffix += 1
+	return candidate
+
+
+func _select_node(node: Node) -> void:
+	var selection := get_editor_interface().get_selection()
+	selection.clear()
+	selection.add_node(node)
+
+
+func _find_water_fixture_ancestor(node: Node) -> Node:
+	var current := node
+	while current != null:
+		if current.has_method("get_editor_water_body"):
+			return current
+		current = current.get_parent()
+	return null
+
+
+func _editor_water_body(fixture: Node) -> Node3D:
+	if fixture == null or not fixture.has_method("get_editor_water_body"):
+		return null
+	var body: Variant = fixture.call("get_editor_water_body")
+	if body is Node3D and _is_water_body(body):
+		return body
+	return null
+
+
+func _resolve_placement_from_body(body: Node3D) -> Node3D:
+	if not _is_water_body(body):
+		return null
+	var path: NodePath = body.get("river_placement_path")
+	if path.is_empty():
+		return null
+	var node := body.get_node_or_null(path)
+	return node if _is_placement(node) else null
+
+
+func _find_water_body_for_placement(placement: Node3D) -> Node3D:
+	if not _is_placement(placement):
+		return null
+	var scene_root := get_editor_interface().get_edited_scene_root()
+	return _find_linked_water_body_recursive(scene_root, placement) if scene_root != null else null
+
+
+func _find_linked_water_body_recursive(node: Node, placement: Node3D) -> Node3D:
+	for child in node.get_children():
+		if _is_water_body(child):
+			var path: NodePath = child.get("river_placement_path")
+			if not path.is_empty() and child.get_node_or_null(path) == placement:
+				return child
+		var nested := _find_linked_water_body_recursive(child, placement)
+		if nested != null:
+			return nested
+	return null
 
 
 func _get_terrain_for_placement(placement: Node) -> Node3D:
-	if not _is_live_placement(placement):
+	if not _is_placement(placement):
 		return null
 	var path: NodePath = placement.get("terrain_path")
 	if path.is_empty():
@@ -460,6 +951,28 @@ func _get_terrain_for_placement(placement: Node) -> Node3D:
 	return null
 
 
+func _placement_summary() -> String:
+	if not _is_live_placement(_placement):
+		return ""
+	var sections: Array = _placement.call("get_sections")
+	var summary := "Sections: %d" % sections.size()
+	var diagnostics: PackedStringArray = _placement.call("get_diagnostics")
+	if not diagnostics.is_empty():
+		summary += "\n%s" % diagnostics[0]
+		if diagnostics.size() > 1:
+			summary += " (+%d more notes)" % (diagnostics.size() - 1)
+	return summary
+
+
+func _has_property(target: Object, property: StringName) -> bool:
+	if target == null:
+		return false
+	for property_info in target.get_property_list():
+		if StringName(property_info.get("name", "")) == property:
+			return true
+	return false
+
+
 func _is_placement(node: Object) -> bool:
 	return node is Node3D and node.get_script() == PLACEMENT_SCRIPT
 
@@ -468,9 +981,30 @@ func _is_section(node: Object) -> bool:
 	return node is Node3D and node.get_script() == SECTION_SCRIPT
 
 
+func _is_water_body(node: Object) -> bool:
+	return node is Node3D and node.get_script() == WATER_BODY_SCRIPT
+
+
 func _is_live_placement(node: Object) -> bool:
 	return _is_placement(node) and node.is_inside_tree()
 
 
 func _is_terrain(node: Object) -> bool:
 	return node is Node3D and node.get_class() == "Terrain3D"
+
+
+func _set_status(message: String) -> void:
+	if status_label != null:
+		status_label.text = message
+
+
+func _placement_status(prefix: String) -> String:
+	var summary := _placement_summary()
+	if _find_water_body_for_placement(_placement) == null:
+		return "%s\nNo runtime WaterBody3D is linked; this is a draft.\n%s" % [prefix, summary]
+	return "%s\n%s" % [prefix, summary]
+
+
+func _on_editor_history_changed() -> void:
+	_refresh_selection()
+	_refresh_panel()

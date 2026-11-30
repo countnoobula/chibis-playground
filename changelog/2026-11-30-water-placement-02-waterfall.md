@@ -1,0 +1,16 @@
+# Shared water placement · Waterfall placement and First Steps preview
+
+**Owner** Codex · **Checkpoint** 2 of 2 · **Review** Pending checkpoint 1 approval and publication.
+
+The Valley should give a sense of water dropping from an upper reach into lower water. Start with a short, creek-scale cascade with a readable lip, downward motion, and a light burst of foam and spray at the foot. The designer places the fall from the Flowing controls in Water Placement and sees where it lands in the editor.
+
+## 2026-11-30 · Plan
+
+- [ ] Survey the [existing creek](../levels/first_steps/first_steps_valley.tscn) with the current [terrain guide](../levels/first_steps/terrain/README.md) and [river sampling tool](../tools/survey_river_banks.gd). Look beyond the main swimming and crossing route, starting with the southeast outlet. The saved outlet waterline descends gently, so the survey must identify whether a short fall can meet both banks and connect to lower water in a review copy. Use an isolated water fixture for the first visual review if the surveyed reach needs broader terrain changes. Record the proposed location and its effect on the route before asking the user to approve the placement.
+- [ ] Add a deliberate **Add Waterfall** action to Flowing water. Give the drop an editable lip, landing, and width, with an editor preview that responds to moves and undo/redo. Reuse the shared water feature for the upper and lower reaches, and generate the visible falling sheet and impact foam or spray from the saved waterfall settings. The existing river surface and swim queries use an XZ footprint, so keep the steep face out of the traversable surface and check that it cannot produce an invisible vertical swim volume. Reuse the project water style and Forward Mobile renderer. Use a bounded effect and keep preview geometry transient. Document the placement steps and any approved player-facing behavior.
+- [ ] Verify creation, edits, undo/redo, save/reopen and clean placement in a review scene. Open First Steps through Title → Atlas, then capture matched fixed views with and without the fall and a short clip that shows downward motion and the impact. Use a repeatable swim route to check the upper and lower water, current, exit and the nearby crossing. Run the [river](../tests/test_first_steps_river.gd), [Dry Crossing](../tests/test_first_steps_dry_crossing.gd), [menu](../tests/test_menu_level_flow.gd), and [gameplay](../tests/run_tests.gd) checks. Verify that the effect and assets load from an exported Windows pack. Record renderer, platform, capture resolution, paired frame timings, and any Android verification performed.
+- [ ] Stop for review with the stills, clip, and location. Record the user's decision on the art and playable placement, revise and repeat the affected checks, then commit and push the approved checkpoint with the changelog. Confirm the remote commit before closing the target.
+
+**Acceptance.** A fall placed from the Flowing controls links visually to the upper and lower water, reads as moving water in play, and leaves both adjoining swim surfaces coherent. The user can review the actual effect and location before it becomes part of the playable Valley.
+
+**Next action.** Complete checkpoint 1 and obtain its review decision before starting the waterfall prototype.

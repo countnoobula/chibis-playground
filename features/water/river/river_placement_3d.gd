@@ -1,4 +1,5 @@
 @tool
+@icon("res://features/water/editor/water.svg")
 extends Node3D
 class_name RiverPlacement3D
 
