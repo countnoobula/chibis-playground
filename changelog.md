@@ -9,6 +9,8 @@ Add each active target here with its owner, status, and a short description. Che
 
 ## Completed work
 
+- **First Steps Valley editor grass rendering · 2026-11-30** · User-approved. Interactive Meadow uses the authored blade texture and lighting in the Godot editor. Verified matched Forward Mobile captures, terrain brush edits, stone clearings, the playable creek route, and 390 gameplay checks. [Plan and verification record](changelog/2026-11-30-first-steps-editor-grass.md)
+
 - **Game design documentation rules · 2026-11-29** · Documented where gameplay and progression rules belong and how to review player-skill changes. [Game direction index](docs/README.md)
 
 - **First Steps Valley and Rooftop Gym editor water previews · 2026-11-29** · User-approved. First Steps shows the continuous terrain-fitted river path and Rooftop Gym shows its translucent pool footprint. [Plan and verification record](changelog/2026-11-28-water-editor-preview.md)

@@ -64,9 +64,9 @@ func _create_grass() -> void:
 		grass = MultiMeshInstance3D.new()
 		grass.multimesh = style.multimesh
 		var preview_material := GRASS_MATERIAL.duplicate() as ShaderMaterial
-		preview_material.set_shader_parameter("albedo", style.get("albedo"))
-		preview_material.set_shader_parameter("scale_h", style.get("scale_h"))
-		preview_material.set_shader_parameter("scale_w", style.get("scale_w"))
+		for setting in [&"albedo", &"texture_albedo", &"alpha_scissor_threshold", &"light_mode",
+				&"specular", &"scale_h", &"scale_w", &"scale_var", &"grass_strength"]:
+			preview_material.set_shader_parameter(setting, style.get(setting))
 		grass.material_override = preview_material
 		style.free()
 	else:
