@@ -1,10 +1,10 @@
 # Concept art · 2026-11-26
 
 - Approved [Scarf in the Sky](../source_art/concept_art/Menus/scarf-in-the-sky-v7.png) as the Strawberry Hollow main menu concept. The canopy uses the posed 3D scarf as a shape reference, with a continuous sheet, overlapping hems, and gathered hand grips.
-- Turned the Scarf in the Sky canopy to match Chibi’s three-quarter glide. Visually checked the near underside and foreshortened far grip in `source_art/concept_art/Menus/scarf-in-the-sky-v6.png`.
-- Restored the original woven fabric texture on the peach canopy. Visually checked the weave, open underside, and smooth silhouette in `source_art/concept_art/Menus/scarf-in-the-sky-v5.png`.
-- Smoothed the Scarf in the Sky canopy into a single taut curve. Visually checked the open underside and sky gap on `source_art/concept_art/Menus/scarf-in-the-sky-v4.png`.
-- Opened the scarf canopy in the Scarf in the Sky title-screen concept so its underside and the gap above Chibi are visible. Visually checked `source_art/concept_art/Menus/scarf-in-the-sky-v3.png` at full size.
+- Turned the Scarf in the Sky canopy to match Chibi’s three-quarter glide. Visually checked the near underside and foreshortened far grip in [scarf-in-the-sky-v6.png](https://github.com/countnoobula/chibis-playground/blob/67320ea6138076f0e470bfb67eb3793d82d9aadd/source_art/concept_art/Menus/scarf-in-the-sky-v6.png).
+- Restored the original woven fabric texture on the peach canopy. Visually checked the weave, open underside, and smooth silhouette in [scarf-in-the-sky-v5.png](https://github.com/countnoobula/chibis-playground/blob/67320ea6138076f0e470bfb67eb3793d82d9aadd/source_art/concept_art/Menus/scarf-in-the-sky-v5.png).
+- Smoothed the Scarf in the Sky canopy into a single taut curve. Visually checked the open underside and sky gap on [scarf-in-the-sky-v4.png](https://github.com/countnoobula/chibis-playground/blob/67320ea6138076f0e470bfb67eb3793d82d9aadd/source_art/concept_art/Menus/scarf-in-the-sky-v4.png).
+- Opened the scarf canopy in the Scarf in the Sky title-screen concept so its underside and the gap above Chibi are visible. Visually checked [scarf-in-the-sky-v3.png](https://github.com/countnoobula/chibis-playground/blob/67320ea6138076f0e470bfb67eb3793d82d9aadd/source_art/concept_art/Menus/scarf-in-the-sky-v3.png) at full size.
 - Updated five menu concepts with the petal lantern design. Revised the Scarf in the Sky mockup so Chibi holds a single billowing scarf canopy directly in her hands. Visually checked the revised artwork and saved it as versioned PNGs in `source_art/concept_art/Menus`.
 - Generated and visually checked three Strawberry Hollow title screens and three pause-menu concepts. The six widescreen mockups and their prompts are in `source_art/concept_art/Menus`.
 - Removed the dark rounded backing from the scarf’s strawberry print, packed the transparent 4096 × 4096 texture into the Blender file, and rerendered both views.
