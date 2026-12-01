@@ -4,10 +4,10 @@
 
 ### Fold5 Android rendering and performance fixes
 
-**Owner** Codex · **Current checkpoint** 1. Restore Valley terrain · **Status** Valley fix verified and user-approved · **Approved checkpoints** 1 of 4
+**Owner** Codex · **Current checkpoint** 2. Resolve Rooftop stalls · **Status** Verified and user-approved, sustained rebenchmarking queued · **Approved checkpoints** 2 of 4
 
 - [x] [Restore Valley terrain](changelog/2026-12-01-fold5-fixes-01-valley.md). Isolate the failing renderer path, implement the smallest fix, and verify visible ground, creek banks, and crossings in the signed APK.
-- [ ] Resolve Rooftop stalls. Correlate the stalls with a capture and verify the resulting gameplay on the Fold5.
+- [x] [Resolve Rooftop stalls](changelog/2026-12-01-fold5-fixes-02-rooftop.md). Correlate the stalls with a capture and verify the resulting gameplay on the Fold5.
 - [ ] Rebenchmark the fixed build. Repeat both fixed views and movement routes while cool and after sustained play.
 - [ ] Address host warnings. Reproduce unexpected host errors, fix them at the source, and rerun the gameplay and menu checks.
 
@@ -16,7 +16,17 @@
 - [x] Compare a stock Terrain3D shader and Chibi's effects on the Fold5.
 - [x] Apply the scoped renderer fix and preserve terrain collision, authored paint, and gameplay.
 - [x] Check both Godot entry flows and verify Valley on the Fold5. Record captures, pipeline logs, and visual tradeoffs.
-- [x] Verify the restored terrain and record the user approval.
+- [x] Verify the restored terrain, record the user approval, and confirm `7755066` on `origin/main`.
+
+#### Checkpoint 2 tasks
+
+- [x] Reproduce the frame stalls at spawn and record the short touch route.
+- [x] Compare live and cloudless performance and correlate the stalls with per-app timing.
+- [x] Time facial transitions and check a diagnostic run that holds the idle expression.
+- [x] Install and launch the cloudless build on the Fold5 and pass the host gameplay and menu regressions.
+- [x] Prepare facial transition meshes during loading and retain the existing animation and interruption behavior.
+- [x] Rerun the Fold5 benchmark with the expressions enabled and verify the signed build.
+- [x] Record the user's approval and include the verification record in the dedicated Rooftop commit.
 
 ### Other active work
 

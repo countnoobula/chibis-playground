@@ -1,15 +1,20 @@
 shader_type sky;
-render_mode use_quarter_res_pass, disable_fog;
+render_mode disable_fog;
 
-#include "res://levels/rooftop_gym/shaders/rooftop_clouds.gdshaderinc"
+uniform vec3 sun_direction = vec3(-0.754, 0.391, -0.528);
+uniform vec4 mint_sky : source_color = vec4(0.51, 0.72, 0.74, 1.0);
+uniform vec4 peach_horizon : source_color = vec4(0.98, 0.71, 0.59, 1.0);
+uniform vec4 distant_haze : source_color = vec4(0.79, 0.65, 0.71, 1.0);
+
+vec3 atmosphere(vec3 ray) {
+	float above_horizon = smoothstep(-0.032, 0.245, ray.y);
+	vec3 air = mix(peach_horizon.rgb, mint_sky.rgb, above_horizon);
+	air = mix(air, distant_haze.rgb, smoothstep(0.012, 0.29, -ray.y));
+	float sunward = pow(max(dot(ray.xz, normalize(sun_direction.xz)), 0.0), 3.0);
+	float horizon_glow = exp(-abs(ray.y + 0.025) * 9.0) * sunward;
+	return mix(air, vec3(1.0, 0.76, 0.36), horizon_glow * 0.48);
+}
 
 void sky() {
-	if (AT_CUBEMAP_PASS) {
-		COLOR = atmosphere(EYEDIR);
-	} else if (AT_QUARTER_RES_PASS) {
-		// Composite RGB here so the visible sky does not rely on subpass alpha.
-		COLOR = render_clouds(EYEDIR, rooftop_cloud_phase);
-	} else {
-		COLOR = QUARTER_RES_COLOR.rgb;
-	}
+	COLOR = atmosphere(EYEDIR);
 }

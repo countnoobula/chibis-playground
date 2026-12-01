@@ -9,7 +9,6 @@ const FOOTPRINT_SHADER_PATH := "res://levels/rooftop_gym/shaders/gym_grid.gdshad
 ## Handles quick zone teleports (keys 1-5) and fall-out-of-world safety respawn in the gym.
 
 const LevelProgressProvider := preload("res://ui/hud/journal_level_progress_provider.gd")
-const CLOUD_DRIFT_PERIOD_SECONDS := 300.0
 
 @export var player_path: NodePath = NodePath("ChibiRunner")
 @export var journal_area_name := "Rooftop Parkour Gym"
@@ -40,8 +39,6 @@ var _footprint_surface_receivers: Array[RooftopFootprintReceiver] = []
 
 
 func _ready() -> void:
-	_update_cloud_phase()
-	get_tree().process_frame.connect(_update_cloud_phase)
 	_journal_progress_provider = LevelProgressProvider.new(journal_area_name)
 	for pickup in get_tree().get_nodes_in_group(&"parkour_pickups"):
 		_register_strawberry(pickup)
@@ -189,13 +186,6 @@ func _add_sky_preview() -> void:
 	preview.name = "SkyPreview"
 	preview.setup(lighting, _player)
 	add_child(preview)
-
-
-func _update_cloud_phase() -> void:
-	# A global float animates the visible sky without dirtying its static radiance.
-	var elapsed := Time.get_ticks_msec() * 0.001
-	var phase := fposmod(elapsed, CLOUD_DRIFT_PERIOD_SECONDS) * TAU / CLOUD_DRIFT_PERIOD_SECONDS
-	RenderingServer.global_shader_parameter_set(&"rooftop_cloud_phase", phase)
 
 
 func _register_strawberry(node: Node) -> void:

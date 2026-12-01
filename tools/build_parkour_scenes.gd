@@ -371,19 +371,10 @@ func _build_rooftop_gym_scene() -> void:
 	# Low evening sun and lavender fill keep shaded route cues readable.
 	var env := Environment.new()
 	var sky := Sky.new()
-	# The visible sky animates; the cubemap pass uses the inexpensive atmosphere.
-	sky.process_mode = Sky.PROCESS_MODE_REALTIME
+	# This atmosphere is static during play, so its radiance can be generated once.
+	sky.process_mode = Sky.PROCESS_MODE_QUALITY
 	var sky_mat := ShaderMaterial.new()
 	sky_mat.shader = preload("res://levels/rooftop_gym/shaders/rooftop_sky.gdshader")
-	var cloud_noise := FastNoiseLite.new()
-	cloud_noise.seed = 4137
-	cloud_noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
-	cloud_noise.frequency = 0.055
-	cloud_noise.fractal_octaves = 4
-	var cloud_texture := NoiseTexture3D.new()
-	cloud_texture.noise = cloud_noise
-	cloud_texture.seamless = true
-	sky_mat.set_shader_parameter("cloud_noise", cloud_texture)
 	sky.sky_material = sky_mat
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky

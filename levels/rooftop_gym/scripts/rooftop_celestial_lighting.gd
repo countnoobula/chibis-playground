@@ -4,35 +4,30 @@ const PRESETS: Array[Dictionary] = [
 	{
 		"label": "Dawn", "hour": 5.75, "sun_angles": Vector2(-24.0, 9.0),
 		"zenith": Color("#767fba"), "horizon": Color("#efa897"),
-		"cloud_tint": Vector3(0.92, 0.61, 0.61),
 		"sun_color": Color("#ffb88e"), "sun_energy": 0.93,
 		"ambient": Color("#dccee9"), "ambient_energy": 0.54, "fill": 0.22,
 	},
 	{
 		"label": "Day", "hour": 9.0, "sun_angles": Vector2(-18.0, 29.0),
 		"zenith": Color("#8ccada"), "horizon": Color("#f5dbbb"),
-		"cloud_tint": Vector3(1.0, 0.91, 0.83),
 		"sun_color": Color("#ffe6bd"), "sun_energy": 1.18,
 		"ambient": Color("#e1eaf7"), "ambient_energy": 0.59, "fill": 0.26,
 	},
 	{
 		"label": "Noon", "hour": 12.0, "sun_angles": Vector2(5.0, 55.0),
 		"zenith": Color("#71bddb"), "horizon": Color("#e4f1db"),
-		"cloud_tint": Vector3(0.92, 0.97, 1.04),
 		"sun_color": Color("#fff5df"), "sun_energy": 1.19,
 		"ambient": Color("#e7f1ff"), "ambient_energy": 0.58, "fill": 0.26,
 	},
 	{
 		"label": "Dusk", "hour": 18.5, "sun_angles": Vector2(24.0, 9.0),
 		"zenith": Color("#746b9c"), "horizon": Color("#ef9e85"),
-		"cloud_tint": Vector3(0.93, 0.55, 0.51),
 		"sun_color": Color("#ffa26e"), "sun_energy": 0.88,
 		"ambient": Color("#d3bbdf"), "ambient_energy": 0.48, "fill": 0.19,
 	},
 	{
 		"label": "Night", "hour": 22.0, "sun_angles": Vector2(95.0, -32.0),
 		"zenith": Color("#202e59"), "horizon": Color("#56628c"),
-		"cloud_tint": Vector3(0.065, 0.10, 0.22),
 		"sun_color": Color("#ffa26e"), "sun_energy": 0.0,
 		"ambient": Color("#aebce8"), "ambient_energy": 0.38, "fill": 0.09,
 	},
@@ -42,12 +37,13 @@ const FULL_MOON_ENERGY := 0.43
 const PREVIEW_SHADER := preload("res://levels/rooftop_gym/shaders/rooftop_celestial_sky.gdshader")
 
 var _environment: Environment
-var _authored_sky_material: ShaderMaterial
+var _authored_sky_material: Material
 var _preview_sky_material: ShaderMaterial
 var _sun: DirectionalLight3D
 var _fill: DirectionalLight3D
 var _camera: ChibiCameraController
 var _authored_environment: Environment
+var _authored_sky_process_mode: int
 var _authored_sun_basis: Basis
 var _authored_sun_color: Color
 var _authored_sun_energy: float
@@ -58,13 +54,10 @@ func setup(world: WorldEnvironment, sun: DirectionalLight3D, fill: DirectionalLi
 	_authored_environment = world.environment
 	_environment = _authored_environment.duplicate() as Environment
 	_environment.sky = _authored_environment.sky.duplicate() as Sky
-	_authored_sky_material = _environment.sky.sky_material as ShaderMaterial
+	_authored_sky_process_mode = _authored_environment.sky.process_mode
+	_authored_sky_material = _environment.sky.sky_material
 	_preview_sky_material = ShaderMaterial.new()
 	_preview_sky_material.shader = PREVIEW_SHADER
-	for uniform in _authored_sky_material.shader.get_shader_uniform_list():
-		var value: Variant = _authored_sky_material.get_shader_parameter(uniform.name)
-		if value != null:
-			_preview_sky_material.set_shader_parameter(uniform.name, value)
 	world.environment = _environment
 	_sun = sun
 	_fill = fill
@@ -121,20 +114,19 @@ func apply_preview(hour: float, phase: float) -> void:
 	_environment.fog_light_color = horizon
 	_sync_water_lighting()
 
-	var cloud_tint: Vector3 = (start.cloud_tint as Vector3).lerp(end.cloud_tint, weight)
-	cloud_tint *= 1.0 + moonlight * 1.2
-	RenderingServer.global_shader_parameter_set(&"rooftop_sky_key", key_direction)
 	RenderingServer.global_shader_parameter_set(&"rooftop_sky_sun", Vector4(sun_direction.x, sun_direction.y, sun_direction.z, solar_visibility))
 	RenderingServer.global_shader_parameter_set(&"rooftop_sky_moon", Vector4(moon_direction.x, moon_direction.y, moon_direction.z, phase))
-	RenderingServer.global_shader_parameter_set(&"rooftop_sky_cloud", Vector4(cloud_tint.x, cloud_tint.y, cloud_tint.z, lunar_visibility))
+	RenderingServer.global_shader_parameter_set(&"rooftop_sky_moon_visibility", lunar_visibility)
 	RenderingServer.global_shader_parameter_set(&"rooftop_sky_zenith", _linear_color(zenith))
 	RenderingServer.global_shader_parameter_set(&"rooftop_sky_horizon", _linear_color(horizon))
+	_environment.sky.process_mode = Sky.PROCESS_MODE_REALTIME
 	if _environment.sky.sky_material != _preview_sky_material:
 		_environment.sky.sky_material = _preview_sky_material
 
 
 func restore_authored() -> void:
 	_environment.sky.sky_material = _authored_sky_material
+	_environment.sky.process_mode = _authored_sky_process_mode
 	_sun.basis = _authored_sun_basis
 	_sun.light_color = _authored_sun_color
 	_sun.light_energy = _authored_sun_energy

@@ -48,7 +48,7 @@ func release_expression(handle: int) -> void:
 
 func prepare_rooftop() -> void:
 	_ensure_face()
-	_face.warm_up_fall()
+	_face.prepare_rooftop_transitions()
 
 
 func _ensure_face() -> void:

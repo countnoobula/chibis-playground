@@ -23,29 +23,16 @@
 [ext_resource type="PackedScene" path="res://levels/rooftop_gym/stations/rooftop_wind_tunnel.tscn" id="23_wind"]
 [ext_resource type="PackedScene" path="res://levels/rooftop_gym/stations/rooftop_wind_launch_perch.tscn" id="24_wind_launch"]
 
-[sub_resource type="FastNoiseLite" id="FastNoiseLite_1wgbk"]
-seed = 4137
-frequency = 0.055
-fractal_octaves = 4
-
-[sub_resource type="NoiseTexture3D" id="NoiseTexture3D_wmpfn"]
-noise = SubResource("FastNoiseLite_1wgbk")
-seamless = true
-
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_tl3tl"]
 shader = ExtResource("2_6upp3")
-shader_parameter/cloud_noise = SubResource("NoiseTexture3D_wmpfn")
 shader_parameter/sun_direction = Vector3(-0.75403345, 0.39073116, -0.52797997)
 shader_parameter/mint_sky = null
 shader_parameter/peach_horizon = null
 shader_parameter/distant_haze = null
-shader_parameter/cloud_shadow = null
-shader_parameter/cloud_peach = null
-shader_parameter/cloud_sunlit = null
 
 [sub_resource type="Sky" id="Sky_8wop8"]
 sky_material = SubResource("ShaderMaterial_tl3tl")
-process_mode = 3
+process_mode = 1
 
 [sub_resource type="Environment" id="Environment_sjab0"]
 background_mode = 2

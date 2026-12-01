@@ -21,6 +21,9 @@ func _run() -> void:
 		await physics_frame
 	player = gym.get_node("ChibiRunner")
 	var director := player.expression_director
+	var face = director.get_node("ExpressionFace")
+	check(face._prepared_transitions.has_all([Vector2i(0, 1), Vector2i(1, 4), Vector2i(4, 1)]),
+		"The level loads both giggle blends and the initial idle blend before the first giggle")
 
 	# Start at a repeatable height beside the gym's existing Zone 2 ledge.
 	# Movement, collision detection, flail timing and the catch all run normally.
@@ -101,6 +104,7 @@ func _run() -> void:
 			settled_on_ground = settled_on_ground or director._automatic_face in [0, 1]
 		unexpected_rescue = unexpected_rescue or director._automatic_face == 9 or director._cloud_index >= 0
 	check(settled_on_ground and not unexpected_rescue, "A long fall onto the roof settles without a rescue smile or cloud")
+	_check_idle_blend_meshes(director)
 	for voice in gym.find_children("*", "AudioStreamPlayer3D", true, false):
 		voice.stop()
 	gym.queue_free()
@@ -110,3 +114,36 @@ func _run() -> void:
 		await process_frame
 	print("Automatic rooftop reactions: ", failures, " failures")
 	quit(1 if failures else 0)
+
+
+func _check_idle_blend_meshes(director: Node) -> void:
+	var face = director.get_node("ExpressionFace")
+	face.show_pose(1)
+	face.blend_to_pose(4, 0.22)
+	var giggle_meshes := [face._face.mesh, face._mouth_overlay.mesh, face._brow_overlay.mesh]
+	check(face._blend_active and is_equal_approx(face._blend_duration, 0.22),
+		"Gentle neutral blends into the giggle expression at its authored speed")
+	face._finish_blend()
+	face.blend_to_pose(1, 0.32)
+	var settle_meshes := [face._face.mesh, face._mouth_overlay.mesh, face._brow_overlay.mesh]
+	check(face._blend_active and is_equal_approx(face._blend_duration, 0.32),
+		"The giggle eases back to gentle neutral at its authored speed")
+	face._finish_blend()
+	face.blend_to_pose(4, 0.22)
+	check(giggle_meshes == [face._face.mesh, face._mouth_overlay.mesh, face._brow_overlay.mesh],
+		"Repeated idle giggles reuse the same face, mouth and brow transition meshes")
+	var eye_surface: int = face._eye_surface_indices.front()
+	var neutral: Array = face._get_effective_surface_arrays(face._face, eye_surface)
+	face._set_transition_weights(0.5)
+	var before: Array = face._get_effective_surface_arrays(face._face, eye_surface)
+	check(before[Mesh.ARRAY_VERTEX] != neutral[Mesh.ARRAY_VERTEX],
+		"The interrupt test samples a moving blend between the endpoints")
+	face.blend_to_pose(1, 0.32)
+	var after: Array = face._get_effective_surface_arrays(face._face, eye_surface)
+	check(face._face.mesh != settle_meshes[0] and before[Mesh.ARRAY_VERTEX] == after[Mesh.ARRAY_VERTEX],
+		"An interrupted giggle starts at the displayed eye geometry")
+	face._finish_blend()
+	face.show_pose(4)
+	face.blend_to_pose(1, 0.32)
+	check(settle_meshes == [face._face.mesh, face._mouth_overlay.mesh, face._brow_overlay.mesh],
+		"Idle returns reuse the same face, mouth and brow transition meshes")

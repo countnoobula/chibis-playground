@@ -51,6 +51,7 @@ const POSE_BLEND_SHAPES := {
 	"angry": {"Expr_Focused": 0.22, "Expr_Effort": 0.18},
 }
 const BITE_OVERLAY_HIDE_THRESHOLD := 0.01
+const CPU_SURFACE_DATA_META := &"_chibi_expression_cpu_surface_data"
 
 var _player: Node3D
 var _face: MeshInstance3D
@@ -74,11 +75,12 @@ var _eye_closed_weight := 0.0
 var _ensemble_geometry: Dictionary = {}
 var _moods_geometry: Dictionary = {}
 var _pose_assets_cache: Dictionary = {}
-# Keep the landing-critical poses separate from the bounded picker cache.
-var _fall_assets: Dictionary = {}
 var _fall_face_transitions: Dictionary = {}
+var _prepared_pose_assets: Dictionary = {}
+var _prepared_transitions: Dictionary = {}
 var _pose_index := -1
 var _setup_complete := false
+var _rooftop_transitions_prepared := false
 var _bite_overlays_hidden := false
 var _blend_active := false
 var _blend_target_index := -1
@@ -132,6 +134,7 @@ func setup(player: Node3D) -> void:
 	if _original_mesh == null:
 		push_error("ChibiExpressionFace requires the original ArrayMesh face.")
 		return
+	_cache_mesh_surface_data_from_render_server(_original_mesh)
 	_original_surface_overrides.clear()
 	for surface_index in range(_original_mesh.get_surface_count()):
 		_original_surface_overrides.append(_face.get_surface_override_material(surface_index))
@@ -273,22 +276,34 @@ func blend_to_pose(index: int, seconds: float) -> void:
 		push_error("ChibiExpressionFace could not build the requested blend endpoints.")
 		return
 
-	var transition_face: ArrayMesh
+	var prepared_transition: Dictionary = {}
 	if not _blend_active:
+		prepared_transition = _prepared_transitions.get(
+			Vector2i(maxi(0, _pose_index), target_index), {}
+		)
+	var transition_face := prepared_transition.get("face") as ArrayMesh
+	if transition_face == null and not _blend_active:
 		transition_face = _fall_face_transitions.get(Vector2i(maxi(0, _pose_index), target_index))
 	if transition_face == null:
 		transition_face = _build_transition_face_mesh(source_face, target_face, _face)
 	var transition_mouth: ArrayMesh
 	var transition_mouth_open: ArrayMesh
-	var neutral_mouth := _get_pose_assets(0).get("mouth") as ArrayMesh
-	var mouth_two_phase := not _overlay_topology_matches(_mouth_overlay.mesh as ArrayMesh, target_mouth) \
-		and _should_close_mouth_in_two_phases(_mouth_overlay, neutral_mouth, index)
-	if mouth_two_phase:
-		transition_mouth = _build_mouth_close_transition(_mouth_overlay, neutral_mouth)
-		transition_mouth_open = _build_mouth_open_transition(target_mouth, neutral_mouth)
+	var mouth_two_phase := bool(prepared_transition.get("mouth_two_phase", false))
+	if not prepared_transition.is_empty():
+		transition_mouth = prepared_transition.get("mouth") as ArrayMesh
+		transition_mouth_open = prepared_transition.get("mouth_open") as ArrayMesh
 	else:
-		transition_mouth = _build_transition_overlay_mesh(_mouth_overlay, target_mouth)
-	var transition_brow := _build_transition_overlay_mesh(_brow_overlay, target_brow)
+		var neutral_mouth := _get_pose_assets(0).get("mouth") as ArrayMesh
+		mouth_two_phase = not _overlay_topology_matches(_mouth_overlay.mesh as ArrayMesh, target_mouth) \
+			and _should_close_mouth_in_two_phases(_mouth_overlay, neutral_mouth, index)
+		if mouth_two_phase:
+			transition_mouth = _build_mouth_close_transition(_mouth_overlay, neutral_mouth)
+			transition_mouth_open = _build_mouth_open_transition(target_mouth, neutral_mouth)
+		else:
+			transition_mouth = _build_transition_overlay_mesh(_mouth_overlay, target_mouth)
+	var transition_brow := prepared_transition.get("brow") as ArrayMesh
+	if transition_brow == null:
+		transition_brow = _build_transition_overlay_mesh(_brow_overlay, target_brow)
 	if transition_face == null or transition_mouth == null or transition_brow == null \
 		or (mouth_two_phase and transition_mouth_open == null):
 		push_error("ChibiExpressionFace could not build the requested transition meshes.")
@@ -347,15 +362,25 @@ func _blend_to_mouth_pose(index: int, blend_duration: float) -> void:
 	if target_mouth == null or neutral_mouth == null:
 		push_error("ChibiExpressionFace could not build the requested Jade mouth blend endpoints.")
 		return
-	var mouth_two_phase := not _overlay_topology_matches(_mouth_overlay.mesh as ArrayMesh, target_mouth) \
-		and _should_close_mouth_in_two_phases(_mouth_overlay, neutral_mouth, index)
+	var prepared_transition: Dictionary = {}
+	if not _blend_active:
+		prepared_transition = _prepared_transitions.get(
+			Vector2i(maxi(0, _pose_index), target_index), {}
+		)
+	var mouth_two_phase := bool(prepared_transition.get("mouth_two_phase", false))
 	var transition_mouth: ArrayMesh
 	var transition_mouth_open: ArrayMesh
-	if mouth_two_phase:
-		transition_mouth = _build_mouth_close_transition(_mouth_overlay, neutral_mouth)
-		transition_mouth_open = _build_mouth_open_transition(target_mouth, neutral_mouth)
+	if not prepared_transition.is_empty():
+		transition_mouth = prepared_transition.get("mouth") as ArrayMesh
+		transition_mouth_open = prepared_transition.get("mouth_open") as ArrayMesh
 	else:
-		transition_mouth = _build_transition_overlay_mesh(_mouth_overlay, target_mouth)
+		mouth_two_phase = not _overlay_topology_matches(_mouth_overlay.mesh as ArrayMesh, target_mouth) \
+			and _should_close_mouth_in_two_phases(_mouth_overlay, neutral_mouth, index)
+		if mouth_two_phase:
+			transition_mouth = _build_mouth_close_transition(_mouth_overlay, neutral_mouth)
+			transition_mouth_open = _build_mouth_open_transition(target_mouth, neutral_mouth)
+		else:
+			transition_mouth = _build_transition_overlay_mesh(_mouth_overlay, target_mouth)
 	if transition_mouth == null or (mouth_two_phase and transition_mouth_open == null):
 		push_error("ChibiExpressionFace could not build the requested Jade mouth transition.")
 		return
@@ -475,36 +500,117 @@ func _release_setup() -> void:
 	_ensemble_geometry.clear()
 	_moods_geometry.clear()
 	_pose_assets_cache.clear()
-	_fall_assets.clear()
 	_fall_face_transitions.clear()
+	_prepared_pose_assets.clear()
+	_prepared_transitions.clear()
 	_pose_index = -1
 	_setup_complete = false
+	_rooftop_transitions_prepared = false
 	_bite_overlays_hidden = false
 	_eye_closed_weight = 0.0
 	_last_shape_values.clear()
 	_last_shape_fallbacks.clear()
 
 
-## Build the common drop/catch skinned morphs before the first rooftop frame.
-## Interruptions still sample and blend from their actual in-between geometry.
-func warm_up_fall() -> void:
-	if not _setup_complete or not _fall_assets.is_empty():
+## Build stable rooftop transitions while the scene is loading. Runtime blends
+## that interrupt or target another pose use the CPU arrays retained with their
+## source meshes, so no live transition needs a GPU buffer readback.
+func prepare_rooftop_transitions() -> void:
+	if not _setup_complete or _rooftop_transitions_prepared:
 		return
-	for index in [0, 11, 14, 9]:
-		_fall_assets[index] = _get_pose_assets(index)
+	_rooftop_transitions_prepared = true
+	for index in [0, 1, 4, 9, 11, 14]:
+		_prepared_pose_assets[index] = _get_pose_assets(index)
 		_pose_assets_cache.erase(index)
 	if _mouth_only_mode:
+		for pair: Vector2i in [Vector2i(0, 1), Vector2i(1, 4), Vector2i(4, 1)]:
+			var mouth_bundle := _build_prepared_mouth_transition(pair.x, pair.y)
+			if not mouth_bundle.is_empty():
+				_prepared_transitions[pair] = mouth_bundle
 		return
+
 	var source := MeshInstance3D.new()
-	for pair: Vector2i in [Vector2i(0, 11), Vector2i(11, 14), Vector2i(14, 9), Vector2i(11, 9), Vector2i(9, 0), Vector2i(14, 0)]:
-		source.mesh = _fall_assets[pair.x].face
-		_fall_face_transitions[pair] = _build_transition_face_mesh(source.mesh, _fall_assets[pair.y].face, source)
+	for pair: Vector2i in [
+		Vector2i(0, 11), Vector2i(11, 14), Vector2i(14, 9),
+		Vector2i(11, 9), Vector2i(9, 0), Vector2i(14, 0),
+		Vector2i(1, 11),
+	]:
+		source.mesh = _prepared_pose_assets[pair.x].face
+		_fall_face_transitions[pair] = _build_transition_face_mesh(
+			source.mesh, _prepared_pose_assets[pair.y].face, source
+		)
 	source.free()
+
+	for pair: Vector2i in [Vector2i(0, 1), Vector2i(1, 4), Vector2i(4, 1)]:
+		var bundle := _build_prepared_transition(pair.x, pair.y)
+		if not bundle.is_empty():
+			_prepared_transitions[pair] = bundle
+
+
+func _build_prepared_transition(source_index: int, target_index: int) -> Dictionary:
+	var source_assets: Dictionary = _prepared_pose_assets.get(source_index, {})
+	var target_assets: Dictionary = _prepared_pose_assets.get(target_index, {})
+	var source_face := source_assets.get("face") as ArrayMesh
+	var target_face := target_assets.get("face") as ArrayMesh
+	var source_brow := source_assets.get("brow") as ArrayMesh
+	var target_brow := target_assets.get("brow") as ArrayMesh
+	if source_face == null or target_face == null or source_brow == null or target_brow == null:
+		return {}
+
+	var source_face_instance := MeshInstance3D.new()
+	source_face_instance.mesh = source_face
+	var source_brow_instance := MeshInstance3D.new()
+	source_brow_instance.mesh = source_brow
+
+	var transition_face := _build_transition_face_mesh(source_face, target_face, source_face_instance)
+	var mouth_bundle := _build_prepared_mouth_transition(source_index, target_index)
+	var transition_brow := _build_transition_overlay_mesh(source_brow_instance, target_brow)
+
+	source_face_instance.free()
+	source_brow_instance.free()
+	if transition_face == null or transition_brow == null or mouth_bundle.is_empty():
+		return {}
+	var result := {
+		"face": transition_face,
+		"brow": transition_brow,
+	}
+	result.merge(mouth_bundle)
+	return result
+
+
+func _build_prepared_mouth_transition(source_index: int, target_index: int) -> Dictionary:
+	var source_assets: Dictionary = _prepared_pose_assets.get(source_index, {})
+	var target_assets: Dictionary = _prepared_pose_assets.get(target_index, {})
+	var source_mouth := source_assets.get("mouth") as ArrayMesh
+	var target_mouth := target_assets.get("mouth") as ArrayMesh
+	if source_mouth == null or target_mouth == null:
+		return {}
+	var source_instance := MeshInstance3D.new()
+	source_instance.mesh = source_mouth
+	var neutral_assets: Dictionary = _prepared_pose_assets.get(0, {})
+	var neutral_mouth := neutral_assets.get("mouth") as ArrayMesh
+	var mouth_two_phase := not _overlay_topology_matches(source_mouth, target_mouth) \
+		and _should_close_mouth_in_two_phases(source_instance, neutral_mouth, target_index)
+	var transition_mouth: ArrayMesh
+	var transition_mouth_open: ArrayMesh
+	if mouth_two_phase:
+		transition_mouth = _build_mouth_close_transition(source_instance, neutral_mouth)
+		transition_mouth_open = _build_mouth_open_transition(target_mouth, neutral_mouth)
+	else:
+		transition_mouth = _build_transition_overlay_mesh(source_instance, target_mouth)
+	source_instance.free()
+	if transition_mouth == null or (mouth_two_phase and transition_mouth_open == null):
+		return {}
+	return {
+		"mouth": transition_mouth,
+		"mouth_open": transition_mouth_open,
+		"mouth_two_phase": mouth_two_phase,
+	}
 
 
 func _get_pose_assets(index: int) -> Dictionary:
-	if _fall_assets.has(index):
-		return _fall_assets[index]
+	if _prepared_pose_assets.has(index):
+		return _prepared_pose_assets[index]
 	if _pose_assets_cache.has(index):
 		return _pose_assets_cache[index]
 	var pose_name: String = POSE_NAMES[index]
@@ -528,6 +634,64 @@ func _get_pose_assets(index: int) -> Dictionary:
 	return assets
 
 
+func _cache_mesh_surface_data_from_render_server(mesh: ArrayMesh) -> void:
+	if mesh == null or mesh.has_meta(CPU_SURFACE_DATA_META):
+		return
+	var surfaces: Array = []
+	surfaces.resize(mesh.get_surface_count())
+	for surface_index in range(mesh.get_surface_count()):
+		surfaces[surface_index] = {
+			"arrays": mesh.surface_get_arrays(surface_index).duplicate(true),
+			"blend_shapes": mesh.surface_get_blend_shape_arrays(surface_index).duplicate(true),
+		}
+	mesh.set_meta(CPU_SURFACE_DATA_META, surfaces)
+
+
+func _store_mesh_surface_data(
+	mesh: ArrayMesh,
+	surface_index: int,
+	arrays: Array,
+	blend_shapes: Array
+) -> void:
+	if mesh == null:
+		return
+	var surfaces: Array = mesh.get_meta(CPU_SURFACE_DATA_META, [])
+	if surfaces.size() < mesh.get_surface_count():
+		surfaces.resize(mesh.get_surface_count())
+	surfaces[surface_index] = {
+		"arrays": arrays.duplicate(true),
+		"blend_shapes": blend_shapes.duplicate(true),
+	}
+	mesh.set_meta(CPU_SURFACE_DATA_META, surfaces)
+
+
+func _get_mesh_surface_data(mesh: ArrayMesh, surface_index: int) -> Dictionary:
+	if mesh == null or not mesh.has_meta(CPU_SURFACE_DATA_META):
+		push_error("ChibiExpressionFace needs CPU surface data prepared before a live transition.")
+		return {}
+	var surfaces: Array = mesh.get_meta(CPU_SURFACE_DATA_META)
+	if surface_index < 0 or surface_index >= surfaces.size() or not surfaces[surface_index] is Dictionary:
+		push_error("ChibiExpressionFace CPU surface data is missing a requested surface.")
+		return {}
+	return surfaces[surface_index]
+
+
+func _get_mesh_surface_arrays(mesh: ArrayMesh, surface_index: int) -> Array:
+	var surface_data := _get_mesh_surface_data(mesh, surface_index)
+	if surface_data.is_empty():
+		return []
+	# Packed arrays are copy-on-write; a shallow Array duplicate protects the
+	# cached slot while avoiding another copy of every vertex on each blend.
+	return (surface_data["arrays"] as Array).duplicate()
+
+
+func _get_mesh_surface_blend_shape_arrays(mesh: ArrayMesh, surface_index: int) -> Array:
+	var surface_data := _get_mesh_surface_data(mesh, surface_index)
+	if surface_data.is_empty():
+		return []
+	return (surface_data["blend_shapes"] as Array).duplicate(true)
+
+
 func _build_transition_face_mesh(source_mesh: ArrayMesh, target_mesh: ArrayMesh, source_instance: MeshInstance3D) -> ArrayMesh:
 	if source_instance.mesh != source_mesh or _find_mesh_blend_shape(target_mesh, TRANSITION_BLEND_SHAPE) >= 0:
 		return null
@@ -537,16 +701,16 @@ func _build_transition_face_mesh(source_mesh: ArrayMesh, target_mesh: ArrayMesh,
 		transition_mesh.add_blend_shape(target_mesh.get_blend_shape_name(blend_shape_index))
 	transition_mesh.add_blend_shape(TRANSITION_BLEND_SHAPE)
 	for surface_index in range(target_mesh.get_surface_count()):
-		var target_arrays: Array = target_mesh.surface_get_arrays(surface_index)
+		var target_arrays := _get_mesh_surface_arrays(target_mesh, surface_index)
 		var source_arrays := _get_effective_surface_arrays(source_instance, surface_index)
-		if source_arrays.is_empty():
+		if source_arrays.is_empty() or target_arrays.is_empty():
 			return null
 		var source_vertices: PackedVector3Array = source_arrays[Mesh.ARRAY_VERTEX]
 		var target_vertices: PackedVector3Array = target_arrays[Mesh.ARRAY_VERTEX]
 		if source_vertices.size() != target_vertices.size():
 			push_error("Chibi face blend endpoints have different skin vertex counts.")
 			return null
-		var base_arrays: Array = target_arrays.duplicate(true)
+		var base_arrays: Array = target_arrays.duplicate()
 		base_arrays[Mesh.ARRAY_VERTEX] = source_vertices
 		var source_normals: Variant = source_arrays[Mesh.ARRAY_NORMAL]
 		var target_normals: Variant = target_arrays[Mesh.ARRAY_NORMAL]
@@ -566,7 +730,7 @@ func _build_transition_face_mesh(source_mesh: ArrayMesh, target_mesh: ArrayMesh,
 		var transition_shape := _make_transition_shape_arrays(
 			base_arrays, target_arrays, target_mesh.blend_shape_mode
 		)
-		var blend_shapes: Array = target_mesh.surface_get_blend_shape_arrays(surface_index)
+		var blend_shapes := _get_mesh_surface_blend_shape_arrays(target_mesh, surface_index)
 		blend_shapes.append(transition_shape)
 		transition_mesh.add_surface_from_arrays(
 			target_mesh.surface_get_primitive_type(surface_index),
@@ -576,6 +740,7 @@ func _build_transition_face_mesh(source_mesh: ArrayMesh, target_mesh: ArrayMesh,
 			target_mesh.surface_get_format(surface_index) & Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS
 		)
 		transition_mesh.surface_set_material(surface_index, target_mesh.surface_get_material(surface_index))
+		_store_mesh_surface_data(transition_mesh, surface_index, base_arrays, blend_shapes)
 	return transition_mesh
 
 
@@ -599,9 +764,11 @@ func _build_transition_overlay_mesh(source_instance: MeshInstance3D, target_mesh
 		var target_vertices: PackedVector3Array
 		var primitive := Mesh.PRIMITIVE_TRIANGLES
 		if surface_index < target_surface_count:
-			var target_arrays: Array = target_mesh.surface_get_arrays(surface_index)
+			var target_arrays := _get_mesh_surface_arrays(target_mesh, surface_index)
+			if target_arrays.is_empty():
+				return null
 			var destination_vertices: PackedVector3Array = target_arrays[Mesh.ARRAY_VERTEX]
-			base_arrays = target_arrays.duplicate(true)
+			base_arrays = target_arrays.duplicate()
 			primitive = target_mesh.surface_get_primitive_type(surface_index)
 			if surface_index < source_surface_count:
 				var source_arrays: Array = source_surfaces[surface_index]
@@ -620,12 +787,14 @@ func _build_transition_overlay_mesh(source_instance: MeshInstance3D, target_mesh
 			base_arrays = source_arrays.duplicate(true)
 			target_vertices = _repeat_point(target_center, source_vertices.size())
 		var transition_shape := _overlay_transition_shape(base_arrays, target_vertices)
+		var blend_shapes: Array = [transition_shape]
 		transition_mesh.add_surface_from_arrays(
 			primitive,
 			base_arrays,
-			[transition_shape]
+			blend_shapes
 		)
 		transition_mesh.surface_set_material(surface_index, _overlay_material)
+		_store_mesh_surface_data(transition_mesh, surface_index, base_arrays, blend_shapes)
 	return transition_mesh
 
 
@@ -634,8 +803,10 @@ func _overlay_topology_matches(source_mesh: ArrayMesh, target_mesh: ArrayMesh) -
 		or source_mesh.get_surface_count() != target_mesh.get_surface_count():
 		return false
 	for surface_index in range(source_mesh.get_surface_count()):
-		var source_arrays: Array = source_mesh.surface_get_arrays(surface_index)
-		var target_arrays: Array = target_mesh.surface_get_arrays(surface_index)
+		var source_arrays := _get_mesh_surface_arrays(source_mesh, surface_index)
+		var target_arrays := _get_mesh_surface_arrays(target_mesh, surface_index)
+		if source_arrays.is_empty() or target_arrays.is_empty():
+			return false
 		var source_vertices: PackedVector3Array = source_arrays[Mesh.ARRAY_VERTEX]
 		var target_vertices: PackedVector3Array = target_arrays[Mesh.ARRAY_VERTEX]
 		if source_vertices.size() != target_vertices.size():
@@ -654,7 +825,9 @@ func _should_close_mouth_in_two_phases(source_instance: MeshInstance3D, neutral_
 	if source_arrays.is_empty() or neutral_mesh.get_surface_count() == 0:
 		return false
 	var source_vertices: PackedVector3Array = source_arrays[Mesh.ARRAY_VERTEX]
-	var neutral_arrays: Array = neutral_mesh.surface_get_arrays(0)
+	var neutral_arrays := _get_mesh_surface_arrays(neutral_mesh, 0)
+	if neutral_arrays.is_empty():
+		return false
 	var neutral_vertices: PackedVector3Array = neutral_arrays[Mesh.ARRAY_VERTEX]
 	var source_height := _overlay_vertical_span(source_vertices)
 	var neutral_height := _overlay_vertical_span(neutral_vertices)
@@ -688,21 +861,26 @@ func _build_mouth_close_transition(source_instance: MeshInstance3D, neutral_mesh
 		var source_vertices: PackedVector3Array = source_arrays[Mesh.ARRAY_VERTEX]
 		var closed_vertices: PackedVector3Array
 		if surface_index < neutral_mesh.get_surface_count():
-			var neutral_arrays: Array = neutral_mesh.surface_get_arrays(surface_index)
+			var neutral_arrays := _get_mesh_surface_arrays(neutral_mesh, surface_index)
+			if neutral_arrays.is_empty():
+				return null
 			var neutral_vertices: PackedVector3Array = neutral_arrays[Mesh.ARRAY_VERTEX]
 			var map := _map_overlay_vertices(neutral_vertices, source_vertices, neutral_arrays, source_arrays)
 			closed_vertices = _mapped_positions(neutral_vertices, map)
 			closed_vertices = _scale_vertices_around(neutral_center, closed_vertices, CLOSED_MOUTH_MIDPOINT_SCALE)
 		else:
 			closed_vertices = _repeat_point(neutral_center, source_vertices.size())
-		var base_arrays: Array = source_arrays.duplicate(true)
+		var base_arrays: Array = source_arrays.duplicate()
+		var transition_shape := _overlay_transition_shape(base_arrays, closed_vertices)
+		var blend_shapes: Array = [transition_shape]
 		transition_mesh.add_surface_from_arrays(
 			source_mesh.surface_get_primitive_type(surface_index),
 			base_arrays,
-			[_overlay_transition_shape(base_arrays, closed_vertices)]
+			blend_shapes
 		)
 		var material := source_mesh.surface_get_material(surface_index)
 		transition_mesh.surface_set_material(surface_index, _overlay_material if material == null else material)
+		_store_mesh_surface_data(transition_mesh, surface_index, base_arrays, blend_shapes)
 	return transition_mesh
 
 
@@ -714,25 +892,32 @@ func _build_mouth_open_transition(target_mesh: ArrayMesh, neutral_mesh: ArrayMes
 	transition_mesh.blend_shape_mode = Mesh.BLEND_SHAPE_MODE_NORMALIZED
 	transition_mesh.add_blend_shape(TRANSITION_BLEND_SHAPE)
 	for surface_index in range(target_mesh.get_surface_count()):
-		var target_arrays: Array = target_mesh.surface_get_arrays(surface_index)
+		var target_arrays := _get_mesh_surface_arrays(target_mesh, surface_index)
+		if target_arrays.is_empty():
+			return null
 		var target_vertices: PackedVector3Array = target_arrays[Mesh.ARRAY_VERTEX]
 		var closed_vertices: PackedVector3Array
 		if surface_index < neutral_mesh.get_surface_count():
-			var neutral_arrays: Array = neutral_mesh.surface_get_arrays(surface_index)
+			var neutral_arrays := _get_mesh_surface_arrays(neutral_mesh, surface_index)
+			if neutral_arrays.is_empty():
+				return null
 			var neutral_vertices: PackedVector3Array = neutral_arrays[Mesh.ARRAY_VERTEX]
 			var map := _map_overlay_vertices(neutral_vertices, target_vertices, neutral_arrays, target_arrays)
 			closed_vertices = _mapped_positions(neutral_vertices, map)
 			closed_vertices = _scale_vertices_around(neutral_center, closed_vertices, CLOSED_MOUTH_MIDPOINT_SCALE)
 		else:
 			closed_vertices = _repeat_point(neutral_center, target_vertices.size())
-		var base_arrays: Array = target_arrays.duplicate(true)
+		var base_arrays: Array = target_arrays.duplicate()
 		base_arrays[Mesh.ARRAY_VERTEX] = closed_vertices
+		var transition_shape := _overlay_transition_shape(base_arrays, target_vertices)
+		var blend_shapes: Array = [transition_shape]
 		transition_mesh.add_surface_from_arrays(
 			target_mesh.surface_get_primitive_type(surface_index),
 			base_arrays,
-			[_overlay_transition_shape(base_arrays, target_vertices)]
+			blend_shapes
 		)
 		transition_mesh.surface_set_material(surface_index, target_mesh.surface_get_material(surface_index))
+		_store_mesh_surface_data(transition_mesh, surface_index, base_arrays, blend_shapes)
 	return transition_mesh
 
 
@@ -742,11 +927,13 @@ func _get_effective_surface_arrays(mesh_instance: MeshInstance3D, surface_index:
 	var mesh := mesh_instance.mesh as ArrayMesh
 	if mesh == null or surface_index < 0 or surface_index >= mesh.get_surface_count():
 		return []
-	var arrays: Array = mesh.surface_get_arrays(surface_index).duplicate(true)
+	var arrays := _get_mesh_surface_arrays(mesh, surface_index)
+	if arrays.is_empty():
+		return []
 	var transition_shape_index: int = _find_mesh_blend_shape(mesh, TRANSITION_BLEND_SHAPE)
 	if transition_shape_index < 0:
 		return arrays
-	var blend_shape_arrays: Array = mesh.surface_get_blend_shape_arrays(surface_index)
+	var blend_shape_arrays := _get_mesh_surface_blend_shape_arrays(mesh, surface_index)
 	if transition_shape_index >= blend_shape_arrays.size():
 		return arrays
 	var transition_shape: Array = blend_shape_arrays[transition_shape_index]
@@ -893,7 +1080,9 @@ func _overlay_mesh_center(arrays: Array[Array]) -> Vector3:
 func _overlay_mesh_center_from_mesh(mesh: ArrayMesh) -> Vector3:
 	if mesh == null or mesh.get_surface_count() == 0:
 		return Vector3.ZERO
-	var arrays: Array = mesh.surface_get_arrays(0)
+	var arrays := _get_mesh_surface_arrays(mesh, 0)
+	if arrays.is_empty():
+		return Vector3.ZERO
 	return _average_vertex_position(arrays[Mesh.ARRAY_VERTEX])
 
 
@@ -1182,11 +1371,14 @@ func _build_pose_mesh(pose_name: String, mood_pose: bool) -> ArrayMesh:
 	var stretch: Vector4 = MOOD_EYE_WARP.get(pose_name, Vector4(1.0, 1.0, 0.0, 0.0)) if mood_pose \
 		else ENSEMBLE_EYE_WARP.get(pose_name, Vector4(1.0, 1.0, 0.0, 0.0))
 	for surface_index in range(_original_mesh.get_surface_count()):
-		var arrays: Array = _original_mesh.surface_get_arrays(surface_index)
+		var arrays := _get_mesh_surface_arrays(_original_mesh, surface_index)
+		if arrays.is_empty():
+			return null
 		var surface_material := _original_mesh.surface_get_material(surface_index)
+		var blend_shapes := _get_mesh_surface_blend_shape_arrays(_original_mesh, surface_index)
 		if surface_material != null:
 			var material_name: String = surface_material.resource_name
-			var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX].duplicate()
 			if material_name in EYE_SURFACES:
 				for vertex_index in range(vertices.size()):
 					var point := vertices[vertex_index]
@@ -1229,11 +1421,14 @@ func _build_pose_mesh(pose_name: String, mood_pose: bool) -> ArrayMesh:
 		body.add_surface_from_arrays(
 			_original_mesh.surface_get_primitive_type(surface_index),
 			arrays,
-			_original_mesh.surface_get_blend_shape_arrays(surface_index),
+			blend_shapes,
 			{},
 			flags
 		)
 		body.surface_set_material(surface_index, surface_material)
+		_store_mesh_surface_data(
+			body, surface_index, arrays, blend_shapes
+		)
 	return body
 
 
@@ -1249,18 +1444,26 @@ func _build_overlay_mesh(shape_name: String, mood_pose: bool) -> ArrayMesh:
 		var layer: Dictionary = layer_value
 		var vertices: Array = layer.get("vertices", [])
 		var triangles: Array = layer.get("triangles", [])
-		var surface := SurfaceTool.new()
-		surface.begin(Mesh.PRIMITIVE_TRIANGLES)
-		surface.set_material(_overlay_material)
+		var packed_vertices := PackedVector3Array()
+		var packed_colors := PackedColorArray()
 		for row_value in vertices:
 			var row: Array = row_value
 			if row.size() < 6:
 				continue
-			surface.set_color(Color(float(row[3]), float(row[4]), float(row[5])))
-			surface.add_vertex(Vector3(float(row[0]), float(row[1]), float(row[2])))
+			packed_colors.append(Color(float(row[3]), float(row[4]), float(row[5])))
+			packed_vertices.append(Vector3(float(row[0]), float(row[1]), float(row[2])))
+		var packed_indices := PackedInt32Array()
 		for triangle_index in triangles:
-			surface.add_index(int(triangle_index))
-		surface.commit(mesh)
+			packed_indices.append(int(triangle_index))
+		var arrays: Array = []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = packed_vertices
+		arrays[Mesh.ARRAY_COLOR] = packed_colors
+		arrays[Mesh.ARRAY_INDEX] = packed_indices
+		var surface_index := mesh.get_surface_count()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		mesh.surface_set_material(surface_index, _overlay_material)
+		_store_mesh_surface_data(mesh, surface_index, arrays, [])
 	return mesh if mesh.get_surface_count() > 0 else null
 
 
