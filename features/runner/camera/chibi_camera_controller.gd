@@ -3,6 +3,7 @@ extends Node
 
 ## Drives Phantom Camera from physics targets with render-frame smoothing.
 
+const GRASS_INTERACTION_LAYER := 17
 const CAMERA_WATER_UPPER_TOLERANCE := 0.65
 const CAMERA_WATER_FADE_START_DEPTH := -0.45
 const CAMERA_WATER_FADE_END_DEPTH := 0.55
@@ -67,14 +68,19 @@ func _ready() -> void:
 	_climb_collision_sphere = SphereShape3D.new()
 	_climb_collision_sphere.radius = CLIMB_CAMERA_COLLISION_RADIUS
 	process_priority = -10 # Apply the view before PhantomCameraHost evaluates it.
+	if active_camera != null:
+		active_camera.set_cull_mask_value(GRASS_INTERACTION_LAYER, false)
+	# PhantomCamera reapplies the selected view's mask when changing camera modes.
 	if parkour_pcam != null:
 		if parkour_pcam.camera_3d_resource == null:
 			parkour_pcam.camera_3d_resource = Camera3DResource.new()
+		parkour_pcam.set_cull_mask_value(GRASS_INTERACTION_LAYER, false)
 		parkour_pcam.keep_aspect = Camera3D.KEEP_HEIGHT
 		parkour_pcam.follow_damping_value = Vector3(0.06, 0.11, 0.06)
 	if climb_pcam != null:
 		if climb_pcam.camera_3d_resource == null:
 			climb_pcam.camera_3d_resource = Camera3DResource.new()
+		climb_pcam.set_cull_mask_value(GRASS_INTERACTION_LAYER, false)
 		climb_pcam.keep_aspect = Camera3D.KEEP_HEIGHT
 		climb_pcam.fov = 62.0
 	_reset_view()

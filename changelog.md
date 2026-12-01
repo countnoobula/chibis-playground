@@ -9,6 +9,8 @@ Add each active target here with its owner, status, and a short description. Che
 
 ## Completed work
 
+- **First Steps grass interaction sphere visibility · 2026-12-01** · User-approved. Hid the grass interaction sphere in parkour and climbing views while preserving the grass response. Verified camera switches and creek gameplay on desktop and simulated landscape touch, plus 397 gameplay checks. [Plan and verification record](changelog/2026-12-01-grass-interaction-sphere-visibility.md)
+
 - **Shared water placement and First Steps waterfall · 2026-12-01** · Both checkpoints user-approved. The Chibi Water dock places still and flowing water, and the playable Valley creek now drops 1.26 m into a lower pool at its southeast outlet. Verified swimming, the lower bank exit, terrain regeneration, the Windows export, and 397 gameplay checks. [Water Placement and scene tree icons](changelog/2026-11-30-water-placement-01-editor.md) · [Waterfall placement and playable verification](changelog/2026-11-30-water-placement-02-waterfall.md)
 
 - **First Steps Valley-wide Interactive Meadow · 2026-11-30** · User-approved. The Terrain3D swatch grows interactive grass and bellflowers across all four Valley terrain regions. Verified native painting, region seams, stone clearings, save and reopen, Forward Mobile gameplay, and 390 gameplay checks. [Plan and verification record](changelog/2026-11-30-valley-wide-interactive-meadow.md)

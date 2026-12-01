@@ -1,7 +1,6 @@
 extends Node3D
 
 const MOSS_SHADER := preload("res://levels/first_steps/shaders/creek_cushion_response.gdshader")
-const GRASS_INTERACTION_LAYER := 17
 const GRASS_ENTER_RADIUS := 9.0
 const GRASS_EXIT_RADIUS := 11.0
 const FLOWER_RESPONSE_RADIUS := 1.5
@@ -90,12 +89,11 @@ func _setup_grass() -> void:
 	_grass_proxy = MeshInstance3D.new()
 	_grass_proxy.name = "GrassInteractionProxy"
 	_grass_proxy.mesh = sphere
-	_grass_proxy.layers = 1 << (GRASS_INTERACTION_LAYER - 1)
+	_grass_proxy.layers = 1 << (ChibiCameraController.GRASS_INTERACTION_LAYER - 1)
 	_grass_proxy.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_grass_proxy.position.y = 0.24
 	_grass_proxy.visible = false
 	runner.add_child(_grass_proxy)
-	runner.camera_ctrl.active_camera.set_cull_mask_value(GRASS_INTERACTION_LAYER, false)
 
 
 func _process(_delta: float) -> void:

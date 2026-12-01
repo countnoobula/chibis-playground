@@ -53,6 +53,10 @@ func _run() -> void:
 	_runner.camera_ctrl.reset_after_teleport()
 	_runner.chibi_input.set_touch_mode(true)
 	_runner.touch_hud.hide()
+	root.scaling_3d_scale = 1.0
+	if smoke and not await _check_player_camera(output, arguments.has("--capture-player-camera"), active):
+		_fail("The player camera or grass distance pass has the wrong interaction layer mask.")
+		return
 	var camera := Camera3D.new()
 	camera.set_cull_mask_value(17, false)
 	valley.add_child(camera)
@@ -60,7 +64,6 @@ func _run() -> void:
 	camera.look_at(Vector3(-20.85, 2.98, -8.0))
 	camera.fov = 46.0
 	camera.make_current()
-	root.scaling_3d_scale = 1.0
 	for tick in range(24):
 		await physics_frame
 	var grass_system := root.get_node("SimpleGrass")
@@ -116,6 +119,34 @@ func _run() -> void:
 	if smoke and passed and released:
 		passed = await _check_reentry(active, spawn)
 	quit(0 if passed and released else 2)
+
+
+func _check_player_camera(output: String, capture: bool, response_active: bool) -> bool:
+	var controller := _runner.camera_ctrl
+	var grass_system := root.get_node("SimpleGrass")
+	var distance_camera := grass_system.get_node("DistanceView/Camera") as Camera3D
+	var layer := 17
+	var passed := distance_camera.get_cull_mask_value(layer)
+	for mode in ["parkour", "climb", "parkour-return"]:
+		var climbing: bool = mode == "climb"
+		controller.set_climbing_camera(climbing)
+		for tick in range(25):
+			await physics_frame
+		var pcam := controller.climb_pcam if climbing else controller.parkour_pcam
+		var proxy := _runner.get_node_or_null("GrassInteractionProxy") as MeshInstance3D
+		var proxy_active := proxy != null and proxy.is_visible_in_tree()
+		var player_camera := root.get_camera_3d()
+		var sphere_visible := player_camera.get_cull_mask_value(layer)
+		passed = passed and player_camera == controller.active_camera and pcam.is_active() \
+			and not sphere_visible and proxy_active == response_active \
+			and grass_system.is_interactive() == response_active
+		print("PLAYER CAMERA ", mode, " active=", pcam.is_active(), " proxy_active=", proxy_active,
+			" sphere_layer_visible=", sphere_visible, " distance_layer=", distance_camera.get_cull_mask_value(layer))
+		if capture:
+			await RenderingServer.frame_post_draw
+			var frame := root.get_texture().get_image()
+			passed = frame.save_png(output.path_join(mode + ".png")) == OK and passed
+	return passed
 
 
 func _check_reentry(active: bool, spawn: Vector3) -> bool:
