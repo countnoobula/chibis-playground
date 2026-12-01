@@ -28,6 +28,15 @@
 - [x] Rerun the Fold5 benchmark with the expressions enabled and verify the signed build.
 - [x] Record the user's approval and include the verification record in the dedicated Rooftop commit.
 
+### Procedural woodland trees
+
+**Owner** User continuing on macOS · **Current checkpoint** Forked Birch prototype · **Status** Plan ready for handoff, prototype pending · **Approved checkpoints** 0 of 1
+
+- [x] Review gdTree3D, Chibi’s trees, and terrain instancing. Record the prototype and acceptance checks in the [checkpoint plan](changelog/2026-12-01-procedural-trees.md).
+- [ ] Compare seeded birch generation and preview growth, season, wind and collision.
+- [ ] Bake and paint a test grove, then verify gameplay, rendering and exports.
+- [ ] Review with the user and commit and push the approved checkpoint.
+
 ### Other active work
 
 
