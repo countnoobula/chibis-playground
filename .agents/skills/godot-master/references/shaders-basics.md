@@ -77,7 +77,7 @@ Validated VFX shader template.
 Tween/runtime uniform animation without AnimationPlayer.
 
 ### [shader_warmup_loader.gd](../scripts/shaders_basics_shader_warmup_loader.gd)
-Pre-warm shader pipelines during loading screens to avoid first-frame stutter.
+Render representative variants during loading when profiling identifies a first-draw pipeline hitch. Follow the loader's cover, camera, viewport, and fresh-cache requirements; instancing alone does not guarantee every draw variant is ready.
 
 ## Expert Pointers
 

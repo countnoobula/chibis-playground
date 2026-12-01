@@ -21,6 +21,7 @@
 - For multi-checkpoint work, keep a tracker first under **In progress** with the owner, current checkpoint and status, tasks completed in that checkpoint, and checkpoints explicitly approved out of the total. Give each checkpoint its own task checkboxes and player-visible acceptance check.
 - Link each checkpoint to its dated verification record as work lands. Record tests, relevant renderer, resolution, captures, open issues, and the review decision. Distinguish implemented, verified, and user-approved. Keep the overall checklist at the top until the target closes.
 - Stop at every checkpoint for user review. Record requested adjustments under that checkpoint, repeat the affected checks, and advance only after user approval.
+- For the First Steps colony demo, the user approved the full sequence and authorized advancing between verified checkpoints. Follow its [execution plan](changelog/2026-12-02-chibi-expansion-execution.md#one-approval-and-autonomous-checkpoints) for the remaining checkpoints and Antigravity handoff.
 - Close each verified, user-approved checkpoint with a dedicated Git commit and push to the current tracking branch. Review the staged diff, include its changelog entry, preserve unrelated and concurrent work, and confirm the remote contains the commit. Report the commit and push result before advancing.
 
 ## Godot tools and verification
@@ -55,7 +56,7 @@ Load the skills relevant to the current target. Their linked references distingu
 | Blender creature modeling, rigging, and motion export | [`chibi-blender-creatures`](.agents/skills/chibi-blender-creatures/SKILL.md) |
 | Blender rocks, roots, and surface bakes for Terrain3D | [`chibi-blender-terrain`](.agents/skills/chibi-blender-terrain/SKILL.md) |
 
-Start with the Chibi skills above for project-specific work. For other Godot work, use [`godot-master`](.agents/skills/godot-master/SKILL.md) and follow the relevant bundled guides. Use [`godot-version-migration`](.agents/skills/godot-version-migration/SKILL.md) for engine upgrades. Apply Chibi's project conventions and renderer settings when using the upstream examples. [Upstream source and license](.agents/skills/godot-master/UPSTREAM.md)
+Start with the Chibi skills above for project-specific work. Apply the [world architecture](docs/references/world-architecture.md) when deciding state ownership, command boundaries, and scene lifetimes. For general Godot work, use [`godot-master`](.agents/skills/godot-master/SKILL.md) and the relevant bundled guides. Use [`godot-version-migration`](.agents/skills/godot-version-migration/SKILL.md) for engine upgrades. Check the current project version and active renderer when applying upstream examples. [Upstream source and license](.agents/skills/godot-master/UPSTREAM.md)
 
 ## Game direction and player-skill review
 

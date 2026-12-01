@@ -1,19 +1,19 @@
 # direct_space_state_raycast.gd
-# Querying physics state directly via PhysicsServer for max speed
-extends Node3D
+# Querying physics state directly through the physics server.
+# Attach to a CollisionObject3D so the caster has a valid RID to exclude.
+extends CharacterBody3D
 
-func fire_laser(origin: Vector3, end: Vector3) -> void:
+func fire_laser(origin: Vector3, end: Vector3) -> Dictionary:
+	# Direct-space queries are only valid while the physics space is unlocked.
+	# Call this from _physics_process() or a method it invokes synchronously.
 	var space_state = get_world_3d().direct_space_state
-	
-	# create() is a fast helper to initialize the query parameters
 	var query = PhysicsRayQueryParameters3D.create(origin, end)
-	query.exclude = [self.get_rid()] # Expert: Use RID for faster exclusion
-	
+	query.exclude = [get_rid()]
 	var result = space_state.intersect_ray(query)
-	
 	if result:
 		print("Hit at point: ", result.position)
 		print("Collider: ", result.collider)
+	return result
 # =============================================================================
 # GDSkills research links (agents) — does not affect runtime
 # Official docs:

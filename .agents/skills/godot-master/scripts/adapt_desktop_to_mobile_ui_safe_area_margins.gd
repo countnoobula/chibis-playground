@@ -13,13 +13,24 @@ func _apply_safe_area() -> void:
     if not OS.has_feature("mobile"):
         return
         
-    var safe_area: Rect2i = DisplayServer.get_display_safe_area()
-    var window_size: Vector2i = DisplayServer.window_get_size()
-    
-    var left_margin = safe_area.position.x
-    var top_margin = safe_area.position.y
-    var right_margin = window_size.x - safe_area.end.x
-    var bottom_margin = window_size.y - safe_area.end.y
+    var safe_screen := Rect2(DisplayServer.get_display_safe_area())
+    if not safe_screen.has_area():
+        return
+    var viewport := get_viewport()
+    var screen_to_viewport := viewport.get_screen_transform().affine_inverse()
+    var window_origin := Vector2(DisplayServer.window_get_position())
+    var safe_viewport := Rect2(
+        screen_to_viewport * (safe_screen.position - window_origin),
+        screen_to_viewport.basis_xform(safe_screen.size)
+    )
+    var visible := viewport.get_visible_rect()
+    safe_viewport = visible.intersection(safe_viewport)
+    if not safe_viewport.has_area():
+        return
+    var left_margin := ceili(safe_viewport.position.x - visible.position.x)
+    var top_margin := ceili(safe_viewport.position.y - visible.position.y)
+    var right_margin := ceili(visible.end.x - safe_viewport.end.x)
+    var bottom_margin := ceili(visible.end.y - safe_viewport.end.y)
     
     add_theme_constant_override("margin_left", left_margin)
     add_theme_constant_override("margin_top", top_margin)

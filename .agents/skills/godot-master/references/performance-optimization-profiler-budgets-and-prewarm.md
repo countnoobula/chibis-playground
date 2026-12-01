@@ -37,9 +37,10 @@ Spreading pathfinding costs over multiple frames to prevent frame-time spikes.
             query.call()
     ```
 
-### Shader-Preloading (Zero-Hitch Strategy)
-- **Forward+ / Mobile**: Godot 4.4+ uses **Ubershaders** for automatic precompilation. Ensure scenes are instantiated at least once (even if invisible) at load-time to trigger pipeline detection [19].
-- **Compatibility (OpenGL)**: Place a hidden `Camera3D` looking at a small area containing every unique mesh and material in your project for 1 frame during the loading screen [20].
+### Pipeline warmup (measured, not zero-hitch)
+- **Forward+ / Mobile**: Instancing during loading can trigger mesh/surface pipeline work, including for nodes that are not visible. Draw pipelines compile on demand when content is drawn; render representative variants under an opaque loading cover in the same viewport and graphics context when first-draw hitches are measured.
+- **Compatibility**: Render the representative content in the camera frustum for at least one frame behind a loading cover. Hidden content does not exercise the draw path.
+- **Verification**: On fresh caches, record pipeline monitor deltas/logs and the first-use frame interval before and after warmup. Warmup may increase load time and memory, and only covers the material, scene, and rendering variants it actually exercises. See [Godot's pipeline compilation stages](https://docs.godotengine.org/en/4.7/tutorials/performance/pipeline_compilations.html).
 
 ### VRAM Compression Guide
 - **S3TC (Desktop)**: Best for high-quality textures on Windows/Linux/macOS.

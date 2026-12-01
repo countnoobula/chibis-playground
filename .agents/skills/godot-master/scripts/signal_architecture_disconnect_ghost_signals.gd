@@ -6,9 +6,11 @@ var current_target: Node
 
 func track_new_entity(entity: Node):
 	# Cleanup old connection to prevent memory/logic leaks
-	if current_target and current_target.died.is_connected(_on_target_died):
+	if is_instance_valid(current_target) and current_target.died.is_connected(_on_target_died):
 		current_target.died.disconnect(_on_target_died)
-		
+	if entity == null or not is_instance_valid(entity):
+		current_target = null
+		return
 	current_target = entity
 	current_target.died.connect(_on_target_died)
 

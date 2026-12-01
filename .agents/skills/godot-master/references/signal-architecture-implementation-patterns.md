@@ -1,5 +1,7 @@
 # Signal implementation patterns
 
+For Chibi's ownership and world-command boundaries, see [world architecture](../../../../docs/references/world-architecture.md). Signals below are local notifications, not command or persistence APIs.
+
 ## Pattern 1: Typed signals
 
 ```gdscript
@@ -18,7 +20,7 @@ var health: int = 100:
             died.emit()
 ```
 
-## Pattern 3: Parent connects child
+## Pattern 3: Owner connects child
 
 ```gdscript
 func _ready() -> void:
@@ -29,12 +31,14 @@ func _on_player_health_changed(current: int, maximum: int) -> void:
     ui.update_health_bar(current, maximum)
 ```
 
-## Pattern 4: AutoLoad bus
+## Pattern 4: App-lifetime bus (only for app-lifetime facts)
 
 ```gdscript
 # events.gd (AutoLoad)
 signal level_completed(level_number: int)
 ```
+
+An Autoload is not automatically the right owner for events about one loaded world or chunk. Prefer the world session as owner for world-scoped facts.
 
 ## Pattern 5: Signal chains
 
@@ -46,9 +50,9 @@ Enemy `died` → combat manager → score bus. Prefer typed payloads.
 timer.timeout.connect(_on_timer_timeout, CONNECT_ONE_SHOT)
 ```
 
-## Pattern 7: Custom signal arguments (Dictionary payloads)
+## Pattern 7: Typed event payloads
 
-Use typed fields when possible; Dictionary only for prototype loot tables.
+Prefer typed signal parameters or a typed data object. Keep authoritative state queryable separately; event payloads should identify a change, not be the only copy of world truth. Use a Dictionary only where the schema is intentionally open-ended.
 
 ## Best practices
 

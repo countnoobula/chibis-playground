@@ -2,8 +2,9 @@ class_name AdaptiveSafeAreaInset
 extends Node
 
 ## Expert Safe Area handler for modern mobile notches and punch-holes.
-## Automatically applies insets to UI margins based on DisplayServer data.
+## Converts DisplayServer screen-space safe area to stretched viewport-space margins.
 
+## Assign a full-rect Control on the root viewport.
 @export var target_control: Control
 
 func _ready() -> void:
@@ -13,14 +14,24 @@ func _ready() -> void:
 func _update_safe_area() -> void:
 	if not target_control: return
 	
-	var safe_area := DisplayServer.get_display_safe_area()
-	var screen_size := DisplayServer.screen_get_size()
-	
-	# Convert absolute safe area to relative offsets
-	target_control.offset_top = safe_area.position.y
-	target_control.offset_left = safe_area.position.x
-	target_control.offset_bottom = -(screen_size.y - safe_area.end.y)
-	target_control.offset_right = -(screen_size.x - safe_area.end.x)
+	var safe_screen := Rect2(DisplayServer.get_display_safe_area())
+	if not safe_screen.has_area():
+		return
+	var viewport := target_control.get_viewport()
+	var screen_to_viewport := viewport.get_screen_transform().affine_inverse()
+	var window_origin := Vector2(DisplayServer.window_get_position())
+	var safe_viewport := Rect2(
+		screen_to_viewport * (safe_screen.position - window_origin),
+		screen_to_viewport.basis_xform(safe_screen.size)
+	)
+	var visible := viewport.get_visible_rect()
+	safe_viewport = visible.intersection(safe_viewport)
+	if not safe_viewport.has_area():
+		return
+	target_control.offset_left = safe_viewport.position.x - visible.position.x
+	target_control.offset_top = safe_viewport.position.y - visible.position.y
+	target_control.offset_right = safe_viewport.end.x - visible.end.x
+	target_control.offset_bottom = safe_viewport.end.y - visible.end.y
 
 ## Rule: Always use safe-area insets for critical gameplay UI (Health, Menu buttons).
 # =============================================================================

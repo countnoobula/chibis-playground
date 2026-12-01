@@ -36,7 +36,7 @@ Corpus: [docs changelog](https://docs.godotengine.org/en/stable/about/docs_chang
 | 2.x | [legacy/2-to-3.md](references/legacy/2-to-3.md) then stabilize on **latest 3.x** | Jump straight to 4.7 notes |
 | 3.x | [bridges/3-to-4.md](references/bridges/3-to-4.md) + official 3→4 guide | Skip latest-3.x stabilize gate |
 | 4.x `< 4.7` | Official hop guide + [hop-index.md](references/hop-index.md) module notes for touched systems | Skip minors |
-| Already 4.7+ | [godot-master](https://github.com/thedivergentai/gd-agentic-skills/blob/main/skills/godot-master/SKILL.md) / Domain Skills | Treat this hub as a coding tutorial |
+| Already 4.7+ | [local Godot Master](../godot-master/SKILL.md) / Domain Skills | Treat this hub as a coding tutorial |
 
 ### Steps (4.x minors)
 

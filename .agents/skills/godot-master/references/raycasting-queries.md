@@ -50,7 +50,7 @@ Optimizing performance by excluding specific RIDs (Resource IDs) from intersecti
 - **NEVER assume `RayCast` nodes update instantly** — They update once per physics frame. If you move a node and query it immediately, you MUST call `force_raycast_update()` [3, 9].
 - **NEVER use complex visual meshes for physics queries** — GPU-only data requires expensive thread locking to parse. Use simplified primitive collision shapes [10, 11].
 - **NEVER iterate results to find the first valid hit** — Use `collision_mask` and `collision_layer` to filter queries at the server level for maximum performance.
-- **NEVER forget to exclude the caster** — A ray starting from the center of a character will hit the character itself. Use `query.exclude = [self.get_rid()]` [20].
+- **NEVER forget to exclude the caster when it can be hit** — `get_rid()` belongs to `CollisionObject2D/3D`, not arbitrary `Node2D/3D`. Use a collision object's RID (or the relevant child collision RIDs) in `query.exclude`; see [the direct-space example](../scripts/raycasting_queries_direct_space_state_raycast.gd).
 - **NEVER use rays for small, fast detection areas** — Rays can "tunnel" through thin walls if the frame rate drops. Use `cast_motion` or high-frequency stepping for bullets.
 - **NEVER query 1000+ rays individually in GDScript** — Batch your queries or use the `PhysicsServer` directly in C++ if you reach extreme query counts.
 - **NEVER ignore the `result.rid`** — RIDs are the fastest way to identify and exclude objects in subsequent queries, bypassing node-path lookups [20].
@@ -93,7 +93,7 @@ func screen_point_to_ray():
 
 ## Expert WHY (query timing & LOS)
 
-- **Physics step only** — `direct_space_state` in `_physics_process`, not `_process`.
+- **Physics step only** — query `direct_space_state` during `_physics_process` (or another point where the physics space is known unlocked), not from arbitrary `_process` or worker-thread code.
 - **Self-hit** — `query.exclude = [get_rid()]` on rays from character center.
 - **NavMesh LOS** — physics ray ≠ carved nav hole; `path.size() == 2` on `NavigationServer3D.map_get_path` for strict mesh LOS (see deep dive).
 - **Surface types** — `collider.get_meta(&"surface_type")` beats class/group checks for decals/footsteps.

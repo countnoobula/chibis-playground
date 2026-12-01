@@ -7,7 +7,7 @@ extends Node
 # NEVER have a child call get_parent().method().
 
 # --- CHILD SCRIPT Example (Player.gd) ---
-# signal action_completed
+# signal action_completed(action_id: StringName)
 
 # --- PARENT SCRIPT (Level.gd) ---
 @onready var player = $Player
@@ -18,8 +18,8 @@ func _ready():
 	# Parent listens to child events
 	player.action_completed.connect(_on_player_action_completed)
 
-func _on_player_action_completed():
-	print("Player finished task. Level progressing.")
+func _on_player_action_completed(action_id: StringName) -> void:
+	print("Player completed ", action_id)
 # =============================================================================
 # GDSkills research links (agents) — does not affect runtime
 # Official docs:

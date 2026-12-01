@@ -22,7 +22,7 @@ description: "Expert blueprint for scene loading, transitions, async (background
 
 ## NEVER Do in Scene Management
 
-- **NEVER load large scenes synchronously** — `load("res://large_scene.tscn")` on the Main Thread causes "hiccups" or full freezes during level transitions. Use `ResourceLoader.load_threaded_request()` for async loading with a progress bar.
+- **NEVER assume a threaded request succeeds** — check `load_threaded_request()`'s `Error`, poll for `THREAD_LOAD_LOADED`, `THREAD_LOAD_FAILED`, and `THREAD_LOAD_INVALID_RESOURCE`, and call `load_threaded_get()` only after a successful status. Keep instantiation and SceneTree changes on the main thread.
 - **NEVER use `get_tree().change_scene_to_file()` for transient state** — This method purges the current scene and all its local variables. Use an **Autoload (Singleton)** or a persistent 'Game' node to store state across levels.
 - **NEVER instance 100+ identical nodes per frame** — Use **Object Pooling** to reuse bullets, debris, or enemies. Constant `instantiate()` and `queue_free()` calls spike CPU and trigger the Garbage Collector too often.
 - **NEVER hardcode `get_node("../../Path/To/Node")`** — These paths break as soon as you move a node in the editor. Use **Scene Unique Names** (`%NodeName`) or `@export var target_node: Node` for robust references.

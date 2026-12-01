@@ -8,4 +8,10 @@
 | `player-skils/` | What earns XP, how levels are reached, what unlocks, and who receives credit. |
 | [References](references/) | Current system behavior, architecture, and technical verification guidance. |
 
+The proposed [world and scene architecture](references/world-architecture.md) defines ownership, command, snapshot, notification, and multiplayer boundaries for future world systems.
+
 Change the owning page when a mechanic changes. Cross-link related rules and update any affected pages in the same change. If approved direction and observed behavior diverge, record the discrepancy and its resolution in the active changelog record.
+
+The proposed [First Steps colony demo skills](player-skils/colony-demo.md) records the user's XP and unlock choices for the demo.
+
+The proposed [First Steps colony demo gameplay](gameplay/first-steps-colony-demo.md) records the inventory layout, HUD feedback, and fairy behavior and animation handoff.

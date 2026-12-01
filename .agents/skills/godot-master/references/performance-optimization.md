@@ -15,7 +15,7 @@ description: "Expert blueprint for performance profiling and optimization (frame
 - **NEVER forget to disconnect local lambda signals** — Anonymous lambdas connected to global signals can cause memory leaks if the capturing object is freed.
 - **NEVER use large textures without VRAM compression** — VRAM is limited. Use **S3TC/BPTC** for desktop (DirectX/Vulkan) and **ETC2** for mobile. Note: Disable compression for Pixel Art to avoid artifacts [13].
 - **NEVER perform tree modifications during physics steps** — Adding/removing nodes during `_inter_ray` or `_physics_process` can lock the physics server. Use `call_deferred`.
-- **NEVER skip shader pre-warming in the Compatibility renderer** — Unlike Forward+, OpenGL lacks Ubershaders. Pre-instantiate every mesh/VFX in front of the camera for 1 frame behind a loading screen to avoid hitches [21].
+- **NEVER diagnose a hitch from its shape alone** — Measure CPU/script work, render-thread and GPU frame time, resource loading, and pipeline compilation on the target build before choosing a fix.
 
 ---
 
@@ -27,7 +27,18 @@ Tabs:
 - **Network**: RPCs, bandwidth
 - **Physics**: Collision checks
 
-## Profiler-Tab Decision Tree
+## Hitch diagnosis: CPU work vs rendering pipelines
+
+GDScript does not use a tracing garbage collector that periodically pauses gameplay. Ref-counted objects are released when their references are released; allocation churn can still cost CPU time, but a recurring hitch needs evidence before it is attributed to allocation or any other cause. Check the Godot Profiler and platform profiler together:
+
+- **Script / main-thread CPU spike:** inspect hot functions, per-frame work, synchronous resource loads, navigation updates, mesh/resource readbacks, and allocations. Time the suspected operation around the hitch. Chibi's Fold5 Rooftop stall was a synchronous mesh-array readback during facial transitions: transitions took 229–257 ms before the fix and 1.26–3.59 ms after preparing/reusing CPU-side meshes.
+- **Rendering pipeline event:** record the renderer, driver, GPU, and Godot version; compare pipeline-compilation monitor counts and renderer logs at the hitch. Surface compilation can occur when a scene is instanced, even while hidden. Draw compilation is on demand when content is drawn; Forward+/Mobile Ubershaders reduce many stalls but do not prove every specialization or unsupported pipeline path is hitch-free.
+- **GPU-bound frame:** use the Visual Profiler briefly, then turn it off for timing runs. Reduce pixel, overdraw, shadow, lighting, or bandwidth cost only when GPU timing supports that diagnosis.
+- **No matching app CPU/GPU event:** inspect presentation timing, OS scheduling, thermal state, and driver traces. A display gap alone does not identify a game-code cause.
+
+### Warmup policy
+
+Instantiate representative scenes during loading to expose mesh/surface variants. To exercise first-draw paths, render the actual materials and effects in the same viewport, camera, renderer, and graphics context while an opaque loading cover is visible, then wait for `RenderingServer.frame_post_draw` before revealing gameplay. Instantiation while hidden can help Forward+/Mobile surface discovery, but it does not guarantee that draw-time variants have been exercised. Compatibility requires visible rendering for the legacy warmup path. Compare pipeline counters/logs and hitch timings with fresh caches; warmup trades loading time and memory for fewer first-use events, and can miss variants absent from the warmup view.
 
 > Open **Debug → Profiler** first. **MANDATORY** load only the script for the hot tab/symptom.
 >
@@ -79,7 +90,7 @@ Staggered path updates for crowds.
 
 ## Expert Pointers (keep short)
 
-- Compatibility renderer: pre-warm pipelines (hidden camera + unique meshes/materials one frame). Forward+/Mobile: Ubershaders still need instantiate-once detection.
+- For renderer-specific pipeline behavior and metrics, follow [pipeline compilation guidance](https://docs.godotengine.org/en/4.7/tutorials/performance/pipeline_compilations.html) and the **Warmup policy** above; never assume a hidden instance covers a first-draw hitch.
 - VRAM: S3TC/BPTC desktop, ETC2 mobile; skip compression for pixel art.
 - AStar/path budgets belong in [navigation_agent_optimization.gd](../scripts/performance_optimization_navigation_agent_optimization.gd) — do not paste thrashy queue snippets as the golden path.
 
@@ -99,7 +110,7 @@ Staggered path updates for crowds.
 - [Using Servers and Resources](https://docs.godotengine.org/en/stable/tutorials/performance/using_servers.html) — RenderingServer/PhysicsServer direct APIs when SceneTree overhead is the bottleneck.
 - [Using multiple threads](https://docs.godotengine.org/en/stable/tutorials/performance/using_multiple_threads.html) — WorkerThreadPool task model for heavy work off the main thread.
 - [Thread-safe APIs](https://docs.godotengine.org/en/stable/tutorials/performance/thread_safe_apis.html) — which engine APIs are safe from worker tasks versus SceneTree-only calls.
-- [Pipeline compilations](https://docs.godotengine.org/en/stable/tutorials/performance/pipeline_compilations.html) — shader/pipeline hitch causes and pre-warm strategies per renderer.
+- [Pipeline compilations](https://docs.godotengine.org/en/4.7/tutorials/performance/pipeline_compilations.html) — shader/pipeline hitch causes and pre-warm strategies per renderer.
 - [Optimizing 3D performance](https://docs.godotengine.org/en/stable/tutorials/performance/optimizing_3d_performance.html) — LOD, cull distances, and mesh complexity budgets for 3D scenes.
 - [Occlusion culling](https://docs.godotengine.org/en/stable/tutorials/3d/occlusion_culling.html) — OccluderInstance3D tradeoffs when frustum culling alone is not enough.
 - [Performance](https://docs.godotengine.org/en/stable/classes/class_performance.html) — built-in monitors plus custom metrics for game-specific bottleneck dashboards.

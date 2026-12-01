@@ -2,6 +2,25 @@
 
 ## In progress
 
+### First Steps colony-builder demo
+
+**Owner** Codex · **Current checkpoint** 2. Two-chunk prototype and terrain budget · **Status** Checkpoint 1 verified, next checkpoint underway · **Authorized checkpoints** 11 of 11
+
+- [x] Prepare the [execution plan and Antigravity handoff](changelog/2026-12-02-chibi-expansion-execution.md) for one upfront review.
+- [x] [Godot Master and architecture](changelog/2026-12-02-godot-master-chibi-architecture.md). Patch skill routing and examples, and document Chibi's state ownership and signal direction.
+- [ ] [Two-chunk prototype and terrain budget](changelog/2026-12-02-first-steps-streaming-01-prototype.md). Verify traversal and saved state and measure terrain and gameplay costs separately.
+- [ ] [Streamed Valley demo clearing](changelog/2026-12-02-first-steps-streaming-02-valley.md). Add the demo route within the current terrain through the normal Atlas entry.
+- [ ] [Procedural tree pipeline](changelog/2026-12-01-procedural-trees.md). Prove reproducible birch, oak, and fir presets, age and season previews, and native Godot bakes.
+- [ ] [Gathering, inventory, hotbar, and carrying](changelog/2026-12-02-colony-demo-05-hotbar.md). Reuse Gear for the inventory, assign hotbar slots, show the carry pose, and retire the berry tally.
+- [ ] [Planting and world saves](changelog/2026-12-02-colony-demo-06-planting.md). Preview, plant, and reload a growing tree without duplicate objects or costs.
+- [ ] [Colony building and fairy villager work](changelog/2026-12-02-colony-demo-07-colony.md). Build a supply bin, give a fairy villager an order, and document animation states for Antigravity.
+- [ ] [Skills, unlocks, and HUD polish](changelog/2026-12-02-colony-demo-08-skills.md). Match the XP notification mockup, verify the HUD in motion, and unlock a second buildable object.
+- [ ] [Pip follower](changelog/2026-12-02-colony-demo-09-pip.md). Bring the existing fairy into First Steps and verify camera-safe following through the route.
+- [ ] [Woodland roster and integrated playtest](changelog/2026-12-02-procedural-trees-grove.md). Produce presets for all eight approved trees, add a small streamed grove and verify the complete demo.
+- [ ] [Multiplayer readiness](changelog/2026-12-02-colony-demo-11-multiplayer.md). Verify two logical clients against one authority, with retries, conflicting requests, separate chunk interest, and snapshots.
+
+**Optional after the demo** [Expand the Valley map](changelog/2026-12-02-first-steps-map-expansion.md) if quota and the measured terrain budget allow. Keep the handoff current even when this work is deferred.
+
 ### Fold5 Android rendering and performance fixes
 
 **Owner** Codex · **Current checkpoint** 2. Resolve Rooftop stalls · **Status** Verified and user-approved, sustained rebenchmarking queued · **Approved checkpoints** 2 of 4
@@ -27,15 +46,6 @@
 - [x] Prepare facial transition meshes during loading and retain the existing animation and interruption behavior.
 - [x] Rerun the Fold5 benchmark with the expressions enabled and verify the signed build.
 - [x] Record the user's approval and include the verification record in the dedicated Rooftop commit.
-
-### Procedural woodland trees
-
-**Owner** User continuing on macOS · **Current checkpoint** Forked Birch prototype · **Status** Plan ready for handoff, prototype pending · **Approved checkpoints** 0 of 1
-
-- [x] Review gdTree3D, Chibi’s trees, and terrain instancing. Record the prototype and acceptance checks in the [checkpoint plan](changelog/2026-12-01-procedural-trees.md).
-- [ ] Compare seeded birch generation and preview growth, season, wind and collision.
-- [ ] Bake and paint a test grove, then verify gameplay, rendering and exports.
-- [ ] Review with the user and commit and push the approved checkpoint.
 
 ### Other active work
 

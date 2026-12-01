@@ -27,7 +27,7 @@ Seeded algorithms, noise functions, and constraint propagation define replayable
 Every generator starts here — seed isolation, async data, main-thread commit:
 
 1. **Seed & RNG** — **MANDATORY** [proc_gen_seed_history.gd](../scripts/procedural_generation_proc_gen_seed_history.gd): one `RandomNumberGenerator` per level/chunk; persist `seed` + `state` for shareable runs.
-2. **Async chunks** — **MANDATORY** [multi_threaded_chunk_gen.gd](../scripts/procedural_generation_multi_threaded_chunk_gen.gd): `WorkerThreadPool.add_task` → compute data off-thread → `call_deferred("_finalize_chunk")` for SceneTree/node work.
+2. **Async chunks** — **MANDATORY** [multi_threaded_chunk_gen.gd](../scripts/procedural_generation_multi_threaded_chunk_gen.gd): `WorkerThreadPool.add_task` → compute immutable inputs off-thread → poll task completion, retrieve the result safely, and emit on the main thread. Keep SceneTree/node work on the main thread and drain outstanding tasks before teardown.
 3. **Validate → bake nav** — after tiles/meshes land on the main thread, rebake `NavigationRegion` (see [godot-navigation-pathfinding](navigation-pathfinding.md)).
 
 ```gdscript
@@ -77,7 +77,7 @@ func _finalize_from_worker(data: Dictionary) -> void:
 
 ### Core (always start here)
 - [proc_gen_seed_history.gd](../scripts/procedural_generation_proc_gen_seed_history.gd) — **MANDATORY** seeded `RandomNumberGenerator` with push/pop state history
-- [multi_threaded_chunk_gen.gd](../scripts/procedural_generation_multi_threaded_chunk_gen.gd) — **MANDATORY** WorkerThreadPool → `call_deferred` chunk finalize pattern
+- [multi_threaded_chunk_gen.gd](../scripts/procedural_generation_multi_threaded_chunk_gen.gd) — **MANDATORY** WorkerThreadPool task completion, synchronized result handoff, and teardown pattern
 
 ### 2D layout & placement
 - [drunknard_walk_path.gd](../scripts/procedural_generation_drunknard_walk_path.gd) — **MANDATORY** for tunnels/paths (pass local RNG, never global `randi()`)

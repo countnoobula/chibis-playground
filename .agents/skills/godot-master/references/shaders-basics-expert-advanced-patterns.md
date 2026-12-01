@@ -27,6 +27,6 @@ Depth / normal / UV modes on a full-screen spatial quad using `hint_depth_textur
 
 Extend `VisualShaderNodeCustom` in GDScript to expose reusable math nodes in the visual editor (`_get_code` returns GLSL snippet).
 
-## Shader precompilation warmup
+## Pipeline warmup
 
-During loading: instantiate heavy scenes in front of camera, `await RenderingServer.frame_post_draw`, then `queue_free()` children — forces pipeline cache before gameplay.
+Do not promise a zero-hitch result. During loading, instantiate representative scenes to trigger mesh/surface discovery. If a first-draw hitch is measured, render the actual scene/material variants in the gameplay viewport and camera while an opaque loading cover remains visible, then await `RenderingServer.frame_post_draw` before revealing gameplay. Hidden instances may trigger surface work in Forward+/Mobile, but do not guarantee that draw-time variants have been exercised. Compatibility needs a visible draw behind the cover. Compare fresh-cache pipeline-monitor deltas and frame timings on the target renderer and driver. See [Godot's pipeline compilation stages](https://docs.godotengine.org/en/4.7/tutorials/performance/pipeline_compilations.html).

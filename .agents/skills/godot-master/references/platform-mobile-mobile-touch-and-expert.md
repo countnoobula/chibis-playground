@@ -33,12 +33,25 @@ func _input(event: InputEvent) -> void:
 
 ```gdscript
 func apply_safe_area() -> void:
-    var safe_area := DisplayServer.get_display_safe_area()
-    
-    # Adjust UI margins
-    $UI.offset_top = safe_area.position.y
-    $UI.offset_left = safe_area.position.x
+	var viewport := get_viewport()
+	var safe_screen := Rect2(DisplayServer.get_display_safe_area())
+	if not safe_screen.has_area():
+		return # Some platforms return an empty safe-area rectangle.
+	# DisplayServer returns screen coordinates; CanvasLayer/Control offsets use canvas coordinates.
+	var screen_to_viewport := viewport.get_screen_transform().affine_inverse()
+	var window_origin := Vector2(DisplayServer.window_get_position())
+	var safe_viewport := Rect2(
+		screen_to_viewport * (safe_screen.position - window_origin),
+		screen_to_viewport.basis_xform(safe_screen.size)
+	)
+	var visible := viewport.get_visible_rect()
+	$UI.offset_left = safe_viewport.position.x - visible.position.x
+	$UI.offset_top = safe_viewport.position.y - visible.position.y
+	$UI.offset_right = safe_viewport.end.x - visible.end.x
+	$UI.offset_bottom = safe_viewport.end.y - visible.end.y
 ```
+
+`InputEventScreenTouch.position` and `InputEventScreenDrag.position` are viewport-space input coordinates. Keep hit tests in that space with the stretched canvas UI; do not compare them directly with `get_display_safe_area()` screen coordinates. Convert the safe-area rectangle through the viewport screen transform, as above. Chibi uses this conversion for its `canvas_items` + `expand` touch HUD.
 
 ## Performance Settings
 
@@ -82,12 +95,12 @@ func play_heavy_haptic() -> void:
     Input.vibrate_handheld(400, 1.0)
 ```
 
-### 3. Mobile-Shader-Precompiler (Prevent Frame-Hitches)
-To avoid shader compilation stutter, force the GPU to compile pipelines during a loading screen. For Forward+/Mobile renderers, instance hidden effects. For Compatibility, force-draw them in the camera frustum for one frame.
+### 3. Pipeline warmup (reduce measured first-use hitches)
+Forward+/Mobile can gather mesh/surface pipeline data when a scene is instanced, even if it is not visible. That does not guarantee draw-time variants have been exercised. If profiling shows a first-draw hitch, render the actual effect behind an opaque loading cover in the same viewport and camera, then wait for a rendered frame before reveal. Compatibility requires a visible draw behind the cover. Compare fresh-cache pipeline counters and frame timings on the target renderer and driver; warmup may add loading time and does not guarantee zero hitches.
 
 ```gdscript
 class_name MobileShaderPrecompiler extends Node3D
-## Forces RenderingServer to compile pipelines during loading.
+## Renders scenes during loading; caller keeps them visible to the active camera under an opaque loading cover.
 
 @export var effects_to_precompile: Array[PackedScene] = []
 
@@ -95,14 +108,11 @@ func _ready() -> void:
     for scene in effects_to_precompile:
         var instance := scene.instantiate() as Node3D
         add_child(instance)
-        # Hidden nodes trigger compilation in Forward+/Mobile
-        instance.hide() 
-        
-    # Compatibility renderer needs one visible frame in frustum
-    if ProjectSettings.get_setting("rendering/renderer/rendering_method") == "gl_compatibility":
-        for child in get_children():
-            child.show()
-            child.position = Vector3(0, 0, -2) # In front of camera
-        await get_tree().process_frame
-        for child in get_children(): child.queue_free()
+        # Keep representative variants visible to the gameplay camera. Set their
+        # transforms/materials to the variants the player will encounter.
+    await RenderingServer.frame_post_draw
+    for child in get_children():
+        child.queue_free()
 ```
+
+This sample assumes the caller starts it only after an opaque cover is drawn, and that every sample scene is positioned inside the active camera. Instancing alone is useful for Forward+/Mobile surface discovery but does not cover all first-draw work. It also needs a Node3D scene; use the same principle with the correct viewport and 2D canvas for CanvasItem effects.
