@@ -30,19 +30,25 @@ var _moss_buffer: SubViewport
 var _moss_was_drawn := false
 
 
-func setup(runner: ParkourController, terrain: Terrain3D) -> void:
+func setup(
+		runner: ParkourController,
+		terrain: Terrain3D,
+		surface_impressions_enabled: bool = true
+) -> void:
 	_runner = runner
 	_terrain = terrain
-	# Terrain3D 1.1 redraws this buffer only when its clipmap target moves.
-	_moss_buffer = terrain.get_node_or_null("DBufferViewport") as SubViewport
 	_particles_enabled = DisplayServer.get_name() != "headless"
-	_trail = FootprintTrail.new()
-	_trail.name = "FootprintTrail"
-	add_child(_trail)
-	_trail.setup(_apply_footprints)
+	if surface_impressions_enabled:
+		# Terrain3D 1.1 redraws this buffer only when its clipmap target moves.
+		_moss_buffer = terrain.get_node_or_null("DBufferViewport") as SubViewport
+		_trail = FootprintTrail.new()
+		_trail.name = "FootprintTrail"
+		add_child(_trail)
+		_trail.setup(_apply_footprints)
 	runner.ground_footstep_planted.connect(_on_footstep)
 	runner.ground_footsteps_reset.connect(_clear)
-	_publish_moss_ripples()
+	if _trail != null:
+		_publish_moss_ripples()
 	set_process(false)
 
 
@@ -66,7 +72,7 @@ func _process(delta: float) -> void:
 
 
 func _physics_process(_delta: float) -> void:
-	if _runner.pose_mod == null or _terrain.tessellation_level == 0:
+	if _trail == null or _runner.pose_mod == null or _terrain.tessellation_level == 0:
 		return
 	var grounded := _runner.current_state == "Locomotion" and _runner.is_on_floor()
 	var settling := grounded and _runner.resolved_planar_speed < _runner.config.run_anim_threshold
@@ -100,15 +106,18 @@ func _on_footstep(side: StringName, position: Vector3, normal: Vector3, forward:
 	var paint := _terrain.data.get_texture_id(position)
 	if not paint.is_finite():
 		return
-	var moss_strength := _moss_weight(paint)
-	if moss_strength > 0.04:
-		_add_moss_ripple(position, moss_strength)
-		_press_moss(0 if side == FOOT_SIDES[0] else 1, position, forward)
+	var trail_available := _trail != null
+	if trail_available:
+		var moss_strength := _moss_weight(paint)
+		if moss_strength > 0.04:
+			_add_moss_ripple(position, moss_strength)
+			_press_moss(0 if side == FOOT_SIDES[0] else 1, position, forward)
 	var surface := int(paint.y if paint.z >= 0.5 else paint.x)
 	var grass := surface == MEADOW_GRASS or surface == INTERACTIVE_MEADOW
 	if not grass and surface != WARM_PATH and surface != CREEK_EARTH:
 		return
-	_trail.stamp(position, forward, side, GRASS_PRINT_DEPTH if grass else DIRT_PRINT_DEPTH, grass)
+	if trail_available:
+		_trail.stamp(position, forward, side, GRASS_PRINT_DEPTH if grass else DIRT_PRINT_DEPTH, grass)
 	if _particles_enabled:
 		var burst := (GRASS_TUFTS if grass else DIRT_PUFF).instantiate() as Node3D
 		var basis := Basis(normal.cross(-forward), normal, -forward)
@@ -181,12 +190,13 @@ func _publish_footprints(material_rid: RID, count: int, poses: PackedVector4Arra
 
 
 func _clear() -> void:
-	_moss_contacts.fill(Vector3.INF)
-	_ripple_count = 0
-	_ripple_events.fill(Vector4.ZERO)
+	if _trail != null:
+		_moss_contacts.fill(Vector3.INF)
+		_ripple_count = 0
+		_ripple_events.fill(Vector4.ZERO)
+		_publish_moss_ripples()
+		_trail.clear()
 	set_process(false)
-	_publish_moss_ripples()
-	_trail.clear()
 	for child in get_children():
 		if child is GPUParticles3D:
 			child.hide()

@@ -2,6 +2,22 @@
 
 ## In progress
 
+### Fold5 Android rendering and performance fixes
+
+**Owner** Codex · **Current checkpoint** 1. Restore Valley terrain · **Status** Valley fix verified and user-approved · **Approved checkpoints** 1 of 4
+
+- [x] [Restore Valley terrain](changelog/2026-12-01-fold5-fixes-01-valley.md). Isolate the failing renderer path, implement the smallest fix, and verify visible ground, creek banks, and crossings in the signed APK.
+- [ ] Resolve Rooftop stalls. Correlate the stalls with a capture and verify the resulting gameplay on the Fold5.
+- [ ] Rebenchmark the fixed build. Repeat both fixed views and movement routes while cool and after sustained play.
+- [ ] Address host warnings. Reproduce unexpected host errors, fix them at the source, and rerun the gameplay and menu checks.
+
+#### Checkpoint 1 tasks
+
+- [x] Compare a stock Terrain3D shader and Chibi's effects on the Fold5.
+- [x] Apply the scoped renderer fix and preserve terrain collision, authored paint, and gameplay.
+- [x] Check both Godot entry flows and verify Valley on the Fold5. Record captures, pipeline logs, and visual tradeoffs.
+- [x] Verify the restored terrain and record the user approval.
+
 ### Other active work
 
 

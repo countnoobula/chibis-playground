@@ -72,21 +72,45 @@ func _ready() -> void:
 	_build_retry_prompt()
 	_configure_terrain_relief()
 	var creek_terrain := get_node_or_null("CreekTerrain") as Terrain3D
-	var footprints_ready := _runner != null and creek_terrain != null \
-		and FootprintSurfaceShader.install(creek_terrain.material, creek_terrain.tessellation_level > 0)
+	var use_stock_terrain_shader := _requires_stock_terrain_shader()
+	var terrain_material: Terrain3DMaterial
+	if creek_terrain != null:
+		terrain_material = creek_terrain.material as Terrain3DMaterial
+	var footsteps_ready := _runner != null and creek_terrain != null
+	var surface_impressions_enabled := footsteps_ready and not use_stock_terrain_shader
+	if surface_impressions_enabled:
+		surface_impressions_enabled = FootprintSurfaceShader.install(
+			creek_terrain.material, creek_terrain.tessellation_level > 0
+		)
+	if use_stock_terrain_shader and terrain_material != null:
+		# The Fold5 Adreno 740 fails to link Terrain3D's patched surface shader.
+		# Keep its generated terrain shader and leave footstep particles enabled below.
+		terrain_material.shader_override_enabled = false
+		print("First Steps Valley: generated Terrain3D surface shader enabled for ",
+			RenderingServer.get_video_adapter_name())
 	if _runner != null:
 		var boulder_moss := BoulderMossResponse.new()
 		boulder_moss.name = "BoulderMossResponse"
 		add_child(boulder_moss)
 		boulder_moss.setup(self, _runner)
-	_configure_water_caustics()
-	if footprints_ready:
+	_configure_water_caustics(not use_stock_terrain_shader)
+	if footsteps_ready and (surface_impressions_enabled or use_stock_terrain_shader):
 		var footsteps := ValleyFootsteps.new()
 		footsteps.name = "ValleyFootsteps"
 		add_child(footsteps)
-		footsteps.setup(_runner, creek_terrain)
+		footsteps.setup(_runner, creek_terrain, surface_impressions_enabled)
 	if _runner != null and _runner.touch_hud != null:
 		_runner.touch_hud.bind_journal_level_progress(_journal_progress_provider)
+
+
+func _requires_stock_terrain_shader() -> bool:
+	if OS.get_name() != "Android":
+		return false
+	var adapter_name := RenderingServer.get_video_adapter_name().to_lower().replace("(tm)", " ")
+	adapter_name = adapter_name.strip_edges()
+	return adapter_name.begins_with("adreno ") and adapter_name.ends_with(" 740") \
+		and RenderingServer.get_current_rendering_method().to_lower() == "mobile" \
+		and RenderingServer.get_current_rendering_driver_name().to_lower() == "vulkan"
 
 
 func _configure_terrain_relief() -> void:
@@ -111,7 +135,7 @@ func _configure_terrain_relief() -> void:
 			terrain_material.set_shader_param("relief_lighting_strength", 1.0)
 
 
-func _configure_water_caustics() -> void:
+func _configure_water_caustics(terrain_surface_enabled: bool) -> void:
 	var creek_terrain := get_node_or_null("CreekTerrain") as Terrain3D
 	if creek_terrain == null:
 		push_error("First Steps Valley could not find its CreekTerrain for water caustics.")
@@ -124,12 +148,14 @@ func _configure_water_caustics() -> void:
 	if terrain_material == null:
 		push_error("First Steps Valley CreekTerrain has no Terrain3DMaterial for water caustics.")
 		return
-	if not WaterCausticSurfaceShader.install(terrain_material):
-		return
-
-	# WaterBody3D owns the shared outline, depth, bounds, and profile uniforms. Registering
-	# Terrain3DMaterial through the same receiver API keeps them in sync if the body moves.
-	water.register_caustic_receiver(terrain_material)
+	if terrain_surface_enabled:
+		if not WaterCausticSurfaceShader.install(terrain_material):
+			return
+		# WaterBody3D owns the shared outline, depth, bounds, and profile uniforms. Registering
+		# Terrain3DMaterial through the same receiver API keeps them in sync if the body moves.
+		water.register_caustic_receiver(terrain_material)
+	# Keep the independent caustic receivers on mesh props even when Terrain3D uses
+	# its generated surface shader on the Fold5 Adreno 740 Vulkan Mobile path.
 	var configured_mesh_ids: Dictionary = {}
 	for receiver_root in get_tree().get_nodes_in_group(WATER_CAUSTIC_RECEIVER_GROUP):
 		if not is_ancestor_of(receiver_root):
