@@ -59,6 +59,17 @@ const POSE_BLEND_SHAPES := {
 }
 const BITE_OVERLAY_HIDE_THRESHOLD := 0.01
 const CPU_SURFACE_DATA_META := &"_chibi_expression_cpu_surface_data"
+const GIGGLE_WARMUP_SOURCE_INDEX := 1
+const GIGGLE_WARMUP_TARGET_INDEX := 4
+const GIGGLE_WARMUP_BLEND_WEIGHT := 0.5
+const WARMUP_RENDER_PROPERTIES: Array[StringName] = [
+	&"transform", &"top_level", &"skeleton", &"skin", &"layers", &"cast_shadow",
+	&"gi_mode", &"lod_bias", &"extra_cull_margin", &"ignore_occlusion_culling",
+	&"visibility_range_begin", &"visibility_range_begin_margin", &"visibility_range_end",
+	&"visibility_range_end_margin", &"visibility_range_fade_mode", &"material_override",
+	&"material_overlay", &"transparency", &"render_priority", &"sorting_offset",
+	&"sorting_use_aabb_center", &"visibility_parent",
+]
 
 var _player: Node3D
 var _face: MeshInstance3D
@@ -134,6 +145,7 @@ var _blend_mouth_start_weight := 0.0
 var _blend_mouth_target_weight := 1.0
 var _blend_brow_start_weight := 0.0
 var _blend_brow_target_weight := 1.0
+var _giggle_eye_warmup_instance: MeshInstance3D
 
 
 func setup(player: Node3D) -> void:
@@ -687,6 +699,7 @@ func _exit_tree() -> void:
 
 
 func _release_setup() -> void:
+	_clear_giggle_eye_fade_warmup()
 	clear_pose()
 	if _juice != null and is_instance_valid(_juice) and _juice.expression_face == self:
 		_juice.expression_face = null
@@ -765,6 +778,127 @@ func prepare_rooftop_transitions() -> void:
 		var bundle := _build_prepared_transition(pair.x, pair.y)
 		if not bundle.is_empty():
 			_prepared_transitions[pair] = bundle
+
+
+## Draws the prepared eye-fade midpoint in the runner's live viewport.
+## The returned instance ID is the cleanup token; this does not touch the live face.
+func begin_giggle_eye_fade_warmup() -> int:
+	if is_instance_valid(_giggle_eye_warmup_instance) or not _can_begin_giggle_eye_fade_warmup():
+		return -1
+	var transition: Dictionary = _prepared_transitions.get(
+		Vector2i(GIGGLE_WARMUP_SOURCE_INDEX, GIGGLE_WARMUP_TARGET_INDEX), {}
+	)
+	var transition_face := transition.get("face") as ArrayMesh
+	var host := _face.get_parent()
+	if transition_face == null or host == null:
+		return -1
+	var warmup_face := MeshInstance3D.new()
+	warmup_face.name = "GiggleEyeFadeWarmup"
+	_copy_warmup_render_properties(_face, warmup_face)
+	warmup_face.mesh = transition_face
+	_copy_warmup_blend_shapes(_face, warmup_face, transition_face)
+	_copy_warmup_surface_overrides(warmup_face, transition_face)
+	if not _apply_warmup_eye_fade(warmup_face, transition_face):
+		warmup_face.free()
+		return -1
+	if _mouth_surface_index >= 0:
+		warmup_face.set_surface_override_material(_mouth_surface_index, _transparent_face_material)
+	host.add_child(warmup_face)
+	if warmup_face.top_level:
+		warmup_face.global_transform = _face.global_transform
+	else:
+		warmup_face.transform = _face.transform
+	_giggle_eye_warmup_instance = warmup_face
+	return warmup_face.get_instance_id()
+
+
+## Removes the temporary draw node. Safe to call more than once.
+func end_giggle_eye_fade_warmup(token: int) -> void:
+	if not is_instance_valid(_giggle_eye_warmup_instance):
+		_giggle_eye_warmup_instance = null
+		return
+	if token <= 0 or token != _giggle_eye_warmup_instance.get_instance_id():
+		return
+	_clear_giggle_eye_fade_warmup()
+
+
+func _can_begin_giggle_eye_fade_warmup() -> bool:
+	if not _setup_complete or _mouth_only_mode or Engine.is_editor_hint():
+		return false
+	if DisplayServer.get_name() == "headless" or RenderingServer.get_rendering_device() == null:
+		return false
+	if _face == null or not is_instance_valid(_face) or not _face.is_visible_in_tree():
+		return false
+	if _face.material_override != null or _face.get_parent() == null:
+		return false
+	if _eye_surface_indices.size() != EYE_SURFACES.size() \
+		or _eye_fade_materials.size() != _eye_surface_indices.size():
+		return false
+	var transition: Dictionary = _prepared_transitions.get(
+		Vector2i(GIGGLE_WARMUP_SOURCE_INDEX, GIGGLE_WARMUP_TARGET_INDEX), {}
+	)
+	return transition.get("face") is ArrayMesh
+
+
+func _copy_warmup_render_properties(source: MeshInstance3D, target: MeshInstance3D) -> void:
+	var target_properties: Dictionary = {}
+	for property: Dictionary in target.get_property_list():
+		target_properties[StringName(property.get("name", ""))] = true
+	for property_name: StringName in WARMUP_RENDER_PROPERTIES:
+		if target_properties.has(property_name):
+			target.set(property_name, source.get(property_name))
+	target.visible = source.visible
+
+
+func _copy_warmup_blend_shapes(
+	source: MeshInstance3D, target: MeshInstance3D, transition_mesh: ArrayMesh
+) -> void:
+	for shape_index in range(source.get_blend_shape_count()):
+		var source_mesh := source.mesh as ArrayMesh
+		if source_mesh == null:
+			return
+		var shape_name := source_mesh.get_blend_shape_name(shape_index)
+		var target_shape_index := _find_mesh_blend_shape(transition_mesh, shape_name)
+		if target_shape_index >= 0:
+			target.set_blend_shape_value(target_shape_index, source.get_blend_shape_value(shape_index))
+	var transition_shape_index := _find_mesh_blend_shape(transition_mesh, TRANSITION_BLEND_SHAPE)
+	if transition_shape_index >= 0:
+		target.set_blend_shape_value(transition_shape_index, GIGGLE_WARMUP_BLEND_WEIGHT)
+
+
+func _copy_warmup_surface_overrides(target: MeshInstance3D, transition_mesh: ArrayMesh) -> void:
+	var source_surface_count := _face.mesh.get_surface_count() if _face.mesh != null else 0
+	for surface_index in range(mini(source_surface_count, transition_mesh.get_surface_count())):
+		target.set_surface_override_material(
+			surface_index, _face.get_surface_override_material(surface_index)
+		)
+
+
+func _apply_warmup_eye_fade(target: MeshInstance3D, transition_mesh: ArrayMesh) -> bool:
+	for surface_index in _eye_surface_indices:
+		if surface_index >= transition_mesh.get_surface_count() or not _eye_fade_materials.has(surface_index):
+			return false
+		var fade: Dictionary = _eye_fade_materials[surface_index]
+		var base_material := fade.get("material") as StandardMaterial3D
+		if base_material == null:
+			return false
+		var warmup_material := base_material.duplicate() as StandardMaterial3D
+		if warmup_material == null:
+			return false
+		var color := warmup_material.albedo_color
+		color.a = float(fade.get("base_alpha", color.a)) * (1.0 - GIGGLE_WARMUP_BLEND_WEIGHT)
+		warmup_material.albedo_color = color
+		target.set_surface_override_material(surface_index, warmup_material)
+	return true
+
+
+func _clear_giggle_eye_fade_warmup() -> void:
+	if not is_instance_valid(_giggle_eye_warmup_instance):
+		_giggle_eye_warmup_instance = null
+		return
+	_giggle_eye_warmup_instance.hide()
+	_giggle_eye_warmup_instance.queue_free()
+	_giggle_eye_warmup_instance = null
 
 
 ## Loads shared baked expression data and caches references without copying CPU

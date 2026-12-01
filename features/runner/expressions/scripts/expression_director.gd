@@ -56,6 +56,16 @@ func prepare_rooftop() -> void:
 	_face.prepare_rooftop_transitions()
 
 
+func begin_giggle_eye_fade_warmup() -> int:
+	_ensure_face()
+	return _face.begin_giggle_eye_fade_warmup()
+
+
+func end_giggle_eye_fade_warmup(token: int) -> void:
+	if _face != null and is_instance_valid(_face):
+		_face.end_giggle_eye_fade_warmup(token)
+
+
 func _ensure_face() -> void:
 	if _face == null:
 		_face = preload("res://features/runner/expressions/scripts/expression_face.gd").new()
