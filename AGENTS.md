@@ -55,6 +55,8 @@ Load the skills relevant to the current target. Their linked references distingu
 | Blender creature modeling, rigging, and motion export | [`chibi-blender-creatures`](.agents/skills/chibi-blender-creatures/SKILL.md) |
 | Blender rocks, roots, and surface bakes for Terrain3D | [`chibi-blender-terrain`](.agents/skills/chibi-blender-terrain/SKILL.md) |
 
+Start with the Chibi skills above for project-specific work. For general Godot questions, use [`godot-master`](.agents/skills/godot-master/SKILL.md) and its bundled domain guides. Apply Chibi's project conventions and renderer settings when using the upstream examples. [Upstream source and license](.agents/skills/godot-master/UPSTREAM.md)
+
 ## Game direction and player-skill review
 
 - Treat [docs](docs/README.md) as the source of truth for Chibi’s game direction. Keep player-facing rules and minigame mechanics in `docs/gameplay/` and XP, levels, unlocks, and credit rules in `docs/player-skils/`. Update the affected documents with every approved mechanic change, including changes to existing behavior, before calling the work complete.

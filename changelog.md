@@ -44,6 +44,8 @@ Add each active target here with its owner, status, and a short description. Che
 
 ## Completed work
 
+- **Game Dev Agentic Skills import · 2026-12-02** · User-approved. Installed the pinned Godot Master package and verified upstream file integrity, Codex discovery of all nine repository skills, normal Godot startup, and both menu flows. [Plan and verification record](changelog/2026-12-02-game-dev-agentic-skills.md)
+
 - **Rooftop giggle eye-fade warmup · 2026-12-02** · User-approved. Rooftop draws the eye fade under the Atlas clouds. On Windows Vulkan, the first visible giggle dropped from 74.7 ms to 18.8–20.0 ms in fresh-cache runs and kept its original sound. The reveal took about 0.29 seconds longer. [Plan and verification record](changelog/2026-12-01-rooftop-giggle-eye-fade-warmup.md)
 
 - **Shared baked face transitions for Rooftop and Valley · 2026-12-01** · User-approved. Both levels load the shared face meshes, and interrupted blends continue from the displayed expression. The S11 Ultra recorded zero presentation gaps of at least 50 ms in both Rooftop running passes with expressions enabled. All 397 Windows gameplay checks passed. [Plan and verification record](changelog/2026-12-01-tab-s11-ultra-rooftop-running-hitches.md)
