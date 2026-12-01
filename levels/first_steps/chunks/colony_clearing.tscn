@@ -1,0 +1,164 @@
+[gd_scene load_steps=19 format=3]
+
+[ext_resource type="PackedScene" path="res://assets/environment/woodland/valley_trees/approved/forked_birch.glb" id="1_birch"]
+[ext_resource type="PackedScene" path="res://assets/environment/woodland/valley_trees/approved/tiered_hazel.glb" id="2_hazel"]
+[ext_resource type="PackedScene" path="res://assets/environment/woodland/valley_trees/approved/berry_rowan.glb" id="3_rowan"]
+[ext_resource type="PackedScene" path="res://assets/environment/woodland/valley_trees/approved/woodland_fir.glb" id="4_fir"]
+[ext_resource type="PackedScene" path="res://assets/environment/woodland/valley_understory/painted_mixed_blooms.glb" id="5_blooms"]
+[ext_resource type="PackedScene" path="res://assets/environment/woodland/valley_understory/painted_clover.glb" id="6_clover"]
+
+[sub_resource type="CylinderShape3D" id="CylinderShape3D_checkpoint_post"]
+height = 1.8
+radius = 0.12
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_checkpoint_board"]
+size = Vector3(1.65, 0.72, 0.14)
+
+[sub_resource type="SphereShape3D" id="SphereShape3D_checkpoint"]
+radius = 1.45
+
+[sub_resource type="CylinderShape3D" id="CylinderShape3D_tree_small"]
+height = 2.4
+radius = 0.48
+
+[sub_resource type="CylinderShape3D" id="CylinderShape3D_tree_large"]
+height = 3.0
+radius = 0.62
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_post"]
+top_radius = 0.09
+bottom_radius = 0.13
+height = 1.85
+radial_segments = 10
+
+[sub_resource type="BoxMesh" id="BoxMesh_board"]
+size = Vector3(1.78, 0.78, 0.16)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_sign_wood"]
+albedo_color = Color(0.29, 0.19, 0.11, 1)
+roughness = 0.94
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_sign_inlay"]
+albedo_color = Color(0.73, 0.65, 0.43, 1)
+roughness = 0.9
+
+[node name="ColonyClearing" type="Node3D"]
+
+[node name="ApproachStart" type="Marker3D" parent="."]
+position = Vector3(11, 3.12, 24)
+
+[node name="ApproachMid" type="Marker3D" parent="."]
+position = Vector3(20, 3.28, 18)
+
+[node name="ClearingEntry" type="Marker3D" parent="."]
+position = Vector3(26, 3.75, 15)
+
+[node name="CheckpointArea" type="Area3D" parent="." groups=["first_steps_section_checkpoints"]]
+position = Vector3(32, 4.42, 15)
+collision_mask = 2
+metadata/checkpoint_id = "colony_clearing"
+metadata/section_name = "Colony Clearing"
+metadata/camera_pitch = -0.22
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="CheckpointArea"]
+shape = SubResource("SphereShape3D_checkpoint")
+
+[node name="Spawn" type="Marker3D" parent="CheckpointArea"]
+rotation = Vector3(0, -1.5707963, 0)
+
+[node name="Landmark" type="StaticBody3D" parent="."]
+position = Vector3(35.5, 5.02, 13.6)
+rotation = Vector3(0, -1.5707963, 0)
+collision_layer = 1
+collision_mask = 1
+
+[node name="Post" type="MeshInstance3D" parent="Landmark"]
+position = Vector3(0, 0.92, 0)
+mesh = SubResource("CylinderMesh_post")
+surface_material_override/0 = SubResource("StandardMaterial3D_sign_wood")
+
+[node name="PostCollision" type="CollisionShape3D" parent="Landmark"]
+position = Vector3(0, 0.92, 0)
+shape = SubResource("CylinderShape3D_checkpoint_post")
+
+[node name="Board" type="MeshInstance3D" parent="Landmark"]
+position = Vector3(0, 1.53, 0)
+mesh = SubResource("BoxMesh_board")
+surface_material_override/0 = SubResource("StandardMaterial3D_sign_wood")
+
+[node name="BoardCollision" type="CollisionShape3D" parent="Landmark"]
+position = Vector3(0, 1.53, 0)
+shape = SubResource("BoxShape3D_checkpoint_board")
+
+[node name="Inset" type="MeshInstance3D" parent="Landmark/Board"]
+position = Vector3(0, 0, 0.09)
+scale = Vector3(0.92, 0.82, 0.2)
+mesh = SubResource("BoxMesh_board")
+surface_material_override/0 = SubResource("StandardMaterial3D_sign_inlay")
+
+[node name="Title" type="Label3D" parent="Landmark"]
+position = Vector3(0, 1.52, 0.115)
+pixel_size = 0.007
+font_size = 42
+outline_size = 5
+text = "COLONY\nCLEARING"
+horizontal_alignment = 1
+vertical_alignment = 1
+modulate = Color(0.2, 0.24, 0.17, 1)
+
+[node name="Trees" type="Node3D" parent="."]
+
+[node name="WestBirch" type="StaticBody3D" parent="Trees"]
+position = Vector3(25, 3.45, 19)
+collision_layer = 1
+collision_mask = 1
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Trees/WestBirch"]
+position = Vector3(0, 1.2, 0)
+shape = SubResource("CylinderShape3D_tree_small")
+
+[node name="Tree" parent="Trees/WestBirch" instance=ExtResource("1_birch")]
+
+[node name="NorthHazel" type="StaticBody3D" parent="Trees"]
+position = Vector3(36, 5.04, 22)
+collision_layer = 1
+collision_mask = 1
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Trees/NorthHazel"]
+position = Vector3(0, 1.5, 0)
+shape = SubResource("CylinderShape3D_tree_small")
+
+[node name="Tree" parent="Trees/NorthHazel" instance=ExtResource("2_hazel")]
+
+[node name="EastRowan" type="StaticBody3D" parent="Trees"]
+position = Vector3(42, 5.86, 14)
+collision_layer = 1
+collision_mask = 1
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Trees/EastRowan"]
+position = Vector3(0, 1.5, 0)
+shape = SubResource("CylinderShape3D_tree_large")
+
+[node name="Tree" parent="Trees/EastRowan" instance=ExtResource("3_rowan")]
+
+[node name="SouthFir" type="StaticBody3D" parent="Trees"]
+position = Vector3(29, 3.82, 7)
+collision_layer = 1
+collision_mask = 1
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Trees/SouthFir"]
+position = Vector3(0, 1.5, 0)
+shape = SubResource("CylinderShape3D_tree_small")
+
+[node name="Tree" parent="Trees/SouthFir" instance=ExtResource("4_fir")]
+
+[node name="Understory" type="Node3D" parent="."]
+
+[node name="WestFlowers" parent="Understory" instance=ExtResource("5_blooms")]
+transform = Transform3D(0.72, 0, 0.28, 0, 0.9, 0, -0.28, 0, 0.72, 26.5, 3.58, 11)
+
+[node name="SouthClover" parent="Understory" instance=ExtResource("6_clover")]
+transform = Transform3D(0.8, 0, -0.2, 0, 0.8, 0, 0.2, 0, 0.8, 37, 5.18, 8)
+
+[node name="EastFlowers" parent="Understory" instance=ExtResource("5_blooms")]
+transform = Transform3D(-0.62, 0, 0.38, 0, 0.78, 0, -0.38, 0, -0.62, 43, 6.04, 20)

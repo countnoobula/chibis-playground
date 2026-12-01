@@ -10,6 +10,8 @@ const WaterCausticSurfaceShader := preload("res://levels/first_steps/terrain/mat
 const FootprintSurfaceShader := preload("res://levels/first_steps/terrain/materials/footprint_surface_shader.gd")
 const ValleyFootsteps := preload("res://levels/first_steps/terrain/valley_footsteps.gd")
 const BoulderMossResponse := preload("res://levels/first_steps/environment/scripts/boulder_moss_response.gd")
+const WorldChunkStreamer := preload("res://features/world_streaming/world_chunk_streamer.gd")
+const CHUNK_INDEX_PATH := "res://config/first_steps_chunks.json"
 const WATER_CAUSTIC_RECEIVER_GROUP: StringName = &"water_caustic_receivers"
 const SECTION_CHECKPOINT_GROUP: StringName = &"first_steps_section_checkpoints"
 const DEFAULT_CAMERA_PITCH := -0.22
@@ -37,12 +39,28 @@ var _active_checkpoint_name := "Trailhead"
 var _active_checkpoint_camera_pitch := DEFAULT_CAMERA_PITCH
 var _retry_prompt: SectionRetryPrompt
 var _journal_progress_provider: LevelProgressProvider
+var _chunk_root: Node3D
+var _chunk_streamer: WorldChunkStreamer
+var _chunk_paths: Dictionary[Vector2i, String] = {}
+var _chunk_cell_size := 64.0
+var _bound_checkpoint_areas: Dictionary[Area3D, bool] = {}
+var _stream_interest_override_cell: Variant = null
+var _retry_pending := false
+var _active_checkpoint_id := "trailhead"
+var _active_checkpoint_cell := Vector2i.ZERO
+var _active_checkpoint_is_streamed := false
 var active_checkpoint_name: String:
 	get:
 		return _active_checkpoint_name
 var active_checkpoint_transform: Transform3D:
 	get:
 		return _active_checkpoint_transform
+var active_checkpoint_id: String:
+	get:
+		return _active_checkpoint_id
+var active_checkpoint_cell: Vector2i:
+	get:
+		return _active_checkpoint_cell
 
 
 func _enter_tree() -> void:
@@ -70,7 +88,9 @@ func _ready() -> void:
 		push_error("First Steps Valley could not find its SafeSpawn marker.")
 	else:
 		_active_checkpoint_transform = _safe_spawn.global_transform
+		_active_checkpoint_cell = Vector2i(floori(_active_checkpoint_transform.origin.x / 64.0), floori(_active_checkpoint_transform.origin.z / 64.0))
 	_bind_section_checkpoints()
+	_setup_chunk_streaming()
 	_build_retry_prompt()
 	_configure_terrain_relief()
 	var creek_terrain := get_node_or_null("CreekTerrain") as Terrain3D
@@ -196,6 +216,9 @@ func _physics_process(_delta: float) -> void:
 			if Input.is_action_just_pressed(action):
 				start_at_developer_section(action)
 				break
+	if _chunk_streamer != null:
+		var interest_position: Vector3 = _cell_center(_stream_interest_override_cell) if _stream_interest_override_cell is Vector2i else _runner.global_position
+		_chunk_streamer.update_interest(interest_position)
 	if _runner.global_position.y > fall_limit_y:
 		return
 	retry_section()
@@ -205,6 +228,11 @@ func _physics_process(_delta: float) -> void:
 func retry_section() -> void:
 	if _runner == null:
 		return
+	if _active_checkpoint_is_streamed and _chunk_streamer != null \
+			and not _chunk_streamer.is_chunk_ready(_active_checkpoint_cell):
+		if not _retry_pending:
+			_retry_to_streamed_checkpoint()
+		return
 	_teleport_runner(_active_checkpoint_transform, _active_checkpoint_camera_pitch)
 
 
@@ -213,7 +241,7 @@ func start_at_developer_section(action: StringName = &"debug_zone_1") -> void:
 	if not developer_section_start_enabled or not OS.is_debug_build() or _runner == null:
 		return
 	var area: Area3D = _developer_checkpoints.get(action)
-	if area == null:
+	if not is_instance_valid(area):
 		return
 	var marker := area.get_node_or_null("../DeveloperStart") as Node3D
 	if action == &"debug_zone_1":
@@ -222,7 +250,8 @@ func start_at_developer_section(action: StringName = &"debug_zone_1") -> void:
 		marker = area.get_node("Spawn") as Node3D
 	_activate_section_checkpoint(
 		marker.global_transform, area.get_meta("section_name", "Dry Crossing"),
-		area.get_meta("camera_pitch", SECTION_CAMERA_PITCH)
+		area.get_meta("camera_pitch", SECTION_CAMERA_PITCH),
+		str(area.get_meta("checkpoint_id", "")), _cell_for_checkpoint(area), _area_is_streamed(area)
 	)
 	retry_section()
 
@@ -232,10 +261,32 @@ func _bind_section_checkpoints() -> void:
 		if not (node is Area3D) or not is_ancestor_of(node):
 			continue
 		var checkpoint_area := node as Area3D
-		var action := StringName(checkpoint_area.get_meta("developer_action", ""))
-		if action != &"" and InputMap.has_action(action):
-			_developer_checkpoints[action] = checkpoint_area
-		checkpoint_area.body_entered.connect(_on_section_checkpoint_body_entered.bind(checkpoint_area))
+		_register_checkpoint(checkpoint_area)
+
+
+func _register_checkpoint(checkpoint_area: Area3D) -> void:
+	if not is_instance_valid(checkpoint_area) or _bound_checkpoint_areas.has(checkpoint_area):
+		return
+	_bound_checkpoint_areas[checkpoint_area] = true
+	var action := StringName(checkpoint_area.get_meta("developer_action", ""))
+	if action != &"" and InputMap.has_action(action):
+		_developer_checkpoints[action] = checkpoint_area
+	var callback := _on_section_checkpoint_body_entered.bind(checkpoint_area)
+	if not checkpoint_area.body_entered.is_connected(callback):
+		checkpoint_area.body_entered.connect(callback)
+
+
+func _unregister_checkpoints(chunk: Node3D) -> void:
+	for area in _bound_checkpoint_areas.keys():
+		if not is_instance_valid(area) or not chunk.is_ancestor_of(area):
+			continue
+		var callback := _on_section_checkpoint_body_entered.bind(area)
+		if area.body_entered.is_connected(callback):
+			area.body_entered.disconnect(callback)
+		_bound_checkpoint_areas.erase(area)
+		var action := StringName(area.get_meta("developer_action", ""))
+		if _developer_checkpoints.get(action) == area:
+			_developer_checkpoints.erase(action)
 
 
 func _on_section_checkpoint_body_entered(body: Node3D, checkpoint_area: Area3D) -> void:
@@ -246,17 +297,25 @@ func _on_section_checkpoint_body_entered(body: Node3D, checkpoint_area: Area3D) 
 	var section_name := str(checkpoint_area.get_meta("section_name", "Dry Crossing")).strip_edges()
 	if section_name.is_empty():
 		section_name = "Dry Crossing"
-	_activate_section_checkpoint(spawn_node.global_transform, section_name, checkpoint_area.get_meta("camera_pitch", SECTION_CAMERA_PITCH))
+	_activate_section_checkpoint(spawn_node.global_transform, section_name,
+		checkpoint_area.get_meta("camera_pitch", SECTION_CAMERA_PITCH),
+		str(checkpoint_area.get_meta("checkpoint_id", "")), _cell_for_checkpoint(checkpoint_area), _area_is_streamed(checkpoint_area))
 
 
 func _activate_section_checkpoint(
 		spawn_transform: Transform3D,
 		section_name: String,
-		camera_pitch: float = SECTION_CAMERA_PITCH
+		camera_pitch: float = SECTION_CAMERA_PITCH,
+		checkpoint_id: String = "",
+		chunk_cell: Vector2i = Vector2i.ZERO,
+		streamed: bool = false
 ) -> void:
 	_active_checkpoint_transform = spawn_transform
 	_active_checkpoint_name = section_name
 	_active_checkpoint_camera_pitch = camera_pitch
+	_active_checkpoint_id = checkpoint_id if not checkpoint_id.is_empty() else section_name.to_snake_case()
+	_active_checkpoint_cell = chunk_cell
+	_active_checkpoint_is_streamed = streamed
 	if _retry_prompt != null:
 		_retry_prompt.show_checkpoint(section_name)
 
@@ -287,3 +346,138 @@ func _build_retry_prompt() -> void:
 	if pause_menu != null:
 		hud_root.move_child(_retry_prompt, pause_menu.get_index())
 	_retry_prompt.retry_requested.connect(retry_section)
+
+
+func _setup_chunk_streaming() -> void:
+	var config := _read_chunk_index()
+	if config.is_empty():
+		return
+	var chunk_size := float(config.get("cell_size_m", 64.0))
+	_chunk_cell_size = maxf(chunk_size, 0.001)
+	var chunk_values: Variant = config.get("gameplay_chunks", {})
+	if not (chunk_values is Dictionary):
+		push_error("First Steps chunk index has no gameplay_chunks map.")
+		return
+	for key: String in chunk_values:
+		var parts := key.split(",")
+		if parts.size() != 2 or not parts[0].is_valid_int() or not parts[1].is_valid_int():
+			push_error("Invalid First Steps chunk cell key: %s" % key)
+			continue
+		var path := str(chunk_values[key])
+		if path.begins_with("res://"):
+			_chunk_paths[Vector2i(parts[0].to_int(), parts[1].to_int())] = path
+		else:
+			push_error("Chunk paths must be res:// paths so they work in exports: %s" % path)
+	if _chunk_paths.is_empty():
+		return
+	_chunk_root = Node3D.new()
+	_chunk_root.name = "RuntimeChunks"
+	add_child(_chunk_root)
+	_chunk_streamer = WorldChunkStreamer.new()
+	_chunk_streamer.name = "WorldChunkStreamer"
+	_chunk_streamer.load_distance = minf(44.0, chunk_size * 0.70)
+	_chunk_streamer.unload_distance = minf(60.0, chunk_size * 0.95)
+	_chunk_streamer.configure(_chunk_root, _chunk_paths, chunk_size)
+	_chunk_streamer.chunk_activated.connect(_on_chunk_activated)
+	_chunk_streamer.chunk_retiring.connect(_on_chunk_retiring)
+	_chunk_streamer.chunk_failed.connect(_on_chunk_failed)
+	add_child(_chunk_streamer)
+	_chunk_streamer.update_interest(_runner.global_position if _runner != null else global_position)
+
+
+func _read_chunk_index() -> Dictionary:
+	if not FileAccess.file_exists(CHUNK_INDEX_PATH):
+		push_error("First Steps chunk index is missing: %s" % CHUNK_INDEX_PATH)
+		return {}
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(CHUNK_INDEX_PATH))
+	if not (parsed is Dictionary):
+		push_error("First Steps chunk index is not a JSON object.")
+		return {}
+	return parsed
+
+
+func _on_chunk_activated(cell: Vector2i, chunk: Node3D) -> void:
+	for node in get_tree().get_nodes_in_group(section_checkpoint_group):
+		if node is Area3D and chunk.is_ancestor_of(node):
+			_register_checkpoint(node as Area3D)
+	var water := get_node_or_null(water_body_path) as WaterBody3D
+	if water != null:
+		var configured_mesh_ids: Dictionary = {}
+		for receiver_root in get_tree().get_nodes_in_group(WATER_CAUSTIC_RECEIVER_GROUP):
+			if chunk.is_ancestor_of(receiver_root):
+				_configure_caustic_meshes(receiver_root, water, configured_mesh_ids)
+
+
+func _on_chunk_retiring(cell: Vector2i, chunk: Node3D) -> void:
+	_unregister_checkpoints(chunk)
+
+
+func _on_chunk_failed(cell: Vector2i, reason: String) -> void:
+	push_warning("First Steps Valley could not activate chunk %s: %s" % [cell, reason])
+
+
+func _cell_for_checkpoint(area: Area3D) -> Vector2i:
+	return _chunk_streamer.cell_for_position(area.global_position) if _chunk_streamer != null else Vector2i.ZERO
+
+
+func _area_is_streamed(area: Area3D) -> bool:
+	return is_instance_valid(_chunk_root) and _chunk_root.is_ancestor_of(area)
+
+
+func _cell_center(cell: Vector2i) -> Vector3:
+	return Vector3((float(cell.x) + 0.5) * _chunk_cell_size, _runner.global_position.y if _runner != null else 0.0,
+		(float(cell.y) + 0.5) * _chunk_cell_size)
+
+
+func _retry_to_streamed_checkpoint() -> void:
+	_retry_pending = true
+	_runner.velocity = Vector3.ZERO
+	_runner.set_physics_process(false)
+	var ready := await ensure_streamed_cell_ready(_active_checkpoint_cell, 240, true)
+	if not is_inside_tree() or not is_instance_valid(_runner):
+		return
+	if ready:
+		_teleport_runner(_active_checkpoint_transform, _active_checkpoint_camera_pitch)
+	else:
+		push_warning("Retry checkpoint %s is unavailable; Chibi remains at the current position." % _active_checkpoint_id)
+	_runner.set_physics_process(true)
+	_retry_pending = false
+	if _chunk_streamer != null:
+		_stream_interest_override_cell = null
+		_chunk_streamer.update_interest(_runner.global_position)
+
+
+## Wait until a streamed cell has been attached and confirmed by the physics server.
+func ensure_streamed_cell_ready(cell: Vector2i, max_frames: int = 240, keep_interest_override: bool = false) -> bool:
+	if _chunk_streamer == null or not _chunk_paths.has(cell):
+		return false
+	_stream_interest_override_cell = cell
+	_chunk_streamer.update_interest(_cell_center(cell))
+	var ready := false
+	for _frame in range(max_frames):
+		if _chunk_streamer.is_chunk_ready(cell):
+			ready = true
+			break
+		await get_tree().process_frame
+	if not ready:
+		ready = _chunk_streamer.is_chunk_ready(cell)
+	if not keep_interest_override:
+		_stream_interest_override_cell = null
+		if _chunk_streamer != null and _runner != null:
+			_chunk_streamer.update_interest(_runner.global_position)
+	return ready
+
+
+func get_streamed_chunk_cells() -> Array[Vector2i]:
+	var cells: Array[Vector2i] = []
+	if _chunk_streamer == null:
+		return cells
+	for cell in _chunk_paths:
+		if _chunk_streamer.is_chunk_ready(cell):
+			cells.append(cell)
+	cells.sort()
+	return cells
+
+
+func get_streamed_chunk(cell: Vector2i) -> Node3D:
+	return _chunk_streamer.get_chunk(cell) if _chunk_streamer != null else null

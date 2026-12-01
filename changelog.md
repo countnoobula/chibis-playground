@@ -4,12 +4,12 @@
 
 ### First Steps colony-builder demo
 
-**Owner** Codex · **Current checkpoint** 3. Streamed Valley demo clearing · **Status** Two-chunk prototype verified · **Authorized checkpoints** 11 of 11
+**Owner** Codex · **Current checkpoint** 4. Procedural tree pipeline · **Status** Valley demo clearing verified · **Authorized checkpoints** 11 of 11
 
 - [x] Prepare the [execution plan and Antigravity handoff](changelog/2026-12-02-chibi-expansion-execution.md) for one upfront review.
 - [x] [Godot Master and architecture](changelog/2026-12-02-godot-master-chibi-architecture.md). Patch skill routing and examples, and document Chibi's state ownership and signal direction.
 - [x] [Two-chunk prototype and terrain budget](changelog/2026-12-02-first-steps-streaming-01-prototype.md). Verify traversal and saved state and measure terrain and gameplay costs separately.
-- [ ] [Streamed Valley demo clearing](changelog/2026-12-02-first-steps-streaming-02-valley.md). Add the demo route within the current terrain through the normal Atlas entry.
+- [x] [Streamed Valley demo clearing](changelog/2026-12-02-first-steps-streaming-02-valley.md). Add the demo route within the current terrain through the normal Atlas entry.
 - [ ] [Procedural tree pipeline](changelog/2026-12-01-procedural-trees.md). Prove reproducible birch, oak, and fir presets, age and season previews, and native Godot bakes.
 - [ ] [Gathering, inventory, hotbar, and carrying](changelog/2026-12-02-colony-demo-05-hotbar.md). Reuse Gear for the inventory, assign hotbar slots, show the carry pose, and retire the berry tally.
 - [ ] [Planting and world saves](changelog/2026-12-02-colony-demo-06-planting.md). Preview, plant, and reload a growing tree without duplicate objects or costs.

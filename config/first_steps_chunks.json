@@ -1,0 +1,7 @@
+{
+  "world_id": "first_steps_valley",
+  "cell_size_m": 64,
+  "gameplay_chunks": {
+    "0,0": "res://levels/first_steps/chunks/colony_clearing.tscn"
+  }
+}

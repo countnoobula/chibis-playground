@@ -1,6 +1,10 @@
 # First Steps colony demo
 
-**Status** Proposed for the demo. Update this page as the interactions land and record exact behavior, paths and verification in the owning [checkpoint plan](../../changelog/2026-12-02-chibi-expansion-execution.md).
+**Status** The streamed clearing and retry are implemented. The inventory, planting, villagers, skill feedback, and follower remain separate demo checkpoints. [Execution plan](../../changelog/2026-12-02-chibi-expansion-execution.md)
+
+## Reaching the clearing
+
+Launch First Steps Valley from the Atlas and turn east from the trailhead toward the colony sign above the dry slope. The existing course remains accessible from the trailhead. Entering the clearing sets a retry checkpoint; its position remains available during the visit when Chibi travels far enough for the clearing to unload. Retry brings the clearing back before moving Chibi there. [Clearing checkpoint](../../changelog/2026-12-02-first-steps-streaming-02-valley.md)
 
 ## Inventory and gameplay HUD
 

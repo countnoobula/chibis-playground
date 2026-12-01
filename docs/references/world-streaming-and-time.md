@@ -1,6 +1,6 @@
 # World Streaming and Time
 
-This reference describes how a larger shared world should build on Chibi’s levels, feature scenes, and Terrain3D data. The reusable gameplay streamer has a two-region verification fixture. Production Valley integration and the shared world clock follow in their own checkpoints.
+This reference describes how a larger shared world should build on Chibi’s levels, feature scenes, and Terrain3D data. The reusable gameplay streamer serves the Valley's demo clearing and has a two-region verification fixture. The shared world clock follows with planting and durable world saves.
 
 ## Current project entry points
 
@@ -25,6 +25,8 @@ Keep the first runtime prototype deliberately small. Load two adjacent gameplay 
 [WorldChunkStreamer](../../features/world_streaming/world_chunk_streamer.gd) accepts a cell-to-scene-path index and a level-owned chunk root. It floors X/Z to a cell, applies separate load and unload distances, and attaches one scene per process frame. It emits `chunk_activated` after one completed physics step and `chunk_retiring` before freeing a chunk. The owner supplies the interest position and keeps the saved records. Scene paths stay strings until requested, so the level resource can load independently.
 
 Run [the fixture](../../tests/test_world_chunk_streaming.gd) with `--headless --path . --script res://tests/test_world_chunk_streaming.gd` and add `-- --eager` for the control. It combines copied adjacent Valley terrain, the playable runner, and test collision and saved object records. The [checkpoint record](../../changelog/2026-12-02-first-steps-streaming-01-prototype.md) records the paired desktop route and separate terrain sweep. Keep the production footprint at four regions until there is device evidence for wider terrain.
+
+The Valley reads its [chunk index](../../config/first_steps_chunks.json) at runtime. The clearing occupies one 64 m cell, `(0, 0)`. The session requests it within 44 m of the cell center and normally retires it beyond 60 m. Keep chunk scenes directly openable in the editor and use local coordinates relative to the indexed cell origin. Include the index in platform exports so the loader can resolve each scene path. The live level owns checkpoint identity and transform across a chunk unload. A cold retry temporarily requests the saved checkpoint's cell, waits for physics readiness, then restores the runner and camera. Host-owned planting, building and inventory records become durable in the [world saves checkpoint](../../changelog/2026-12-02-colony-demo-06-planting.md). [Valley integration record](../../changelog/2026-12-02-first-steps-streaming-02-valley.md)
 
 The pinned [Divergent AI open-world guidance at revision `db004d74c40686ca2f7a35fe067b119a9cda593e`](https://github.com/thedivergentai/Game-Dev-Agentic-Skills/blob/db004d74c40686ca2f7a35fe067b119a9cda593e/skills/godot-genre-open-world/SKILL.md) calls for background loading, spatially bounded activity, and persistent deltas for unloaded regions. Chibi’s initial scale and single continuous terrain surface make a two-chunk experiment the right place to measure those patterns before choosing broader budgets.
 
