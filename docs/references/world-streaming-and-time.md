@@ -1,6 +1,6 @@
 # World Streaming and Time
 
-This reference describes how a larger shared world should build on Chibi’s current levels, feature scenes, and Terrain3D data. The project does not yet have a world chunk streamer or a shared world clock. Treat the architecture below as a future implementation target and verify each system with the two-region prototype described at the end.
+This reference describes how a larger shared world should build on Chibi’s levels, feature scenes, and Terrain3D data. The reusable gameplay streamer has a two-region verification fixture. Production Valley integration and the shared world clock follow in their own checkpoints.
 
 ## Current project entry points
 
@@ -21,6 +21,10 @@ Align gameplay chunk coordinates with the world’s chosen terrain region grid w
 Use `ResourceLoader.load_threaded_request()` for chunk resources. Poll `load_threaded_get_status()` across frames. Call `load_threaded_get()` after the resource reports completion because retrieving it early can block. Create or remove nodes on the main thread. Queue resource preparation in the background, then add chunk nodes in bounded batches across frames. The [Godot background loading guide](https://docs.godotengine.org/en/4.7/tutorials/io/background_loading.html) documents these APIs and their blocking behavior.
 
 Keep the first runtime prototype deliberately small. Load two adjacent gameplay chunks over two adjacent regions of one continuous Terrain3D data set. Exercise both boundary directions. Unload and reload the far chunk after saving its durable changes. Capture load progress, frame time, object counts, collision readiness, RAM, and VRAM. Use those measurements to set later budgets for neighbor radius, concurrent resource requests, active chunks, and node creation per frame.
+
+[WorldChunkStreamer](../../features/world_streaming/world_chunk_streamer.gd) accepts a cell-to-scene-path index and a level-owned chunk root. It floors X/Z to a cell, applies separate load and unload distances, and attaches one scene per process frame. It emits `chunk_activated` after one completed physics step and `chunk_retiring` before freeing a chunk. The owner supplies the interest position and keeps the saved records. Scene paths stay strings until requested, so the level resource can load independently.
+
+Run [the fixture](../../tests/test_world_chunk_streaming.gd) with `--headless --path . --script res://tests/test_world_chunk_streaming.gd` and add `-- --eager` for the control. It combines copied adjacent Valley terrain, the playable runner, and test collision and saved object records. The [checkpoint record](../../changelog/2026-12-02-first-steps-streaming-01-prototype.md) records the paired desktop route and separate terrain sweep. Keep the production footprint at four regions until there is device evidence for wider terrain.
 
 The pinned [Divergent AI open-world guidance at revision `db004d74c40686ca2f7a35fe067b119a9cda593e`](https://github.com/thedivergentai/Game-Dev-Agentic-Skills/blob/db004d74c40686ca2f7a35fe067b119a9cda593e/skills/godot-genre-open-world/SKILL.md) calls for background loading, spatially bounded activity, and persistent deltas for unloaded regions. Chibi’s initial scale and single continuous terrain surface make a two-chunk experiment the right place to measure those patterns before choosing broader budgets.
 

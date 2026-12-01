@@ -1,6 +1,6 @@
 # First Steps colony-builder demo · 2026-12-02
 
-**Owner** Codex · **Current checkpoint** Two-chunk prototype and terrain budget · **Status** User-approved on 2026-12-02, implementing · **Verified and committed** 1 of 11
+**Owner** Codex · **Current checkpoint** Streamed Valley demo clearing · **Status** Implementation resumed on 2026-12-02 · **Verified and committed** 2 of 11
 
 Enter First Steps through the existing Atlas. Head to the new clearing with Pip hovering nearby, collect supplies, switch items in the hotbar, see Chibi lift one overhead, plant a tree and build a supply bin. Give a villager one job, then open Skills to see progress from gathering, planting and building and unlock a trail bench. Leave and return to see the planted tree, colony objects, inventory, and skill progress restored. This is one small playable loop. Additional job types, building families, and other minigames remain outside the demo.
 
