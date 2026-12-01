@@ -35,6 +35,8 @@ Add each active target here with its owner, status, and a short description. Che
 
 ## Completed work
 
+- **Shared baked face transitions for Rooftop and Valley · 2026-12-01** · User-approved. Both levels load the shared face meshes, and interrupted blends continue from the displayed expression. The S11 Ultra recorded zero presentation gaps of at least 50 ms in both Rooftop running passes with expressions enabled. All 397 Windows gameplay checks passed. [Plan and verification record](changelog/2026-12-01-tab-s11-ultra-rooftop-running-hitches.md)
+
 - **First Steps grass interaction sphere visibility · 2026-12-01** · User-approved. Hid the grass interaction sphere in parkour and climbing views while preserving the grass response. Verified camera switches and creek gameplay on desktop and simulated landscape touch, plus 397 gameplay checks. [Plan and verification record](changelog/2026-12-01-grass-interaction-sphere-visibility.md)
 
 - **Shared water placement and First Steps waterfall · 2026-12-01** · Both checkpoints user-approved. The Chibi Water dock places still and flowing water, and the playable Valley creek now drops 1.26 m into a lower pool at its southeast outlet. Verified swimming, the lower bank exit, terrain regeneration, the Windows export, and 397 gameplay checks. [Water Placement and scene tree icons](changelog/2026-11-30-water-placement-01-editor.md) · [Waterfall placement and playable verification](changelog/2026-11-30-water-placement-02-waterfall.md)

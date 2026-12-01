@@ -1,5 +1,8 @@
 extends SceneTree
 
+const FIRST_STEPS_SCENE := "res://levels/first_steps/first_steps_valley.tscn"
+const RUNNER_APPEARANCE := preload("res://features/runner/appearance/runner_appearance.gd")
+
 var player: ParkourController
 var failures := 0
 
@@ -14,6 +17,8 @@ func check(condition: bool, description: String) -> void:
 
 
 func _run() -> void:
+	var previous_preset := RUNNER_APPEARANCE.session_preset
+	RUNNER_APPEARANCE.session_preset = "chibi"
 	var gym = load("res://levels/rooftop_gym/rooftop_parkour_gym.tscn").instantiate()
 	root.add_child(gym)
 	current_scene = gym
@@ -105,9 +110,13 @@ func _run() -> void:
 		unexpected_rescue = unexpected_rescue or director._automatic_face == 9 or director._cloud_index >= 0
 	check(settled_on_ground and not unexpected_rescue, "A long fall onto the roof settles without a rescue smile or cloud")
 	_check_idle_blend_meshes(director)
+	var rooftop_meshes := _check_sprint_blend(director, "Rooftop")
 	for voice in gym.find_children("*", "AudioStreamPlayer3D", true, false):
 		voice.stop()
 	gym.queue_free()
+	await process_frame
+	await _check_valley_sprint_blends(rooftop_meshes)
+	RUNNER_APPEARANCE.session_preset = previous_preset
 	# Fixed-fps runs accelerate game timers, while the audio mixer uses wall time.
 	var settle_until := Time.get_ticks_msec() + 350
 	while Time.get_ticks_msec() < settle_until:
@@ -147,3 +156,100 @@ func _check_idle_blend_meshes(director: Node) -> void:
 	face.blend_to_pose(1, 0.32)
 	check(settle_meshes == [face._face.mesh, face._mouth_overlay.mesh, face._brow_overlay.mesh],
 		"Idle returns reuse the same face, mouth and brow transition meshes")
+
+
+func _check_valley_sprint_blends(rooftop_meshes: Array[ArrayMesh]) -> void:
+	var scene := load(FIRST_STEPS_SCENE) as PackedScene
+	check(scene != null, "First Steps Valley loads for the shared face check")
+	if scene == null:
+		return
+	var jade_mouth_mesh: ArrayMesh
+	for preset in ["chibi", "jade", "shaun"]:
+		RUNNER_APPEARANCE.session_preset = preset
+		var valley := scene.instantiate()
+		root.add_child(valley)
+		current_scene = valley
+		await physics_frame
+		var runner := valley.get_node("ChibiRunner") as ParkourController
+		var meshes := _check_sprint_blend(runner.expression_director, "Valley (%s)" % preset)
+		if preset == "chibi":
+			check(meshes == rooftop_meshes, "Rooftop and Valley use the same baked sprint meshes")
+		elif preset == "jade":
+			jade_mouth_mesh = meshes[1]
+		else:
+			check(meshes[1] == jade_mouth_mesh, "Jade and Shaun share the baked mouth mesh")
+		for voice in valley.find_children("*", "AudioStreamPlayer3D", true, false):
+			voice.stop()
+		valley.queue_free()
+		await process_frame
+
+
+func _check_sprint_blend(director: Node, location: String) -> Array[ArrayMesh]:
+	director._ensure_face()
+	var face = director.get_node("ExpressionFace")
+	face.clear_pose()
+	face.blend_to_pose(3, 0.25)
+	var body_mesh: ArrayMesh = face._face.mesh
+	var mouth_mesh: ArrayMesh = face._mouth_overlay.mesh
+	check(face._blend_active and face._blend_target_index == 3 and mouth_mesh != null,
+		"%s blends from the cleared face to Bright Smile" % location)
+	face._blend_elapsed = 0.08
+	face._set_transition_weights(face._blend_eased_weight())
+	face._update_mouth_transition_weight()
+	var before: Array = face._get_effective_surface_arrays(face._mouth_overlay, 0)
+	face.blend_to_pose(-1, 0.20)
+	var after: Array = face._get_effective_surface_arrays(face._mouth_overlay, 0)
+	check(face._blend_active and face._blend_target_index == -1,
+		"%s can clear Bright Smile while the blend is active" % location)
+	check(not before.is_empty() and not after.is_empty() and _same_vertices(before[Mesh.ARRAY_VERTEX], after[Mesh.ARRAY_VERTEX]),
+		"%s keeps the displayed mouth geometry when Bright Smile is interrupted" % location)
+	face._finish_blend()
+	check(not face._blend_active and face._pose_index == -1 and not face._mouth_overlay.visible,
+		"%s returns to the cleared face after the blend" % location)
+	face.blend_to_pose(3, 0.25)
+	check(mouth_mesh == face._mouth_overlay.mesh and body_mesh == face._face.mesh,
+		"%s reuses the first Bright Smile transition meshes" % location)
+	face._finish_blend()
+	face.blend_to_pose(-1, 0.25)
+	face._blend_elapsed = 0.14
+	face._set_transition_weights(face._blend_eased_weight())
+	face._update_mouth_transition_weight()
+	var clear_mesh: ArrayMesh = face._mouth_overlay.mesh
+	before = face._get_effective_surface_arrays(face._mouth_overlay, 0)
+	face.blend_to_pose(0, 0.20)
+	after = face._get_effective_surface_arrays(face._mouth_overlay, 0)
+	check(face._blend_active and face._blend_target_index == 0 and clear_mesh == face._mouth_overlay.mesh,
+		"%s redirects an in-flight clear to explicit Neutral using the same mouth mesh" % location)
+	check(not before.is_empty() and not after.is_empty() and _same_vertices(before[Mesh.ARRAY_VERTEX], after[Mesh.ARRAY_VERTEX]),
+		"%s keeps the displayed mouth geometry when clear changes to Neutral" % location)
+	face._finish_blend()
+	check(face._pose_index == 0 and face._mouth_overlay.visible,
+		"%s settles on explicit Neutral and keeps the mouth overlay" % location)
+	face.show_pose(3)
+	var bright: Array = face._get_effective_surface_arrays(face._mouth_overlay, 0)
+	face.blend_to_pose(-1, 0.25)
+	face._blend_elapsed = 0.21
+	face._set_transition_weights(face._blend_eased_weight())
+	face._update_mouth_transition_weight()
+	before = face._get_effective_surface_arrays(face._mouth_overlay, 0)
+	face.blend_to_pose(3, 0.20)
+	after = face._get_effective_surface_arrays(face._mouth_overlay, 0)
+	check(not before.is_empty() and not after.is_empty() and _same_vertices(before[Mesh.ARRAY_VERTEX], after[Mesh.ARRAY_VERTEX]),
+		"%s reverses the late mouth-close phase without a vertex jump" % location)
+	face._blend_elapsed = face._blend_duration
+	face._set_transition_weights(face._blend_eased_weight())
+	face._update_mouth_transition_weight()
+	var reversed: Array = face._get_effective_surface_arrays(face._mouth_overlay, 0)
+	check(not bright.is_empty() and not reversed.is_empty() and _same_vertices(bright[Mesh.ARRAY_VERTEX], reversed[Mesh.ARRAY_VERTEX]),
+		"%s returns to the Bright Smile mouth geometry before the reversed blend settles" % location)
+	face.clear_pose()
+	return [body_mesh, mouth_mesh]
+
+
+func _same_vertices(first: PackedVector3Array, second: PackedVector3Array) -> bool:
+	if first.size() != second.size():
+		return false
+	for index in first.size():
+		if not first[index].is_equal_approx(second[index]):
+			return false
+	return true

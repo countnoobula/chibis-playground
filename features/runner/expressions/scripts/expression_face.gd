@@ -12,6 +12,13 @@ const POSE_NAMES: Array[String] = [
 
 const ENSEMBLE_GEOMETRY_PATH := "res://features/runner/expressions/face/ensemble_geometry.json"
 const MOODS_GEOMETRY_PATH := "res://features/runner/expressions/face/moods_geometry.json"
+const BAKED_TRANSITION_LIBRARY_PATH := "res://features/runner/expressions/face/baked_transitions.res"
+const BAKED_POSE_IDS := {
+	0: &"neutral",
+	1: &"gentle_neutral",
+	3: &"bright_smile",
+	4: &"delighted",
+}
 const TRANSITION_BLEND_SHAPE: StringName = &"__ExpressionFaceTransition"
 const OPEN_MOUTH_POSE_INDICES: Array[int] = [2, 3, 11, 12, 13, 14]
 const CLOSED_MOUTH_MIDPOINT_SCALE := 0.12
@@ -78,29 +85,55 @@ var _pose_assets_cache: Dictionary = {}
 var _fall_face_transitions: Dictionary = {}
 var _prepared_pose_assets: Dictionary = {}
 var _prepared_transitions: Dictionary = {}
+var _shared_transition_library: Resource
+var _shared_transition_library_checked := false
+var _shared_transitions_prepared := false
+var _shared_bake_compatible := false
 var _pose_index := -1
 var _setup_complete := false
 var _rooftop_transitions_prepared := false
 var _bite_overlays_hidden := false
 var _blend_active := false
 var _blend_target_index := -1
+var _blend_source_index := -1
+var _blend_source_is_stable := false
+var _blend_transition_target_index := -1
 var _blend_elapsed := 0.0
 var _blend_duration := 0.0
+var _blend_shape_elapsed := 0.0
+var _blend_shape_duration := 0.0
 var _blend_start_eye_closed := 0.0
 var _blend_target_eye_closed := 0.0
 var _blend_start_shape_values: Dictionary = {}
+var _blend_target_shape_values: Dictionary = {}
+var _blend_target_uses_shape_fallback := false
 var _last_shape_values: Dictionary = {}
 var _last_shape_fallbacks: Dictionary = {}
 var _blend_target_face_mesh: ArrayMesh
 var _blend_target_mouth_mesh: ArrayMesh
 var _blend_target_brow_mesh: ArrayMesh
+var _blend_source_face_mesh: ArrayMesh
+var _blend_source_mouth_mesh: ArrayMesh
+var _blend_source_brow_mesh: ArrayMesh
+var _blend_transition_target_face_mesh: ArrayMesh
+var _blend_transition_target_mouth_mesh: ArrayMesh
+var _blend_transition_target_brow_mesh: ArrayMesh
 var _blend_mouth_close_mesh: ArrayMesh
 var _blend_mouth_open_mesh: ArrayMesh
 var _blend_mouth_two_phase := false
+var _blend_mouth_path_start := 0.0
+var _blend_mouth_path_end := 1.0
+var _blend_reversing_to_base := false
 var _blend_face_shape_index := -1
 var _blend_mouth_shape_index := -1
 var _blend_mouth_open_shape_index := -1
 var _blend_brow_shape_index := -1
+var _blend_face_start_weight := 0.0
+var _blend_face_target_weight := 1.0
+var _blend_mouth_start_weight := 0.0
+var _blend_mouth_target_weight := 1.0
+var _blend_brow_start_weight := 0.0
+var _blend_brow_target_weight := 1.0
 
 
 func setup(player: Node3D) -> void:
@@ -134,6 +167,7 @@ func setup(player: Node3D) -> void:
 	if _original_mesh == null:
 		push_error("ChibiExpressionFace requires the original ArrayMesh face.")
 		return
+	_shared_bake_compatible = _is_shared_bake_compatible(rig_binder)
 	_cache_mesh_surface_data_from_render_server(_original_mesh)
 	_original_surface_overrides.clear()
 	for surface_index in range(_original_mesh.get_surface_count()):
@@ -170,6 +204,18 @@ func setup(player: Node3D) -> void:
 	if _juice != null:
 		_juice.expression_face = self
 	_setup_complete = true
+
+
+func _is_shared_bake_compatible(rig_binder: ChibiRigBinder) -> bool:
+	if _original_mesh == null:
+		return false
+	var source_path := _original_mesh.resource_path
+	if _mouth_only_mode:
+		return source_path.begins_with("res://assets/characters/wardrobe/jade.glb::") \
+			or source_path.begins_with("res://assets/characters/wardrobe/shaun.glb::")
+	if rig_binder == null or rig_binder.appearance != null:
+		return false
+	return source_path.begins_with("res://assets/characters/chibi_runner.glb::")
 
 
 func show_pose(index: int) -> void:
@@ -240,10 +286,25 @@ func blend_to_pose(index: int, seconds: float) -> void:
 		else:
 			show_pose(index)
 		return
+	var requested_target_index := 0 if index < 0 else index
+	if _blend_active and requested_target_index == maxi(0, _blend_target_index):
+		_retarget_same_geometry(index)
+		return
+	if _blend_active and _blend_reversing_to_base \
+		and requested_target_index == _blend_transition_target_index \
+		and _can_resume_active_transition_target():
+		_resume_active_transition_target(index, blend_duration)
+		return
+	if _blend_active and requested_target_index == _blend_source_index \
+		and _can_reverse_active_blend_to_source():
+		_reverse_active_blend_to_source(index, blend_duration)
+		return
 	if _mouth_only_mode:
 		_blend_to_mouth_pose(index, blend_duration)
 		return
 
+	var interrupted_blend := _blend_active
+	var source_index := maxi(0, _pose_index)
 	var original_shape_values := _capture_original_shape_values()
 	var start_shape_values: Dictionary = {}
 	for shape_name in SHAPE_BLEND_NAMES:
@@ -253,6 +314,7 @@ func blend_to_pose(index: int, seconds: float) -> void:
 	# the neutral study as the transition's source so its mouth and brows remain
 	# single meshes instead of overlapping the original face surfaces.
 	if _pose_mesh == null:
+		source_index = 0
 		var neutral_assets := _get_pose_assets(0)
 		_pose_mesh = neutral_assets.get("face") as ArrayMesh
 		_face.mesh = _pose_mesh
@@ -267,7 +329,9 @@ func blend_to_pose(index: int, seconds: float) -> void:
 		_update_mouth_overlay_for_bite()
 
 	var source_face := _face.mesh as ArrayMesh
-	var target_index := 0 if index < 0 else index
+	var source_mouth := _mouth_overlay.mesh as ArrayMesh
+	var source_brow := _brow_overlay.mesh as ArrayMesh
+	var target_index := requested_target_index
 	var target_assets := _get_pose_assets(target_index)
 	var target_face := target_assets.get("face") as ArrayMesh
 	var target_mouth := target_assets.get("mouth") as ArrayMesh
@@ -277,10 +341,10 @@ func blend_to_pose(index: int, seconds: float) -> void:
 		return
 
 	var prepared_transition: Dictionary = {}
-	if not _blend_active:
-		prepared_transition = _prepared_transitions.get(
-			Vector2i(maxi(0, _pose_index), target_index), {}
-		)
+	if not interrupted_blend:
+		prepared_transition = _get_shared_transition_bundle(source_index, target_index)
+		if prepared_transition.is_empty():
+			prepared_transition = _prepared_transitions.get(Vector2i(source_index, target_index), {})
 	var transition_face := prepared_transition.get("face") as ArrayMesh
 	if transition_face == null and not _blend_active:
 		transition_face = _fall_face_transitions.get(Vector2i(maxi(0, _pose_index), target_index))
@@ -316,17 +380,37 @@ func blend_to_pose(index: int, seconds: float) -> void:
 	_clear_blend_state()
 	_blend_active = true
 	_blend_target_index = index
+	_blend_source_index = source_index if not interrupted_blend else -1
+	_blend_source_is_stable = not interrupted_blend
+	_blend_transition_target_index = target_index
 	_blend_elapsed = 0.0
 	_blend_duration = blend_duration
+	_blend_shape_elapsed = 0.0
+	_blend_shape_duration = blend_duration
 	_blend_start_eye_closed = current_eye_closed
 	_blend_target_eye_closed = target_eye_closed
 	_blend_start_shape_values = start_shape_values
+	_blend_target_shape_values = _shape_values_for_pose(index)
+	_blend_target_uses_shape_fallback = index < 0
 	_blend_target_face_mesh = target_face
 	_blend_target_mouth_mesh = target_mouth
 	_blend_target_brow_mesh = target_brow
+	_blend_transition_target_face_mesh = target_face
+	_blend_transition_target_mouth_mesh = target_mouth
+	_blend_transition_target_brow_mesh = target_brow
+	_blend_source_face_mesh = source_face if not interrupted_blend else null
+	_blend_source_mouth_mesh = source_mouth if not interrupted_blend else null
+	_blend_source_brow_mesh = source_brow if not interrupted_blend else null
 	_blend_mouth_close_mesh = transition_mouth
 	_blend_mouth_open_mesh = transition_mouth_open
 	_blend_mouth_two_phase = mouth_two_phase
+	_blend_reversing_to_base = false
+	_blend_face_start_weight = 0.0
+	_blend_face_target_weight = 1.0
+	_blend_mouth_start_weight = 0.0
+	_blend_mouth_target_weight = 1.0
+	_blend_brow_start_weight = 0.0
+	_blend_brow_target_weight = 1.0
 	_face.mesh = transition_face
 	_pose_mesh = transition_face
 	_mouth_overlay.mesh = transition_mouth
@@ -345,17 +429,134 @@ func blend_to_pose(index: int, seconds: float) -> void:
 	_update_mouth_overlay_for_bite()
 
 
+func _retarget_same_geometry(index: int) -> void:
+	var current_shape_values: Dictionary = {}
+	for shape_name in SHAPE_BLEND_NAMES:
+		current_shape_values[shape_name] = _current_shape_value(shape_name)
+	var remaining_shape_time := maxf(_blend_duration - _blend_elapsed, 0.0)
+	_blend_start_shape_values = current_shape_values
+	_blend_target_shape_values = _shape_values_for_pose(index)
+	_blend_target_uses_shape_fallback = index < 0
+	_blend_shape_elapsed = 0.0
+	_blend_shape_duration = remaining_shape_time
+	_blend_target_index = index
+	_pose_index = index
+	# Clear (-1) and explicit neutral (0) share the same transition geometry,
+	# but keep their different completion and live blend-shape semantics.
+
+
+func _reverse_active_blend_to_source(index: int, blend_duration: float) -> void:
+	var mouth_path_position := _current_mouth_path_position()
+	var current_shape_values: Dictionary = {}
+	for shape_name in SHAPE_BLEND_NAMES:
+		current_shape_values[shape_name] = _current_shape_value(shape_name)
+	_blend_start_shape_values = current_shape_values
+	_blend_target_shape_values = _shape_values_for_pose(index)
+	_blend_target_uses_shape_fallback = index < 0
+	_blend_shape_elapsed = 0.0
+	_blend_shape_duration = blend_duration
+	_blend_start_eye_closed = _eye_closed_weight
+	_blend_target_eye_closed = 1.0 if index >= 0 and _eyes_are_closed(POSE_NAMES[index]) else 0.0
+	_blend_target_face_mesh = _blend_source_face_mesh
+	_blend_target_mouth_mesh = _blend_source_mouth_mesh
+	_blend_target_brow_mesh = _blend_source_brow_mesh
+	_blend_target_index = index
+	_pose_index = index
+	_blend_elapsed = 0.0
+	_blend_duration = blend_duration
+	_blend_reversing_to_base = true
+	_blend_mouth_two_phase = _blend_mouth_open_mesh != null
+	_blend_face_start_weight = _get_instance_blend_shape_value(_face, _blend_face_shape_index)
+	_blend_face_target_weight = 0.0
+	_blend_mouth_path_start = mouth_path_position
+	_blend_mouth_path_end = 0.0
+	_blend_mouth_start_weight = _get_instance_blend_shape_value(_mouth_overlay, _blend_mouth_shape_index)
+	_blend_mouth_target_weight = 0.0
+	_blend_brow_start_weight = _get_instance_blend_shape_value(_brow_overlay, _blend_brow_shape_index)
+	_blend_brow_target_weight = 0.0
+	_set_transition_weights(0.0)
+	_update_mouth_transition_weight()
+	_set_eye_closed_weight(_blend_start_eye_closed)
+	_update_mouth_overlay_for_bite()
+
+
+func _can_reverse_active_blend_to_source() -> bool:
+	if not _blend_active or not _blend_source_is_stable:
+		return false
+	# The baked open phase is exactly neutral only for blends whose destination
+	# is the neutral pose. Other two-phase retargets keep the exact dynamic path.
+	return _blend_mouth_open_mesh == null or maxi(0, _blend_target_index) == 0
+
+
+func _can_resume_active_transition_target() -> bool:
+	if not _blend_source_is_stable or _blend_transition_target_face_mesh == null:
+		return false
+	return true
+
+
+func _resume_active_transition_target(index: int, blend_duration: float) -> void:
+	var mouth_path_position := _current_mouth_path_position()
+	var current_shape_values: Dictionary = {}
+	for shape_name in SHAPE_BLEND_NAMES:
+		current_shape_values[shape_name] = _current_shape_value(shape_name)
+	_blend_start_shape_values = current_shape_values
+	_blend_target_shape_values = _shape_values_for_pose(index)
+	_blend_target_uses_shape_fallback = index < 0
+	_blend_shape_elapsed = 0.0
+	_blend_shape_duration = blend_duration
+	_blend_start_eye_closed = _eye_closed_weight
+	_blend_target_eye_closed = 1.0 if index >= 0 and _eyes_are_closed(POSE_NAMES[index]) else 0.0
+	_blend_target_face_mesh = _blend_transition_target_face_mesh
+	_blend_target_mouth_mesh = _blend_transition_target_mouth_mesh
+	_blend_target_brow_mesh = _blend_transition_target_brow_mesh
+	_blend_target_index = index
+	_pose_index = index
+	_blend_elapsed = 0.0
+	_blend_duration = blend_duration
+	_blend_reversing_to_base = false
+	_blend_mouth_two_phase = _blend_mouth_open_mesh != null
+	_blend_mouth_path_start = mouth_path_position
+	_blend_mouth_path_end = 1.0
+	_blend_face_start_weight = _get_instance_blend_shape_value(_face, _blend_face_shape_index)
+	_blend_face_target_weight = 1.0
+	_blend_mouth_start_weight = _get_instance_blend_shape_value(_mouth_overlay, _blend_mouth_shape_index)
+	_blend_mouth_target_weight = 1.0
+	_blend_brow_start_weight = _get_instance_blend_shape_value(_brow_overlay, _blend_brow_shape_index)
+	_blend_brow_target_weight = 1.0
+	_set_transition_weights(0.0)
+	_update_mouth_transition_weight()
+	_set_eye_closed_weight(_blend_start_eye_closed)
+	_update_mouth_overlay_for_bite()
+
+
+func _get_instance_blend_shape_value(instance: MeshInstance3D, shape_index: int) -> float:
+	if instance == null or not is_instance_valid(instance) or shape_index < 0:
+		return 0.0
+	return instance.get_blend_shape_value(shape_index)
+
+
+func _current_mouth_path_position() -> float:
+	if not _blend_mouth_two_phase or _blend_duration <= 0.0:
+		return _blend_mouth_path_start
+	var blend_weight := clampf(_blend_elapsed / _blend_duration, 0.0, 1.0)
+	return lerpf(_blend_mouth_path_start, _blend_mouth_path_end, blend_weight)
+
+
 func _blend_to_mouth_pose(index: int, blend_duration: float) -> void:
 	if _mouth_overlay == null or _face == null:
 		push_error("ChibiExpressionFace could not bind Jade's mouth overlay target.")
 		return
+	var interrupted_blend := _blend_active
+	var source_index := maxi(0, _pose_index)
 	var start_shape_values: Dictionary = {}
 	for shape_name in SHAPE_BLEND_NAMES:
 		start_shape_values[shape_name] = _current_shape_value(shape_name)
 	if _mouth_overlay.mesh == null:
+		source_index = 0
 		_mouth_overlay.mesh = _get_pose_assets(0).get("mouth") as ArrayMesh
 		_mouth_overlay.show()
 		_face.visible = false
+	var source_mouth := _mouth_overlay.mesh as ArrayMesh
 	var target_index := 0 if index < 0 else index
 	var target_mouth := _get_pose_assets(target_index).get("mouth") as ArrayMesh
 	var neutral_mouth := _get_pose_assets(0).get("mouth") as ArrayMesh
@@ -363,10 +564,10 @@ func _blend_to_mouth_pose(index: int, blend_duration: float) -> void:
 		push_error("ChibiExpressionFace could not build the requested Jade mouth blend endpoints.")
 		return
 	var prepared_transition: Dictionary = {}
-	if not _blend_active:
-		prepared_transition = _prepared_transitions.get(
-			Vector2i(maxi(0, _pose_index), target_index), {}
-		)
+	if not interrupted_blend:
+		prepared_transition = _get_shared_transition_bundle(source_index, target_index)
+		if prepared_transition.is_empty():
+			prepared_transition = _prepared_transitions.get(Vector2i(source_index, target_index), {})
 	var mouth_two_phase := bool(prepared_transition.get("mouth_two_phase", false))
 	var transition_mouth: ArrayMesh
 	var transition_mouth_open: ArrayMesh
@@ -387,13 +588,25 @@ func _blend_to_mouth_pose(index: int, blend_duration: float) -> void:
 	_clear_blend_state()
 	_blend_active = true
 	_blend_target_index = index
+	_blend_source_index = source_index if not interrupted_blend else -1
+	_blend_source_is_stable = not interrupted_blend
+	_blend_transition_target_index = target_index
 	_blend_elapsed = 0.0
 	_blend_duration = blend_duration
+	_blend_shape_elapsed = 0.0
+	_blend_shape_duration = blend_duration
 	_blend_start_shape_values = start_shape_values
+	_blend_target_shape_values = _shape_values_for_pose(index)
+	_blend_target_uses_shape_fallback = index < 0
 	_blend_target_mouth_mesh = target_mouth
+	_blend_transition_target_mouth_mesh = target_mouth
+	_blend_source_mouth_mesh = source_mouth if not interrupted_blend else null
 	_blend_mouth_close_mesh = transition_mouth
 	_blend_mouth_open_mesh = transition_mouth_open
 	_blend_mouth_two_phase = mouth_two_phase
+	_blend_reversing_to_base = false
+	_blend_mouth_start_weight = 0.0
+	_blend_mouth_target_weight = 1.0
 	_mouth_overlay.mesh = transition_mouth
 	_mouth_overlay.show()
 	_face.visible = false
@@ -440,9 +653,8 @@ func get_pose_blend_shape_value(shape_name: StringName, fallback: float) -> floa
 	var value := fallback
 	if _blend_active:
 		var start_value := float(_blend_start_shape_values.get(shape_name, fallback))
-		var target_value := fallback if _blend_target_index < 0 \
-			else _get_pose_shape_value(_blend_target_index, shape_name)
-		value = lerpf(start_value, target_value, _blend_eased_weight())
+		var target_value := _blend_target_shape_value(shape_name, fallback)
+		value = lerpf(start_value, target_value, _blend_shape_eased_weight())
 	elif _pose_index >= 0:
 		value = _get_pose_shape_value(_pose_index, shape_name)
 	_last_shape_values[shape_name] = value
@@ -458,6 +670,7 @@ func get_pose_name(index: int) -> String:
 func _process(_delta: float) -> void:
 	if _blend_active:
 		_blend_elapsed = minf(_blend_duration, _blend_elapsed + _delta)
+		_blend_shape_elapsed = minf(_blend_shape_duration, _blend_shape_elapsed + _delta)
 		var blend_weight := _blend_eased_weight()
 		_set_transition_weights(blend_weight)
 		_update_mouth_transition_weight()
@@ -503,6 +716,8 @@ func _release_setup() -> void:
 	_fall_face_transitions.clear()
 	_prepared_pose_assets.clear()
 	_prepared_transitions.clear()
+	_shared_transitions_prepared = false
+	_shared_bake_compatible = false
 	_pose_index = -1
 	_setup_complete = false
 	_rooftop_transitions_prepared = false
@@ -518,8 +733,11 @@ func _release_setup() -> void:
 func prepare_rooftop_transitions() -> void:
 	if not _setup_complete or _rooftop_transitions_prepared:
 		return
+	prepare_shared_transitions()
 	_rooftop_transitions_prepared = true
-	for index in [0, 1, 4, 9, 11, 14]:
+	for index in [0, 1, 3, 4, 9, 11, 14]:
+		if _prepared_pose_assets.has(index):
+			continue
 		_prepared_pose_assets[index] = _get_pose_assets(index)
 		_pose_assets_cache.erase(index)
 	if _mouth_only_mode:
@@ -542,9 +760,64 @@ func prepare_rooftop_transitions() -> void:
 	source.free()
 
 	for pair: Vector2i in [Vector2i(0, 1), Vector2i(1, 4), Vector2i(4, 1)]:
+		if _prepared_transitions.has(pair):
+			continue
 		var bundle := _build_prepared_transition(pair.x, pair.y)
 		if not bundle.is_empty():
 			_prepared_transitions[pair] = bundle
+
+
+## Loads shared baked expression data and caches references without copying CPU
+## surface arrays. Levels can call this during covered loading; dynamic fallbacks
+## populate CPU arrays only if a non-baked transition later needs them.
+func prepare_shared_transitions() -> void:
+	if not _setup_complete or _shared_transitions_prepared:
+		return
+	_shared_transitions_prepared = true
+	if not _shared_bake_compatible:
+		return
+	_get_shared_transition_library()
+	for index in [0, 1, 3, 4]:
+		_prepared_pose_assets[index] = _get_pose_assets(index)
+		_pose_assets_cache.erase(index)
+	for pair: Vector2i in [
+		Vector2i(0, 1), Vector2i(1, 0),
+		Vector2i(0, 3), Vector2i(3, 0),
+		Vector2i(1, 3), Vector2i(3, 1),
+		Vector2i(1, 4), Vector2i(4, 1),
+	]:
+		var bundle := _get_shared_transition_bundle(pair.x, pair.y)
+		if not bundle.is_empty():
+			_prepared_transitions[pair] = bundle
+
+
+func _get_shared_transition_library() -> Resource:
+	if _shared_transition_library_checked:
+		return _shared_transition_library
+	_shared_transition_library_checked = true
+	if not ResourceLoader.exists(BAKED_TRANSITION_LIBRARY_PATH):
+		return null
+	var loaded := ResourceLoader.load(BAKED_TRANSITION_LIBRARY_PATH)
+	if loaded is Resource and loaded.has_method("get_pose") and loaded.has_method("get_transition"):
+		_shared_transition_library = loaded
+	else:
+		push_warning("Chibi shared expression resource is missing its pose or transition lookup API.")
+	return _shared_transition_library
+
+
+func _get_shared_transition_bundle(source_index: int, target_index: int) -> Dictionary:
+	if not _shared_bake_compatible:
+		return {}
+	var source_id: StringName = BAKED_POSE_IDS.get(source_index, &"")
+	var target_id: StringName = BAKED_POSE_IDS.get(target_index, &"")
+	if source_id == &"" or target_id == &"":
+		return {}
+	var library := _get_shared_transition_library()
+	if library == null:
+		return {}
+	var presentation: StringName = &"mouth_only" if _mouth_only_mode else &"full_face"
+	var bundle: Variant = library.call("get_transition", presentation, source_id, target_id)
+	return bundle if bundle is Dictionary else {}
 
 
 func _build_prepared_transition(source_index: int, target_index: int) -> Dictionary:
@@ -613,6 +886,12 @@ func _get_pose_assets(index: int) -> Dictionary:
 		return _prepared_pose_assets[index]
 	if _pose_assets_cache.has(index):
 		return _pose_assets_cache[index]
+	var baked_assets := _get_shared_pose_assets(index)
+	if not baked_assets.is_empty():
+		if _pose_assets_cache.size() >= MAX_CACHED_POSES:
+			_pose_assets_cache.erase(_pose_assets_cache.keys()[0])
+		_pose_assets_cache[index] = baked_assets
+		return baked_assets
 	var pose_name: String = POSE_NAMES[index]
 	var mood_pose := index >= 15
 	var assets: Dictionary
@@ -632,6 +911,20 @@ func _get_pose_assets(index: int) -> Dictionary:
 		_pose_assets_cache.erase(_pose_assets_cache.keys()[0])
 	_pose_assets_cache[index] = assets
 	return assets
+
+
+func _get_shared_pose_assets(index: int) -> Dictionary:
+	if not _shared_bake_compatible:
+		return {}
+	var pose_id: StringName = BAKED_POSE_IDS.get(index, &"")
+	if pose_id == &"":
+		return {}
+	var library := _get_shared_transition_library()
+	if library == null:
+		return {}
+	var presentation: StringName = &"mouth_only" if _mouth_only_mode else &"full_face"
+	var assets: Variant = library.call("get_pose", presentation, pose_id)
+	return assets if assets is Dictionary else {}
 
 
 func _cache_mesh_surface_data_from_render_server(mesh: ArrayMesh) -> void:
@@ -666,6 +959,8 @@ func _store_mesh_surface_data(
 
 
 func _get_mesh_surface_data(mesh: ArrayMesh, surface_index: int) -> Dictionary:
+	if mesh != null and not mesh.has_meta(CPU_SURFACE_DATA_META):
+		_cache_mesh_surface_data_from_render_server(mesh)
 	if mesh == null or not mesh.has_meta(CPU_SURFACE_DATA_META):
 		push_error("ChibiExpressionFace needs CPU surface data prepared before a live transition.")
 		return {}
@@ -1115,11 +1410,20 @@ func _apply_float_shape(base_values: PackedFloat32Array, shape_values: PackedFlo
 
 func _set_transition_weights(weight: float) -> void:
 	if _face != null and _blend_face_shape_index >= 0:
-		_face.set_blend_shape_value(_blend_face_shape_index, weight)
+		_face.set_blend_shape_value(
+			_blend_face_shape_index,
+			lerpf(_blend_face_start_weight, _blend_face_target_weight, weight)
+		)
 	if not _blend_mouth_two_phase and _mouth_overlay != null and _blend_mouth_shape_index >= 0:
-		_mouth_overlay.set_blend_shape_value(_blend_mouth_shape_index, weight)
+		_mouth_overlay.set_blend_shape_value(
+			_blend_mouth_shape_index,
+			lerpf(_blend_mouth_start_weight, _blend_mouth_target_weight, weight)
+		)
 	if _brow_overlay != null and _blend_brow_shape_index >= 0:
-		_brow_overlay.set_blend_shape_value(_blend_brow_shape_index, weight)
+		_brow_overlay.set_blend_shape_value(
+			_blend_brow_shape_index,
+			lerpf(_blend_brow_start_weight, _blend_brow_target_weight, weight)
+		)
 
 
 func _update_mouth_transition_weight() -> void:
@@ -1128,9 +1432,12 @@ func _update_mouth_transition_weight() -> void:
 	var weight := _blend_eased_weight()
 	if not _blend_mouth_two_phase:
 		if _blend_mouth_shape_index >= 0:
-			_mouth_overlay.set_blend_shape_value(_blend_mouth_shape_index, weight)
+			_mouth_overlay.set_blend_shape_value(
+				_blend_mouth_shape_index,
+				lerpf(_blend_mouth_start_weight, _blend_mouth_target_weight, weight)
+			)
 		return
-	var linear_weight := clampf(_blend_elapsed / _blend_duration, 0.0, 1.0)
+	var linear_weight := _current_mouth_path_position()
 	if linear_weight <= 0.5:
 		if _mouth_overlay.mesh != _blend_mouth_close_mesh:
 			_mouth_overlay.mesh = _blend_mouth_close_mesh
@@ -1195,27 +1502,56 @@ func _finish_blend() -> void:
 func _clear_blend_state() -> void:
 	_blend_active = false
 	_blend_target_index = -1
+	_blend_source_index = -1
+	_blend_source_is_stable = false
+	_blend_transition_target_index = -1
 	_blend_elapsed = 0.0
 	_blend_duration = 0.0
+	_blend_shape_elapsed = 0.0
+	_blend_shape_duration = 0.0
 	_blend_start_eye_closed = 0.0
 	_blend_target_eye_closed = 0.0
 	_blend_start_shape_values.clear()
+	_blend_target_shape_values.clear()
+	_blend_target_uses_shape_fallback = false
 	_blend_target_face_mesh = null
 	_blend_target_mouth_mesh = null
 	_blend_target_brow_mesh = null
+	_blend_source_face_mesh = null
+	_blend_source_mouth_mesh = null
+	_blend_source_brow_mesh = null
+	_blend_transition_target_face_mesh = null
+	_blend_transition_target_mouth_mesh = null
+	_blend_transition_target_brow_mesh = null
 	_blend_mouth_close_mesh = null
 	_blend_mouth_open_mesh = null
 	_blend_mouth_two_phase = false
+	_blend_mouth_path_start = 0.0
+	_blend_mouth_path_end = 1.0
+	_blend_reversing_to_base = false
 	_blend_face_shape_index = -1
 	_blend_mouth_shape_index = -1
 	_blend_mouth_open_shape_index = -1
 	_blend_brow_shape_index = -1
+	_blend_face_start_weight = 0.0
+	_blend_face_target_weight = 1.0
+	_blend_mouth_start_weight = 0.0
+	_blend_mouth_target_weight = 1.0
+	_blend_brow_start_weight = 0.0
+	_blend_brow_target_weight = 1.0
 
 
 func _blend_eased_weight() -> float:
 	if _blend_duration <= 0.0:
 		return 1.0
 	var weight := clampf(_blend_elapsed / _blend_duration, 0.0, 1.0)
+	return weight * weight * (3.0 - 2.0 * weight)
+
+
+func _blend_shape_eased_weight() -> float:
+	if _blend_shape_duration <= 0.0:
+		return 1.0
+	var weight := clampf(_blend_shape_elapsed / _blend_shape_duration, 0.0, 1.0)
 	return weight * weight * (3.0 - 2.0 * weight)
 
 
@@ -1243,12 +1579,26 @@ func _current_shape_value(shape_name: StringName) -> float:
 	var fallback := float(_last_shape_fallbacks.get(shape_name, _juice_shape_fallback(shape_name)))
 	if _blend_active:
 		var start_value := float(_blend_start_shape_values.get(shape_name, fallback))
-		var target_value := fallback if _blend_target_index < 0 \
-			else _get_pose_shape_value(_blend_target_index, shape_name)
-		return lerpf(start_value, target_value, _blend_eased_weight())
+		var target_value := _blend_target_shape_value(shape_name, fallback)
+		return lerpf(start_value, target_value, _blend_shape_eased_weight())
 	if _pose_index < 0:
 		return fallback
 	return _get_pose_shape_value(_pose_index, shape_name)
+
+
+func _blend_target_shape_value(shape_name: StringName, fallback: float) -> float:
+	if _blend_target_uses_shape_fallback:
+		return fallback
+	return float(_blend_target_shape_values.get(shape_name, fallback))
+
+
+func _shape_values_for_pose(index: int) -> Dictionary:
+	var values: Dictionary = {}
+	if index < 0:
+		return values
+	for shape_name in SHAPE_BLEND_NAMES:
+		values[shape_name] = _get_pose_shape_value(index, shape_name)
+	return values
 
 
 func _juice_shape_fallback(shape_name: StringName) -> float:

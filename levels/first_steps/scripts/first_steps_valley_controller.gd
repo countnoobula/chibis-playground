@@ -64,6 +64,8 @@ func _ready() -> void:
 	_safe_spawn = get_node_or_null(safe_spawn_path) as Marker3D
 	if _runner == null:
 		push_error("First Steps Valley could not find its ChibiRunner.")
+	else:
+		_runner.expression_director.prepare_shared_transitions()
 	if _safe_spawn == null:
 		push_error("First Steps Valley could not find its SafeSpawn marker.")
 	else:

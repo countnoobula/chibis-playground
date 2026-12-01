@@ -46,6 +46,11 @@ func release_expression(handle: int) -> void:
 		_refresh()
 
 
+func prepare_shared_transitions() -> void:
+	_ensure_face()
+	_face.prepare_shared_transitions()
+
+
 func prepare_rooftop() -> void:
 	_ensure_face()
 	_face.prepare_rooftop_transitions()
