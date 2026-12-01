@@ -44,7 +44,9 @@ Add each active target here with its owner, status, and a short description. Che
 
 ## Completed work
 
-- **Game Dev Agentic Skills import · 2026-12-02** · User-approved. Installed the pinned Godot Master package and verified upstream file integrity, Codex discovery of all nine repository skills, normal Godot startup, and both menu flows. [Plan and verification record](changelog/2026-12-02-game-dev-agentic-skills.md)
+- **Standalone Godot domain skills · 2026-12-02** · Verified. Added all 99 standalone Godot packages and the shared GDAS-reader dependency. Codex discovered 100 Godot skills, the eight Chibi skills and the reader. The normal Forward Mobile title launch passed. [Plan and verification record](changelog/2026-12-02-game-dev-agentic-skills-standalone.md)
+
+- **Godot Master hub import · 2026-12-02** · User-approved. Installed the pinned hub and verified upstream file integrity, Codex discovery, normal Godot startup, and both menu flows. [Plan and verification record](changelog/2026-12-02-game-dev-agentic-skills.md)
 
 - **Rooftop giggle eye-fade warmup · 2026-12-02** · User-approved. Rooftop draws the eye fade under the Atlas clouds. On Windows Vulkan, the first visible giggle dropped from 74.7 ms to 18.8–20.0 ms in fresh-cache runs and kept its original sound. The reveal took about 0.29 seconds longer. [Plan and verification record](changelog/2026-12-01-rooftop-giggle-eye-fade-warmup.md)
 

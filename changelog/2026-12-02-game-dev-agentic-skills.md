@@ -23,3 +23,5 @@ Make the upstream Godot skills available to contributors in this checkout. The p
 ## Review record
 
 2026-12-02 · The user approved implementation of the Godot-only plan and authorized publishing after verification. The user then confirmed that the completed checks were sufficient, so the full gameplay suite was stopped. One of one checkpoints approved. Publication target is `origin/main` in the dedicated commit `Install pinned Godot Master agent skills`.
+
+The user clarified that the standalone Godot skills must also be individually discoverable. The extension is recorded in the [standalone skills checkpoint](2026-12-02-game-dev-agentic-skills-standalone.md).
