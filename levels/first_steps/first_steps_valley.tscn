@@ -35,6 +35,7 @@
 [ext_resource type="PackedScene" uid="uid://w25cs5ytwrv1" path="res://assets/environment/woodland/mound_variants/creek_bank_mat.glb" id="mound_creek_bank_mat"]
 [ext_resource type="PackedScene" uid="uid://opacde6pig3x" path="res://assets/environment/woodland/mound_variants/olive_cushion.glb" id="mound_olive_cushion"]
 [ext_resource type="PackedScene" uid="uid://hawdtiuek1b4" path="res://assets/environment/woodland/mound_variants/trail_cushion.glb" id="mound_trail_cushion"]
+[ext_resource type="Script" path="res://features/water/river/river_waterfall_3d.gd" id="river_waterfall"]
 [ext_resource type="Script" uid="uid://5whsjyvhmga2" path="res://features/water/river/river_placement_3d.gd" id="river_placement"]
 [ext_resource type="Script" uid="uid://bywhyop6s7thq" path="res://features/water/river/river_section_3d.gd" id="river_section"]
 [ext_resource type="PackedScene" uid="uid://ci0gsvxu4hd6j" path="res://assets/environment/woodland/valley_trees/approved/berry_rowan.glb" id="tree_berry_rowan"]
@@ -331,33 +332,53 @@ speed = 1.175
 [node name="OutletReach06" type="Node3D" parent="CreekRiverPath"]
 position = Vector3(46, 0.29, -51)
 script = ExtResource("river_section")
-left_width = 1.5
-right_width = 1.5
+left_width = 1.85
+right_width = 1.85
 speed = 1.15
 
-[node name="OutletLowerTransition" type="Node3D" parent="CreekRiverPath"]
-position = Vector3(50, 0.265, -53.25)
+[node name="WaterfallLip" type="Node3D" parent="CreekRiverPath"]
+position = Vector3(48, 0.28, -52.125)
 script = ExtResource("river_section")
-left_width = 1.4
-right_width = 1.4
+left_width = 1.82
+right_width = 1.68
+speed = 1.12
+
+[node name="WaterfallLanding" type="Node3D" parent="CreekRiverPath"]
+position = Vector3(48.8, -0.98, -52.575)
+script = ExtResource("river_section")
+left_width = 1.44
+right_width = 1.44
+speed = 1.08
+
+[node name="OutletWaterfall" type="Node3D" parent="CreekRiverPath"]
+script = ExtResource("river_waterfall")
+upstream_path = NodePath("../WaterfallLip")
+downstream_path = NodePath("../WaterfallLanding")
+width_scale = 0.91
+
+[node name="OutletLowerTransition" type="Node3D" parent="CreekRiverPath"]
+position = Vector3(50, -0.985, -53.25)
+script = ExtResource("river_section")
+left_width = 1.45
+right_width = 1.75
 speed = 1.05
 
 [node name="OutletReach07" type="Node3D" parent="CreekRiverPath"]
-position = Vector3(54, 0.24, -55.5)
+position = Vector3(54, -1.01, -55.5)
 script = ExtResource("river_section")
-left_width = 1.6
-right_width = 1.6
+left_width = 1.65
+right_width = 2.85
 speed = 0.95
 
 [node name="OutletTaper" type="Node3D" parent="CreekRiverPath"]
-position = Vector3(58, 0.22, -57.75)
+position = Vector3(58, -1.03, -57.75)
 script = ExtResource("river_section")
 left_width = 1.5
-right_width = 1.4
+right_width = 1.7
 speed = 0.65
 
 [node name="SoutheastOutlet" type="Node3D" parent="CreekRiverPath"]
-position = Vector3(62, 0.2, -60)
+position = Vector3(62, -1.05, -60)
 script = ExtResource("river_section")
 left_width = 1.4
 right_width = 1.3
@@ -893,5 +914,72 @@ script = ExtResource("river_section")
 [node name="RiverPlacement2" type="Node3D" parent="." unique_id=1574703864]
 script = ExtResource("river_placement")
 terrain_path = NodePath("../CreekTerrain")
+
+[node name="WaterfallDressing" type="Node3D" parent="Dressing"]
+
+[node name="LeftLipRock" parent="Dressing/WaterfallDressing" instance=ExtResource("boulder_bank_boulder")]
+position = Vector3(46.7, 0.35, -53.67)
+rotation_degrees = Vector3(0, 47, 0)
+scale = Vector3(0.76, 0.76, 0.76)
+
+[node name="RightLipRock" parent="Dressing/WaterfallDressing" instance=ExtResource("boulder_bank_boulder")]
+position = Vector3(48.35, 0.06, -50.03)
+rotation_degrees = Vector3(0, -34, 0)
+scale = Vector3(0.83, 0.83, 0.83)
+
+[node name="LeftImpactRock" parent="Dressing/WaterfallDressing" instance=ExtResource("boulder_olive_cushion")]
+position = Vector3(48.35, -0.31, -54.0)
+rotation_degrees = Vector3(0, 105, 0)
+scale = Vector3(0.75, 0.75, 0.75)
+
+[node name="RightImpactRock" parent="Dressing/WaterfallDressing" instance=ExtResource("boulder_olive_cushion")]
+position = Vector3(49.75, -0.64, -51.05)
+rotation_degrees = Vector3(0, -77, 0)
+scale = Vector3(0.68, 0.68, 0.68)
+
+[node name="LeftLandingRock" parent="Dressing/WaterfallDressing" instance=ExtResource("boulder_bank_boulder")]
+position = Vector3(49.50, -0.93, -54.66)
+rotation_degrees = Vector3(0, 116, 0)
+scale = Vector3(0.69, 0.72, 0.69)
+
+[node name="LowerCreekRock" parent="Dressing/WaterfallDressing" instance=ExtResource("boulder_olive_cushion")]
+position = Vector3(52.1, -0.68, -52.1)
+rotation_degrees = Vector3(0, 92, 0)
+scale = Vector3(0.60, 0.60, 0.60)
+
+[node name="OutletRockShelf" parent="Dressing/WaterfallDressing" instance=ExtResource("boulder_bank_boulder")]
+position = Vector3(47.62, -0.52, -52.37)
+rotation_degrees = Vector3(0, 27, 0)
+scale = Vector3(0.66, 0.57, 0.78)
+
+[node name="FernTerraceLeft" parent="Dressing/WaterfallDressing" instance=ExtResource("15_leaf_shrub")]
+position = Vector3(46.0, 1.43, -55.2)
+rotation_degrees = Vector3(0, 56, 0)
+scale = Vector3(0.72, 0.72, 0.72)
+
+[node name="FernTerraceRight" parent="Dressing/WaterfallDressing" instance=ExtResource("25_painted_shrub")]
+position = Vector3(49.5, -0.04, -49.1)
+rotation_degrees = Vector3(0, -40, 0)
+scale = Vector3(0.82, 0.82, 0.82)
+
+[node name="LipBellflowers" parent="Dressing/WaterfallDressing" instance=ExtResource("13_mixed_bellflowers")]
+position = Vector3(46.3, -0.24, -49.6)
+rotation_degrees = Vector3(0, 82, 0)
+scale = Vector3(0.77, 0.77, 0.77)
+
+[node name="LowerBankBellflowers" parent="Dressing/WaterfallDressing" instance=ExtResource("14_bellflowers")]
+position = Vector3(52.5, -1.02, -56.6)
+rotation_degrees = Vector3(0, 173, 0)
+scale = Vector3(0.88, 0.88, 0.88)
+
+[node name="OutletCanopy" parent="Dressing/WaterfallDressing" instance=ExtResource("tree_tiered_hazel")]
+position = Vector3(43.5, 4.39, -54.3)
+rotation_degrees = Vector3(0, -34, 0)
+scale = Vector3(0.53, 0.53, 0.53)
+
+[node name="LipBankShrub" parent="Dressing/WaterfallDressing" instance=ExtResource("15_leaf_shrub")]
+position = Vector3(45.25, 0.22, -52.6)
+rotation_degrees = Vector3(0, 29, 0)
+scale = Vector3(0.59, 0.59, 0.59)
 
 [editable path="DryCrossing"]

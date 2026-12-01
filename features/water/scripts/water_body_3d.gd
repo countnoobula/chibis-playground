@@ -148,6 +148,8 @@ func get_volume_ceiling_height() -> float:
 ## Returns the world-space surface at this position, using the flat plane elsewhere
 ## unless this body is configured to use the authored river alone.
 func get_surface_height_at(point: Vector3) -> float:
+	if _is_waterfall_gap(point):
+		return NAN
 	if _river_surface != null:
 		var height := _river_surface.get_surface_height_at(point)
 		if is_finite(height):
@@ -163,6 +165,8 @@ func get_volume_ceiling_height_at(point: Vector3) -> float:
 
 ## Maximum usable water depth in world metres at a position.
 func get_max_depth_at(point: Vector3) -> float:
+	if _is_waterfall_gap(point):
+		return 0.0
 	if river_only:
 		return _river_surface.get_max_depth_at(point) if _river_surface != null else 0.0
 	if _river_surface != null and not _contains_flat_outline(point):
@@ -172,13 +176,22 @@ func get_max_depth_at(point: Vector3) -> float:
 
 ## Horizontal world-space water velocity in metres per second.
 func get_current_at(point: Vector3) -> Vector3:
+	if _is_waterfall_gap(point):
+		return Vector3.ZERO
 	return _river_surface.get_current_at(point) if _river_surface != null else Vector3.ZERO
 
 
 func contains_horizontal(point: Vector3) -> bool:
+	if _is_waterfall_gap(point):
+		return false
 	if river_only:
 		return _river_surface != null and _river_surface.contains_horizontal(point)
 	return _contains_flat_outline(point) or (_river_surface != null and _river_surface.contains_horizontal(point))
+
+
+func _is_waterfall_gap(point: Vector3) -> bool:
+	return _river_surface != null and _river_surface.has_method("is_waterfall_gap_at") \
+		and bool(_river_surface.call("is_waterfall_gap_at", point))
 
 
 func _contains_flat_outline(point: Vector3) -> bool:

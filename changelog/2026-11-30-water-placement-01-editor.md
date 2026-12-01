@@ -27,3 +27,5 @@ The editor's Scene tree should make the creek easy to recognize. A designer shou
 ## 2026-11-30 · Approval and publication
 
 The user approved the dock and authorized this dedicated checkpoint commit, `Unify still and flowing water placement`, for publication to `origin/main`. The user also approved starting the waterfall preview after publication and asked to use Luna Max subagents again.
+
+Publication completed at `450aebd`. `git ls-remote` confirmed `origin/main` at `450aebd71e65eb468b02309f9a2db2ece3bd0baa` before checkpoint 2 began.

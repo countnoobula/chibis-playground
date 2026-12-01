@@ -24,6 +24,23 @@ const UPSTREAM_LANDMARKS := [
 	"NorthwestInlet",
 	"BroadBend",
 ]
+const OUTLET_LANDMARKS := [
+	"OutletReach01",
+	"OutletReach02",
+	"OutletReach03",
+	"OutletReach04",
+	"OutletReach05",
+	"OutletReach06",
+	"WaterfallLip",
+	"WaterfallLanding",
+	"OutletLowerTransition",
+	"OutletReach07",
+	"OutletTaper",
+	"SoutheastOutlet",
+]
+const APPROVED_WATERFALL_LIP := Vector3(48.0, 0.28, -52.125)
+const APPROVED_WATERFALL_LANDING := Vector3(48.8, -0.98, -52.575)
+const APPROVED_WATERFALL_WIDTH_SCALE := 0.91
 const START_SWIM_DEPTH := 0.78
 
 
@@ -73,27 +90,64 @@ func _test_first_steps_river(tree: SceneTree, check: Callable) -> void:
 		section_names.append(String(section.name))
 	var landmarks_in_order := true
 	var previous_landmark_index := -1
-	for landmark_name in UPSTREAM_LANDMARKS + DOWNSTREAM_LANDMARKS:
+	for landmark_name in UPSTREAM_LANDMARKS + DOWNSTREAM_LANDMARKS + OUTLET_LANDMARKS:
 		var landmark_index := section_names.find(landmark_name)
 		landmarks_in_order = landmarks_in_order and landmark_index > previous_landmark_index
 		previous_landmark_index = landmark_index
-	var has_authored_reach := sections.size() >= DOWNSTREAM_LANDMARKS.size() + 1 \
+	var has_authored_reach := sections.size() >= UPSTREAM_LANDMARKS.size() \
+		+ DOWNSTREAM_LANDMARKS.size() + OUTLET_LANDMARKS.size() \
 		and section_points.size() == sections.size() and landmarks_in_order
 	var creek_join_index := section_names.find("CreekJoin")
 	var northwest_inlet_index := section_names.find("NorthwestInlet")
 	var broad_bend_index := section_names.find("BroadBend")
+	var southeast_outlet_index := section_names.find("SoutheastOutlet")
 	if has_authored_reach:
 		var inlet := section_points[northwest_inlet_index]
 		var creek_join := section_points[creek_join_index]
 		has_authored_reach = northwest_inlet_index == 0 and broad_bend_index < creek_join_index \
-			and inlet.x < creek_join.x - 3.0 and inlet.distance_to(creek_join) > 10.0
+			and inlet.x < creek_join.x - 3.0 and inlet.distance_to(creek_join) > 10.0 \
+			and southeast_outlet_index == sections.size() - 1
 	check.call(has_authored_reach,
-		"The river starts northwest of the six preserved downstream stations and keeps them in order")
+		"The inlet, original downstream route, and waterfall outlet landmarks stay in authored order")
 	if not has_authored_reach:
 		player.chibi_input.clear_touch_input()
 		level.queue_free()
 		await tree.process_frame
 		return
+
+	var waterfalls: Array[RiverWaterfall3D] = []
+	for child in placement.get_children():
+		if child is RiverWaterfall3D:
+			waterfalls.append(child as RiverWaterfall3D)
+	var outlet_waterfall: RiverWaterfall3D = waterfalls[0] if waterfalls.size() == 1 else null
+	var waterfall_lip: RiverSection3D = outlet_waterfall.get_upstream_section() if outlet_waterfall != null else null
+	var waterfall_landing: RiverSection3D = outlet_waterfall.get_downstream_section() if outlet_waterfall != null else null
+	var waterfall_lip_index := placement.get_section_index(waterfall_lip) if waterfall_lip != null else -1
+	var waterfall_landing_index := placement.get_section_index(waterfall_landing) if waterfall_landing != null else -1
+	var has_one_valid_outlet_waterfall := waterfalls.size() == 1 \
+		and outlet_waterfall != null and outlet_waterfall.name == "OutletWaterfall" \
+		and outlet_waterfall.get_parent() == placement and outlet_waterfall.is_valid_drop() \
+		and waterfall_lip != null and waterfall_landing != null \
+		and waterfall_lip.name == "WaterfallLip" and waterfall_landing.name == "WaterfallLanding" \
+		and waterfall_lip_index >= 0 and waterfall_landing_index == waterfall_lip_index + 1
+	check.call(has_one_valid_outlet_waterfall,
+		"The southeast outlet has one valid waterfall between its adjacent saved lip and landing stations")
+	if not has_one_valid_outlet_waterfall:
+		player.chibi_input.clear_touch_input()
+		level.queue_free()
+		await tree.process_frame
+		return
+
+	var waterfall_drop := waterfall_lip.global_position.y - waterfall_landing.global_position.y
+	var waterfall_span := Vector2(waterfall_landing.global_position.x - waterfall_lip.global_position.x,
+		waterfall_landing.global_position.z - waterfall_lip.global_position.z).length()
+	var approved_location_and_scale := waterfall_lip.global_position.distance_to(APPROVED_WATERFALL_LIP) < 0.05 \
+		and waterfall_landing.global_position.distance_to(APPROVED_WATERFALL_LANDING) < 0.05 \
+		and absf(waterfall_drop - 1.26) < 0.03 and absf(waterfall_span - 0.92) < 0.03 \
+		and absf(outlet_waterfall.width_scale - APPROVED_WATERFALL_WIDTH_SCALE) < 0.01
+	check.call(approved_location_and_scale,
+		"The southeast fall keeps the approved 1.26 m drop, 0.92 m span, and 0.91 width scale (%.2f m, %.2f m, %.2f)"
+		% [waterfall_drop, waterfall_span, outlet_waterfall.width_scale])
 
 	var river_surface := water.get_node_or_null("RiverSurface") as MeshInstance3D
 	var flat_surface := water.get_node_or_null("Surface") as MeshInstance3D
@@ -104,17 +158,18 @@ func _test_first_steps_river(tree: SceneTree, check: Callable) -> void:
 		"First Steps renders one river-only surface without the old flat water mesh")
 
 	var coverage_samples: Array[Vector3] = []
-	for point in section_points:
-		coverage_samples.append(point)
+	for index in section_points.size():
+		if index == waterfall_lip_index or index == waterfall_landing_index:
+			continue
+		coverage_samples.append(section_points[index])
 	for index in range(section_points.size() - 1):
+		if index == waterfall_lip_index:
+			continue
 		coverage_samples.append(section_points[index].lerp(section_points[index + 1], 0.5))
 	var continuous_surface := true
 	var same_water_body := water.is_in_group(WaterBody3D.WATER_GROUP)
-	var surface_values: Array[float] = []
 	var surface_failures := PackedStringArray()
 	var body_failures := PackedStringArray()
-	for point in section_points:
-		surface_values.append(_surface_height(water, point))
 	for sample in coverage_samples:
 		var surface_y := _surface_height(water, sample)
 		var depth := _max_depth(water, sample)
@@ -132,18 +187,70 @@ func _test_first_steps_river(tree: SceneTree, check: Callable) -> void:
 			var found_name := "none" if found == null else String(found.name)
 			body_failures.append("%s selected=%s" % [str(sample), found_name])
 	check.call(continuous_surface,
-		"The river has a finite, nonzero-depth surface at every station and midpoint (%s)"
-		% "; ".join(surface_failures))
+		"Both reaches keep a finite, nonzero-depth surface at every ordinary station and segment midpoint (%d samples; %s)"
+		% [coverage_samples.size(), "; ".join(surface_failures)])
 	check.call(same_water_body,
-		"The complete inlet-to-outlet river resolves through the same CreekWater volume (%s)"
+		"Every ordinary segment before and after the drop resolves through the same CreekWater volume (%s)"
 		% "; ".join(body_failures))
 
-	var downhill_surface := surface_values.size() == section_points.size()
-	for index in range(1, surface_values.size()):
-		downhill_surface = downhill_surface and surface_values[index] <= surface_values[index - 1] + 0.05
-	var total_drop: float = surface_values.front() - surface_values.back() if not surface_values.is_empty() else 0.0
+	var upstream_reach_midpoint := section_points[waterfall_lip_index - 1].lerp(
+		section_points[waterfall_lip_index], 0.5)
+	var downstream_reach_midpoint := section_points[waterfall_landing_index].lerp(
+		section_points[waterfall_landing_index + 1], 0.5)
+	var upper_surface := _surface_height(water, upstream_reach_midpoint)
+	var lower_surface := _surface_height(water, downstream_reach_midpoint)
+	var upper_depth := _max_depth(water, upstream_reach_midpoint)
+	var lower_depth := _max_depth(water, downstream_reach_midpoint)
+	var upper_current := _current_at(water, upstream_reach_midpoint)
+	var lower_current := _current_at(water, downstream_reach_midpoint)
+	var upper_probe_depth := minf(0.10, upper_depth * 0.5)
+	var lower_probe_depth := minf(0.10, lower_depth * 0.5)
+	var both_reaches_have_water := water.contains_horizontal(upstream_reach_midpoint) \
+		and is_finite(upper_surface) and upper_depth > 0.02 and upper_current.length() > 0.03 \
+		and WaterBody3D.find_at(player, Vector3(upstream_reach_midpoint.x,
+			upper_surface - upper_probe_depth, upstream_reach_midpoint.z)) == water \
+		and water.contains_horizontal(downstream_reach_midpoint) and is_finite(lower_surface) \
+		and lower_depth > 0.02 and lower_current.length() > 0.03 \
+		and WaterBody3D.find_at(player, Vector3(downstream_reach_midpoint.x,
+			lower_surface - lower_probe_depth, downstream_reach_midpoint.z)) == water
+	check.call(both_reaches_have_water,
+		"The upper and lower outlet reaches keep their own surface, swim volume, and downstream current")
+
+	var gap_footprint_valid := true
+	var gap_has_no_water_volume := true
+	for along_fraction in [0.2, 0.5, 0.8]:
+		var centerline := waterfall_lip.global_position.lerp(waterfall_landing.global_position, along_fraction)
+		for height_fraction in [0.0, 0.25, 0.5, 0.75, 1.0]:
+			var gap_sample := Vector3(centerline.x,
+				lerpf(waterfall_lip.global_position.y, waterfall_landing.global_position.y, height_fraction),
+				centerline.z)
+			var inside_gap := outlet_waterfall.contains_projected_gap_xz(gap_sample)
+			gap_footprint_valid = gap_footprint_valid and inside_gap
+			var query_surface := _surface_height(water, gap_sample)
+			gap_has_no_water_volume = gap_has_no_water_volume and inside_gap \
+				and not water.contains_horizontal(gap_sample) and is_nan(query_surface) \
+				and is_nan(float(water.call("get_volume_ceiling_height_at", gap_sample))) \
+				and _max_depth(water, gap_sample) == 0.0 \
+				and _current_at(water, gap_sample).is_zero_approx() \
+				and WaterBody3D.find_at(player, gap_sample) == null
+	check.call(gap_footprint_valid and gap_has_no_water_volume,
+		"The one southeast waterfall gap has no runtime surface, swim volume, depth, or current at five heights across its face")
+
+	var downhill_surface_values: Array[float] = []
+	for index in section_points.size():
+		if index == waterfall_lip_index or index == waterfall_landing_index:
+			downhill_surface_values.append(section_points[index].y)
+		else:
+			downhill_surface_values.append(_surface_height(water, section_points[index]))
+	var downhill_surface := downhill_surface_values.size() == section_points.size()
+	for index in range(1, downhill_surface_values.size()):
+		downhill_surface = downhill_surface and is_finite(downhill_surface_values[index - 1]) \
+			and is_finite(downhill_surface_values[index]) \
+			and downhill_surface_values[index] <= downhill_surface_values[index - 1] + 0.05
+	var total_drop: float = downhill_surface_values.front() - downhill_surface_values.back() \
+		if not downhill_surface_values.is_empty() else 0.0
 	check.call(downhill_surface and total_drop > 0.25,
-		"The river waterline descends from its northwest inlet to the southeast outlet (%.2f m total drop)" % total_drop)
+		"The runtime waterline descends from its northwest inlet through the fall to the southeast outlet (%.2f m total drop)" % total_drop)
 
 	var slow_index := broad_bend_index
 	var fast_reach_end := section_names.find("ApproachToExit")

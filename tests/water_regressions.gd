@@ -303,6 +303,57 @@ func run(tree: SceneTree, check: Callable) -> void:
 	skeleton.skeleton_updated.disconnect(sample_applied_gear_pose)
 	basin.queue_free()
 	await tree.process_frame
+	await _test_waterfall_gap(tree, check)
+
+
+func _test_waterfall_gap(tree: SceneTree, check: Callable) -> void:
+	var fixture := Node3D.new()
+	var path := RiverPlacement3D.new()
+	path.name = "RiverPath"
+	fixture.add_child(path)
+	var points := {
+		"Upper": Vector3(-4.0, 1.30, 0.0),
+		"Lip": Vector3(0.0, 1.25, 0.0),
+		"Landing": Vector3(0.9, 0.0, 0.0),
+		"Lower": Vector3(5.0, -0.05, 0.0),
+	}
+	for point_name: String in points:
+		var section := RiverSection3D.new()
+		section.name = point_name
+		section.position = points[point_name]
+		path.add_child(section)
+	var fall := RiverWaterfall3D.new()
+	fall.upstream_path = ^"../Lip"
+	fall.downstream_path = ^"../Landing"
+	path.add_child(fall)
+	var water := (load(BODY_SCENE) as PackedScene).instantiate() as WaterBody3D
+	water.river_placement_path = ^"../RiverPath"
+	water.river_only = true
+	fixture.add_child(water)
+	tree.root.add_child(fixture)
+	await _ticks(tree, 2)
+
+	var lip := path.get_node(^"Lip") as RiverSection3D
+	var landing := path.get_node(^"Landing") as RiverSection3D
+	var gap := lip.global_position.lerp(landing.global_position, 0.5)
+	check.call(path.has_waterfall_between(lip, landing) and not water.contains_horizontal(gap)
+		and is_nan(water.get_surface_height_at(gap)) and water.get_max_depth_at(gap) == 0.0
+		and water.get_current_at(gap).is_zero_approx(), "A valid waterfall leaves no traversable river water on the falling face")
+	var upper := Vector3(-2.0, 0.0, 0.0)
+	var lower := Vector3(3.0, -0.1, 0.0)
+	check.call(water.contains_horizontal(upper) and water.contains_horizontal(lower)
+		and water.get_current_at(upper).x > 0.0 and water.get_current_at(lower).x > 0.0,
+		"Both reaches of a waterfall retain their surfaces and downstream current")
+
+	water.river_only = false
+	water.outline = PackedVector2Array([Vector2(-0.2, -1.0), Vector2(1.1, -1.0),
+		Vector2(1.1, 1.0), Vector2(-0.2, 1.0)])
+	await _ticks(tree, 2)
+	check.call(not water.contains_horizontal(gap) and is_nan(water.get_surface_height_at(gap))
+		and WaterBody3D.find_at(fixture, Vector3(gap.x, -0.25, gap.z)) == null,
+		"An overlapping flat outline cannot fill the waterfall face with a hidden swim volume")
+	fixture.queue_free()
+	await tree.process_frame
 	await tree.process_frame
 
 

@@ -57,4 +57,12 @@ godot --headless --path . --script res://tools/pack_woodland_terrain_textures.gd
 godot --headless --path . --script res://tools/generate_terrain_data.gd -- --replace
 ```
 
-The terrain tool refuses to overwrite existing regions unless `--replace` is supplied. Use the Terrain3D editor brushes for normal designer edits so the saved `.res` regions remain the source of truth. `Full / Editor` collision is enabled for placement raycasts and gameplay contact.
+The southeast waterfall outlet is authored in [the outlet grader](../../../tools/grade_first_steps_outlet.gd). The full generator starts from the deterministic pre-waterfall profile, then shapes the outlet bed and paints the bank terrace. The standalone grader uses the same target heights and paint. Use `-- --write-outlet` to save region `(0, -1)`. Add `--outlet-data-dir=res://.godot/outlet-review/terrain` to direct that write to a scratch copy.
+
+The terrain tool refuses to overwrite existing regions unless `--replace` is supplied. For an isolated full regeneration and save/reopen check, keep both generated datasets under `.godot`:
+
+```powershell
+godot --headless --path . --script res://tools/generate_terrain_data.gd -- --replace --valley-data-dir=res://.godot/outlet-regeneration/valley --starter-data-dir=res://.godot/outlet-regeneration/starter
+```
+
+Use the Terrain3D editor brushes for normal designer edits so the saved `.res` regions remain the source of truth. `Full / Editor` collision is enabled for placement raycasts and gameplay contact.

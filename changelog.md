@@ -2,35 +2,14 @@
 
 ## In progress
 
-### Shared water placement and First Steps waterfall
-
-**Owner** Codex · **Current checkpoint** 2 of 2 · **Status** Waterfall preview approved to start after checkpoint 1 publication · **Current tasks** 0/4 · **Approved checkpoints** 1/2
-
-#### 1. [Water Placement dock and scene tree icons](changelog/2026-11-30-water-placement-01-editor.md)
-
-- [x] Trace both levels' editor and runtime water paths.
-- [x] Add custom water icons and Still/Flowing controls to the dock.
-- [x] Place and edit both modes through the dock and connect the shipped river and rooftop pool.
-- [x] Verify editor placement, persistence, and swimming in both levels.
-- [x] Record review and publish the approved checkpoint.
-
-**Player-visible check.** The Valley creek carries Chibi downstream, and the Rooftop Gym pool supports swimming with zero directional current.
-
-#### 2. [Waterfall placement and First Steps preview](changelog/2026-11-30-water-placement-02-waterfall.md)
-
-- [ ] Survey the creek for a short drop and choose the preview location.
-- [ ] Add editable waterfall placement and a live editor preview to Flowing water.
-- [ ] Capture the waterfall in motion and verify the adjoining swim areas and creek routes.
-- [ ] Record the user's placement and art decision and publish the approved checkpoint.
-
-**Player-visible check.** The creek visibly pours over a lip into lower water, with foam and spray at the foot and readable downstream flow.
-
 ### Other active work
 
 
 Add each active target here with its owner, status, and a short description. Check the current project and reread this file before editing. Update your own entry and preserve edits from other agents. When work is verified, move it to the relevant section below with the date and the checks that ran.
 
 ## Completed work
+
+- **Shared water placement and First Steps waterfall · 2026-12-01** · Both checkpoints user-approved. The Chibi Water dock places still and flowing water, and the playable Valley creek now drops 1.26 m into a lower pool at its southeast outlet. Verified swimming, the lower bank exit, terrain regeneration, the Windows export, and 397 gameplay checks. [Water Placement and scene tree icons](changelog/2026-11-30-water-placement-01-editor.md) · [Waterfall placement and playable verification](changelog/2026-11-30-water-placement-02-waterfall.md)
 
 - **First Steps Valley-wide Interactive Meadow · 2026-11-30** · User-approved. The Terrain3D swatch grows interactive grass and bellflowers across all four Valley terrain regions. Verified native painting, region seams, stone clearings, save and reopen, Forward Mobile gameplay, and 390 gameplay checks. [Plan and verification record](changelog/2026-11-30-valley-wide-interactive-meadow.md)
 

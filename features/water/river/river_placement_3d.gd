@@ -137,6 +137,42 @@ func get_section_index(section: RiverSection3D) -> int:
 	return sections.find(section)
 
 
+## Returns true when any saved waterfall references these endpoints, even when
+## it is currently invalid. The editor uses this to prevent duplicate records.
+func has_waterfall_record_between(upstream: RiverSection3D, downstream: RiverSection3D) -> bool:
+	if not is_instance_valid(upstream) or not is_instance_valid(downstream):
+		return false
+	for child in get_children():
+		if not child.has_method("get_upstream_section") \
+			or not child.has_method("get_downstream_section"):
+			continue
+		if child.call("get_upstream_section") == upstream \
+			and child.call("get_downstream_section") == downstream:
+			return true
+	return false
+
+
+## Returns true when a valid saved waterfall bridges adjacent sections.
+## Preview and runtime use this to omit only a playable, ordered river segment.
+func has_waterfall_between(upstream: RiverSection3D, downstream: RiverSection3D) -> bool:
+	if not is_instance_valid(upstream) or not is_instance_valid(downstream):
+		return false
+	var upstream_index := get_section_index(upstream)
+	if upstream_index < 0 or get_section_index(downstream) != upstream_index + 1:
+		return false
+	for child in get_children():
+		if not child.has_method("is_valid_drop") \
+			or not child.has_method("get_upstream_section") \
+			or not child.has_method("get_downstream_section"):
+			continue
+		if child.call("get_upstream_section") != upstream \
+			or child.call("get_downstream_section") != downstream:
+			continue
+		if bool(child.call("is_valid_drop")):
+			return true
+	return false
+
+
 ## Detaches a section without freeing it, for undoable editor removal.
 func remove_section(section: RiverSection3D) -> RiverSection3D:
 	if not is_instance_valid(section) or section.get_parent() != self:
@@ -181,6 +217,7 @@ func get_diagnostics() -> PackedStringArray:
 		diagnostics.append("ERROR: Add at least two river sections.")
 	if terrain == null:
 		diagnostics.append("ERROR: Terrain Path must reference a Terrain3D node.")
+	_append_waterfall_diagnostics(diagnostics)
 	if sections.size() < 2:
 		return diagnostics
 
@@ -233,6 +270,52 @@ func get_diagnostics() -> PackedStringArray:
 	return _unique_messages(diagnostics)
 
 
+func _append_waterfall_diagnostics(diagnostics: PackedStringArray) -> void:
+	var waterfalls: Array[Node] = []
+	_collect_waterfall_candidates(self, waterfalls)
+	for waterfall in waterfalls:
+		if waterfall.get_parent() != self:
+			diagnostics.append("ERROR: %s waterfall must be a direct child of RiverPlacement3D." % waterfall.name)
+			continue
+		var problem := _waterfall_validation_problem(waterfall)
+		if not problem.is_empty():
+			diagnostics.append("ERROR: %s waterfall %s." % [waterfall.name, problem])
+
+
+func _collect_waterfall_candidates(parent_node: Node, results: Array[Node]) -> void:
+	for child in parent_node.get_children():
+		if _is_waterfall_candidate(child):
+			results.append(child)
+		else:
+			_collect_waterfall_candidates(child, results)
+
+
+func _waterfall_validation_problem(waterfall: Node) -> String:
+	if not waterfall.has_method("is_valid_drop") \
+		or not waterfall.has_method("get_upstream_section") \
+		or not waterfall.has_method("get_downstream_section"):
+		return "is missing its RiverWaterfall3D validation script"
+	if bool(waterfall.call("is_valid_drop")):
+		var upstream: Variant = waterfall.call("get_upstream_section")
+		var downstream: Variant = waterfall.call("get_downstream_section")
+		if not upstream is RiverSection3D or not downstream is RiverSection3D:
+			return "does not resolve both river sections"
+		var upstream_index := get_section_index(upstream as RiverSection3D)
+		if upstream_index < 0 or get_section_index(downstream as RiverSection3D) != upstream_index + 1:
+			return "does not target adjacent sections in downstream order"
+		return ""
+	if waterfall.has_method("get_drop_validation_error"):
+		var detail := str(waterfall.call("get_drop_validation_error"))
+		if not detail.is_empty():
+			return detail.trim_suffix(".")
+	return "is invalid or orphaned; it needs adjacent ordered sections and a separated drop"
+
+
+func _is_waterfall_candidate(node: Node) -> bool:
+	return node.has_method("is_valid_drop") or node.has_method("get_upstream_section") \
+		or node.has_method("get_downstream_section") or node.has_method("contains_projected_gap_xz")
+
+
 func _ensure_preview() -> void:
 	if is_instance_valid(_preview):
 		return
@@ -280,6 +363,8 @@ func _build_preview_mesh(sections: Array[RiverSection3D]) -> ArrayMesh:
 	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var water_color := Color(0.32, 0.78, 0.94, 0.66)
 	for index in sections.size() - 1:
+		if has_waterfall_between(sections[index], sections[index + 1]):
+			continue
 		var current_sides := _bank_positions(sections, index)
 		var next_sides := _bank_positions(sections, index + 1)
 		var current_left: Vector3 = current_sides[0] + Vector3.UP * 0.025
@@ -464,7 +549,20 @@ func _make_preview_signature() -> String:
 	for section in sections:
 		var position := section.global_position
 		parts.append("%s:%s:%s:%s:%s:%s" % [section.name, position, section.left_width, section.right_width, section.bed_offset, section.speed])
+	for child in get_children():
+		if not _is_waterfall_candidate(child):
+			continue
+		parts.append("waterfall:%s:%s:%s:%s:%s" % [child.name, child.global_transform,
+			_property_signature(child, &"upstream_path"), _property_signature(child, &"downstream_path"),
+			_property_signature(child, &"width_scale")])
 	return "|".join(parts)
+
+
+func _property_signature(node: Node, property_name: StringName) -> String:
+	for property in node.get_property_list():
+		if StringName(property.get("name", "")) == property_name:
+			return str(node.get(property_name))
+	return ""
 
 
 func _preview_color(diagnostics: PackedStringArray) -> Color:

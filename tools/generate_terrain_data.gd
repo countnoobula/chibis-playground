@@ -6,6 +6,8 @@ const WORLD_MIN := -64
 const OutletGrade := preload("res://tools/grade_first_steps_outlet.gd")
 const VALLEY_DATA_DIR := "res://levels/first_steps/terrain/valley_data"
 const STARTER_DATA_DIR := "res://levels/first_steps/terrain/designer_starter_data"
+var _valley_data_dir: String = VALLEY_DATA_DIR
+var _starter_data_dir: String = STARTER_DATA_DIR
 
 const TRAIL_POINTS: Array[Vector3] = [
 	Vector3(0.0, 5.0, 34.0),
@@ -73,10 +75,15 @@ func _build() -> void:
 	var user_args := OS.get_cmdline_user_args()
 	var allow_replace := user_args.has("--replace")
 	var valley_only := user_args.has("--valley-only")
-	if not _prepare_data_directory(VALLEY_DATA_DIR, allow_replace):
+	for argument in user_args:
+		if argument.begins_with("--valley-data-dir="):
+			_valley_data_dir = argument.trim_prefix("--valley-data-dir=")
+		elif argument.begins_with("--starter-data-dir="):
+			_starter_data_dir = argument.trim_prefix("--starter-data-dir=")
+	if not _prepare_data_directory(_valley_data_dir, allow_replace):
 		quit(1)
 		return
-	if not valley_only and not _prepare_data_directory(STARTER_DATA_DIR, allow_replace):
+	if not valley_only and not _prepare_data_directory(_starter_data_dir, allow_replace):
 		quit(1)
 		return
 	_builder_camera = Camera3D.new()
@@ -84,7 +91,7 @@ func _build() -> void:
 	root.add_child(_builder_camera)
 	_builder_camera.current = true
 
-	var valley: Node = _new_terrain()
+	var valley: Node = _new_terrain(_valley_data_dir)
 	root.add_child(valley)
 	await process_frame
 	valley.set("region_size", REGION_SIZE)
@@ -99,12 +106,12 @@ func _build() -> void:
 	_paint_valley(valley_data)
 	valley_data.update_maps()
 	valley_data.calc_height_range(true)
-	valley_data.save_directory(VALLEY_DATA_DIR)
-	print("Saved valley Terrain3D data to %s (%d regions)." % [VALLEY_DATA_DIR, valley_data.get_regions_active().size()])
+	valley_data.save_directory(_valley_data_dir)
+	print("Saved valley Terrain3D data to %s (%d regions)." % [_valley_data_dir, valley_data.get_regions_active().size()])
 
 	var starter: Node = null
 	if not valley_only:
-		starter = _new_terrain()
+		starter = _new_terrain(_starter_data_dir)
 		root.add_child(starter)
 		await process_frame
 		starter.set("region_size", REGION_SIZE)
@@ -119,8 +126,8 @@ func _build() -> void:
 		_paint_starter(starter_data)
 		starter_data.update_maps()
 		starter_data.calc_height_range(true)
-		starter_data.save_directory(STARTER_DATA_DIR)
-		print("Saved independent designer starter data to %s (%d regions)." % [STARTER_DATA_DIR, starter_data.get_regions_active().size()])
+		starter_data.save_directory(_starter_data_dir)
+		print("Saved independent designer starter data to %s (%d regions)." % [_starter_data_dir, starter_data.get_regions_active().size()])
 
 	var verification_failed := not await _verify_saved_data()
 	valley.free()
@@ -133,10 +140,11 @@ func _build() -> void:
 		quit(0)
 
 
-func _new_terrain() -> Node:
+func _new_terrain(data_directory: String) -> Node:
 	var terrain := ClassDB.instantiate("Terrain3D") as Node
 	terrain.set("clipmap_target", _builder_camera.get_path())
 	terrain.set("free_editor_textures", false)
+	terrain.set("data_directory", data_directory)
 	return terrain
 
 
@@ -168,6 +176,15 @@ func _make_flat_heightmap(height: float) -> Image:
 
 
 func _valley_height(world_x: float, world_z: float) -> float:
+	var point := Vector2(world_x, world_z)
+	var base_height := get_base_valley_height(world_x, world_z)
+	return OutletGrade.grade_waterfall_outlet_height(point, base_height)
+
+
+## Reconstructs the pre-waterfall valley profile, including the original
+## idempotent outlet spline. The in-place waterfall tool uses this to derive an
+## absolute target from the same source as a fresh terrain rebuild.
+func get_base_valley_height(world_x: float, world_z: float) -> float:
 	var nx := absf(world_x) / 64.0
 	var nz := absf(world_z) / 64.0
 	var height := 2.65 + 2.2 * nx * nx + 1.7 * nz * nz
@@ -232,6 +249,9 @@ func _paint_valley(data) -> void:
 					data.set_control_base_id(position, 0)
 					data.set_control_overlay_id(position, 2)
 					data.set_control_blend(position, 1.0 - smoothstep(3.2, 8.5, creek_distance))
+	for world_z in range(int(OutletGrade.WATERFALL_PAINT_MIN_Z), int(OutletGrade.WATERFALL_PAINT_MAX_Z)):
+		for world_x in range(int(OutletGrade.WATERFALL_PAINT_MIN_X), int(OutletGrade.WATERFALL_PAINT_MAX_X)):
+			OutletGrade.apply_waterfall_outlet_paint(data, Vector2(float(world_x), float(world_z)))
 
 
 func _paint_starter(data) -> void:
@@ -247,16 +267,16 @@ func _paint_starter(data) -> void:
 
 
 func _verify_saved_data() -> bool:
-	var valley_check: Node = _new_terrain()
+	var valley_check: Node = _new_terrain(_valley_data_dir)
 	root.add_child(valley_check)
 	await process_frame
 	valley_check.set("region_size", REGION_SIZE)
-	valley_check.get("data").load_directory(VALLEY_DATA_DIR)
-	var starter_check: Node = _new_terrain()
+	valley_check.get("data").load_directory(_valley_data_dir)
+	var starter_check: Node = _new_terrain(_starter_data_dir)
 	root.add_child(starter_check)
 	await process_frame
 	starter_check.set("region_size", REGION_SIZE)
-	starter_check.get("data").load_directory(STARTER_DATA_DIR)
+	starter_check.get("data").load_directory(_starter_data_dir)
 	var valley_data = valley_check.get("data")
 	var starter_data = starter_check.get("data")
 	var success := true
@@ -317,12 +337,12 @@ func _verify_saved_data() -> bool:
 
 	var valley_before: int = valley_data.get_control_base_id(Vector3(0.0, 0.0, 0.0))
 	starter_data.set_control_base_id(Vector3(0.0, 0.0, 0.0), 3)
-	starter_data.save_directory(STARTER_DATA_DIR)
-	var valley_reopened: Node = _new_terrain()
+	starter_data.save_directory(_starter_data_dir)
+	var valley_reopened: Node = _new_terrain(_valley_data_dir)
 	root.add_child(valley_reopened)
 	await process_frame
 	valley_reopened.set("region_size", REGION_SIZE)
-	valley_reopened.get("data").load_directory(VALLEY_DATA_DIR)
+	valley_reopened.get("data").load_directory(_valley_data_dir)
 	var valley_after: int = valley_reopened.get("data").get_control_base_id(Vector3(0.0, 0.0, 0.0))
 	if valley_before != valley_after:
 		push_error("Editing the starter data changed the valley data; the datasets are not independent.")
@@ -330,7 +350,7 @@ func _verify_saved_data() -> bool:
 	else:
 		print("Independent edit check preserved valley control id %d while starter data changed." % valley_after)
 	starter_data.set_control_base_id(Vector3(0.0, 0.0, 0.0), 0)
-	starter_data.save_directory(STARTER_DATA_DIR)
+	starter_data.save_directory(_starter_data_dir)
 
 	valley_check.free()
 	starter_check.free()

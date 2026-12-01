@@ -20,6 +20,8 @@ var _triangles: Array[Dictionary] = []
 var _mesh_triangles: Array[Dictionary] = []
 var _river_outline_local: PackedVector2Array = PackedVector2Array()
 var _river_outline_world_xz: PackedVector2Array = PackedVector2Array()
+var _waterfalls: Array[Node] = []
+var _waterfall_gap_bounds: Array[Rect2] = []
 
 
 ## Rebuilds the visible strip and query triangles from the designer's sampled path.
@@ -36,6 +38,8 @@ func rebuild(placement: Node3D, water_body: Node3D, flat_outline: PackedVector2A
 	_mesh_triangles.clear()
 	_river_outline_local.clear()
 	_river_outline_world_xz.clear()
+	_waterfalls.clear()
+	_waterfall_gap_bounds.clear()
 	mesh = null
 	visible = false
 	var wave_amplitude := maxf(vertex_wave_amplitude, 0.0)
@@ -50,6 +54,17 @@ func rebuild(placement: Node3D, water_body: Node3D, flat_outline: PackedVector2A
 	var sections := _get_sections()
 	if sections.size() < 2:
 		return
+	_waterfalls = _collect_valid_waterfalls()
+	for waterfall in _waterfalls:
+		var bounds := Rect2()
+		if waterfall.has_method("get_projected_gap_outline"):
+			var outline: PackedVector2Array = waterfall.call("get_projected_gap_outline")
+			if outline.size() >= 3:
+				bounds = Rect2(outline[0], Vector2.ZERO)
+				for point in outline:
+					bounds = bounds.expand(point)
+				bounds = bounds.grow(POINT_EPSILON * 2.0)
+		_waterfall_gap_bounds.append(bounds)
 
 	var left_banks: Array[Vector3] = []
 	var right_banks: Array[Vector3] = []
@@ -85,8 +100,8 @@ func rebuild(placement: Node3D, water_body: Node3D, flat_outline: PackedVector2A
 		_append_outline_point(connector_right)
 
 	var station_currents := _station_currents(sections, centers)
-	var entry_distances := _distances_from_entry(centers)
-	var exit_distances := _distances_to_exit(centers)
+	var entry_distances := _distances_from_entry(centers, sections)
+	var exit_distances := _distances_to_exit(centers, sections)
 	var surface: SurfaceTool = null
 	if not enable_vertex_waves:
 		surface = SurfaceTool.new()
@@ -101,6 +116,8 @@ func rebuild(placement: Node3D, water_body: Node3D, flat_outline: PackedVector2A
 		_append_clipped_triangle(surface, [connector_left_source, connector_right_source, join_left_source])
 		_append_clipped_triangle(surface, [connector_right_source, join_right_source, join_left_source])
 	for index in sections.size() - 1:
+		if _has_waterfall_between(sections[index], sections[index + 1]):
+			continue
 		var start_left := _make_source_vertex(left_banks[index], sections[index], station_currents[index], entry_distances[index], exit_distances[index])
 		var start_right := _make_source_vertex(right_banks[index], sections[index], station_currents[index], entry_distances[index], exit_distances[index])
 		var end_left := _make_source_vertex(left_banks[index + 1], sections[index + 1], station_currents[index + 1], entry_distances[index + 1], exit_distances[index + 1])
@@ -208,18 +225,62 @@ func _get_sections() -> Array[Node3D]:
 	return result
 
 
+func _collect_valid_waterfalls() -> Array[Node]:
+	var result: Array[Node] = []
+	if not is_instance_valid(_placement) or not _placement.has_method("has_waterfall_between"):
+		return result
+	for child in _placement.get_children():
+		if not child.has_method("get_upstream_section") \
+			or not child.has_method("get_downstream_section") \
+			or not child.has_method("contains_projected_gap_xz"):
+			continue
+		var upstream: Variant = child.call("get_upstream_section")
+		var downstream: Variant = child.call("get_downstream_section")
+		if upstream is Node3D and downstream is Node3D \
+			and bool(_placement.call("has_waterfall_between", upstream, downstream)):
+			result.append(child)
+	return result
+
+
+func _has_waterfall_between(upstream: Node3D, downstream: Node3D) -> bool:
+	return is_instance_valid(_placement) and _placement.has_method("has_waterfall_between") \
+		and bool(_placement.call("has_waterfall_between", upstream, downstream))
+
+
+## True when a valid saved fall occupies this world point's horizontal footprint.
+## WaterBody3D uses this even in hybrid mode so its flat fallback cannot turn the
+## cascade into an invisible swim volume.
+func is_waterfall_gap_at(world_point: Vector3) -> bool:
+	var point_xz := Vector2(world_point.x, world_point.z)
+	for index in _waterfalls.size():
+		var waterfall := _waterfalls[index]
+		if not is_instance_valid(waterfall) or not waterfall.has_method("contains_projected_gap_xz"):
+			continue
+		if index >= _waterfall_gap_bounds.size() or not _waterfall_gap_bounds[index].has_point(point_xz):
+			continue
+		if bool(waterfall.call("contains_projected_gap_xz", world_point)):
+			return true
+	return false
+
+
 func _station_currents(sections: Array[Node3D], centers: Array[Vector3]) -> Array[Vector3]:
 	var result: Array[Vector3] = []
 	for index in sections.size():
-		var before := centers[maxi(index - 1, 0)]
-		var after := centers[mini(index + 1, centers.size() - 1)]
+		var before_index := index
+		var after_index := index
+		if index > 0 and not _has_waterfall_between(sections[index - 1], sections[index]):
+			before_index = index - 1
+		if index < sections.size() - 1 and not _has_waterfall_between(sections[index], sections[index + 1]):
+			after_index = index + 1
+		var before := centers[before_index]
+		var after := centers[after_index]
 		var tangent := Vector2(after.x - before.x, after.z - before.z)
 		if tangent.length_squared() <= POINT_EPSILON * POINT_EPSILON:
-			if index < sections.size() - 1:
-				var next := centers[index + 1]
+			if after_index > index:
+				var next := centers[after_index]
 				tangent = Vector2(next.x - centers[index].x, next.z - centers[index].z)
-			else:
-				var previous := centers[index - 1]
+			elif before_index < index:
+				var previous := centers[before_index]
 				tangent = Vector2(centers[index].x - previous.x, centers[index].z - previous.z)
 		var speed := maxf(float(sections[index].get("speed")), 0.0)
 		var direction := tangent.normalized() if tangent.length_squared() > POINT_EPSILON * POINT_EPSILON else Vector2.ZERO
@@ -227,13 +288,16 @@ func _station_currents(sections: Array[Node3D], centers: Array[Vector3]) -> Arra
 	return result
 
 
-func _distances_to_exit(centers: Array[Vector3]) -> Array[float]:
+func _distances_to_exit(centers: Array[Vector3], sections: Array[Node3D]) -> Array[float]:
 	var result: Array[float] = []
 	result.resize(centers.size())
 	if centers.is_empty():
 		return result
 	result[centers.size() - 1] = 0.0
 	for index in range(centers.size() - 2, -1, -1):
+		if _has_waterfall_between(sections[index], sections[index + 1]):
+			result[index] = 0.0
+			continue
 		var current := centers[index]
 		var next := centers[index + 1]
 		var segment_length := Vector2(next.x - current.x, next.z - current.z).length()
@@ -241,13 +305,16 @@ func _distances_to_exit(centers: Array[Vector3]) -> Array[float]:
 	return result
 
 
-func _distances_from_entry(centers: Array[Vector3]) -> Array[float]:
+func _distances_from_entry(centers: Array[Vector3], sections: Array[Node3D]) -> Array[float]:
 	var result: Array[float] = []
 	result.resize(centers.size())
 	if centers.is_empty():
 		return result
 	result[0] = 0.0
 	for index in range(1, centers.size()):
+		if _has_waterfall_between(sections[index - 1], sections[index]):
+			result[index] = 0.0
+			continue
 		var previous := centers[index - 1]
 		var current := centers[index]
 		var segment_length := Vector2(current.x - previous.x, current.z - previous.z).length()
@@ -383,6 +450,8 @@ func _sample_depth(world_position: Vector3, water_y: float, bed_offset: float) -
 
 func _triangle_at(world_point: Vector3) -> Dictionary:
 	if not is_instance_valid(_water_body):
+		return {}
+	if is_waterfall_gap_at(world_point):
 		return {}
 	var local_point: Vector3 = _water_body.to_local(world_point)
 	var point := Vector2(local_point.x, local_point.z)

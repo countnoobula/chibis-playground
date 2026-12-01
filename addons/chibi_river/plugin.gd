@@ -3,6 +3,7 @@ extends EditorPlugin
 
 const PLACEMENT_SCRIPT: Script = preload("res://features/water/river/river_placement_3d.gd")
 const SECTION_SCRIPT: Script = preload("res://features/water/river/river_section_3d.gd")
+const WATERFALL_SCRIPT: Script = preload("res://features/water/river/river_waterfall_3d.gd")
 const WATER_BODY_SCRIPT: Script = preload("res://features/water/scripts/water_body_3d.gd")
 const WATER_PROFILE_SCRIPT: Script = preload("res://features/water/scripts/water_profile.gd")
 const WATER_BODY_SCENE: PackedScene = preload("res://features/water/water_body_3d.tscn")
@@ -21,14 +22,17 @@ var finish_button: Button
 var add_point_button: Button
 var remove_point_button: Button
 var refit_button: Button
+var add_waterfall_button: Button
 var connect_water_button: Button
 var mode_option: OptionButton
 var surface_height_control: SpinBox
 var max_depth_control: SpinBox
 var flow_speed_control: SpinBox
+var waterfall_width_control: SpinBox
 var profile_picker: EditorResourcePicker
 
 var _placement: Node3D
+var _waterfall: Node3D
 var _terrain: Node3D
 var _water_body: Node3D
 var _water_fixture: Node
@@ -39,6 +43,7 @@ var _syncing_controls: bool = false
 var _default_surface_height: float = 0.0
 var _default_max_depth: float = 1.2
 var _default_flow_speed: float = 0.7
+var _default_waterfall_width: float = 1.0
 var _default_water_profile: Resource = DEFAULT_WATER_PROFILE
 
 
@@ -131,6 +136,13 @@ func _build_panel() -> void:
 	add_point_button.pressed.connect(_on_add_point_pressed)
 	content.add_child(add_point_button)
 
+	add_waterfall_button = Button.new()
+	add_waterfall_button.name = "AddWaterfall"
+	add_waterfall_button.text = "Add Waterfall"
+	add_waterfall_button.tooltip_text = "Select an upstream RiverSection3D. This connects it to the next downstream section when there is a clear drop."
+	add_waterfall_button.pressed.connect(_on_add_waterfall_pressed)
+	content.add_child(add_waterfall_button)
+
 	remove_point_button = Button.new()
 	remove_point_button.name = "RemovePoint"
 	remove_point_button.text = "Remove Point"
@@ -158,6 +170,12 @@ func _build_panel() -> void:
 	flow_speed_control.tooltip_text = "Edits the selected section, or every section when the path/body is selected. New sections use this value."
 	flow_speed_control.value_changed.connect(_on_flow_speed_changed)
 	_add_labeled_control(content, "Flow speed", flow_speed_control)
+
+	waterfall_width_control = _make_spin_box("WaterfallWidth", 0.5, 1.5, 0.05)
+	waterfall_width_control.allow_lesser = false
+	waterfall_width_control.tooltip_text = "Scale the saved waterfall sheet and landing width. Select a waterfall to edit its width."
+	waterfall_width_control.value_changed.connect(_on_waterfall_width_changed)
+	_add_labeled_control(content, "Fall width", waterfall_width_control)
 
 	profile_picker = EditorResourcePicker.new()
 	profile_picker.name = "WaterProfile"
@@ -253,6 +271,111 @@ func _on_add_point_pressed() -> void:
 	_finish_after_next_point = true
 	_set_status("Click Terrain3D once to add a river point.")
 	_refresh_panel()
+
+
+func _on_add_waterfall_pressed() -> void:
+	if not _is_live_placement(_placement):
+		_set_status("Select a river path or one of its RiverSection3D points before adding a waterfall.")
+		return
+	var upstream := _explicitly_selected_section() as RiverSection3D
+	if upstream == null:
+		_set_status("Select the upstream RiverSection3D where the drop starts, then choose Add Waterfall.")
+		return
+	var sections: Array = _placement.call("get_sections")
+	var upstream_index: int = _placement.call("get_section_index", upstream)
+	if upstream_index < 0 or upstream_index >= sections.size():
+		_set_status("The selected section is not part of this river. Select a river point and try again.")
+		return
+	if upstream_index + 1 >= sections.size():
+		_set_status("There is no next downstream section after %s. Add a river point below the drop, then select the upstream point." % upstream.name)
+		return
+	var downstream := sections[upstream_index + 1] as RiverSection3D
+	var linked_water := _find_water_body_for_placement(_placement)
+	if linked_water != null and bool(linked_water.get("river_only")) == false:
+		_set_status("This river's linked WaterBody3D renders a flat surface over the drop. Set it to River Only before adding a waterfall; an unlinked river draft can be prepared first.")
+		return
+	if bool(_placement.call("has_waterfall_record_between", upstream, downstream)):
+		_set_status("A waterfall already connects %s to %s." % [upstream.name, downstream.name])
+		return
+	var geometry_error := _waterfall_pair_error(upstream, downstream)
+	if not geometry_error.is_empty():
+		_set_status(geometry_error)
+		return
+	var scene_root := get_editor_interface().get_edited_scene_root()
+	if scene_root == null:
+		_set_status("Open a scene before adding a waterfall.")
+		return
+	var waterfall := WATERFALL_SCRIPT.new() as Node3D
+	if waterfall == null:
+		_set_status("RiverWaterfall3D could not be created. Check the waterfall feature script.")
+		return
+	waterfall.name = _unique_child_name(_placement, "Waterfall_%02d" % upstream_index)
+	waterfall.set("upstream_path", NodePath("../%s" % upstream.name))
+	waterfall.set("downstream_path", NodePath("../%s" % downstream.name))
+	waterfall.set("width_scale", _default_waterfall_width)
+
+	# Attach briefly so the relative sibling paths resolve during the feature's own validation.
+	_placement.add_child(waterfall, true)
+	var validation_error := ""
+	if waterfall.has_method("get_drop_validation_error"):
+		validation_error = String(waterfall.call("get_drop_validation_error"))
+	var valid_drop := bool(waterfall.call("is_valid_drop"))
+	_placement.remove_child(waterfall)
+	if not valid_drop:
+		waterfall.free()
+		if validation_error.is_empty():
+			validation_error = _waterfall_pair_error(upstream, downstream)
+		if validation_error.is_empty():
+			validation_error = "These river points cannot support a waterfall. Move the downstream point lower and give the fall enough downstream space."
+		_set_status(validation_error)
+		return
+
+	var undo_redo := get_undo_redo()
+	undo_redo.create_action("Add river waterfall", UndoRedo.MERGE_DISABLE, scene_root)
+	undo_redo.add_do_method(_placement, "add_child", waterfall, true)
+	undo_redo.add_do_property(waterfall, "owner", scene_root)
+	undo_redo.add_do_method(_placement, "notify_path_changed")
+	undo_redo.add_undo_method(_placement, "remove_child", waterfall)
+	undo_redo.add_undo_method(_placement, "notify_path_changed")
+	undo_redo.add_do_reference(waterfall)
+	undo_redo.commit_action()
+	_waterfall = waterfall
+	_default_waterfall_width = float(waterfall.get("width_scale"))
+	_select_node(waterfall)
+	_set_status("Waterfall saved from %s to %s. Move either river point to adjust the lip or landing; edit Fall width here." % [upstream.name, downstream.name])
+	_refresh_panel()
+
+
+func _waterfall_pair_error(upstream: Node3D, downstream: Node3D) -> String:
+	if upstream == null or downstream == null or not is_instance_valid(upstream) or not is_instance_valid(downstream):
+		return "The selected river points are no longer available. Select the upstream point again."
+	var upstream_position := upstream.global_position
+	var downstream_position := downstream.global_position
+	if not upstream_position.is_finite() or not downstream_position.is_finite():
+		return "The selected river points have invalid positions. Move both points to finite positions before adding a waterfall."
+	var vertical_drop := upstream_position.y - downstream_position.y
+	if vertical_drop <= 0.0:
+		return "The next downstream point is higher than the selected point. This reverses the fall; select the upper point or move the downstream waterline lower."
+	if vertical_drop < 0.35:
+		return "This drop is only %.2f m. Waterfalls need at least 0.35 m of fall; lower the next downstream point." % vertical_drop
+	var projected_length := Vector2(downstream_position.x - upstream_position.x, downstream_position.z - upstream_position.z).length()
+	if projected_length <= 0.01:
+		return "These points share almost the same XZ position. Move the downstream point along the river so the falling sheet has room to land."
+	return ""
+
+
+func _waterfall_invalid_reason(waterfall: Node3D) -> String:
+	if waterfall != null and waterfall.has_method("get_drop_validation_error"):
+		var detail := str(waterfall.call("get_drop_validation_error"))
+		if not detail.is_empty():
+			return detail
+	if waterfall != null and waterfall.has_method("get_upstream_section") and waterfall.has_method("get_downstream_section"):
+		var upstream := waterfall.call("get_upstream_section") as Node3D
+		var downstream := waterfall.call("get_downstream_section") as Node3D
+		var geometry_error := _waterfall_pair_error(upstream, downstream)
+		if not geometry_error.is_empty():
+			return geometry_error
+	return "The saved waterfall no longer has a valid adjacent drop. Check its section paths and lower the next downstream point."
 
 
 func _on_selection_changed() -> void:
@@ -557,6 +680,7 @@ func _horizontal_plane_intersection(camera: Camera3D, screen_position: Vector2, 
 
 func _refresh_selection() -> void:
 	_placement = null
+	_waterfall = null
 	_terrain = null
 	_water_body = null
 	_water_fixture = null
@@ -573,6 +697,15 @@ func _refresh_selection() -> void:
 				_default_surface_height = _water_body.global_position.y
 				_default_max_depth = float(_water_body.get("max_depth"))
 				return
+		if _is_waterfall(selected) and _is_placement(selected.get_parent()):
+			_waterfall = selected
+			_placement = selected.get_parent()
+			_water_body = _find_water_body_for_placement(_placement)
+			_terrain = _get_terrain_for_placement(_placement)
+			_water_mode = WaterMode.FLOWING
+			_default_waterfall_width = float(_waterfall.get("width_scale"))
+			_sync_defaults_from_water_body()
+			return
 		if _is_section(selected) and _is_placement(selected.get_parent()):
 			_placement = selected.get_parent()
 			_water_body = _find_water_body_for_placement(_placement)
@@ -630,10 +763,11 @@ func _refresh_panel() -> void:
 		var current_sections: Array = _placement.call("get_sections")
 		has_sections = not current_sections.is_empty()
 	var selected_section := _explicitly_selected_section()
+	var has_waterfall := _is_live_waterfall(_waterfall)
 
 	_syncing_controls = true
 	mode_option.select(_water_mode)
-	mode_option.disabled = _placement_kind != PlacementKind.NONE
+	mode_option.disabled = _placement_kind != PlacementKind.NONE or has_waterfall
 	place_button.text = _place_button_text(has_placement, has_water_body)
 	place_button.disabled = _water_mode == WaterMode.FLOWING and not has_placement and not has_terrain
 	connect_water_button.visible = _water_mode == WaterMode.FLOWING and has_placement and not has_water_body
@@ -641,6 +775,8 @@ func _refresh_panel() -> void:
 	finish_button.visible = _placement_kind != PlacementKind.NONE
 	add_point_button.visible = _water_mode == WaterMode.FLOWING
 	add_point_button.disabled = not has_placement or _placement_kind != PlacementKind.NONE
+	add_waterfall_button.visible = _water_mode == WaterMode.FLOWING
+	add_waterfall_button.disabled = not has_placement or _placement_kind != PlacementKind.NONE
 	remove_point_button.visible = _water_mode == WaterMode.FLOWING
 	remove_point_button.disabled = not has_sections or _placement_kind != PlacementKind.NONE
 	refit_button.visible = _water_mode == WaterMode.FLOWING
@@ -649,15 +785,19 @@ func _refresh_panel() -> void:
 	var surface_y := _default_surface_height
 	var max_depth := _default_max_depth
 	var flow_speed := _default_flow_speed
+	var waterfall_width := _default_waterfall_width
 	if has_water_body:
 		surface_y = _water_body.global_position.y
 		max_depth = float(_water_body.get("max_depth"))
 	if has_sections:
 		var sections: Array = _placement.call("get_sections")
 		flow_speed = float(selected_section.get("speed")) if selected_section != null else float(sections[0].get("speed"))
+	if has_waterfall:
+		waterfall_width = float(_waterfall.get("width_scale"))
 	surface_height_control.set_value_no_signal(surface_y)
 	max_depth_control.set_value_no_signal(max_depth)
 	flow_speed_control.set_value_no_signal(flow_speed)
+	waterfall_width_control.set_value_no_signal(waterfall_width)
 	profile_picker.edited_resource = _current_water_profile()
 
 	surface_height_control.get_parent().visible = _water_mode == WaterMode.STILL and not has_placement
@@ -667,10 +807,21 @@ func _refresh_panel() -> void:
 	depth_label.text = "Fallback depth" if _water_mode == WaterMode.FLOWING else "Max depth"
 	flow_speed_control.editable = has_placement and _water_mode == WaterMode.FLOWING
 	flow_speed_control.get_parent().visible = _water_mode == WaterMode.FLOWING
+	waterfall_width_control.editable = has_waterfall
+	waterfall_width_control.get_parent().visible = _water_mode == WaterMode.FLOWING
 	if _water_fixture != null:
 		help_label.text = "Rooftop pool footprint and waterline come from ChibiPool. Choose a WaterProfile here; the selected profile is saved on the fixture."
+	elif has_waterfall:
+		var upstream := _waterfall.call("get_upstream_section") as Node3D
+		var downstream := _waterfall.call("get_downstream_section") as Node3D
+		if not bool(_waterfall.call("is_valid_drop")):
+			help_label.text = "Selected waterfall is invalid: %s" % _waterfall_invalid_reason(_waterfall)
+		elif upstream != null and downstream != null:
+			help_label.text = "Selected waterfall on %s connects %s to %s. Move either river point to adjust the lip or landing; edit Fall width here." % [_placement.name, upstream.name, downstream.name]
+		else:
+			help_label.text = "Selected waterfall on %s has an unresolved river point. Fix its saved upstream and downstream paths in the Inspector." % _placement.name
 	elif has_placement:
-		help_label.text = "Flowing outline uses ordered river sections. Select a section to edit its flow speed; select the path/body to apply one speed to every section."
+		help_label.text = "Flowing outline uses ordered river sections. Select a section to edit its flow speed or choose Add Waterfall to connect it to the next lower section. Select a waterfall to edit its saved width."
 	else:
 		help_label.text = "Still outline: select WaterBody3D and edit its Outline field in the Inspector. Still water has no directional current."
 	_syncing_controls = false
@@ -682,6 +833,15 @@ func _refresh_panel() -> void:
 			_set_status("Click Terrain3D to add ordered river sections. Escape finishes placement.")
 		else:
 			_set_status("Select a river path or Terrain3D before adding flowing water.")
+	elif has_waterfall:
+		var upstream := _waterfall.call("get_upstream_section") as Node3D
+		var downstream := _waterfall.call("get_downstream_section") as Node3D
+		if not bool(_waterfall.call("is_valid_drop")):
+			_set_status("Waterfall on %s is invalid: %s. The river surface remains continuous until the drop is repaired.\n%s" % [_placement.name, _waterfall_invalid_reason(_waterfall), _placement_summary()])
+		elif upstream != null and downstream != null:
+			_set_status("Waterfall selected on %s from %s to %s. Edit Fall width here; the river points control the lip and landing.\n%s" % [_placement.name, upstream.name, downstream.name, _placement_summary()])
+		else:
+			_set_status("Waterfall selected on %s, but one saved river point cannot be resolved. Repair its paths in the Inspector.\n%s" % [_placement.name, _placement_summary()])
 	elif has_placement and not has_water_body:
 		_set_status("River draft selected. No runtime WaterBody3D is linked. Connect Water Body to create one; selection alone does not change this draft.\n%s" % _placement_summary())
 	elif has_placement:
@@ -767,6 +927,17 @@ func _on_flow_speed_changed(value: float) -> void:
 		undo_redo.add_undo_property(section, "speed", section.get("speed"))
 	if changed:
 		undo_redo.commit_action()
+	_refresh_panel()
+
+
+func _on_waterfall_width_changed(value: float) -> void:
+	if _syncing_controls:
+		return
+	_default_waterfall_width = value
+	if _is_live_waterfall(_waterfall):
+		_commit_property_change(_waterfall, &"width_scale", value, "Set waterfall width")
+		if _is_live_placement(_placement):
+			_placement.call("notify_path_changed")
 	_refresh_panel()
 
 
@@ -979,6 +1150,14 @@ func _is_placement(node: Object) -> bool:
 
 func _is_section(node: Object) -> bool:
 	return node is Node3D and node.get_script() == SECTION_SCRIPT
+
+
+func _is_waterfall(node: Object) -> bool:
+	return node is Node3D and node.get_script() == WATERFALL_SCRIPT
+
+
+func _is_live_waterfall(node: Object) -> bool:
+	return _is_waterfall(node) and node.is_inside_tree()
 
 
 func _is_water_body(node: Object) -> bool:
