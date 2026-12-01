@@ -63,4 +63,4 @@ Official: [Upgrading to Godot 4.7](https://docs.godotengine.org/en/stable/tutori
 
 - `Animation.length` uses double metadata (C# impact).
 - `AnimationNodeBlendSpace1D/2D.add_blend_point` optional `name` for labeled blend positions.
-- `LookAtModifier3D.relative` default is `false` (was `true`) — re-check aim/IK setups beside the tree ([skeleton_ik_lookat.gd](../../godot-animation-tree-mastery/scripts/skeleton_ik_lookat.gd)).
+- `LookAtModifier3D.relative` default is `false` (was `true`) — re-check aim/IK setups beside the tree ([skeleton_ik_lookat.gd](../../godot-master/scripts/animation_tree_mastery_skeleton_ik_lookat.gd)).

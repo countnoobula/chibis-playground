@@ -55,7 +55,7 @@ Load the skills relevant to the current target. Their linked references distingu
 | Blender creature modeling, rigging, and motion export | [`chibi-blender-creatures`](.agents/skills/chibi-blender-creatures/SKILL.md) |
 | Blender rocks, roots, and surface bakes for Terrain3D | [`chibi-blender-terrain`](.agents/skills/chibi-blender-terrain/SKILL.md) |
 
-Start with the Chibi skills above for project-specific work. For a focused Godot question, load the relevant standalone `godot-*` skill from the workspace. Use [`godot-master`](.agents/skills/godot-master/SKILL.md) for general Godot questions or work that spans several domains. Apply Chibi's project conventions and renderer settings when using the upstream examples. [Upstream source and license](.agents/skills/godot-master/UPSTREAM.md)
+Start with the Chibi skills above for project-specific work. For other Godot work, use [`godot-master`](.agents/skills/godot-master/SKILL.md) and follow the relevant bundled guides. Use [`godot-version-migration`](.agents/skills/godot-version-migration/SKILL.md) for engine upgrades. Apply Chibi's project conventions and renderer settings when using the upstream examples. [Upstream source and license](.agents/skills/godot-master/UPSTREAM.md)
 
 ## Game direction and player-skill review
 

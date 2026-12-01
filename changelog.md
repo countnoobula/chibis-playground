@@ -44,6 +44,8 @@ Add each active target here with its owner, status, and a short description. Che
 
 ## Completed work
 
+- **Godot skills consolidation · 2026-12-02** · User-approved. Kept the eight Chibi skills, Godot Master and Godot Version Migration. Verified that Codex discovers all ten, migration examples resolve through the hub, and the Forward Mobile title launches. [Plan and verification record](changelog/2026-12-02-godot-skills-consolidation.md)
+
 - **Standalone Godot domain skills · 2026-12-02** · Verified. Added all 99 standalone Godot packages and the shared GDAS-reader dependency. Codex discovered 100 Godot skills, the eight Chibi skills and the reader. The normal Forward Mobile title launch passed. [Plan and verification record](changelog/2026-12-02-game-dev-agentic-skills-standalone.md)
 
 - **Godot Master hub import · 2026-12-02** · User-approved. Installed the pinned hub and verified upstream file integrity, Codex discovery, normal Godot startup, and both menu flows. [Plan and verification record](changelog/2026-12-02-game-dev-agentic-skills.md)

@@ -48,6 +48,6 @@ Official: [Upgrading to Godot 4.6](https://docs.godotengine.org/en/stable/tutori
 Official: [Upgrading to Godot 4.7](https://docs.godotengine.org/en/stable/tutorials/migrating/upgrading_to_godot_4.7.html)
 
 - `InputEvent.DEVICE_ID_MOUSE` / `DEVICE_ID_KEYBOARD` replace magic `0` — fix rebinding code that assumed device id zero is always keyboard.
-- **HDR output** on Windows, macOS, and Linux (Wayland) — expose toggle in [desktop_settings_persistent.gd](../../godot-platform-desktop/scripts/desktop_settings_persistent.gd) flows.
+- **HDR output** on Windows, macOS, and Linux (Wayland) — expose toggle in [desktop_settings_persistent.gd](../../godot-master/scripts/platform_desktop_desktop_settings_persistent.gd) flows.
 - New project stretch defaults `canvas_items` + `expand` — test multi-monitor DPI scaling after upgrade.
 - Sky reflection `roughness_layers` default restored toward **8** — may change IBL look in 3D desktop titles.

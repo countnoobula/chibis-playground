@@ -20,14 +20,14 @@ Official: [Upgrading to Godot 4.2](https://docs.godotengine.org/en/stable/tutori
 
 Official: [Upgrading to Godot 4.3](https://docs.godotengine.org/en/stable/tutorials/migrating/upgrading_to_godot_4.3.html)
 
-- Android permissions are **not** auto-requested — use `OS.request_permission()` + `MainLoop.on_request_permissions_result` (see [android_runtime_permissions.gd](../../godot-platform-mobile/scripts/android_runtime_permissions.gd)).
+- Android permissions are **not** auto-requested — use `OS.request_permission()` + `MainLoop.on_request_permissions_result` (see [android_runtime_permissions.gd](../../godot-master/scripts/platform_mobile_android_runtime_permissions.gd)).
 - `auto_translate` → **`auto_translate_mode`** — localized HUD may stop translating if children inherit DISABLED.
 
 ## 4.3 → 4.4
 
 Official: [Upgrading to Godot 4.4](https://docs.godotengine.org/en/stable/tutorials/migrating/upgrading_to_godot_4.4.html)
 
-- Accelerometer/gyro **disabled by default** — enable sensors in Project Settings before [mobile_sensor_fusion.gd](../../godot-platform-mobile/scripts/mobile_sensor_fusion.gd) patterns work on export.
+- Accelerometer/gyro **disabled by default** — enable sensors in Project Settings before [mobile_sensor_fusion.gd](../../godot-master/scripts/platform_mobile_mobile_sensor_fusion.gd) patterns work on export.
 
 ## 4.4 → 4.5
 

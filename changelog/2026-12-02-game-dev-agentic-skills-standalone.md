@@ -24,3 +24,5 @@ Codex lists all 100 Godot packages, the shared reader and all eight Chibi skills
 ## Review record
 
 2026-12-02 · The user requested the 99 standalone Godot skills as a correction to the hub-only import. Verified using the earlier approval to publish once working and the instruction to omit the full gameplay suite. Publication target is `origin/main` in `Install standalone Godot agent skills`.
+
+The subsequent [consolidation checkpoint](2026-12-02-godot-skills-consolidation.md) records the current skill set.
