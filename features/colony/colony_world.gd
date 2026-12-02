@@ -1,8 +1,8 @@
 class_name ColonyWorld
 extends Node
 
-## Scene-scoped solo authority for the loaded world's clock, player material records,
-## placement records and request receipts. Its save boundary contains plain data only.
+## Authority for the loaded world's clock, private player records, shared edits,
+## and replay receipts. The solo session and in-process peer adapter share these commands.
 
 signal placement_committed(record: Dictionary)
 signal clock_advanced(tick: int)
@@ -10,6 +10,7 @@ signal source_remaining_changed(source_id: StringName, remaining_count: int)
 signal gather_order_updated(record: Dictionary)
 signal bin_supplies_changed(object_id: StringName, count: int)
 signal progression_awarded(actor_id: StringName, award: Dictionary)
+signal pickup_committed(actor_id: StringName, result: Dictionary)
 
 const ColonySaveStore := preload("res://features/colony/colony_save_store.gd")
 const GatherJobs := preload("res://features/colony/colony_gather_jobs.gd")
@@ -40,6 +41,7 @@ var _gather_workers: Dictionary[StringName, Dictionary] = {}
 var _pending_gather_job_events: Array[Dictionary] = []
 var _pending_bin_events: Array[Dictionary] = []
 var _pending_progression_events: Array[Dictionary] = []
+var _pickup_sources: Dictionary[StringName, Dictionary] = {}
 
 
 func configure(save_store: ColonySaveStore, validator: Callable = Callable()) -> bool:
@@ -79,6 +81,196 @@ func register_placeable_definition(definition: ColonyPlaceableDefinition) -> boo
 
 func definition_for_id(definition_id: StringName) -> ColonyPlaceableDefinition:
 	return _placeable_definitions.get(definition_id) as ColonyPlaceableDefinition
+
+
+func register_pickup_source(
+	source_id: StringName,
+	item_definition: ItemDefinition,
+	authored_count: int,
+	reach_validator: Callable,
+	cell: Vector2i = Vector2i.ZERO
+) -> bool:
+	if not _configured or source_id.is_empty() or item_definition == null \
+		or not item_definition.is_valid() or authored_count <= 0 or not reach_validator.is_valid():
+		return false
+	if _pickup_sources.has(source_id):
+		return false
+	var saved_sources: Dictionary = _snapshot.world.get("pickup_sources", {})
+	if saved_sources.has(source_id):
+		var saved: Dictionary = saved_sources[source_id]
+		if StringName(str(saved.get("item_id", ""))) != item_definition.id \
+			or int(saved.get("authored_count", -1)) != authored_count \
+			or saved.get("cell", Vector2i.ZERO) != cell:
+			return false
+	for actor_data: Dictionary in _actors.values():
+		var inventory := actor_data.get("inventory") as PlayerInventory
+		if inventory == null:
+			return false
+		var existing_definition := inventory.get_definition(item_definition.id)
+		if existing_definition != null and existing_definition.max_stack != item_definition.max_stack:
+			return false
+		if not inventory.register_definition(item_definition):
+			return false
+	_pickup_sources[source_id] = {
+		"source_id": source_id,
+		"item_id": item_definition.id,
+		"item_definition": item_definition,
+		"authored_count": authored_count,
+		"cell": cell,
+		"reach_validator": reach_validator,
+	}
+	return true
+
+
+func unregister_pickup_source(source_id: StringName) -> void:
+	_pickup_sources.erase(source_id)
+
+
+func pickup_sources_for_cell(cell: Vector2i) -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	if not _configured:
+		return result
+	for source_id: StringName in _pickup_sources:
+		var registered: Dictionary = _pickup_sources[source_id]
+		if registered.cell != cell:
+			continue
+		var saved: Dictionary = _snapshot.world.get("pickup_sources", {}).get(source_id, {})
+		var authored_count := int(registered.authored_count)
+		result.append({
+			"source_id": source_id,
+			"item_id": registered.item_id,
+			"authored_count": authored_count,
+			"remaining_count": source_remaining_count(source_id, authored_count),
+			"cell": cell,
+			"revision": int(saved.get("revision", 0)),
+		})
+	return result
+
+
+func request_pickup(
+	actor_id: StringName,
+	request_id: StringName,
+	source_id: StringName,
+	expected_inventory_revision: int
+) -> Dictionary:
+	if not _configured:
+		return _rejection(&"world_unavailable")
+	if _committing:
+		return _rejection(&"transaction_in_progress")
+	if actor_id.is_empty() or not _actors.has(actor_id):
+		return _rejection(&"actor_unregistered")
+	if request_id.is_empty() or source_id.is_empty():
+		return _rejection(&"request_identity_missing")
+	var player_record: Dictionary = _snapshot.players.get(actor_id, {})
+	var receipt_key := _receipt_key(actor_id, request_id)
+	var receipts: Dictionary = player_record.get("pickup_receipts", {})
+	var payload := {"source_id": source_id, "expected_inventory_revision": expected_inventory_revision}
+	if receipts.has(receipt_key):
+		var prior: Dictionary = receipts[receipt_key]
+		if prior.get("payload", {}) == payload:
+			var replay: Dictionary = prior.get("result", {}).duplicate(true)
+			replay["replayed"] = true
+			return replay
+		return _rejection(&"request_id_reused")
+	var actor_data: Dictionary = _actors[actor_id]
+	var inventory := actor_data.inventory as PlayerInventory
+	if inventory == null:
+		return _rejection(&"actor_unregistered")
+	if inventory.revision != expected_inventory_revision:
+		return _rejection(&"stale_inventory_revision")
+	if not _pickup_sources.has(source_id):
+		if source_remaining_count(source_id, -1) == 0:
+			return _rejection(&"pickup_source_empty")
+		return _rejection(&"pickup_source_unavailable")
+	var source: Dictionary = _pickup_sources[source_id]
+	var remaining_count := source_remaining_count(source_id, int(source.authored_count))
+	if remaining_count <= 0:
+		return _rejection(&"pickup_source_empty")
+	var validator: Callable = source.reach_validator
+	var actor_body := actor_data.actor_body as Node3D
+	if actor_body == null or not validator.is_valid() or not bool(validator.call(actor_body)):
+		return _rejection(&"pickup_out_of_reach")
+	var world_data: Dictionary = _snapshot.world
+	var source_records: Dictionary = world_data.get("pickup_sources", {})
+	var source_record: Dictionary = source_records.get(source_id, {
+		"item_id": source.item_id,
+		"authored_count": source.authored_count,
+		"cell": source.cell,
+		"revision": 0,
+	}).duplicate(true)
+	if StringName(str(source_record.get("item_id", ""))) != source.item_id \
+		or int(source_record.get("authored_count", -1)) != int(source.authored_count) \
+		or source_record.get("cell", Vector2i.ZERO) != source.cell:
+		return _rejection(&"pickup_source_mismatch")
+	var staged_inventory_result := _simulate_pickup_add(inventory, source.item_definition as ItemDefinition, remaining_count)
+	var accepted_count := int(staged_inventory_result.get("accepted_count", 0))
+	if accepted_count <= 0:
+		return _rejection(&"inventory_full")
+	var remaining_after := remaining_count - accepted_count
+	var next_source_revision := int(source_record.get("revision", 0)) + 1
+	source_record["revision"] = next_source_revision
+	var staged := _snapshot.duplicate(true)
+	var staged_world: Dictionary = staged.world
+	var staged_sources: Dictionary = staged_world.source_remaining_counts.duplicate(true)
+	staged_sources[source_id] = remaining_after
+	staged_world["source_remaining_counts"] = staged_sources
+	var staged_source_records: Dictionary = staged_world.get("pickup_sources", {}).duplicate(true)
+	staged_source_records[source_id] = source_record
+	staged_world["pickup_sources"] = staged_source_records
+	_sync_registered_actor_records(staged)
+	var staged_players: Dictionary = staged.players.duplicate(true)
+	player_record = staged_players.get(actor_id, {}).duplicate(true)
+	var staged_inventory: Dictionary = staged_inventory_result.inventory
+	player_record["inventory"] = staged_inventory
+	var progression_result := _apply_progression_to_record(
+		actor_id,
+		player_record,
+		&"gathering",
+		StringName("gather:%s:%d:%d" % [source_id, remaining_count, remaining_after])
+	)
+	var result := {
+		"ok": true,
+		"request_id": request_id,
+		"source_id": source_id,
+		"item_id": source.item_id,
+		"accepted_count": accepted_count,
+		"remaining_count": remaining_after,
+		"inventory_revision": int(staged_inventory.revision),
+		"source_revision": next_source_revision,
+		"world_tick": world_clock_tick,
+		"replayed": false,
+	}
+	if bool(progression_result.get("applied", false)):
+		result["award"] = progression_result.award
+	var staged_receipts: Dictionary = player_record.get("pickup_receipts", {}).duplicate(true)
+	staged_receipts[receipt_key] = {"payload": payload, "result": result.duplicate(true)}
+	player_record["pickup_receipts"] = staged_receipts
+	staged_players[actor_id] = player_record
+	staged["players"] = staged_players
+	var previous_snapshot := _snapshot
+	_committing = true
+	var save_error := _write_snapshot(staged)
+	if save_error != OK:
+		_committing = false
+		return _rejection(&"save_failed")
+	_snapshot = staged
+	if not _install_inventory_snapshot(inventory, staged_inventory):
+		_snapshot = previous_snapshot
+		var rollback_error := _write_snapshot(previous_snapshot)
+		_committing = false
+		if rollback_error != OK:
+			push_error("Pickup inventory install failed and save rollback also failed: %s" % rollback_error)
+		return _rejection(&"inventory_commit_failed")
+	inventory.item_accepted.emit(source.item_id, accepted_count)
+	inventory.changed.emit()
+	_committing = false
+	_dirty = false
+	if bool(progression_result.get("applied", false)):
+		_queue_progression_notification(actor_id, progression_result.award)
+	source_remaining_changed.emit(source_id, remaining_after)
+	pickup_committed.emit(actor_id, result.duplicate(true))
+	_flush_gather_notifications()
+	return result
 
 
 func configure_gather_worker(
@@ -124,6 +316,8 @@ func register_actor(
 		return current.inventory == inventory and current.actor_body == actor_body
 	for definition in ITEM_DEFINITIONS:
 		inventory.register_definition(definition)
+	for registered_source: Dictionary in _pickup_sources.values():
+		inventory.register_definition(registered_source.item_definition)
 	var players: Dictionary = _snapshot.players.duplicate(true)
 	var player_record: Dictionary
 	if players.has(actor_id):
@@ -139,6 +333,7 @@ func register_actor(
 		inventory_data["quantities"] = quantities
 		player_record = {"inventory": inventory_data, "hotbar": _empty_hotbar_snapshot()}
 		player_record["progression"] = {}
+		player_record["pickup_receipts"] = {}
 		players[actor_id] = player_record
 		var staged := _snapshot.duplicate(true)
 		staged["players"] = players
@@ -491,6 +686,19 @@ func source_remaining_count(source_id: StringName, default_count: int = -1) -> i
 	return int(_snapshot.world.source_remaining_counts.get(source_id, default_count))
 
 
+func private_player_snapshot(actor_id: StringName) -> Dictionary:
+	if not _configured or not _actors.has(actor_id):
+		return {}
+	var actor_data: Dictionary = _actors[actor_id]
+	var inventory := actor_data.get("inventory") as PlayerInventory
+	if inventory == null:
+		return {}
+	return {
+		"inventory": inventory.snapshot(),
+		"progression": progression_snapshot(actor_id),
+	}
+
+
 func progression_snapshot(actor_id: StringName) -> Dictionary:
 	if not _configured or actor_id.is_empty():
 		return _progression_snapshot_for_record(actor_id, {})
@@ -711,7 +919,7 @@ func _sync_registered_actor_records(target_snapshot: Dictionary) -> void:
 		if inventory == null:
 			continue
 		var player_record: Dictionary = players.get(actor_id, {
-			"inventory": {}, "hotbar": _empty_hotbar_snapshot(), "progression": {},
+			"inventory": {}, "hotbar": _empty_hotbar_snapshot(), "progression": {}, "pickup_receipts": {},
 		}).duplicate(true)
 		player_record["inventory"] = inventory.snapshot()
 		var hotbar := actor_data.hotbar as PlayerHotbar
@@ -864,6 +1072,31 @@ func _write_snapshot(snapshot_data: Dictionary) -> Error:
 	return _save_store.write(snapshot_data)
 
 
+func _simulate_pickup_add(
+	inventory: PlayerInventory,
+	item_definition: ItemDefinition,
+	requested_count: int
+) -> Dictionary:
+	var staged_inventory := PlayerInventory.new()
+	staged_inventory.max_slots = inventory.max_slots
+	var definitions: Array[ItemDefinition] = []
+	for definition in ITEM_DEFINITIONS:
+		definitions.append(definition)
+	for item_id: StringName in inventory.get_item_ids():
+		var definition := inventory.get_definition(item_id)
+		if definition != null and not definitions.has(definition):
+			definitions.append(definition)
+	if item_definition != null and not definitions.has(item_definition):
+		definitions.append(item_definition)
+	for definition in definitions:
+		if not staged_inventory.register_definition(definition):
+			return {"accepted_count": 0, "inventory": {}}
+	if not staged_inventory.restore_snapshot(inventory.snapshot(), definitions, false):
+		return {"accepted_count": 0, "inventory": {}}
+	var accepted_count := staged_inventory.try_add(item_definition, requested_count)
+	return {"accepted_count": accepted_count, "inventory": staged_inventory.snapshot()}
+
+
 func _new_snapshot() -> Dictionary:
 	return {
 		"schema_version": SAVE_SCHEMA_VERSION,
@@ -873,6 +1106,7 @@ func _new_snapshot() -> Dictionary:
 			"placement_receipts": {},
 			"reclaimed_object_ids": [],
 			"source_remaining_counts": {},
+			"pickup_sources": {},
 			"gather_jobs": {},
 			"gather_order_receipts": {},
 			"gather_cancel_receipts": {},
@@ -895,12 +1129,15 @@ func _is_supported_snapshot(snapshot_data: Dictionary) -> bool:
 	if not world_data.get("reclaimed_object_ids", []) is Array:
 		return false
 	world_data.get_or_add("source_remaining_counts", {})
+	world_data.get_or_add("pickup_sources", {})
 	world_data.get_or_add("gather_jobs", {})
 	world_data.get_or_add("gather_order_receipts", {})
 	world_data.get_or_add("gather_cancel_receipts", {})
 	world_data.get_or_add("bin_delivered_counts", {})
 	world_data.get_or_add("next_gather_sequence", 1)
 	if not world_data.get("source_remaining_counts", {}) is Dictionary:
+		return false
+	if not world_data.get("pickup_sources", {}) is Dictionary:
 		return false
 	if not world_data.get("gather_jobs", {}) is Dictionary \
 		or not world_data.get("gather_order_receipts", {}) is Dictionary \
@@ -911,6 +1148,15 @@ func _is_supported_snapshot(snapshot_data: Dictionary) -> bool:
 		return false
 	for source_id: Variant in world_data.source_remaining_counts:
 		if StringName(str(source_id)).is_empty() or int(world_data.source_remaining_counts[source_id]) < 0:
+			return false
+	for source_id: Variant in world_data.pickup_sources:
+		var pickup_source: Variant = world_data.pickup_sources[source_id]
+		if StringName(str(source_id)).is_empty() or not pickup_source is Dictionary:
+			return false
+		if StringName(str(pickup_source.get("item_id", ""))).is_empty() \
+			or int(pickup_source.get("authored_count", 0)) <= 0 \
+			or int(pickup_source.get("revision", -1)) < 0 \
+			or not pickup_source.get("cell", null) is Vector2i:
 			return false
 	var seen_ids: Dictionary = {}
 	for record: Variant in world_data.get("placements", []):
@@ -1009,6 +1255,21 @@ func _is_supported_snapshot(snapshot_data: Dictionary) -> bool:
 		player_record.get_or_add("progression", {})
 		if not player_record.get("progression", {}) is Dictionary:
 			return false
+		player_record.get_or_add("pickup_receipts", {})
+		if not player_record.get("pickup_receipts", {}) is Dictionary:
+			return false
+		for pickup_receipt_key: Variant in player_record.pickup_receipts:
+			var pickup_receipt: Variant = player_record.pickup_receipts[pickup_receipt_key]
+			if StringName(str(pickup_receipt_key)).is_empty() or not pickup_receipt is Dictionary \
+				or not pickup_receipt.get("payload", {}) is Dictionary \
+				or not pickup_receipt.get("result", {}) is Dictionary:
+				return false
+		for receipt_key: Variant in player_record.pickup_receipts:
+			var pickup_receipt: Variant = player_record.pickup_receipts[receipt_key]
+			if StringName(str(receipt_key)).is_empty() or not pickup_receipt is Dictionary \
+				or not pickup_receipt.get("payload", {}) is Dictionary \
+				or not pickup_receipt.get("result", {}) is Dictionary:
+				return false
 		for skill_id: Variant in player_record.progression:
 			var skill_progress: Variant = player_record.progression[skill_id]
 			if StringName(str(skill_id)).is_empty() or not skill_progress is Dictionary:
@@ -1208,5 +1469,15 @@ func _friendly_reason(reason: StringName) -> String:
 			return "This order request was already used for different details."
 		&"transaction_in_progress":
 			return "Another world change is being saved. Try again shortly."
+		&"pickup_source_unavailable":
+			return "This gathering source is no longer available."
+		&"pickup_source_mismatch":
+			return "This gathering source changed. Refresh the area and try again."
+		&"pickup_source_empty":
+			return "This source has already been gathered."
+		&"pickup_out_of_reach":
+			return "Move closer and make sure the source is visible."
+		&"inventory_full":
+			return "Make room in your inventory before gathering."
 		_:
 			return String(reason).replace("_", " ").capitalize()

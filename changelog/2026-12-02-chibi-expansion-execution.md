@@ -1,6 +1,6 @@
 # First Steps colony-builder demo · 2026-12-02
 
-**Owner** Codex · **Current checkpoint** Multiplayer readiness · **Status** Solo command integration and two-client verification · **Verified and committed** 10 of 11
+**Owner** Codex · **Current checkpoint** Core demo complete · **Status** Verified under the upfront approval · **Verified and committed** 11 of 11
 
 Enter First Steps through the existing Atlas. Head to the new clearing with Pip hovering nearby, collect supplies, switch items in the hotbar, see Chibi lift one overhead, plant a tree and build a supply bin. Give a villager one job, then open Skills to see progress from gathering, planting and building and unlock a trail bench. Leave and return to see the planted tree, colony objects, inventory, and skill progress restored. This is one small playable loop. Additional job types, building families, and other minigames remain outside the demo.
 
@@ -41,3 +41,8 @@ Per-checkpoint review messages are status updates. Resolve routine technical and
 Open this file and [AGENTS.md](../AGENTS.md) from the same checkout. The tracker is at the top of the [changelog](../changelog.md). Begin with the first authorized checkpoint that has no verified commit, or resume the active checkpoint from its latest dated note. Read the relevant checked-in skills by path.
 
 Update the tracker and dated checkpoint record before committing each checkpoint. Include the current branch, files and decisions, exact checks with outcomes, renderer and input or device conditions, capture locations, open gaps, and the next action. Update the owning gameplay and skill docs when behavior changes. Report the commit ID and push result, and carry the ID into the next checkpoint record. With 17% quota reported at planning, prioritize finishing and documenting the active checkpoint. If interrupted before verification, leave a dated partial checkpoint note with changed files, the last passing check, and where to resume. [Gameplay and animation handoff](../docs/gameplay/first-steps-colony-demo.md)
+
+
+**Closeout · 2026-12-02.** Start in [First Steps gameplay](../docs/gameplay/first-steps-colony-demo.md) for the route, controls, saved state, and Fern animation cues. The [woodland record](2026-12-02-procedural-trees-grove.md) gives the bake and regeneration paths. The [authority record](2026-12-02-colony-demo-11-multiplayer.md) documents the in-process protocol and gives the two-client and solo fixtures. Load the saved world through the normal Atlas entry. For a scratch run, pass `-- --colony-save=` to keep the session in memory.
+
+The next terrain task is to measure added regions on physical Android, then trace the Strawberry Hollow-inspired crossing and landmark loop as one adjacent gameplay chunk if the measurements support it. The map plan records the reference attachment and expected sightlines. Native Windows play and Android hardware performance remain open. The current code and assets use the existing four-region footprint. [Map concept and device verification](2026-12-02-first-steps-map-expansion.md)

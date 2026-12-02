@@ -15,6 +15,7 @@ const BLOCKING_MASK := 1 | 4 # World and Climbable
 @export var source_id: StringName
 
 var _taken := false
+var _world_take: Callable
 
 var remaining_count: int:
 	get:
@@ -36,9 +37,14 @@ func is_reachable(picker: PhysicsBody3D, origin: Vector3) -> bool:
 
 
 func take(picker: PhysicsBody3D, origin: Vector3) -> void:
-	if _taken or item_definition == null or quantity <= 0 or not is_reachable(picker, origin):
+	if _taken or item_definition == null or quantity <= 0:
 		return
-	if not picker.has_method("accept_pickup"):
+	if _world_take.is_valid():
+		var accepted := int(_world_take.call(picker, source_id))
+		if accepted > 0:
+			picked_up.emit(picker, item_definition.id, accepted, source_id)
+		return
+	if not picker.has_method("accept_pickup") or not is_reachable(picker, origin):
 		return
 	_taken = true
 	var accepted_count := int(picker.call("accept_pickup", item_definition, quantity))
@@ -56,8 +62,18 @@ func take(picker: PhysicsBody3D, origin: Vector3) -> void:
 	picked_up.emit(picker, item_definition.id, accepted_count, source_id)
 
 
+func bind_world_take(command: Callable) -> void:
+	_world_take = command
+
+
+func apply_world_remaining_count(count: int) -> void:
+	restore_remaining_count(count)
+	if remaining_count == 0:
+		queue_free()
+
+
 func restore_remaining_count(count: int) -> void:
-	## Called by a chunk's source ledger before the pickup enters the active scene.
+	## Rebuild the source view from the current authoritative count.
 	quantity = maxi(count, 0)
 	_taken = quantity == 0
 	visible = quantity > 0

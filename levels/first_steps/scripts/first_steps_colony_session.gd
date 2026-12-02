@@ -20,12 +20,16 @@ var _placement_preview: ColonyPlacementPreview
 var _gather_controls: FirstStepsGatherControls
 var _worker_view: FairyGatherWorkerView
 var _local_hud: TouchControlsHUD
+var _local_runner: ParkourController
+var _source_views: Dictionary[StringName, PickupItem] = {}
+var _chunk_source_ids: Dictionary[Vector2i, Array] = {}
 
 
 func configure(
 		runner: ParkourController, terrain: Terrain3D, water: WaterBody3D,
 		streamer: WorldChunkStreamer, save_path: String) -> bool:
 	_streamer = streamer
+	_local_runner = runner
 	_rules = FirstStepsPlacementRules.new(terrain, water, streamer)
 	world = ColonyWorld.new()
 	world.name = "ColonyWorld"
@@ -42,6 +46,8 @@ func configure(
 	_streamer.chunk_retiring.connect(_on_chunk_retiring)
 	world.placement_committed.connect(_on_placement_committed)
 	world.clock_advanced.connect(_on_clock_advanced)
+	world.source_remaining_changed.connect(_on_source_remaining_changed)
+	_bind_sources(runner.get_parent())
 	_placement_preview = ColonyPlacementPreview.new()
 	_placement_preview.name = "ColonyPlacementPreview"
 	add_child(_placement_preview)
@@ -96,7 +102,7 @@ func _exit_tree() -> void:
 
 
 func _on_chunk_activated(cell: Vector2i, chunk: Node3D) -> void:
-	_restore_sources(chunk)
+	_chunk_source_ids[cell] = _bind_sources(chunk)
 	for record: Dictionary in world.placements_for_cell(cell):
 		_show_placement(record, chunk)
 	if cell == CLEARING_CELL and _gather_controls != null:
@@ -108,6 +114,10 @@ func _on_chunk_activated(cell: Vector2i, chunk: Node3D) -> void:
 
 
 func _on_chunk_retiring(cell: Vector2i, chunk: Node3D) -> void:
+	for source_id: StringName in _chunk_source_ids.get(cell, []):
+		world.unregister_pickup_source(source_id)
+		_source_views.erase(source_id)
+	_chunk_source_ids.erase(cell)
 	if cell == CLEARING_CELL:
 		_worker_view = null
 	var container := chunk.get_node_or_null(VIEW_CONTAINER)
@@ -166,20 +176,41 @@ func _on_clock_advanced(tick: int) -> void:
 		_worker_view.apply_order(world.gather_job_for_worker(WORKER_ID), tick, false)
 
 
-func _restore_sources(chunk: Node3D) -> void:
+func _bind_sources(container: Node) -> Array[StringName]:
+	var ids: Array[StringName] = []
 	for node in get_tree().get_nodes_in_group(PickupItem.GROUP):
 		var pickup := node as PickupItem
-		if pickup == null or pickup.source_id.is_empty() or not chunk.is_ancestor_of(pickup):
+		if pickup == null or pickup.source_id.is_empty() or not container.is_ancestor_of(pickup):
 			continue
-		var remaining := world.source_remaining_count(pickup.source_id, pickup.remaining_count)
-		pickup.restore_remaining_count(remaining)
-		if pickup.remaining_count == 0:
-			pickup.queue_free()
+		var cell := _streamer.cell_for_position(pickup.global_position)
+		var source_id := pickup.source_id
+		if _source_views.has(source_id) or not world.register_pickup_source(
+				source_id, pickup.item_definition, pickup.remaining_count, _can_gather.bind(pickup), cell):
+			push_warning("First Steps could not register pickup source '%s'." % source_id)
+			pickup.apply_world_remaining_count(0)
 			continue
-		pickup.picked_up.connect(_on_pickup_accepted.bind(pickup))
+		ids.append(source_id)
+		_source_views[source_id] = pickup
+		pickup.bind_world_take(_request_local_gather)
+		pickup.apply_world_remaining_count(world.source_remaining_count(source_id, pickup.remaining_count))
+	return ids
 
 
-func _on_pickup_accepted(_picker: PhysicsBody3D, _item_id: StringName,
-		accepted_count: int, source_id: StringName, pickup: PickupItem) -> void:
-	if world.record_source_remaining(LOCAL_PLAYER_ID, source_id, pickup.remaining_count, accepted_count) != OK:
-		push_warning("First Steps retained the gather in memory for the next save attempt.")
+func _can_gather(actor: Node3D, pickup: PickupItem) -> bool:
+	var runner := actor as ParkourController
+	return runner != null and is_instance_valid(pickup) and pickup.is_reachable(runner, runner.get_capsule_center())
+
+
+func _request_local_gather(picker: PhysicsBody3D, source_id: StringName) -> int:
+	if picker != _local_runner:
+		return 0
+	var revision := _local_runner.inventory.revision
+	var request_id := StringName("solo-gather/%s/%d" % [source_id, revision])
+	var result := world.request_pickup(LOCAL_PLAYER_ID, request_id, source_id, revision)
+	return int(result.get("accepted_count", 0)) if not result.get("replayed", false) else 0
+
+
+func _on_source_remaining_changed(source_id: StringName, remaining: int) -> void:
+	var pickup := _source_views.get(source_id) as PickupItem
+	if is_instance_valid(pickup):
+		pickup.apply_world_remaining_count(remaining)

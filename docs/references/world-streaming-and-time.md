@@ -1,12 +1,12 @@
 # World Streaming and Time
 
-This reference describes how a larger shared world should build on Chibi’s levels, feature scenes, and Terrain3D data. The reusable gameplay streamer serves the Valley's demo clearing and has a two-region verification fixture. The shared world clock follows with planting and durable world saves.
+This reference describes how a larger shared world should build on Chibi’s levels, feature scenes, and Terrain3D data. The reusable gameplay streamer serves the Valley's demo clearing and has a two-region verification fixture. The colony session owns the shared world clock and durable placement, source, and private player records.
 
 ## Current project entry points
 
 [First Steps Valley](../../levels/first_steps/first_steps_valley.tscn) is the playable woodland level. Its [Terrain3D scene](../../levels/first_steps/terrain/creek_terrain.tscn) points to the Valley’s own region data. The [terrain guide](../../levels/first_steps/terrain/README.md) records the 64 meter region size, the four current Valley regions, and the separate starter data directory. The [Valley controller](../../levels/first_steps/scripts/first_steps_valley_controller.gd) binds the runner, checkpoints, terrain effects, and journal progress for that level.
 
-The project autoload list is in [project.godot](../../project.godot). It currently has no authoritative world clock. [Rooftop sky preview](../../levels/rooftop_gym/scripts/rooftop_sky_preview.gd) has a designer time-of-day control for previewing sky and moon settings. It is an editor preview, not a shared gameplay clock.
+The [First Steps colony world](../../features/colony/colony_world.gd) owns the live clock for the loaded Valley. [Rooftop sky preview](../../levels/rooftop_gym/scripts/rooftop_sky_preview.gd) keeps its editor time-of-day control for previewing sky and moon settings.
 
 ## Terrain and gameplay chunks
 
@@ -44,7 +44,7 @@ Give the shared world one continuous authoritative time value. The default repre
 
 Whether the world advances while closed remains a product decision. If offline advancement is selected, apply the elapsed interval once when the world opens, then resolve the result from timestamps or bounded catch-up work. Unloading an individual chunk never changes the clock’s rate.
 
-Make the host authoritative by default. In single-player, the local game process is the host. In multiplayer, the host advances the shared clock, stamps persistent actions, and sends time snapshots and world deltas to clients. Clients display the shared value and request changes through the host. They do not advance or persist the shared clock independently.
+The local game process is the host in solo play. The in-process peer adapter uses the same authority for the clock and action commits. It sends a versioned snapshot for each peer’s interested cells, followed by revisioned changes. Each view derives growth and worker movement from the host tick and stable saved record. [Multiplayer authority record](../../changelog/2026-12-02-colony-demo-11-multiplayer.md)
 
 Keep editor time preview isolated from gameplay time. A preview accepts a chosen world time and evaluates visuals or derived values without changing the saved clock, offline timestamp, crop records, or AI state. The Rooftop sky preview is the current local example of an explicit designer-selected time.
 

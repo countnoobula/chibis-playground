@@ -1,6 +1,6 @@
 # Colony building
 
-First Steps accepts planting and supply-bin construction through its hotbar and preview. The world saves each placement and its material debit together and restores placements by chunk. [Scene Builder](../../Data/scene_builder/README.md) remains the editor placement catalog and [Terrain3D region data](../../levels/first_steps/terrain/README.md) holds designer-authored terrain. The [loaded colony world](../../features/colony/colony_world.gd) owns the durable game edits. [Planting verification](../../changelog/2026-12-02-colony-demo-06-planting.md)
+First Steps accepts planting, supply-bin and Trail Bench construction through its hotbar and preview. The world saves each placement and its material debit together and restores placements by chunk. [Scene Builder](../../Data/scene_builder/README.md) remains the editor placement catalog and [Terrain3D region data](../../levels/first_steps/terrain/README.md) holds designer-authored terrain. The [loaded colony world](../../features/colony/colony_world.gd) owns the durable game edits. [Planting verification](../../changelog/2026-12-02-colony-demo-06-planting.md)
 
 ## Shared definitions and eligibility
 
@@ -22,7 +22,7 @@ Layer these records over the level's authored chunk data. Placement and planting
 
 ## Commit player edits
 
-Confirmation runs through one logical transaction. Material debit, the durable world edit, and any activity completion credit succeed together or leave the saved state unchanged. In solo play, the local world service owns this transaction. Future co-op requests go to the host, which repeats validation against current terrain, inventory, unlocks, and permissions before committing.
+Confirmation runs through one logical transaction. Material debit, the durable world edit, and any activity completion credit succeed together or leave the saved state unchanged. The local world service owns this transaction. First Steps pickup uses the same authority for source stock, inventory, and activity credit. The tested peer adapter resolves the acting player from the bound connection and sends the same commands to the host. Scope replicated views to the current owner and subscribed cells. [Multiplayer authority record](../../changelog/2026-12-02-colony-demo-11-multiplayer.md)
 
 Use the edit ID as an idempotency key. A repeated accepted request returns its recorded result and cannot place a second object, spend materials twice, or grant XP twice. Check an expected object revision before applying an upgrade, move, or removal. A stale revision, newly occupied footprint, missing material, changed unlock, or revoked permission returns a rejection reason and leaves the world, materials, and XP unchanged. Competing requests for one object resolve through the authoritative revision check.
 

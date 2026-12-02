@@ -1,6 +1,6 @@
 # Optional final checkpoint · Expand First Steps Valley
 
-**Owner** Codex · **Status** Queued after the 11 core checkpoints, subject to quota and terrain evidence
+**Owner** Codex · **Status** Deferred · the core demo fits the current terrain and the physical Android budget is open
 
 Add one walkable extension to First Steps using the measured terrain and chunk budgets. The new route should read as part of the Valley and lead back to the existing demo clearing and Atlas entry.
 
@@ -20,8 +20,13 @@ For the first measured expansion, test a loop from the existing clearing to a cr
 
 ## Checkpoint tasks
 
-- [ ] Start after the core demo handoff is current. Use the [terrain measurements](2026-12-02-first-steps-streaming-01-prototype.md) and the verified [existing clearing](2026-12-02-first-steps-streaming-02-valley.md). If there is insufficient quota or device evidence for a larger terrain footprint, record the exact next terrain task for Antigravity and defer this checkpoint.
+- [x] Start after the core demo handoff is current. Use the [terrain measurements](2026-12-02-first-steps-streaming-01-prototype.md) and the verified [existing clearing](2026-12-02-first-steps-streaming-02-valley.md). If there is insufficient quota or device evidence for a larger terrain footprint, record the exact next terrain task for Antigravity and defer this checkpoint.
 - [ ] Choose an adjacent extension within the verified footprint budget. Keep the authored ground, creek, routes and existing chunk and object IDs stable. Add the connected terrain and an addressed gameplay chunk using [the local terrain workflow](../levels/first_steps/terrain/README.md) and shared placement definitions.
 - [ ] Check route continuity and collision both ways, normal Atlas entry, checkpoint retry and the existing colony save. Compare frame pacing and terrain and gameplay residency on the same routes and settings. Record evidence and publish a dedicated checkpoint under the [execution plan](2026-12-02-chibi-expansion-execution.md).
 
 **Acceptance.** Chibi can enter, explore and return from the extension, with the original trail and saved colony state intact. The checkpoint record includes the new footprint and its measured cost.
+
+
+## Antigravity starting point
+
+Use the [paired desktop terrain measurements](2026-12-02-first-steps-streaming-01-prototype.md) and the [12-tree grove baseline](2026-12-02-procedural-trees-grove.md). Repeat the 2-, 4-, and 6-region fixture on the Fold5 or another supported Android device with the intended renderer and a matching export template. Record stable frame times, terrain residency, and the active chunk count on the same route. If the measurements leave room, trace the clearing → creek crossing → landmark overlook → higher return loop as one adjacent authored gameplay chunk. Compare its camera sightlines against the Strawberry Hollow concept and repeat the crossing and save-reopen checks before adding a second district.

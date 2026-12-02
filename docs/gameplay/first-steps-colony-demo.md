@@ -12,7 +12,7 @@ Gather the river pebbles just past the clearing checkpoint. A successful gather 
 
 Pause and open Gear. The left page shows owned items and quantities. The right page shows Chibi with her equipment at the corresponding body positions. Choose an item and assign it to one of the three shortcuts. The gameplay hotbar shares the same inventory quantities. Select with 1–3 on keyboard, hold Alt and click a slot, cycle with the controller directional pad, or tap a slot on touch. Chibi carries the selected item overhead on compatible ground and puts it away while climbing, swimming, or gliding. Shift+number remains available for developer section starts.
 
-The clearing's pebbles, remaining source quantity, inventory, and assigned shortcuts return when you reopen the saved Valley.
+The clearing’s remaining supplies, Chibi’s inventory, and assigned shortcuts are restored when you reopen the saved Valley. Progress and pickup feedback appear after the world accepts each action.
 
 Gathering, planting, and building show earned Colony Craft XP on a card below retry. Open **Skills** in the pause journal to see the level, XP, and bench reward. At 20 XP Chibi reaches level 2 and unlocks the Trail Bench. Assign River Pebble to the hotbar to preview it. A bench uses two River Pebbles and one Branch Wood. The [player skill design](../player-skils/colony-demo.md) gives each action’s award.
 
