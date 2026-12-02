@@ -5,11 +5,11 @@
 1. Start with the user’s target. Read this file and `changelog.md`, then inspect the current scenes, scripts, project settings, and assets relevant to the request.
 2. Assume other Codex chats may have changed the project. Use Git status and diffs when available. In a folder without Git, read the affected files and record the current behavior before changing them. Treat the project on disk as the current baseline and preserve concurrent edits.
 3. Plan the target first. Describe the intended player experience, the changes, and how to verify them. Resolve open choices with the user when they would materially change the result. Wait for the user’s approval before implementing.
-4. Implement the approved target and verify it in the normal Godot entry point. Record the outcome and any remaining issue, then wait for the next target.
+4. Once the user approves the plan, delegate implementation to GPT-6 Luna subagents at Max reasoning effort. The lead agent reviews and integrates their work, verifies the result in the normal Godot entry point, and records the outcome and any remaining issue before waiting for the next target.
 
 ## Delegate with Luna Max
 
-- When delegating, use GPT-6 Luna at Max reasoning effort. Give each agent the current target, the relevant project context, and clear ownership of the files or section it will edit.
+- When delegating, use GPT-6 Luna at Max reasoning effort. Give each subagent the current target, the approved plan for implementation work, the relevant project context, and clear ownership of the files or section it will edit.
 - Coordinate edits to shared scenes, generators, and tests before agents write to them. Ask agents to report their changes, checks, and unresolved issues. Review the integrated result.
 
 ## Keep the changelog current

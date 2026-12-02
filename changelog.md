@@ -136,6 +136,8 @@ Add each active target here with its owner, status, and a short description. Che
 
 ## Completed work
 
+- **Luna Max implementation delegation · 2026-12-02** · User-approved. `AGENTS.md` requires GPT-6 Luna subagents at Max reasoning effort after plan approval. The lead agent assigns ownership, reviews and integrates the changes, and verifies the result. Verified by diff review. [Plan, verification and approval](changelog/2026-12-02-luna-max-implementation-delegation.md)
+
 - **First Steps chunk loading distance · 2026-12-02** · User-approved. Valley chunks load within 64 m and retire beyond 88 m. Creek Lookout is ready about 43 m before the first trail sign, and the clearing stays ready on the return trail. Desktop and simulated landscape touch passed in both directions with no new chunk-loading hitches. All 396 gameplay checks passed. [Plan, verification and approval](changelog/2026-12-02-first-steps-chunk-loading-distance.md)
 
 - **Shared stitched focus and UI gallery · 2026-12-02** · All three checkpoints player-approved. Shared purple stitched focus, unified Title and pause Options, and reusable Gear and HUD controls are demonstrated in the kitchen-sink gallery. Desktop and simulated touch passed. The physical Android visual check remains open. [Stitched focus and gallery](changelog/2026-12-02-stitched-menu-focus.md) · [Shared Options and dialogs](changelog/2026-12-02-shared-options-and-dialogs.md) · [Shared Gear and HUD](changelog/2026-12-02-shared-gear-and-hud-feedback.md)
