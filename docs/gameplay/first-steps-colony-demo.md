@@ -1,6 +1,6 @@
 # First Steps colony demo
 
-**Status** The clearing, inventory, saved planting, supply bin, Fern’s gather order, and Colony Craft are playable. Pip’s follower role has its own checkpoint. [Execution plan](../../changelog/2026-12-02-chibi-expansion-execution.md)
+**Status** The clearing, inventory, saved planting, supply bin, Fern’s gather order, Colony Craft and Pip’s follower role are playable. [Execution plan](../../changelog/2026-12-02-chibi-expansion-execution.md)
 
 ## Reaching the clearing
 
@@ -39,4 +39,4 @@ Approach Fern’s perch and choose **Gather wood**. Use H on keyboard, the left 
 | `delivered` | The accepted delivery plays the existing celebration once, then Fern returns to her perch. Reconstructing a saved terminal order settles her at the perch. |
 | `cancelled` | Fern follows the recorded return-to-perch segment and returns to hover. Retrying waits until this segment ends. |
 
-Antigravity can add building clips by mapping a new accepted behavior cue in [FairyVisual](../../features/fairies/fairy_visual.gd). The [Fern view](../../features/fairies/fairy_gather_worker_view.gd) reads the saved job phase and controls the label, prop, and movement. [ColonyWorld](../../features/colony/colony_world.gd) commits gathering and delivery. Pip’s [follower checkpoint](../../changelog/2026-12-02-colony-demo-09-pip.md) uses the same visual with its own movement.
+Antigravity can add building clips by mapping a new accepted behavior cue in [FairyVisual](../../features/fairies/fairy_visual.gd). The [Fern view](../../features/fairies/fairy_gather_worker_view.gd) reads the saved job phase and controls the label, prop, and movement. [ColonyWorld](../../features/colony/colony_world.gd) commits gathering and delivery. Pip follows Chibi through the Valley, keeps to the side of the camera, and returns to her on Retry. Fern stays with the clearing and works on saved orders. Both use the same fairy model. [Follower checkpoint](../../changelog/2026-12-02-colony-demo-09-pip.md)

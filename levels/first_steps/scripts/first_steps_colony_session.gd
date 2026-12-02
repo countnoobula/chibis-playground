@@ -5,6 +5,7 @@ extends Node
 
 const LOCAL_PLAYER_ID := &"local_player"
 const PickupItem := preload("res://features/items/scripts/pickup_item.gd")
+const PIP_FOLLOWER := preload("res://features/fairies/pip_follower.tscn")
 const VIEW_CONTAINER := "PlayerPlacements"
 const CLEARING_CELL := Vector2i.ZERO
 const WORKER_ID := &"fern"
@@ -34,6 +35,9 @@ func configure(
 		world.queue_free()
 		world = null
 		return false
+	var pip := PIP_FOLLOWER.instantiate() as PipFollower
+	add_child(pip)
+	pip.bind(runner)
 	_streamer.chunk_activated.connect(_on_chunk_activated)
 	_streamer.chunk_retiring.connect(_on_chunk_retiring)
 	world.placement_committed.connect(_on_placement_committed)

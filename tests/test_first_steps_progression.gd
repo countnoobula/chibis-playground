@@ -37,6 +37,11 @@ func _run() -> void:
 	world.set_process(false)
 	world.progression_awarded.connect(_on_award)
 	var runner := level.get_node("ChibiRunner") as ParkourController
+	var pip := level.colony_session.get_node_or_null("PipFollower") as PipFollower
+	_expect(pip != null and pip.runner == runner and level.find_children("PipFollower", "", true, false).size() == 1,
+		"Title and Atlas bind one Pip to the local runner")
+	if pip != null and "--without-pip-capture" in OS.get_cmdline_user_args():
+		pip.hide()
 	_expect(await level.ensure_streamed_cell_ready(Vector2i.ZERO), "the clearing is ready before work")
 	_expect(world.progression_snapshot(ACTOR).xp == 0, "an isolated player opens at zero XP")
 
@@ -47,6 +52,8 @@ func _run() -> void:
 		"one accepted pebble gather displays exactly four XP")
 	var notification := runner.touch_hud.find_child("ColonyXPNotification", true, false) as Control
 	_expect(notification != null and notification.is_visible_in_tree(), "the earned XP card appears in gameplay")
+	var xp_card := notification.find_child("ColonyXPAwardCard", true, false) as Control if notification != null else null
+	_expect(xp_card != null and xp_card.size.y < 130.0, "the initial gather card stays in its compact HUD bounds")
 	await _capture("gather-xp.png")
 
 	await _position(runner, Vector3(33.65, 4.68, 17.3), PI)
@@ -124,6 +131,8 @@ func _run() -> void:
 	if _expect(level != null and level.colony_session != null, "the save reopens through Title and Atlas"):
 		var saved := level.colony_session.world.progression_snapshot(ACTOR)
 		_expect(saved.xp == 34 and saved.level == 2 and saved.unlocked, "XP, level and unlock persist without duplicate credit")
+		_expect(not is_instance_valid(pip) and level.find_children("PipFollower", "", true, false).size() == 1,
+			"reopening frees the old Pip and binds one new follower")
 	await _finish()
 
 

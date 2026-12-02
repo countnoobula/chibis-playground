@@ -47,6 +47,9 @@ func _run() -> void:
 	_check(await controller.ensure_streamed_cell_ready(CLEARING_CELL),
 		"clearing chunk reaches physics-ready state before the approach")
 	_assert_single_registration(level, controller)
+	var pip := controller.colony_session.get_node_or_null("PipFollower") as PipFollower
+	_check(pip != null and pip.runner == runner and not controller.get_streamed_chunk(CLEARING_CELL).is_ancestor_of(pip),
+		"one Pip follows the local runner outside the streamed clearing")
 
 	var start := runner.global_position
 	for point in APPROACH:
@@ -93,6 +96,8 @@ func _run() -> void:
 			retired = true
 			break
 	_check(retired, "retreating past the chunk boundary retires its transient scene nodes")
+	_check(is_instance_valid(pip) and pip.global_position.distance_to(runner.global_position) < 3.0,
+		"the same Pip keeps up beyond the retired clearing")
 	_check(controller.active_checkpoint_id == CHECKPOINT_ID
 		and controller.get("_active_checkpoint_cell") == CLEARING_CELL
 		and controller.active_checkpoint_transform.is_equal_approx(saved_checkpoint_transform),
@@ -113,6 +118,8 @@ func _run() -> void:
 			break
 	_check(retry_complete, "normal checkpoint retry reloads the unloaded chunk before teleporting")
 	await _ticks(4)
+	_check(is_instance_valid(pip) and pip.global_position.distance_to(runner.global_position) < 2.0,
+		"checkpoint retry safely returns the same follower to Chibi")
 	var reopened_chunk := controller.get_streamed_chunk(CLEARING_CELL)
 	var reopened_area := reopened_chunk.get_node_or_null("CheckpointArea") as Area3D \
 		if reopened_chunk != null else null
@@ -132,6 +139,7 @@ func _run() -> void:
 		"returning to the chunk keeps gathered pebbles in inventory and does not respawn the source")
 
 	await _close_valley(level)
+	_check(not is_instance_valid(pip), "leaving the Valley releases Pip with its session")
 	level = await _open_valley()
 	if level != null:
 		controller = level as FirstStepsValleyController

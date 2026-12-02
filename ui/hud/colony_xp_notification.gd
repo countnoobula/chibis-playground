@@ -127,7 +127,7 @@ func _build_card() -> void:
 	top.add_child(_chip)
 	_chip.add_child(_badge)
 	_activity = _label("Gathering", 12, INK)
-	_activity.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_activity.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_activity.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	copy.add_child(_activity)
 	_progress = ProgressBar.new()
@@ -148,7 +148,7 @@ func _build_card() -> void:
 	_detail = _label("Trail Bench · next unlock", 11, INK)
 	_detail.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_detail.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_detail.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	footer.add_child(_detail)
 
 
@@ -189,10 +189,6 @@ func _layout() -> void:
 	size = Vector2(width, height)
 	_card.position = Vector2.ZERO
 	_card.size = size
-	_card.add_theme_constant_override("margin_left", roundi(12.0 * scale))
-	_card.add_theme_constant_override("margin_right", roundi(12.0 * scale))
-	_card.add_theme_constant_override("margin_top", roundi(9.0 * scale))
-	_card.add_theme_constant_override("margin_bottom", roundi(9.0 * scale))
 	_icon.custom_minimum_size = Vector2(48, 48) * scale
 	_heading.add_theme_font_size_override("font_size", roundi(18.0 * scale))
 	_badge.add_theme_font_size_override("font_size", roundi(12.0 * scale))
@@ -256,6 +252,7 @@ func _make_panel_style(border: Color, fill: Color) -> StyleBoxFlat:
 	style.border_color = border
 	style.set_border_width_all(3)
 	style.set_corner_radius_all(16)
+	style.set_content_margin_all(8.0)
 	style.shadow_color = Color("#29132677")
 	style.shadow_size = 5
 	return style
