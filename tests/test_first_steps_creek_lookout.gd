@@ -128,7 +128,7 @@ func _run() -> void:
 	if _check(journal_tab != null, "the pause journal tab is available after discovery"):
 		journal_tab.pressed.emit()
 		await process_frame
-		var entry := hud.find_child("LookoutTravellerEntry", true, false) as PanelContainer
+		var entry := hud.find_child("LookoutTravellerEntry", true, false) as Control
 		var next_action := hud.find_child("LookoutTravellerNextAction", true, false) as Label
 		_check(entry != null and entry.is_visible_in_tree() and next_action != null
 			and "Gear shortcut" in next_action.text and "Supply Bin" in next_action.text,

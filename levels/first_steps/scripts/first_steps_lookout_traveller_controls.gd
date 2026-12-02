@@ -8,7 +8,6 @@ signal attention_cue_requested
 const INTERACTION_RANGE_M := 4.0
 const ATTENTION_CUE_RANGE_M := 9.0
 const PICK_UP_ACTION: StringName = &"pick_up"
-const JOURNAL_FONT := preload("res://ui/menu/berry_journal_font.tres")
 const SAFE_AREA_SCRIPT := preload("res://ui/layout/safe_area.gd")
 const TRAIL_BENCH_DEFINITION: ColonyPlaceableDefinition = preload("res://features/colony/placeables/trail_bench.tres")
 const TRAIL_BENCH_SCENE: PackedScene = preload("res://features/colony/trail_bench/trail_bench.tscn")
@@ -25,6 +24,7 @@ var stage: StringName = &"undiscovered"
 var _project_guidance := ""
 var _bench_preview: Node3D
 var _panel: PanelContainer
+var _hint: HudInputHint
 var _layout_viewport: Viewport
 var _title: Label
 var _message: Label
@@ -51,10 +51,10 @@ func configure(
 
 func _ready() -> void:
 	layer = 22
-	_panel = PanelContainer.new()
+	_hint = HudInputHint.new()
+	add_child(_hint)
+	_panel = PaperStatusCard.new()
 	_panel.name = "LookoutTravellerPrompt"
-	_panel.mouse_filter = Control.MOUSE_FILTER_STOP
-	_panel.add_theme_stylebox_override("panel", _panel_style())
 	add_child(_panel)
 	_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 	_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
@@ -74,7 +74,6 @@ func _ready() -> void:
 	_title = Label.new()
 	_title.name = "LookoutTravellerTitle"
 	_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_title.add_theme_font_override("font", JOURNAL_FONT)
 	_title.add_theme_font_size_override("font_size", 19)
 	_title.add_theme_color_override("font_color", Color("#4f1939"))
 	labels.add_child(_title)
@@ -82,7 +81,6 @@ func _ready() -> void:
 	_message.name = "LookoutTravellerStatus"
 	_message.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_message.add_theme_font_override("font", JOURNAL_FONT)
 	_message.add_theme_font_size_override("font_size", 15)
 	_message.add_theme_color_override("font_color", Color("#523b48"))
 	labels.add_child(_message)
@@ -181,12 +179,11 @@ func _refresh() -> void:
 	_layout()
 	_button.visible = stage == &"undiscovered"
 	_build_button.visible = stage == &"discovered"
-	var touch_controls := runner.touch_hud != null and runner.touch_hud.touch_visible
-	_button.text = "Check in" if touch_controls else "Check in · E"
-	_button.tooltip_text = "Ask the tired traveller if they need help (E or the pickup button)."
+	_button.text = _hint.mapped_caption("Check in", PICK_UP_ACTION)
+	_button.tooltip_text = "Ask the tired traveller if they need help."
 	var readiness := _build_readiness() if stage == &"discovered" else {"ok": false, "message": ""}
 	_build_button.disabled = not bool(readiness.get("ok", false))
-	_build_button.text = "Build bench" if touch_controls else "Build bench · E"
+	_build_button.text = _hint.mapped_caption("Build bench", PICK_UP_ACTION)
 	_build_button.tooltip_text = "Build the Trail Bench here using its approved recipe."
 	if _toast_time > 0.0:
 		_message.text = _toast
@@ -292,16 +289,7 @@ func _make_action_button(node_name: String) -> Button:
 	var result := Button.new()
 	result.name = node_name
 	result.focus_mode = Control.FOCUS_ALL
-	result.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	result.add_theme_font_override("font", JOURNAL_FONT)
-	result.add_theme_font_size_override("font_size", 14)
-	for color in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_disabled_color"]:
-		result.add_theme_color_override(color, Color("#4f1939"))
-	result.add_theme_stylebox_override("normal", _button_style(Color("#d8e8bb")))
-	result.add_theme_stylebox_override("hover", _button_style(Color("#c6df9f")))
-	result.add_theme_stylebox_override("pressed", _button_style(Color("#bfdc96")))
-	result.add_theme_stylebox_override("disabled", _button_style(Color("#e6dccd")))
-	result.add_theme_stylebox_override("focus", _button_style(Color("#fff8ee"), Color("#4f1939"), 3))
+	PaperStatusCard.style_action(result, 14)
 	return result
 
 
@@ -407,29 +395,3 @@ func set_menu_open(open: bool) -> void:
 
 func cancel_active_touches() -> void:
 	_touch_index = -1
-
-
-func _panel_style() -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = Color("#fff1e1")
-	style.border_color = Color("#ae775f")
-	style.set_border_width_all(2)
-	style.set_corner_radius_all(13)
-	style.content_margin_left = 13.0
-	style.content_margin_right = 11.0
-	style.content_margin_top = 8.0
-	style.content_margin_bottom = 8.0
-	return style
-
-
-func _button_style(color: Color, border: Color = Color("#ae775f"), border_width: int = 1) -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = color
-	style.border_color = border
-	style.set_border_width_all(border_width)
-	style.set_corner_radius_all(10)
-	style.content_margin_left = 9.0
-	style.content_margin_right = 9.0
-	style.content_margin_top = 6.0
-	style.content_margin_bottom = 6.0
-	return style

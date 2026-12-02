@@ -11,7 +11,6 @@ const WITHDRAW_RANGE_M := 3.1
 const ACTIVE_PHASES := [&"pending", &"outbound", &"working", &"delivering"]
 const CANCELLABLE_PHASES := [&"pending", &"outbound", &"working"]
 const PICK_UP_ACTION: StringName = &"pick_up"
-const JOURNAL_FONT := preload("res://ui/menu/berry_journal_font.tres")
 const SAFE_AREA_SCRIPT := preload("res://ui/layout/safe_area.gd")
 const BRANCH_WOOD: StringName = &"material.branch_wood"
 const SUPPLY_BIN_DEFINITION: ColonyPlaceableDefinition = preload("res://features/colony/placeables/supply_bin.tres")
@@ -27,6 +26,7 @@ var cancel_request: Callable
 var _panel: PanelContainer
 var _label: Label
 var _button: Button
+var _hint: HudInputHint
 var _layout_viewport: Viewport
 var _job: Dictionary = {}
 var _bin_id := &""
@@ -61,19 +61,11 @@ func configure(
 func _ready() -> void:
 	layer = 22
 	_request_prefix = Crypto.new().generate_random_bytes(8).hex_encode()
-	_panel = PanelContainer.new()
+	_hint = HudInputHint.new()
+	add_child(_hint)
+	_panel = PaperStatusCard.new()
 	_panel.name = "FernPrompt"
 	_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var panel_style := StyleBoxFlat.new()
-	panel_style.bg_color = Color("#fff1e1")
-	panel_style.border_color = Color("#ae775f")
-	panel_style.set_border_width_all(1)
-	panel_style.set_corner_radius_all(12)
-	panel_style.content_margin_left = 12.0
-	panel_style.content_margin_right = 9.0
-	panel_style.content_margin_top = 6.0
-	panel_style.content_margin_bottom = 6.0
-	_panel.add_theme_stylebox_override("panel", panel_style)
 	add_child(_panel)
 	_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 	_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
@@ -88,7 +80,6 @@ func _ready() -> void:
 	_label = Label.new()
 	_label.name = "FernStatus"
 	_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_label.add_theme_font_override("font", JOURNAL_FONT)
 	_label.add_theme_font_size_override("font_size", 15)
 	_label.add_theme_color_override("font_color", Color("#4f1939"))
 	_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -104,26 +95,7 @@ func _ready() -> void:
 	_button.name = "FernOrderButton"
 	_button.custom_minimum_size = Vector2(160, 48)
 	_button.focus_mode = Control.FOCUS_ALL
-	_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	_button.add_theme_font_override("font", JOURNAL_FONT)
-	_button.add_theme_font_size_override("font_size", 14)
-	for color in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_disabled_color"]:
-		_button.add_theme_color_override(color, Color("#4f1939"))
-	var normal := StyleBoxFlat.new()
-	normal.bg_color = Color("#d8e8bb")
-	normal.set_corner_radius_all(9)
-	var hover := normal.duplicate() as StyleBoxFlat
-	hover.bg_color = Color("#c6df9f")
-	var focus := normal.duplicate() as StyleBoxFlat
-	focus.border_color = Color("#7b3158")
-	focus.set_border_width_all(3)
-	_button.add_theme_stylebox_override("normal", normal)
-	_button.add_theme_stylebox_override("hover", hover)
-	_button.add_theme_stylebox_override("pressed", hover)
-	_button.add_theme_stylebox_override("focus", focus)
-	var disabled_style := normal.duplicate() as StyleBoxFlat
-	disabled_style.bg_color = Color("#e6dccd")
-	_button.add_theme_stylebox_override("disabled", disabled_style)
+	PaperStatusCard.style_action(_button, 14)
 	_button.pressed.connect(_send_request)
 	action_row.add_child(_button)
 	_layout_viewport = get_viewport()
@@ -191,13 +163,13 @@ func _refresh() -> void:
 	if near_bin and bin_count > 0 and traveller_stage == &"discovered":
 		_button_mode = &"withdraw"
 		_button.visible = true
-		_button.text = "Withdraw 1 wood" if touch_controls else "Withdraw 1 wood · E"
+		_button.text = _hint.mapped_caption("Withdraw 1 wood", PICK_UP_ACTION)
 		_button.tooltip_text = "Take one Branch Wood from Fern’s Supply Bin."
 		status = "Supply Bin · %d Branch Wood" % bin_count
 	elif can_cancel:
 		_button_mode = &"cancel"
 		_button.visible = true
-		_button.text = "Cancel order" if touch_controls else "Cancel · H"
+		_button.text = _hint.caption("Cancel order", "H", "Left shoulder")
 		_button.tooltip_text = "Cancel Fern’s active gathering order."
 		status = _phase_caption(phase)
 	elif has_active_job or returning:
@@ -208,8 +180,7 @@ func _refresh() -> void:
 			_button_mode = &"gather"
 			_button.visible = true
 			var recovery := bool(readiness.get("recovery_delivery", false))
-			_button.text = "Recover wood" if recovery and touch_controls \
-				else ("Gather wood" if touch_controls else "Gather · H")
+			_button.text = _hint.caption("Recover wood" if recovery else "Gather wood", "H", "Left shoulder")
 			_button.tooltip_text = "Ask Fern to gather and deliver Branch Wood."
 			status = "Fern · One-time recovery delivery" if recovery else "Fern · Ready to gather"
 		else:
@@ -225,7 +196,7 @@ func _refresh() -> void:
 			status = "The traveller is resting · the bench project is complete"
 	else:
 		if _bin_id.is_empty():
-			status = _supply_bin_guidance(touch_controls)
+			status = _supply_bin_guidance()
 		else:
 			status = "Fern · Approach to give an order"
 
@@ -235,16 +206,17 @@ func _refresh() -> void:
 		_label.text = status
 
 
-func _supply_bin_guidance(touch_controls: bool) -> String:
+func _supply_bin_guidance() -> String:
 	var required := int(SUPPLY_BIN_DEFINITION.material_costs.get(BRANCH_WOOD, 0))
 	var have := runner.inventory.get_quantity(BRANCH_WOOD) if runner.inventory != null else 0
 	var missing := maxi(required - have, 0)
 	var collect_step := ""
 	if missing > 0:
 		collect_step = "Gather %d Branch Wood at the clearing sign, then " % missing
-	if touch_controls:
-		return "%sOpen Gear and assign Branch Wood to a shortcut. Tap its hotbar slot, aim near Fern, then tap Build to place a Supply Bin." % collect_step
-	return "%sOpen Gear and assign Branch Wood to shortcut 1–3. Select it with 1–3, aim near Fern, then press F to place a Supply Bin." % collect_step
+	return collect_step + _hint.for_device(
+		"Open Gear and assign Branch Wood to a shortcut. Select it with 1–3, aim near Fern, then press F to place a Supply Bin.",
+		"Open Gear and assign Branch Wood to a shortcut. Use the D-pad to select it, aim near Fern, then press North to place a Supply Bin.",
+		"Open Gear and assign Branch Wood to a shortcut. Tap its slot, aim near Fern, then tap Build to place a Supply Bin.")
 
 
 func _closest_bin() -> StringName:

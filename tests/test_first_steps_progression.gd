@@ -64,9 +64,11 @@ func _run() -> void:
 	_expect(notification != null and notification.is_visible_in_tree(), "the earned XP card appears in gameplay")
 	var xp_card := notification.find_child("ColonyXPAwardCard", true, false) as Control if notification != null else null
 	_expect(xp_card != null and xp_card.size.y < 130.0, "the initial gather card stays in its compact HUD bounds")
+	var retry_prompt: Control
+	var retry_panel: Control
 	if _touch:
-		var retry_prompt := runner.touch_hud.find_child("SectionRetryPrompt", true, false) as Control
-		var retry_panel := retry_prompt.find_child("CheckpointPanel", true, false) as Control if retry_prompt != null else null
+		retry_prompt = runner.touch_hud.find_child("SectionRetryPrompt", true, false) as Control
+		retry_panel = retry_prompt.find_child("CheckpointPanel", true, false) as Control if retry_prompt != null else null
 		if retry_prompt != null:
 			retry_prompt.call("show_checkpoint", "Dry Crossing")
 			await process_frame
@@ -76,6 +78,17 @@ func _run() -> void:
 		_expect(xp_card != null and retry_panel != null and xp_rect.position.y >= retry_rect.end.y,
 			"the touch checkpoint card stays above the transient XP award without overlap")
 	await _capture("gather-xp.png")
+	if retry_panel != null:
+		var normal_height := retry_panel.size.y
+		retry_prompt.call("show_checkpoint", "Creek Lookout · Western bank approach, above the bridge where the trail turns back towards the clearing")
+		await _ticks_while_paused(4)
+		_expect(retry_panel.size.y > normal_height and xp_card != null
+			and xp_card.get_global_rect().position.y >= retry_panel.get_global_rect().end.y + 11.0,
+			"a wrapping checkpoint name grows the card and keeps a gap above XP")
+		await _capture("long-checkpoint-xp.png")
+		retry_prompt.call("show_checkpoint", "Dry Crossing")
+		await _ticks_while_paused(4)
+		_expect(is_equal_approx(retry_panel.size.y, normal_height), "a short name restores the compact Retry height")
 
 	await _position(runner, Vector3(33.65, 4.68, 17.3), PI)
 	runner.chibi_input.trigger_touch_pickup()

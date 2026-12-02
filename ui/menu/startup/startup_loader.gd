@@ -21,7 +21,6 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_retry_button.pressed.connect(_retry_title_load)
 	_retry_button.hide()
-	_configure_progress_style()
 	_begin_title_load()
 
 
@@ -98,14 +97,3 @@ func _show_failure(message: String) -> void:
 	_progress_bar.hide()
 	_retry_button.show()
 	_retry_button.grab_focus.call_deferred()
-
-
-func _configure_progress_style() -> void:
-	var track := StyleBoxFlat.new()
-	track.bg_color = Color("#493748")
-	track.set_corner_radius_all(7)
-	_progress_bar.add_theme_stylebox_override("background", track)
-	var fill := StyleBoxFlat.new()
-	fill.bg_color = Color("#e5b972")
-	fill.set_corner_radius_all(7)
-	_progress_bar.add_theme_stylebox_override("fill", fill)

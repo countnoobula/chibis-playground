@@ -27,6 +27,22 @@ func _run() -> void:
 	root.push_input(key)
 	await process_frame
 	check(picker._popup.is_visible_in_tree(), "F opens the picker in the rooftop")
+	check("Esc" in picker._input_hint_label.text, "Keyboard input shows the keyboard guide")
+	var touch := InputEventScreenTouch.new()
+	touch.position = picker._popup.get_global_rect().get_center()
+	touch.pressed = true
+	root.push_input(touch)
+	check("Tap a cloud" in picker._input_hint_label.text and not " · F" in picker._trigger.text,
+		"Touch removes keyboard-only shortcuts")
+	touch.pressed = false
+	root.push_input(touch)
+	var joy := InputEventJoypadButton.new()
+	joy.button_index = JOY_BUTTON_DPAD_RIGHT
+	joy.pressed = true
+	root.push_input(joy)
+	check("D-pad" in picker._input_hint_label.text, "Controller input replaces the touch guide")
+	joy.pressed = false
+	root.push_input(joy)
 	check(picker._grid.get_child_count() == 20, "All twenty menu choices appear")
 	if picker._grid.get_child_count() == 20:
 		var button: Button = picker._grid.get_child(19)
@@ -34,7 +50,10 @@ func _run() -> void:
 		check(director._face_index == 19 and director._cloud_index == 19, "Crying menu choice applies both outputs")
 		picker._auto_button.pressed.emit()
 		check(director._face_index == director._automatic_face and director._cloud_index == -1, "Auto releases the manual hold")
-	picker._close_picker()
+	joy.button_index = JOY_BUTTON_B
+	joy.pressed = true
+	root.push_input(joy)
+	check(not picker._popup.visible, "The East button closes the expression picker")
 	for i in director.IDS.size():
 		var handle: int = director.request_expression(director.IDS[i])
 		check(handle > 0 and director._face_index == i and director._cloud_index == i, "Linked " + str(director.IDS[i]))

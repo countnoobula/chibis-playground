@@ -1,4 +1,4 @@
-[gd_resource type="Theme" load_steps=9 format=3]
+[gd_resource type="Theme" load_steps=15 format=3]
 
 [ext_resource type="FontVariation" path="res://ui/menu/berry_journal_font.tres" id="1_lora"]
 
@@ -79,6 +79,66 @@ corner_radius_bottom_left = 6
 [sub_resource type="StyleBoxFlat" id="PaperRule"]
 bg_color = Color(0.72, 0.38, 0.50, 0.56)
 
+[sub_resource type="StyleBoxFlat" id="StatusPaper"]
+content_margin_left = 10.0
+content_margin_top = 8.0
+content_margin_right = 10.0
+content_margin_bottom = 8.0
+bg_color = Color(1, 0.922, 0.816, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.741, 0.42, 0.537, 1)
+corner_radius_top_left = 16
+corner_radius_top_right = 16
+corner_radius_bottom_right = 16
+corner_radius_bottom_left = 16
+
+[sub_resource type="StyleBoxFlat" id="AwardPaper"]
+content_margin_left = 10.0
+content_margin_top = 8.0
+content_margin_right = 10.0
+content_margin_bottom = 8.0
+bg_color = Color(1, 0.941, 0.812, 1)
+border_width_left = 3
+border_width_top = 3
+border_width_right = 3
+border_width_bottom = 3
+border_color = Color(0.898, 0.702, 0.369, 1)
+corner_radius_top_left = 16
+corner_radius_top_right = 16
+corner_radius_bottom_right = 16
+corner_radius_bottom_left = 16
+
+[sub_resource type="StyleBoxFlat" id="PaperProgressTrack"]
+bg_color = Color(0.91, 0.788, 0.714, 1)
+corner_radius_top_left = 5
+corner_radius_top_right = 5
+corner_radius_bottom_right = 5
+corner_radius_bottom_left = 5
+
+[sub_resource type="StyleBoxFlat" id="PaperProgressFill"]
+bg_color = Color(0.741, 0.42, 0.537, 1)
+corner_radius_top_left = 5
+corner_radius_top_right = 5
+corner_radius_bottom_right = 5
+corner_radius_bottom_left = 5
+
+[sub_resource type="StyleBoxFlat" id="LoadingProgressTrack"]
+bg_color = Color(0.286, 0.216, 0.282, 1)
+corner_radius_top_left = 7
+corner_radius_top_right = 7
+corner_radius_bottom_right = 7
+corner_radius_bottom_left = 7
+
+[sub_resource type="StyleBoxFlat" id="LoadingProgressFill"]
+bg_color = Color(0.898, 0.725, 0.447, 1)
+corner_radius_top_left = 7
+corner_radius_top_right = 7
+corner_radius_bottom_right = 7
+corner_radius_bottom_left = 7
+
 [resource]
 resource_name = "Berry Journal"
 default_font = ExtResource("1_lora")
@@ -98,6 +158,18 @@ PaperInput/colors/font_placeholder_color = Color(0.52, 0.35, 0.44, 1)
 PaperInput/colors/caret_color = Color(0.31, 0.098, 0.224, 1)
 HSeparator/styles/separator = SubResource("PaperRule")
 HSeparator/constants/separation = 1
+PaperStatus/base_type = &"PanelContainer"
+PaperStatus/styles/panel = SubResource("StatusPaper")
+PaperStatus/colors/status = Color(0.459, 0.263, 0.373, 1)
+PaperStatus/colors/error = Color(0.588, 0.231, 0.314, 1)
+PaperStatusAward/base_type = &"PaperStatus"
+PaperStatusAward/styles/panel = SubResource("AwardPaper")
+PaperProgress/base_type = &"ProgressBar"
+PaperProgress/styles/background = SubResource("PaperProgressTrack")
+PaperProgress/styles/fill = SubResource("PaperProgressFill")
+LoadingProgress/base_type = &"PaperProgress"
+LoadingProgress/styles/background = SubResource("LoadingProgressTrack")
+LoadingProgress/styles/fill = SubResource("LoadingProgressFill")
 PageTitle/base_type = &"Label"
 PageTitle/font_sizes/font_size = 35
 SectionHeading/base_type = &"Label"

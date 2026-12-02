@@ -610,7 +610,7 @@ func _verify_inventory_flow(runner: ParkourController, touch_input: bool) -> boo
 	_click(_center(gear_tab), touch_input)
 	await process_frame
 	var inventory_grid := hud.find_child("InventoryGrid", true, false) as Control
-	var assignment_slot := hud.find_child("GearHotbarSlot2", true, false) as BaseButton
+	var assignment_slot := hud.find_child("GearHotbarSlot2", true, false) as InventorySlotButton
 	var snorkel := hud.find_child("EquipmentSlot1", true, false) as BaseButton
 	var equipment_title := hud.find_child("GearDetailsTitle", true, false) as Label
 	if not _check(inventory_grid != null and inventory_grid.get_child_count() == 24
@@ -689,7 +689,7 @@ func _verify_inventory_flow(runner: ParkourController, touch_input: bool) -> boo
 	var resume := hud.find_child("ResumeButton", true, false) as BaseButton
 	_click(_center(resume), touch_input)
 	await process_frame
-	var slot_two := hotbar_view.get_node("HotbarSlot2") as BaseButton
+	var slot_two := hotbar_view.get_node("HotbarSlot2") as InventorySlotButton
 	if touch_input:
 		var viewport_size := root.get_visible_rect().size
 		var move_origin := viewport_size * Vector2(0.13, 0.70)
@@ -719,6 +719,12 @@ func _verify_inventory_flow(runner: ParkourController, touch_input: bool) -> boo
 	await process_frame
 	if not _check(hotbar_view.visible and runner.hotbar.selected_item_id == strawberry.id,
 			"The gameplay hotbar selects the same item after resuming."):
+		return false
+	if not _check(slot_two.selected and assignment_slot.selected
+			and assignment_slot.get_node("ItemIcon").texture == slot_two.get_node("ItemIcon").texture
+			and assignment_slot.get_node("SlotNumber").text == slot_two.get_node("SlotNumber").text
+			and assignment_slot.get_node("Quantity").text == slot_two.get_node("Quantity").text,
+			"Gear and gameplay show the same icon, number, quantity, and selected marker."):
 		return false
 	await create_timer(1.20).timeout
 	await _capture_inventory("hotbar", touch_input)

@@ -6,7 +6,6 @@ extends Control
 const INK := Color("#4f1939")
 const PLUM := Color("#562644")
 const ROSE := Color("#bd6b89")
-const CREAM := Color("#ffebd0")
 const GOLD := Color("#e5b35e")
 const JOURNAL_FONT: Font = preload("res://ui/menu/berry_journal_font.tres")
 
@@ -19,11 +18,11 @@ var _activity_names: Array[String] = []
 var _leveled_up := false
 var _unlocked := false
 var _timer: Timer
-var _card: PanelContainer
+var _card: PaperStatusCard
 var _badge: Label
 var _heading: Label
 var _activity: Label
-var _progress: ProgressBar
+var _progress: PaperProgress
 var _level: Label
 var _detail: Label
 var _icon: Control
@@ -88,10 +87,9 @@ func show_award(award: Dictionary) -> void:
 
 
 func _build_card() -> void:
-	_card = PanelContainer.new()
+	_card = PaperStatusCard.new()
 	_card.name = "ColonyXPAwardCard"
 	_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_card.add_theme_stylebox_override("panel", _card_style())
 	add_child(_card)
 	var frame := HBoxContainer.new()
 	frame.name = "CardContents"
@@ -130,14 +128,12 @@ func _build_card() -> void:
 	_activity.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_activity.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	copy.add_child(_activity)
-	_progress = ProgressBar.new()
+	_progress = PaperProgress.new()
 	_progress.name = "XPProgress"
 	_progress.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_progress.show_percentage = false
 	_progress.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_progress.custom_minimum_size = Vector2(0.0, 8.0)
-	_progress.add_theme_stylebox_override("background", _bar_style(Color("#e8c9b6")))
-	_progress.add_theme_stylebox_override("fill", _bar_style(ROSE))
 	copy.add_child(_progress)
 	var footer := HBoxContainer.new()
 	footer.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -165,16 +161,14 @@ func _refresh_card() -> void:
 	_heading.text = skill_name
 	_badge.text = "+%d XP%s" % [_amount, "  ·  LEVEL UP" if _leveled_up else ""]
 	_activity.text = " · ".join(_activity_names)
-	_progress.max_value = maxf(float(threshold), 1.0)
-	_progress.value = float(threshold) if at_max_level else minf(float(xp), float(threshold))
-	_level.text = "Lv. %d" % level
+	var progress_text := "%d XP" % xp if at_max_level else "%d/%d XP" % [xp, threshold]
+	_progress.report(xp, threshold, progress_text)
+	_level.text = "Lv. %d · %s" % [level, progress_text]
 	var snapshot_unlocked := bool(_snapshot.get("unlocked", false))
 	_detail.text = "%s unlocked" % unlock_name if snapshot_unlocked else "%s · next unlock" % unlock_name
 	_detail.add_theme_color_override("font_color", Color("#618354") if snapshot_unlocked else INK)
-	if _leveled_up or _unlocked:
-		_card.add_theme_stylebox_override("panel", _level_up_style())
-	else:
-		_card.add_theme_stylebox_override("panel", _card_style())
+	_detail.tooltip_text = _detail.text
+	_card.set_emphasis(_leveled_up or _unlocked)
 
 
 func _layout() -> void:
@@ -236,39 +230,10 @@ func _draw_icon() -> void:
 	]), ROSE)
 
 
-func _card_style() -> StyleBoxFlat:
-	return _make_panel_style(ROSE, CREAM)
-
-
-func _level_up_style() -> StyleBoxFlat:
-	var style := _make_panel_style(GOLD, Color("#fff0cf"))
-	style.set_border_width_all(4)
-	return style
-
-
-func _make_panel_style(border: Color, fill: Color) -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = fill
-	style.border_color = border
-	style.set_border_width_all(3)
-	style.set_corner_radius_all(16)
-	style.set_content_margin_all(8.0)
-	style.shadow_color = Color("#29132677")
-	style.shadow_size = 5
-	return style
-
-
 func _gold_chip() -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color("#f0d394")
 	style.set_corner_radius_all(12)
 	style.content_margin_left = 5
 	style.content_margin_right = 5
-	return style
-
-
-func _bar_style(color: Color) -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = color
-	style.set_corner_radius_all(5)
 	return style

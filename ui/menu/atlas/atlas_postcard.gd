@@ -300,7 +300,7 @@ func _add_launch_error_label() -> void:
 	_launch_error_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_launch_error_label.add_theme_font_override("font", CARD_FONT)
 	_launch_error_label.add_theme_font_size_override("font_size", 14)
-	_launch_error_label.add_theme_color_override("font_color", Color("#8D2C52"))
+	_launch_error_label.add_theme_color_override("font_color", PaperStatusCard.status_color(true))
 	_launch_error_label.hide()
 	add_child(_launch_error_label)
 

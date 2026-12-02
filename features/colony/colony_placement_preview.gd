@@ -9,7 +9,7 @@ enum TouchAction { NONE, PLANT, CANCEL }
 const AIM_DISTANCE_M := 3.25
 const GRID_STEP_M := 0.25
 const PREVIEW_INTERVAL_S := 0.12
-const INK := Color("4f1939")
+const SAFE_AREA := preload("res://ui/layout/safe_area.gd")
 const GOOD_TINT := Color(0.40, 0.95, 0.62, 0.55)
 const BAD_TINT := Color(1.0, 0.36, 0.37, 0.58)
 
@@ -20,6 +20,8 @@ var actor_id: StringName
 var _canvas: CanvasLayer
 var _hud_root: Control
 var _status: Label
+var _status_card: PaperStatusCard
+var _hint: HudInputHint
 var _plant_button: Button
 var _cancel_button: Button
 var _ghost_root: Node3D
@@ -111,60 +113,44 @@ func _build_hud() -> void:
 	_hud_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hud_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_canvas.add_child(_hud_root)
+	_hint = HudInputHint.new()
+	_hud_root.add_child(_hint)
+	_status_card = PaperStatusCard.new()
+	_hud_root.add_child(_status_card)
 	_status = Label.new()
 	_status.name = "PlacementStatus"
 	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_status.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_status.add_theme_color_override("font_color", INK)
-	_status.add_theme_color_override("font_outline_color", Color("fff2df"))
-	_status.add_theme_constant_override("outline_size", 4)
 	_status.add_theme_font_size_override("font_size", 18)
 	_status.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_hud_root.add_child(_status)
-	_plant_button = _make_action_button("PlantButton", "Plant", Color("#92d0a4"))
-	_cancel_button = _make_action_button("CancelButton", "Cancel", Color("#eab4aa"))
-	_plant_button.tooltip_text = "Plant with F or gamepad Y"
-	_cancel_button.tooltip_text = "Cancel with Q or gamepad right shoulder"
+	_status_card.add_child(_status)
+	_plant_button = _make_action_button("PlantButton", "Plant")
+	_cancel_button = _make_action_button("CancelButton", "Cancel")
 	_plant_button.pressed.connect(_on_plant_pressed)
 	_cancel_button.pressed.connect(_on_cancel_pressed)
 	_hud_root.add_child(_plant_button)
 	_hud_root.add_child(_cancel_button)
 	get_viewport().size_changed.connect(_layout_hud)
+	SAFE_AREA.watch(self, _layout_hud)
 	_layout_hud()
 	_sync_hud_visibility()
 
 
-func _make_action_button(control_name: String, caption: String, fill: Color) -> Button:
+func _make_action_button(control_name: String, caption: String) -> Button:
 	var button := Button.new()
 	button.name = control_name
 	button.text = caption
 	button.focus_mode = Control.FOCUS_ALL
 	button.mouse_filter = Control.MOUSE_FILTER_STOP
-	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	button.add_theme_color_override("font_color", INK)
-	button.add_theme_color_override("font_hover_color", INK)
-	button.add_theme_font_size_override("font_size", 17)
-	button.add_theme_stylebox_override("normal", _button_style(fill, Color("#9e745d"), 1))
-	button.add_theme_stylebox_override("hover", _button_style(fill.lightened(0.10), Color("#5f2750"), 2))
-	button.add_theme_stylebox_override("pressed", _button_style(fill.darkened(0.08), Color("#5f2750"), 2))
-	button.add_theme_stylebox_override("focus", _button_style(fill, Color("#5f2750"), 3))
+	PaperStatusCard.style_action(button, 17)
 	return button
-
-
-func _button_style(fill: Color, edge: Color, width: int) -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = fill
-	style.border_color = edge
-	style.set_border_width_all(width)
-	style.set_corner_radius_all(11)
-	return style
 
 
 func _layout_hud() -> void:
 	if _hud_root == null:
 		return
-	var bounds := _safe_bounds()
+	var bounds := SAFE_AREA.view_bounds(get_viewport())
 	var scale := clampf(minf(bounds.size.x / 760.0, bounds.size.y / 540.0), 0.78, 1.0)
 	var button_size := Vector2(116.0 * scale, maxf(48.0 * scale, 48.0))
 	var gap := 10.0 * scale
@@ -175,27 +161,9 @@ func _layout_hud() -> void:
 	_plant_button.size = button_size
 	_cancel_button.position = Vector2(center_x + gap * 0.5, top)
 	_cancel_button.size = button_size
-	_status.position = Vector2(center_x - minf(280.0, bounds.size.x * 0.42), top - 48.0 * scale)
-	_status.size = Vector2(minf(560.0, bounds.size.x * 0.84), 43.0 * scale)
+	_status_card.position = Vector2(center_x - minf(280.0, bounds.size.x * 0.42), top - 62.0 * scale)
+	_status_card.size = Vector2(minf(560.0, bounds.size.x * 0.84), 56.0 * scale)
 	_status.add_theme_font_size_override("font_size", 18 if scale > 0.86 else 15)
-
-
-func _safe_bounds() -> Rect2:
-	var viewport := get_viewport()
-	var bounds := viewport.get_visible_rect()
-	if not OS.has_feature("mobile"):
-		return bounds
-	var safe_screen := Rect2(DisplayServer.get_display_safe_area())
-	if not safe_screen.has_area():
-		return bounds
-	var screen_to_viewport := viewport.get_screen_transform().affine_inverse()
-	var window_origin := Vector2(DisplayServer.window_get_position())
-	var safe_view := Rect2(
-		screen_to_viewport * (safe_screen.position - window_origin),
-		screen_to_viewport.basis_xform(safe_screen.size)
-	)
-	var clipped := bounds.intersection(safe_view)
-	return clipped if clipped.has_area() else bounds
 
 
 func _physics_process(delta: float) -> void:
@@ -308,8 +276,10 @@ func _update_preview() -> void:
 	if _status_lock_timer > 0.0:
 		_status.text = _status_lock_text
 	elif valid:
-		_status.text = "%s · %s · F / Y %s · Q / RB Cancel" % [
-			_placeable_name(), _cost_caption(), _confirm_caption()]
+		var bindings := _hint.for_device(
+			" · %s F · Cancel Q" % _confirm_caption(),
+			" · %s North · Cancel Right shoulder" % _confirm_caption(), "")
+		_status.text = "%s · %s%s" % [_placeable_name(), _cost_caption(), bindings]
 	else:
 		var reason := StringName(str(_last_preview.get("reason", "placement_rejected")))
 		var supplied_text := String(_last_preview.get("reason_text", ""))

@@ -68,10 +68,8 @@ var _gear_buttons: Array[Button] = []
 var _inventory_grid: Control
 var _inventory_title_label: Label
 var _inventory_hint: Label
-var _hotbar_slot_buttons: Array[Button] = []
-var _inventory_item_icons: Array[TextureRect] = []
-var _inventory_item_counts: Array[Label] = []
-var _inventory_item_buttons: Array[Button] = []
+var _hotbar_slot_buttons: Array[InventorySlotButton] = []
+var _inventory_item_buttons: Array[InventorySlotButton] = []
 var _selected_inventory_id: StringName = &""
 var _restore_focus_item_id: StringName = &""
 var _inventory: PlayerInventory
@@ -190,12 +188,15 @@ func bind_player_inventory(inventory: PlayerInventory, hotbar: PlayerHotbar) -> 
 		_inventory.changed.disconnect(_on_inventory_changed)
 	if _hotbar != null and _hotbar.changed.is_connected(_on_hotbar_changed):
 		_hotbar.changed.disconnect(_on_hotbar_changed)
+	if _hotbar != null and _hotbar.selection_changed.is_connected(_on_hotbar_selected):
+		_hotbar.selection_changed.disconnect(_on_hotbar_selected)
 	_inventory = inventory
 	_hotbar = hotbar
 	if _inventory != null:
 		_inventory.changed.connect(_on_inventory_changed)
 	if _hotbar != null:
 		_hotbar.changed.connect(_on_hotbar_changed)
+		_hotbar.selection_changed.connect(_on_hotbar_selected)
 	_refresh_inventory()
 
 
@@ -268,41 +269,22 @@ func _build_gear_page() -> void:
 	_inventory_grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_gear_overlay.add_child(_inventory_grid)
 	for slot_index in 24:
-		var item_button := _new_button("InventorySlot%02d" % (slot_index + 1), _inventory_grid, "Inventory slot %d" % (slot_index + 1))
-		BUTTON_STYLE.apply(item_button, BUTTON_STYLE.Role.SLOT)
-		item_button.add_theme_font_size_override("font_size", 11)
+		var item_button := InventorySlotButton.new()
+		item_button.name = "InventorySlot%02d" % (slot_index + 1)
 		item_button.pressed.connect(_select_inventory_slot.bind(slot_index))
 		item_button.focus_entered.connect(_remember_inventory_focus.bind(slot_index), CONNECT_DEFERRED)
+		_inventory_grid.add_child(item_button)
 		_inventory_item_buttons.append(item_button)
-
-		var icon := TextureRect.new()
-		icon.name = "ItemIcon"
-		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		item_button.add_child(icon)
-		icon.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		icon.offset_left = 5.0
-		icon.offset_right = -10.0
-		icon.offset_top = 4.0
-		icon.offset_bottom = -18.0
-		_inventory_item_icons.append(icon)
-
-		var count := _new_label(item_button, "StackCount", 11)
-		count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		count.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-		count.offset_left = -29.0
-		count.offset_right = -4.0
-		count.offset_top = -18.0
-		count.offset_bottom = -2.0
-		_inventory_item_counts.append(count)
 
 	_inventory_hint = _new_label(_gear_overlay, "InventoryHint", 17)
 	_inventory_hint.text = "Choose an item, then a shortcut."
 	_inventory_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	for slot in 3:
-		var slot_button := _new_button("GearHotbarSlot%d" % (slot + 1), _gear_overlay, "Hotbar slot %d" % (slot + 1))
+		var slot_button := InventorySlotButton.new()
+		slot_button.name = "GearHotbarSlot%d" % (slot + 1)
+		slot_button.slot_number = slot + 1
 		slot_button.pressed.connect(_assign_selected_to_slot.bind(slot))
+		_gear_overlay.add_child(slot_button)
 		_hotbar_slot_buttons.append(slot_button)
 
 
@@ -655,9 +637,6 @@ func _layout_controls() -> void:
 	_layout_label(_inventory_hint, Rect2(142, 317, 310, 28) if _mobile else Rect2(180, 477, 420, 29), 13 if _mobile else 16)
 	for slot in _hotbar_slot_buttons.size():
 		var button := _hotbar_slot_buttons[slot]
-		button.add_theme_font_size_override("font_size", 13 if _mobile else 17)
-		button.add_theme_constant_override("icon_max_width", 23 if _mobile else 30)
-		button.expand_icon = true
 		button.position = Vector2(142 + slot * 104, 349) if _mobile else Vector2(180 + slot * 140, 510)
 		button.size = Vector2(100, 43) if _mobile else Vector2(130, 49)
 
@@ -766,9 +745,7 @@ func _refresh_inventory() -> void:
 		stacks = _inventory.get_stacks()
 	for slot_index in _inventory_item_buttons.size():
 		var button := _inventory_item_buttons[slot_index]
-		_inventory_item_icons[slot_index].texture = null
-		_inventory_item_counts[slot_index].text = ""
-		button.text = ""
+		button.display_item("", null, 0)
 		button.tooltip_text = "Empty inventory slot %d" % (slot_index + 1)
 		button.set_meta("item_id", &"")
 		button.set_meta("stack_index", -1)
@@ -776,7 +753,7 @@ func _refresh_inventory() -> void:
 		button.focus_mode = Control.FOCUS_NONE
 		button.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_set_accessibility_name(button, "Empty inventory slot %d" % (slot_index + 1))
-		BUTTON_STYLE.apply(button, BUTTON_STYLE.Role.SLOT)
+		button.set_selected_marker(false)
 	if stacks.is_empty():
 		_inventory_hint.text = "No supplies yet. Pick up items as you explore."
 		_connect_gear_focus_routes()
@@ -794,15 +771,13 @@ func _refresh_inventory() -> void:
 		button.focus_mode = Control.FOCUS_ALL
 		button.mouse_filter = Control.MOUSE_FILTER_STOP
 		var icon := definition.icon if definition != null else null
-		_inventory_item_icons[index].texture = icon
-		_inventory_item_counts[index].text = "×%d" % quantity
-		button.text = title.left(6) if icon == null else ""
+		button.display_item(title, icon, quantity)
 		button.tooltip_text = "%s · %d in this stack" % [title, quantity]
 		_set_accessibility_name(button, "%s, stack %d, quantity %d" % [title, int(stack.get("stack_index", 0)) + 1, quantity])
 		button.set_meta("item_id", item_id)
 		button.set_meta("stack_index", int(stack.get("stack_index", 0)))
 		button.set_meta("quantity", quantity)
-		BUTTON_STYLE.apply(button, BUTTON_STYLE.Role.SLOT, item_id == _selected_inventory_id)
+		button.set_selected_marker(item_id == _selected_inventory_id)
 	for index in _inventory_item_buttons.size():
 		var button := _inventory_item_buttons[index]
 		button.focus_neighbor_left = _focus_neighbor_for_slot(index, Vector2i.LEFT)
@@ -824,6 +799,10 @@ func _on_inventory_changed() -> void:
 
 
 func _on_hotbar_changed() -> void:
+	_update_hotbar_slot_buttons()
+
+
+func _on_hotbar_selected(_slot: int, _item: StringName) -> void:
 	_update_hotbar_slot_buttons()
 
 
@@ -853,7 +832,7 @@ func _select_inventory_slot(slot_index: int) -> void:
 	var quantity := int(_inventory_item_buttons[slot_index].get_meta("quantity", 0))
 	_inventory_hint.text = "%s ×%d. Choose a shortcut." % [item_name, quantity]
 	for button in _inventory_item_buttons:
-		BUTTON_STYLE.apply(button, BUTTON_STYLE.Role.SLOT, button.get_meta("item_id", &"") == item_id)
+		button.set_selected_marker(button.get_meta("item_id", &"") == item_id)
 
 
 func _focus_neighbor_for_slot(slot_index: int, direction: Vector2i) -> NodePath:
@@ -891,7 +870,9 @@ func _connect_gear_focus_routes() -> void:
 		first.focus_neighbor_top = first.get_path_to(gear_tab)
 		_hotbar_slot_buttons[0].focus_neighbor_top = _hotbar_slot_buttons[0].get_path_to(last)
 
-	var actions := _hotbar_slot_buttons + _gear_buttons
+	var actions: Array[Button] = []
+	actions.append_array(_hotbar_slot_buttons)
+	actions.append_array(_gear_buttons)
 	actions.append(_resume_button)
 	for index in actions.size() - 1:
 		var button := actions[index]
@@ -919,27 +900,8 @@ func _assign_selected_to_slot(slot: int) -> void:
 func _update_hotbar_slot_buttons() -> void:
 	for slot in _hotbar_slot_buttons.size():
 		var button := _hotbar_slot_buttons[slot]
-		var item_id := StringName()
-		if _hotbar != null and slot < _hotbar.slots.size():
-			item_id = _hotbar.slots[slot]
-		var display_name := "Empty"
-		var quantity := 0
-		button.icon = null
-		if item_id != &"" and _inventory != null:
-			quantity = _inventory.get_quantity(item_id)
-			var definition: ItemDefinition = _inventory.get_definition(item_id)
-			display_name = definition.display_name if definition != null else String(item_id)
-			if definition != null:
-				button.icon = definition.icon
-		if item_id != &"" and button.icon != null:
-			button.text = "%d ×%d" % [slot + 1, quantity]
-		elif item_id != &"":
-			button.text = "%d %s ×%d" % [slot + 1, display_name.left(5), quantity]
-		else:
-			button.text = "%d Empty" % (slot + 1)
-		button.tooltip_text = "%s · %d in inventory. Select it and press this shortcut again to clear." % [display_name, quantity] if item_id != &"" else "Empty shortcut %d. Select an inventory item, then press to assign." % (slot + 1)
-		var selected := _hotbar != null and _hotbar.selected_slot == slot
-		BUTTON_STYLE.apply(button, BUTTON_STYLE.Role.ACTION, selected)
+		button.display_shortcut(_inventory, _hotbar, slot)
+		button.tooltip_text = "%s. Choose an inventory item, then press to assign or clear." % button.accessibility_name
 
 
 func _update_gear_details() -> void:

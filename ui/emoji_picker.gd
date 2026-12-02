@@ -53,7 +53,8 @@ var _grid_scroll: ScrollContainer
 var _grid: GridContainer
 var _action_row: HBoxContainer
 var _status_label: Label
-var _keyboard_hint: Label
+var _input_hint_label: Label
+var _hint: HudInputHint
 var _mode_buttons: Dictionary = {}
 var _timed_button: Button
 var _hold_button: Button
@@ -73,6 +74,9 @@ func _ready() -> void:
 	layer = 35
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_build_ui()
+	_hint = HudInputHint.new()
+	add_child(_hint)
+	_hint.mode_changed.connect(_refresh_input_hint)
 	var viewport := get_viewport()
 	if viewport != null and not viewport.size_changed.is_connected(_layout):
 		viewport.size_changed.connect(_layout)
@@ -111,15 +115,11 @@ func _notification(what: int) -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if not (event is InputEventKey) or not event.pressed or event.echo:
-		return
-	var key := event as InputEventKey
-	var is_shortcut := key.keycode == KEY_F or key.physical_keycode == KEY_F
+	var is_shortcut: bool = (event is InputEventKey and event.pressed and not event.echo
+		and (event.keycode == KEY_F or event.physical_keycode == KEY_F))
 	if _is_open:
-		if is_shortcut:
-			_close_picker()
-			get_viewport().set_input_as_handled()
-		elif event.is_action_pressed(&"ui_cancel"):
+		var controller_back: bool = event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_B
+		if is_shortcut or controller_back or (event.is_action_pressed(&"ui_cancel") and not event.is_echo()):
 			_close_picker()
 			get_viewport().set_input_as_handled()
 		return
@@ -243,19 +243,18 @@ func _build_ui() -> void:
 
 	_status_label = Label.new()
 	_status_label.name = "ExpressionHint"
-	_status_label.text = "Choose a cloud, or press F."
+	_status_label.text = "Choose a cloud."
 	_status_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_status_label.custom_minimum_size = Vector2(0.0, 18.0)
 	_status_label.add_theme_color_override("font_color", INK)
 	_status_label.add_theme_font_size_override("font_size", 12)
 	content.add_child(_status_label)
 
-	_keyboard_hint = Label.new()
-	_keyboard_hint.text = "F open  ·  Esc close  ·  arrows + Enter"
-	_keyboard_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_keyboard_hint.add_theme_color_override("font_color", Color(INK.r, INK.g, INK.b, 0.72))
-	_keyboard_hint.add_theme_font_size_override("font_size", 9)
-	content.add_child(_keyboard_hint)
+	_input_hint_label = Label.new()
+	_input_hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_input_hint_label.add_theme_color_override("font_color", Color(INK.r, INK.g, INK.b, 0.72))
+	_input_hint_label.add_theme_font_size_override("font_size", 11)
+	content.add_child(_input_hint_label)
 
 	_trigger = Button.new()
 	_trigger.name = "ExpressionsButton"
@@ -406,7 +405,7 @@ func _open_picker() -> void:
 	_sync_output_buttons()
 	_sync_duration_buttons()
 	_layout()
-	_status_label.text = "Choose a cloud, or press F."
+	_status_label.text = "Choose a cloud."
 	if _active_index >= 0 and _director.call("has_request", _active_handle):
 		(_grid.get_child(_active_index) as Button).grab_focus()
 	elif _first_expression_button != null:
@@ -557,12 +556,11 @@ func _layout() -> void:
 	if not bounds.has_area():
 		return
 	var mobile_layout := OS.has_feature("mobile") or OS.get_cmdline_user_args().has("--mobile-menu")
-	var trigger_size := Vector2(136.0, 50.0) if mobile_layout else Vector2(76.0, 50.0)
+	var trigger_size := Vector2(136.0, 50.0)
 	var trigger_top := 104.0 if mobile_layout else 94.0
 	_trigger.size = trigger_size
 	_trigger.position = Vector2(bounds.end.x - trigger_size.x - 16.0, bounds.position.y + trigger_top)
-	_trigger.text = "Expressions" if mobile_layout else "F"
-	_trigger.tooltip_text = "Open Expressions" if mobile_layout else "Open the expression picker (F)"
+	_refresh_input_hint()
 	_trigger.add_theme_font_size_override("font_size", 12 if mobile_layout else 10)
 	_trigger.icon = _preview_textures[0] if not _preview_textures.is_empty() else null
 
@@ -593,8 +591,17 @@ func _layout() -> void:
 	_action_row.size = Vector2(popup_width - 24.0, 38.0)
 	_status_label.position = Vector2(12.0, popup_height - 47.0)
 	_status_label.size = Vector2(popup_width - 24.0, 19.0)
-	_keyboard_hint.position = Vector2(12.0, popup_height - 25.0)
-	_keyboard_hint.size = Vector2(popup_width - 24.0, 16.0)
+	_input_hint_label.position = Vector2(12.0, popup_height - 25.0)
+	_input_hint_label.size = Vector2(popup_width - 24.0, 16.0)
+
+
+func _refresh_input_hint() -> void:
+	_trigger.text = _hint.caption("Expressions", "F", "")
+	_trigger.tooltip_text = _hint.caption("Open Expressions", "F", "")
+	_input_hint_label.text = _hint.for_device(
+		"Arrows and Enter · Esc to close",
+		"D-pad and South · East to close",
+		"Tap a cloud · Tap outside to close")
 
 
 func _set_accessibility_label(control: Control, accessible_name: String) -> void:

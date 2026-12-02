@@ -36,6 +36,7 @@ var _journal: Journal
 var _hotbar_hud: InventoryHotbarHUD
 var _colony_award_layer: Control
 var _colony_award: ColonyXPNotification
+var _checkpoint_card: Control
 var _colony_skills_snapshot: Dictionary = {}
 var _lookout_traveller_stage: StringName = &"undiscovered"
 var _lookout_traveller_guidance := ""
@@ -315,6 +316,25 @@ func show_colony_award(award: Dictionary) -> void:
 		_colony_award.show_award(award)
 
 
+func bind_checkpoint_card(card: Control) -> void:
+	if is_instance_valid(_checkpoint_card):
+		_checkpoint_card.item_rect_changed.disconnect(_position_colony_award)
+		_checkpoint_card.visibility_changed.disconnect(_position_colony_award)
+	_checkpoint_card = card
+	if is_instance_valid(card):
+		card.item_rect_changed.connect(_position_colony_award)
+		card.visibility_changed.connect(_position_colony_award)
+	_position_colony_award()
+
+
+func _position_colony_award() -> void:
+	var offset := 144.0
+	if is_instance_valid(_checkpoint_card) and _checkpoint_card.is_visible_in_tree():
+		var bottom := _checkpoint_card.get_global_rect().end.y
+		offset = maxf(offset, bottom - _bounds.position.y + 12.0)
+	_colony_award.set_safe_top_offset(offset)
+
+
 func _layout() -> void:
 	var layout_bounds: Rect2 = SAFE_AREA_SCRIPT.view_bounds(get_viewport())
 	if layout_bounds != _bounds:
@@ -324,8 +344,7 @@ func _layout() -> void:
 	_layout_scale = clampf(minf(_bounds.size.x / 520.0, _bounds.size.y / 450.0), 0.55, 1.0)
 	_hotbar_hud.layout_slots(_bounds)
 	_colony_award.set_safe_bounds(_bounds)
-	# Keep the transient award below the persistent checkpoint card on both layouts.
-	_colony_award.set_safe_top_offset(144.0)
+	_position_colony_award()
 	var corner := _bounds.end
 	_place_circle(_circles[Role.JUMP], corner + Vector2(-85, -85) * _layout_scale, 110.0)
 	_place_circle(_circles[Role.SLIDE], corner + Vector2(-214, -79) * _layout_scale, 92.0)

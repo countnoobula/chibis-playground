@@ -1,6 +1,6 @@
 # Shared Options and dialogs · 2026-12-02
 
-**Owner** Codex · **Checkpoint** 2 of 3 · **Status** Player-approved for commit and push on 2026-12-02. Physical Android check open.
+**Owner** Codex · **Checkpoint** 2 of 3 · **Status** Player-approved and published on 2026-12-02. Physical Android check open.
 
 Checkpoint 1 was committed as `3f7e91d882df8ffd1cd9e8cd9a9a251b8ce90798`, pushed, and verified on `origin/main`. [Published checkpoint](https://github.com/countnoobula/chibis-playground/commit/3f7e91d882df8ffd1cd9e8cd9a9a251b8ce90798)
 
@@ -27,4 +27,4 @@ Audio, Camera, and Graphics appear as the same left-hand tabs in Title Options a
 - Godot 4.7.2 passed **401 gameplay checks**, desktop and simulated-touch headless menu flows, and **26 Join by IP checks**. The normal rendered flows passed on Windows Vulkan 1.4.357 Forward Mobile with the RTX 4070 Ti SUPER at 1280 × 720. The landscape resize pass also covered 2316 × 904, 2176 × 1812, and 2960 × 1848. It caught an Options hit area blocking the journal tab row, which was corrected and retested. [Gameplay](C:/Users/count/.codex/visualizations/2026/12/02/01a2384c-3270-71e0-a5e3-9beb8722c6c0/shared-options/gameplay-final.log) · [Desktop](C:/Users/count/.codex/visualizations/2026/12/02/01a2384c-3270-71e0-a5e3-9beb8722c6c0/shared-options/desktop-rendered.log) · [Responsive touch](C:/Users/count/.codex/visualizations/2026/12/02/01a2384c-3270-71e0-a5e3-9beb8722c6c0/shared-options/touch-rendered.log) · [Join](C:/Users/count/.codex/visualizations/2026/12/02/01a2384c-3270-71e0-a5e3-9beb8722c6c0/shared-options/join-final.log)
 - The signed ARM64 APK from the current working tree verified under v2 and v3 and contains the Options scene and paper dialog. The gallery remains excluded. SHA-256 `D5A954E1C5909FB2FE169B49FC2DF230CAFC1A8A83FD070ADD9A61DBAE33FD70`. Physical Android was disconnected during the final check. [Signed review build](C:/Users/count/.codex/visualizations/2026/12/02/01a2384c-3270-71e0-a5e3-9beb8722c6c0/shared-options/Chibi-Shared-Options.apk)
 
-**Review decision.** The player approved checkpoint 2 on 2026-12-02 and authorized its commit and push, followed by checkpoint 3. The native Android visual check remains open.
+**Review decision.** The player approved checkpoint 2 on 2026-12-02. Scoped commit `2fafd04` was pushed and verified on `origin/main`. The native Android visual check remains open. [Published checkpoint](https://github.com/countnoobula/chibis-playground/commit/2fafd04f0592c3683b7db75dc1288e7b3f30b46b)

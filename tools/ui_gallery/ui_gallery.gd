@@ -6,6 +6,7 @@ const PATCH := preload("res://ui/menu/art/buttons/patch_base.png")
 const OPTIONS_BOOK := preload("res://ui/menu/options/options.tscn")
 const OptionsBook := preload("res://ui/menu/options/options.gd")
 const JoinDialog := preload("res://ui/menu/atlas/atlas_join_dialog.gd")
+const HUD_EXAMPLES := preload("res://tools/ui_gallery/hud_examples.gd")
 const STATES: Array[String] = ["Resting", "Hovered", "Focused", "Selected", "Selected + focus", "Pressed", "Disabled"]
 const SECTIONS := ["Audio", "Camera", "Graphics"]
 
@@ -17,6 +18,7 @@ class StatePreview extends StitchedBorder:
 
 var _live_tabs: Array[Button] = []
 var _feedback: Label
+var _gallery_scroll: ScrollContainer
 
 
 func _ready() -> void:
@@ -26,13 +28,13 @@ func _ready() -> void:
 	paper.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(paper, false, Node.INTERNAL_MODE_BACK)
 	paper.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	var scroll := ScrollContainer.new()
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	add_child(scroll)
+	_gallery_scroll = ScrollContainer.new()
+	_gallery_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	add_child(_gallery_scroll)
 	var body := VBoxContainer.new()
 	body.size_flags_horizontal = SIZE_EXPAND_FILL
 	body.add_theme_constant_override("separation", theme.get_constant(&"section_gap", &"MenuSpacing"))
-	scroll.add_child(body)
+	_gallery_scroll.add_child(body)
 
 	var header := VBoxContainer.new()
 	body.add_child(header)
@@ -50,7 +52,7 @@ func _ready() -> void:
 func _build_interactive_previews(parent: Control) -> void:
 	var group := VBoxContainer.new()
 	parent.add_child(group)
-	_label(group, "Options and dialogs", &"SectionHeading")
+	_label(group, "Options, dialogs, and HUD", &"SectionHeading")
 	var row := HFlowContainer.new()
 	row.add_theme_constant_override(&"h_separation", theme.get_constant(&"control_gap", &"MenuSpacing"))
 	group.add_child(row)
@@ -60,6 +62,8 @@ func _build_interactive_previews(parent: Control) -> void:
 		opener.pressed.connect(_open_options_preview.bind(compact, opener))
 	var join_button := _preview_button(row, "Join by IP")
 	join_button.pressed.connect(_open_join_preview.bind(join_button))
+	var hud_button := _preview_button(row, "Gear and HUD")
+	hud_button.pressed.connect(_open_hud_preview.bind(hud_button))
 
 
 func _preview_button(parent: Control, caption: String) -> Button:
@@ -88,8 +92,22 @@ func _open_join_preview(opener: Button) -> void:
 	dialog.present("", &"disconnected", &"")
 
 
+func _open_hud_preview(opener: Button) -> void:
+	var preview := HUD_EXAMPLES.new()
+	preview.name = "HUDExamples"
+	preview.z_index = 5
+	preview.back_requested.connect(_close_preview.bind(preview, opener))
+	_gallery_scroll.hide()
+	add_child(preview)
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed(&"ui_cancel") and not event.is_echo():
+		var preview := get_node_or_null("HUDExamples") as HUD_EXAMPLES
+		if preview != null and preview.visible:
+			get_viewport().set_input_as_handled()
+			preview.back_requested.emit()
+			return
 		var dialog := get_node_or_null("JoinPreview") as JoinDialog
 		if dialog != null and dialog.visible:
 			get_viewport().set_input_as_handled()
@@ -106,6 +124,7 @@ func _preview_connection(_address: String, dialog: PaperDialog) -> void:
 func _close_preview(preview: Control, opener: Button) -> void:
 	preview.hide()
 	preview.queue_free()
+	_gallery_scroll.show()
 	opener.grab_focus.call_deferred()
 
 

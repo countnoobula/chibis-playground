@@ -29,7 +29,7 @@ var _skill_card: PanelContainer
 var _skill_card_name: Label
 var _skill_card_level: Label
 var _xp_label: Label
-var _progress: ProgressBar
+var _progress: PaperProgress
 var _activities: Label
 var _unlock_title: Label
 var _unlock_status: Label
@@ -74,9 +74,7 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 	_level_badge.text = "Lv. %d" % level
 	_xp_label.text = "%d XP total" % xp if at_max_level else "%d / %d XP" % [xp, next_threshold]
 	_xp_label.accessibility_description = "%d experience points total" % xp if at_max_level else "%d of %d experience points" % [xp, next_threshold]
-	_progress.max_value = maxf(1.0, float(next_threshold))
-	_progress.value = float(next_threshold) if at_max_level else minf(float(xp), float(next_threshold))
-	_progress.accessibility_description = _xp_label.accessibility_description
+	_progress.report(xp, next_threshold, _xp_label.accessibility_description)
 	_unlock_title.text = unlock_name
 	_unlock_status.text = "%s unlocked" % unlock_name if unlocked else "Next unlock · %d XP" % next_threshold
 	_unlock_status.add_theme_color_override("font_color", Color("#618354") if unlocked else INK)
@@ -179,14 +177,12 @@ func _build_page() -> void:
 	progress_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	progress_row.add_theme_constant_override("separation", 7)
 	_right_page.add_child(progress_row)
-	_progress = ProgressBar.new()
+	_progress = PaperProgress.new()
 	_progress.name = "ColonyCraftProgress"
 	_progress.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_progress.show_percentage = false
 	_progress.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_progress.custom_minimum_size = Vector2(0.0, 15.0)
-	_progress.add_theme_stylebox_override("background", _progress_style(Color("#e8c9b6")))
-	_progress.add_theme_stylebox_override("fill", _progress_style(ROSE))
 	progress_row.add_child(_progress)
 	_xp_label = _label("0 / 20 XP", 14, PLUM)
 	_xp_label.custom_minimum_size = Vector2(90.0, 22.0)
@@ -295,11 +291,4 @@ func _badge_style() -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color("#edc7d1")
 	style.set_corner_radius_all(12)
-	return style
-
-
-func _progress_style(color: Color) -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = color
-	style.set_corner_radius_all(8)
 	return style

@@ -346,6 +346,7 @@ func _build_retry_prompt() -> void:
 	_retry_prompt = SectionRetryPrompt.new()
 	_retry_prompt.name = "SectionRetryPrompt"
 	hud_root.add_child(_retry_prompt)
+	_runner.touch_hud.bind_checkpoint_card(_retry_prompt.get_checkpoint_card())
 	var pause_menu := hud_root.get_node_or_null("PauseMenu")
 	if pause_menu != null:
 		hud_root.move_child(_retry_prompt, pause_menu.get_index())

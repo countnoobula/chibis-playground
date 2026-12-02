@@ -221,7 +221,7 @@ func _draw_progress_card(canvas: Control) -> void:
 	var status := "Almost there" if _display_progress >= 0.70 else "On our way"
 	canvas.draw_string(MENU_FONT, Vector2(text_x, label_y), status,
 			HORIZONTAL_ALIGNMENT_LEFT, text_width, label_size, ink)
-	var percentage := "%d%%" % floori(_display_progress * 100.0)
+	var percentage := PaperProgress.percent_text(_display_progress)
 	canvas.draw_string(MENU_FONT, Vector2(text_x, label_y), percentage,
 			HORIZONTAL_ALIGNMENT_RIGHT, text_width, label_size, ink)
 

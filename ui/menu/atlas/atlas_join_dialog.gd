@@ -56,7 +56,7 @@ func set_connection_state(state: StringName, reason: StringName = &"") -> void:
 	_status_label.text = _status_for(state, reason)
 	_status_label.accessibility_description = _status_label.text
 	var failed := state == &"failed"
-	_status_label.add_theme_color_override(&"font_color", Color("#963b50") if failed else Color("#75435f"))
+	_status_label.add_theme_color_override(&"font_color", PaperStatusCard.status_color(failed))
 	var busy := state in [&"connecting", &"authenticating", &"synchronizing", &"reconnecting"]
 	var can_connect := not busy and state != &"connected"
 	_address_edit.editable = can_connect
