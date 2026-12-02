@@ -72,13 +72,13 @@ The event may carry stable IDs and a revision to help observers identify the upd
 
 ## Existing Chibi seams
 
-- `FirstStepsValleyController` passes a level-owned area heading through `TouchControlsHUD.bind_journal_level_progress()`. Its streamed source ledger restores the number of remaining items for each authored source ID when a chunk returns.
-- `ParkourController` owns a per-actor inventory and three shortcuts. Gear, the gameplay hotbar, and carry visuals read those records. A world pickup offers its items to the actor inventory, subtracts the accepted count, and reports the accepted pickup. Session state will move through the shared save boundary during the planting checkpoint.
+- `FirstStepsValleyController` passes a level-owned area heading through `TouchControlsHUD.bind_journal_level_progress()`. The loaded `ColonyWorld` records each authored source's remaining quantity alongside the player inventory. The Valley reconstructs pickup and placement views when a chunk returns.
+- `ParkourController` owns a per-actor inventory and three shortcuts. Gear, the gameplay hotbar, and carry visuals read those records. A world pickup offers its items to the actor inventory, subtracts the accepted count, and reports the accepted pickup. The First Steps save boundary includes the inventory revision, quantities and shortcut IDs.
 - `ParkourController` owns motion and exposes typed request methods such as `request_jump()`. Keep movement state transitions and physics inside that controller.
 - `ExpressionDirector` owns request handles, priority arbitration, and timed release for runner expressions. Level presentation can request an expression without taking over the director's state.
 - `GameSettings` is an app-lifetime Autoload for preferences and wardrobe records. Do not put per-world mutable state there just because it is globally reachable.
 
-The runner has no general villager job system or world command service yet. These examples show existing ownership seams; they do not imply those future systems are implemented. See [actor state machines](actor-state-machines.md), [colony edits](colony-building.md#commit-player-edits), [activity progression](activity-progression.md), and [multiplayer acceptance](../../changelog/2026-12-02-colony-demo-11-multiplayer.md).
+The First Steps colony world owns the placement command, receipt, and saved clock. Villager jobs have a later checkpoint. See [actor state machines](actor-state-machines.md), [colony edits](colony-building.md#commit-player-edits), [activity progression](activity-progression.md), and [multiplayer acceptance](../../changelog/2026-12-02-colony-demo-11-multiplayer.md).
 
 ## Related design references
 

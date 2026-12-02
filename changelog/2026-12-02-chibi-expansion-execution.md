@@ -1,6 +1,6 @@
 # First Steps colony-builder demo · 2026-12-02
 
-**Owner** Codex · **Current checkpoint** Planting and world saves · **Status** Implementation started on 2026-12-02 · **Verified and committed** 5 of 11
+**Owner** Codex · **Current checkpoint** Colony building and fairy villager work · **Status** Implementation started on 2026-12-02 · **Verified and committed** 6 of 11
 
 Enter First Steps through the existing Atlas. Head to the new clearing with Pip hovering nearby, collect supplies, switch items in the hotbar, see Chibi lift one overhead, plant a tree and build a supply bin. Give a villager one job, then open Skills to see progress from gathering, planting and building and unlock a trail bench. Leave and return to see the planted tree, colony objects, inventory, and skill progress restored. This is one small playable loop. Additional job types, building families, and other minigames remain outside the demo.
 

@@ -4,7 +4,7 @@
 
 ### First Steps colony-builder demo
 
-**Owner** Codex · **Current checkpoint** 6. Planting and world saves · **Status** Implementation started · **Authorized checkpoints** 11 of 11
+**Owner** Codex · **Current checkpoint** 7. Colony building and fairy villager work · **Status** Implementation started · **Authorized checkpoints** 11 of 11
 
 - [x] Prepare the [execution plan and Antigravity handoff](changelog/2026-12-02-chibi-expansion-execution.md) for one upfront review.
 - [x] [Godot Master and architecture](changelog/2026-12-02-godot-master-chibi-architecture.md). Patch skill routing and examples, and document Chibi's state ownership and signal direction.
@@ -12,7 +12,7 @@
 - [x] [Streamed Valley demo clearing](changelog/2026-12-02-first-steps-streaming-02-valley.md). Add the demo route within the current terrain through the normal Atlas entry.
 - [x] [Procedural tree pipeline](changelog/2026-12-01-procedural-trees.md). Prove reproducible birch, oak, and fir presets, age and season previews, and native Godot bakes.
 - [x] [Gathering, inventory, hotbar, and carrying](changelog/2026-12-02-colony-demo-05-hotbar.md). Reuse Gear for the inventory, assign hotbar slots, show the carry pose, and retire the berry tally.
-- [ ] [Planting and world saves](changelog/2026-12-02-colony-demo-06-planting.md). Preview, plant, and reload a growing tree without duplicate objects or costs.
+- [x] [Planting and world saves](changelog/2026-12-02-colony-demo-06-planting.md). Preview, plant, and reload a growing tree without duplicate objects or costs.
 - [ ] [Colony building and fairy villager work](changelog/2026-12-02-colony-demo-07-colony.md). Build a supply bin, give a fairy villager an order, and document animation states for Antigravity.
 - [ ] [Skills, unlocks, and HUD polish](changelog/2026-12-02-colony-demo-08-skills.md). Match the XP notification mockup, verify the HUD in motion, and unlock a second buildable object.
 - [ ] [Pip follower](changelog/2026-12-02-colony-demo-09-pip.md). Bring the existing fairy into First Steps and verify camera-safe following through the route.

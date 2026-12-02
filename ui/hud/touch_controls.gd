@@ -31,6 +31,9 @@ var _pause_backdrop: TextureRect
 var _pause_backdrop_scrim: ColorRect
 var _journal: Journal
 var _hotbar_hud: InventoryHotbarHUD
+var _placement_touch: Callable
+var _placement_menu_state: Callable
+var _placement_cancel_touches: Callable
 var journal_level_progress_provider: LevelProgressProvider
 var _journal_pointer := preload("res://ui/hud/menu_touch_pointer.gd").new()
 var _prior_quit_on_back := true
@@ -262,6 +265,13 @@ func bind_player_inventory(inventory: PlayerInventory, hotbar: PlayerHotbar) -> 
 		_journal.bind_player_inventory(inventory, hotbar)
 
 
+## The active world's placement UI can own specific fingers before gameplay assigns them.
+func bind_placement_controls(touch_event: Callable, menu_state: Callable, cancel_touches: Callable) -> void:
+	_placement_touch = touch_event
+	_placement_menu_state = menu_state
+	_placement_cancel_touches = cancel_touches
+
+
 func _layout() -> void:
 	_reset_touches()
 	_bounds = get_viewport().get_visible_rect()
@@ -316,6 +326,8 @@ func set_menu_open(open_menu: bool) -> void:
 		return
 	_reset_touches()
 	menu_open = open_menu
+	if _placement_menu_state.is_valid():
+		_placement_menu_state.call(menu_open)
 	if chibi_input != null:
 		chibi_input.set_menu_open(menu_open)
 	_sync_visibility()
@@ -476,10 +488,12 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			if event.device != InputEvent.DEVICE_ID_EMULATION:
 				_journal_pointer.forward(get_viewport(), event)
-	elif event is InputEventScreenTouch and _handle_touch(event):
-		get_viewport().set_input_as_handled()
-	elif event is InputEventScreenDrag and _handle_drag(event):
-		get_viewport().set_input_as_handled()
+	elif event is InputEventScreenTouch or event is InputEventScreenDrag:
+		var handled := _placement_touch.is_valid() and bool(_placement_touch.call(event))
+		if not handled:
+			handled = _handle_touch(event) if event is InputEventScreenTouch else _handle_drag(event)
+		if handled:
+			get_viewport().set_input_as_handled()
 
 
 func _handle_touch(event: InputEventScreenTouch) -> bool:
@@ -590,6 +604,8 @@ func _handle_drag(event: InputEventScreenDrag) -> bool:
 
 
 func _reset_touches() -> void:
+	if _placement_cancel_touches.is_valid():
+		_placement_cancel_touches.call()
 	_journal_pointer.reset(get_viewport())
 	_owners.clear()
 	if _stick != null:

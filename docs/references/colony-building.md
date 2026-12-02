@@ -1,6 +1,6 @@
 # Colony building
 
-These defaults describe future player-directed world edits. Chibi currently uses [Scene Builder](../../Data/scene_builder/README.md) as an editor placement catalog and [Terrain3D region data](../../levels/first_steps/terrain/README.md) for designer-authored terrain. The project has no in-game construction menu, planting system, player edit ledger, material transaction, or build-permission service. Its [Interactive Meadow](../../levels/first_steps/terrain/interactive_meadow.gd) regenerates scenery from saved designer paint and authored stones.
+First Steps accepts planting through its hotbar and preview, saves the tree and seed debit together, and restores placements by chunk. [Scene Builder](../../Data/scene_builder/README.md) remains the editor placement catalog and [Terrain3D region data](../../levels/first_steps/terrain/README.md) holds designer-authored terrain. The [loaded colony world](../../features/colony/colony_world.gd) owns the durable game edits. [Planting verification](../../changelog/2026-12-02-colony-demo-06-planting.md)
 
 ## Shared definitions and eligibility
 

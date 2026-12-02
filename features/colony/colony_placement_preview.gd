@@ -1,0 +1,511 @@
+class_name ColonyPlacementPreview
+extends Node3D
+
+## Player-facing placement ghost and input shell. ColonyWorld owns every decision
+## and commit; this node only proposes a snapped target and presents the result.
+
+enum TouchAction { NONE, PLANT, CANCEL }
+
+const AIM_DISTANCE_M := 3.25
+const GRID_STEP_M := 0.25
+const PREVIEW_INTERVAL_S := 0.12
+const INK := Color("4f1939")
+const GOOD_TINT := Color(0.40, 0.95, 0.62, 0.55)
+const BAD_TINT := Color(1.0, 0.36, 0.37, 0.58)
+
+var runner: ParkourController
+var world: ColonyWorld
+var actor_id: StringName
+
+var _canvas: CanvasLayer
+var _hud_root: Control
+var _status: Label
+var _plant_button: Button
+var _cancel_button: Button
+var _ghost_root: Node3D
+var _ghost_mesh: MeshInstance3D
+var _footprint: MeshInstance3D
+var _selected_item_id: StringName = &""
+var _definition: ColonyPlaceableDefinition
+var _target := Vector3.ZERO
+var _last_placed_tile := Vector2.INF
+var _last_preview: Dictionary = {}
+var _preview_enabled := false
+var _cancelled := false
+var _preview_timer := 0.0
+var _request_counter := 0
+var _status_lock_timer := 0.0
+var _status_lock_text := ""
+var _owned_touch_index := -1
+var _owned_touch_action := TouchAction.NONE
+
+
+func bind(player_runner: ParkourController, colony_world: ColonyWorld, player_actor_id: StringName) -> void:
+	runner = player_runner
+	world = colony_world
+	actor_id = player_actor_id
+	if is_inside_tree():
+		_bind_hotbar()
+		_build_hud()
+		_refresh_selection(true)
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_PAUSABLE
+	_build_ghost()
+	if runner != null:
+		_bind_hotbar()
+	_build_hud()
+	_refresh_selection(true)
+
+
+func _exit_tree() -> void:
+	if get_viewport() != null and get_viewport().size_changed.is_connected(_layout_hud):
+		get_viewport().size_changed.disconnect(_layout_hud)
+	if runner != null and runner.hotbar != null and runner.hotbar.selection_changed.is_connected(_on_hotbar_selection_changed):
+		runner.hotbar.selection_changed.disconnect(_on_hotbar_selection_changed)
+	cancel_active_touches()
+
+
+func _bind_hotbar() -> void:
+	if runner == null or runner.hotbar == null:
+		return
+	if not runner.hotbar.selection_changed.is_connected(_on_hotbar_selection_changed):
+		runner.hotbar.selection_changed.connect(_on_hotbar_selection_changed)
+
+
+func _build_ghost() -> void:
+	if _ghost_root != null:
+		return
+	_ghost_root = Node3D.new()
+	_ghost_root.name = "PlacementGhost"
+	_ghost_root.visible = false
+	add_child(_ghost_root)
+	_ghost_mesh = MeshInstance3D.new()
+	_ghost_mesh.name = "SaplingGhost"
+	_ghost_root.add_child(_ghost_mesh)
+	_footprint = MeshInstance3D.new()
+	_footprint.name = "PlacementFootprint"
+	var cylinder := CylinderMesh.new()
+	cylinder.top_radius = 1.0
+	cylinder.bottom_radius = 1.0
+	cylinder.height = 0.022
+	cylinder.radial_segments = 40
+	_footprint.mesh = cylinder
+	_footprint.position.y = 0.018
+	_ghost_root.add_child(_footprint)
+
+
+func _build_hud() -> void:
+	if _canvas != null or not is_inside_tree():
+		return
+	_canvas = CanvasLayer.new()
+	_canvas.name = "PlacementHUD"
+	_canvas.layer = 22
+	add_child(_canvas)
+	_hud_root = Control.new()
+	_hud_root.name = "PlacementHUDRoot"
+	_hud_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hud_root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_canvas.add_child(_hud_root)
+	_status = Label.new()
+	_status.name = "PlacementStatus"
+	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_status.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_status.add_theme_color_override("font_color", INK)
+	_status.add_theme_color_override("font_outline_color", Color("fff2df"))
+	_status.add_theme_constant_override("outline_size", 4)
+	_status.add_theme_font_size_override("font_size", 18)
+	_status.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hud_root.add_child(_status)
+	_plant_button = _make_action_button("PlantButton", "Plant", Color("#92d0a4"))
+	_cancel_button = _make_action_button("CancelButton", "Cancel", Color("#eab4aa"))
+	_plant_button.tooltip_text = "Plant with F or gamepad Y"
+	_cancel_button.tooltip_text = "Cancel with Q or gamepad right shoulder"
+	_plant_button.pressed.connect(_on_plant_pressed)
+	_cancel_button.pressed.connect(_on_cancel_pressed)
+	_hud_root.add_child(_plant_button)
+	_hud_root.add_child(_cancel_button)
+	get_viewport().size_changed.connect(_layout_hud)
+	_layout_hud()
+	_sync_hud_visibility()
+
+
+func _make_action_button(control_name: String, caption: String, fill: Color) -> Button:
+	var button := Button.new()
+	button.name = control_name
+	button.text = caption
+	button.focus_mode = Control.FOCUS_ALL
+	button.mouse_filter = Control.MOUSE_FILTER_STOP
+	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	button.add_theme_color_override("font_color", INK)
+	button.add_theme_color_override("font_hover_color", INK)
+	button.add_theme_font_size_override("font_size", 17)
+	button.add_theme_stylebox_override("normal", _button_style(fill, Color("#9e745d"), 1))
+	button.add_theme_stylebox_override("hover", _button_style(fill.lightened(0.10), Color("#5f2750"), 2))
+	button.add_theme_stylebox_override("pressed", _button_style(fill.darkened(0.08), Color("#5f2750"), 2))
+	button.add_theme_stylebox_override("focus", _button_style(fill, Color("#5f2750"), 3))
+	return button
+
+
+func _button_style(fill: Color, edge: Color, width: int) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = fill
+	style.border_color = edge
+	style.set_border_width_all(width)
+	style.set_corner_radius_all(11)
+	return style
+
+
+func _layout_hud() -> void:
+	if _hud_root == null:
+		return
+	var bounds := _safe_bounds()
+	var scale := clampf(minf(bounds.size.x / 760.0, bounds.size.y / 540.0), 0.78, 1.0)
+	var button_size := Vector2(116.0 * scale, maxf(48.0 * scale, 48.0))
+	var gap := 10.0 * scale
+	var row_width := button_size.x * 2.0 + gap
+	var top := bounds.end.y - button_size.y - gap - 58.0 - 14.0 - 12.0
+	var center_x := bounds.get_center().x
+	_plant_button.position = Vector2(center_x - row_width * 0.5, top)
+	_plant_button.size = button_size
+	_cancel_button.position = Vector2(center_x + gap * 0.5, top)
+	_cancel_button.size = button_size
+	_status.position = Vector2(center_x - minf(280.0, bounds.size.x * 0.42), top - 48.0 * scale)
+	_status.size = Vector2(minf(560.0, bounds.size.x * 0.84), 43.0 * scale)
+	_status.add_theme_font_size_override("font_size", 18 if scale > 0.86 else 15)
+
+
+func _safe_bounds() -> Rect2:
+	var viewport := get_viewport()
+	var bounds := viewport.get_visible_rect()
+	if not OS.has_feature("mobile"):
+		return bounds
+	var safe_screen := Rect2(DisplayServer.get_display_safe_area())
+	if not safe_screen.has_area():
+		return bounds
+	var screen_to_viewport := viewport.get_screen_transform().affine_inverse()
+	var window_origin := Vector2(DisplayServer.window_get_position())
+	var safe_view := Rect2(
+		screen_to_viewport * (safe_screen.position - window_origin),
+		screen_to_viewport.basis_xform(safe_screen.size)
+	)
+	var clipped := bounds.intersection(safe_view)
+	return clipped if clipped.has_area() else bounds
+
+
+func _physics_process(delta: float) -> void:
+	if runner == null or world == null or _is_modal_open():
+		_sync_hud_visibility()
+		return
+	_status_lock_timer = maxf(0.0, _status_lock_timer - delta)
+	_refresh_selection(false)
+	if not _preview_enabled or _cancelled:
+		_sync_hud_visibility()
+		return
+	_preview_timer -= delta
+	if _preview_timer > 0.0:
+		return
+	_preview_timer = PREVIEW_INTERVAL_S
+	_update_preview()
+	_sync_hud_visibility()
+
+
+func _refresh_selection(force: bool) -> void:
+	if runner == null or runner.hotbar == null or runner.inventory == null:
+		_set_inactive()
+		return
+	var selected_id := runner.hotbar.selected_item_id
+	if not force and selected_id == _selected_item_id:
+		return
+	if selected_id != _selected_item_id:
+		_status_lock_timer = 0.0
+		_last_placed_tile = Vector2.INF
+	_selected_item_id = selected_id
+	var item_definition := runner.inventory.get_definition(selected_id)
+	_definition = item_definition.placeable_definition as ColonyPlaceableDefinition if item_definition != null else null
+	_preview_enabled = _definition != null
+	_cancelled = false
+	_preview_timer = 0.0
+	if _preview_enabled:
+		_prepare_ghost()
+		_status.text = "%s · aim at a clearing, then Plant" % _item_display_name(selected_id)
+	else:
+		_last_preview.clear()
+		_ghost_root.visible = false
+	_sync_hud_visibility()
+
+
+func _prepare_ghost() -> void:
+	if _definition == null:
+		return
+	_ghost_mesh.mesh = _definition.sapling_mesh
+	if _ghost_mesh.mesh == null and _definition.feature_scene != null:
+		var preview := _definition.feature_scene.instantiate() as Node3D
+		if preview != null:
+			var mesh_instance := _find_mesh_instance(preview)
+			if mesh_instance != null:
+				_ghost_mesh.mesh = mesh_instance.mesh
+			preview.free()
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.albedo_color = GOOD_TINT
+	material.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	_ghost_mesh.material_override = material
+	var radius := maxf(_definition.footprint_radius_m, 0.25)
+	_footprint.scale = Vector3(radius, 1.0, radius)
+	var ring_material := StandardMaterial3D.new()
+	ring_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	ring_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	ring_material.albedo_color = GOOD_TINT
+	_footprint.material_override = ring_material
+
+
+func _find_mesh_instance(node: Node) -> MeshInstance3D:
+	if node is MeshInstance3D:
+		return node as MeshInstance3D
+	for child in node.get_children():
+		var found := _find_mesh_instance(child)
+		if found != null:
+			return found
+	return null
+
+
+func _update_preview() -> void:
+	if runner == null or runner.camera_ctrl == null or _definition == null:
+		return
+	var forward := runner.camera_ctrl.get_forward_xz().normalized()
+	if forward.is_zero_approx():
+		forward = Vector3.FORWARD
+	_target = runner.global_position + forward * AIM_DISTANCE_M
+	_target.x = snappedf(_target.x, GRID_STEP_M)
+	_target.z = snappedf(_target.z, GRID_STEP_M)
+	if Vector2(_target.x, _target.z) == _last_placed_tile:
+		_last_preview.clear()
+		_ghost_root.hide()
+		if _status_lock_timer <= 0.0:
+			_status.text = "Aim at another spot to plant again"
+		_update_plant_button()
+		return
+	_last_preview = world.preview_placement(actor_id, _selected_item_id, _target)
+	var resolved_position: Vector3 = _last_preview.get("position", _target)
+	_ghost_root.global_position = resolved_position
+	_ghost_root.visible = _ghost_mesh.mesh != null
+	var valid := bool(_last_preview.get("ok", false))
+	var ghost_material := _ghost_mesh.material_override as StandardMaterial3D
+	var ring_material := _footprint.material_override as StandardMaterial3D
+	if ghost_material != null:
+		ghost_material.albedo_color = GOOD_TINT if valid else BAD_TINT
+	if ring_material != null:
+		ring_material.albedo_color = GOOD_TINT if valid else BAD_TINT
+	if _status_lock_timer > 0.0:
+		_status.text = _status_lock_text
+	elif valid:
+		_status.text = "%s · F / Y Plant · Q / RB Cancel" % _item_display_name(_selected_item_id)
+	else:
+		var reason := StringName(str(_last_preview.get("reason", "placement_rejected")))
+		var supplied_text := String(_last_preview.get("reason_text", ""))
+		_status.text = "Can't plant here: %s" % (supplied_text if not supplied_text.is_empty() else _reason_text(reason))
+	_update_plant_button()
+
+
+func _on_hotbar_selection_changed(_slot: int, _item_id: StringName) -> void:
+	_refresh_selection(false)
+
+
+func _input(event: InputEvent) -> void:
+	if not _preview_enabled or _is_modal_open():
+		return
+	if event is InputEventKey and event.pressed and not event.echo:
+		if event.physical_keycode == KEY_F and not _has_command_modifier(event):
+			_plant_action()
+			get_viewport().set_input_as_handled()
+		elif event.physical_keycode == KEY_Q and not _has_command_modifier(event):
+			_cancel_action()
+			get_viewport().set_input_as_handled()
+	elif event is InputEventJoypadButton and event.pressed:
+		if event.button_index == JOY_BUTTON_Y:
+			_plant_action()
+			get_viewport().set_input_as_handled()
+		elif event.button_index == JOY_BUTTON_RIGHT_SHOULDER:
+			_cancel_action()
+			get_viewport().set_input_as_handled()
+
+
+func _has_command_modifier(event: InputEventKey) -> bool:
+	return event.alt_pressed or event.ctrl_pressed or event.meta_pressed or event.shift_pressed
+
+
+func _on_plant_pressed() -> void:
+	_plant_action()
+
+
+func _plant_action() -> void:
+	if not _preview_enabled or _is_modal_open():
+		return
+	if _cancelled:
+		_cancelled = false
+		_preview_timer = 0.0
+		_status.text = "%s · preview resumed" % _item_display_name(_selected_item_id)
+		_update_plant_button()
+		return
+	if not bool(_last_preview.get("ok", false)):
+		_update_preview()
+		return
+	_request_counter += 1
+	var request_id := StringName("%s/plant/%d/%d" % [actor_id, Time.get_ticks_usec(), _request_counter])
+	var result := world.request_placement(
+		actor_id,
+		request_id,
+		_selected_item_id,
+		_target,
+		runner.inventory.revision
+	)
+	if bool(result.get("ok", false)):
+		_last_placed_tile = Vector2(_target.x, _target.z)
+		_ghost_root.hide()
+		_last_preview.clear()
+		var remaining := runner.inventory.get_quantity(_selected_item_id)
+		_status_lock_text = "Sapling planted · %d seed%s left" % [remaining, "" if remaining == 1 else "s"]
+		_status_lock_timer = 1.8
+		_status.text = _status_lock_text
+		_preview_timer = 0.0
+	else:
+		var reason := StringName(str(result.get("reason", "placement_rejected")))
+		var supplied_text := String(result.get("reason_text", ""))
+		_status.text = "Couldn't plant: %s" % (supplied_text if not supplied_text.is_empty() else _reason_text(reason))
+		_preview_timer = 0.0
+		_update_preview()
+	_update_plant_button()
+
+
+func _on_cancel_pressed() -> void:
+	_cancel_action()
+
+
+func _cancel_action() -> void:
+	if not _preview_enabled:
+		return
+	_cancelled = true
+	_ghost_root.visible = false
+	_status.text = "Placement paused · tap Resume to preview this same seed"
+	_update_plant_button()
+
+
+## Called by TouchControlsHUD before it assigns a gameplay finger to MOVE/LOOK.
+func handle_touch(event: InputEvent) -> bool:
+	if not _preview_enabled or _is_modal_open() or not _hud_is_visible():
+		return false
+	if event is InputEventScreenTouch:
+		if event.pressed and not event.canceled:
+			if _owned_touch_index != -1:
+				return false
+			var action := _action_at(event.position)
+			if action == TouchAction.NONE:
+				return false
+			_owned_touch_index = event.index
+			_owned_touch_action = action
+			return true
+		if event.index != _owned_touch_index:
+			return false
+		var action_on_release := _action_at(event.position)
+		var activated_action := _owned_touch_action
+		cancel_active_touches()
+		if not event.canceled and action_on_release == activated_action:
+			_dispatch_action(activated_action)
+		return true
+	if event is InputEventScreenDrag and event.index == _owned_touch_index:
+		return true
+	return false
+
+
+func cancel_active_touches() -> void:
+	_owned_touch_index = -1
+	_owned_touch_action = TouchAction.NONE
+
+
+func set_menu_open(open: bool) -> void:
+	if open:
+		cancel_active_touches()
+	_sync_hud_visibility()
+
+
+func _action_at(point: Vector2) -> int:
+	if _plant_button != null and _plant_button.get_global_rect().has_point(point):
+		return TouchAction.PLANT
+	if _cancel_button != null and _cancel_button.get_global_rect().has_point(point):
+		return TouchAction.CANCEL
+	return TouchAction.NONE
+
+
+func _dispatch_action(action: int) -> void:
+	if action == TouchAction.PLANT:
+		_plant_action()
+	elif action == TouchAction.CANCEL:
+		_cancel_action()
+
+
+func _set_inactive() -> void:
+	_selected_item_id = &""
+	_definition = null
+	_preview_enabled = false
+	_cancelled = false
+	_last_preview.clear()
+	if _ghost_root != null:
+		_ghost_root.visible = false
+	_sync_hud_visibility()
+
+
+func _sync_hud_visibility() -> void:
+	if _hud_root == null:
+		return
+	var visible_now := _preview_enabled and not _is_modal_open()
+	_hud_root.visible = visible_now
+	_update_plant_button()
+
+
+func _update_plant_button() -> void:
+	if _plant_button == null:
+		return
+	_plant_button.text = "Resume" if _cancelled else "Plant"
+	_plant_button.disabled = not _cancelled and not bool(_last_preview.get("ok", false))
+
+
+func _hud_is_visible() -> bool:
+	return _hud_root != null and _hud_root.visible
+
+
+func _is_modal_open() -> bool:
+	return runner == null or runner.chibi_input == null or runner.chibi_input.is_menu_open() or get_tree().paused
+
+
+func _item_display_name(item_id: StringName) -> String:
+	if runner != null and runner.inventory != null:
+		var item_definition := runner.inventory.get_definition(item_id)
+		if item_definition != null:
+			return item_definition.display_name
+	return String(item_id)
+
+
+func _reason_text(reason: StringName) -> String:
+	match reason:
+		&"ground_unavailable", &"invalid_ground", &"too_steep", &"steep_ground":
+			return "Choose firm, flatter ground."
+		&"water":
+			return "Choose dry ground away from water."
+		&"path_clearance":
+			return "Leave the walking path clear."
+		&"occupied", &"object_id_reclaimed":
+			return "This spot is already occupied."
+		&"insufficient_materials", &"selected_item_not_a_cost":
+			return "No seed available in your inventory."
+		&"out_of_reach":
+			return "Move closer to plant here."
+		&"outside_clearing":
+			return "Plant within the marked clearing."
+		&"chunk_loading":
+			return "Wait for this part of the clearing to load."
+		_:
+			return String(reason).replace("_", " ").capitalize()

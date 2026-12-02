@@ -7,6 +7,8 @@ extends RefCounted
 signal changed
 signal item_accepted(item_id: StringName, accepted_count: int)
 
+const SNAPSHOT_VERSION := 1
+
 var _quantities: Dictionary[StringName, int] = {}
 var _definitions: Dictionary[StringName, ItemDefinition] = {}
 var revision: int = 0
@@ -104,4 +106,46 @@ func snapshot() -> Dictionary:
 	var quantities: Dictionary[StringName, int] = {}
 	for item_id in get_item_ids():
 		quantities[item_id] = get_quantity(item_id)
-	return {"revision": revision, "quantities": quantities}
+	return {"version": SNAPSHOT_VERSION, "revision": revision, "quantities": quantities}
+
+
+func restore_snapshot(
+	data: Dictionary,
+	definitions: Array[ItemDefinition] = [],
+	emit_changed: bool = true
+) -> bool:
+	if int(data.get("version", SNAPSHOT_VERSION)) != SNAPSHOT_VERSION:
+		return false
+	var raw_revision: Variant = data.get("revision", 0)
+	var raw_quantities: Variant = data.get("quantities", {})
+	if typeof(raw_revision) != TYPE_INT or int(raw_revision) < 0 or not raw_quantities is Dictionary:
+		return false
+	var staged_definitions: Dictionary[StringName, ItemDefinition] = {}
+	for item_id: StringName in _definitions:
+		staged_definitions[item_id] = _definitions[item_id]
+	for definition in definitions:
+		if definition == null or not definition.is_valid():
+			return false
+		if not staged_definitions.has(definition.id):
+			staged_definitions[definition.id] = definition
+	var staged_quantities: Dictionary[StringName, int] = {}
+	var required_slots := 0
+	for raw_id: Variant in raw_quantities:
+		var item_id := StringName(str(raw_id))
+		var raw_count: Variant = raw_quantities[raw_id]
+		if item_id.is_empty() or typeof(raw_count) != TYPE_INT or int(raw_count) <= 0:
+			return false
+		var definition := staged_definitions.get(item_id) as ItemDefinition
+		if definition == null:
+			return false
+		var count := int(raw_count)
+		required_slots += ceili(float(count) / float(definition.max_stack))
+		staged_quantities[item_id] = count
+	if required_slots > max_slots:
+		return false
+	_definitions = staged_definitions
+	_quantities = staged_quantities
+	revision = int(raw_revision)
+	if emit_changed:
+		changed.emit()
+	return true

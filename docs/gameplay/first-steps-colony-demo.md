@@ -1,6 +1,6 @@
 # First Steps colony demo
 
-**Status** The streamed clearing, gathering, Gear inventory, hotbar, and carry preview are implemented. Planting, villagers, skill feedback, and the follower have their own checkpoints. [Execution plan](../../changelog/2026-12-02-chibi-expansion-execution.md)
+**Status** The streamed clearing, gathering, Gear inventory, hotbar, carrying, and saved planting are playable. Villagers, skill feedback, and the follower have their own checkpoints. [Execution plan](../../changelog/2026-12-02-chibi-expansion-execution.md)
 
 ## Reaching the clearing
 
@@ -12,9 +12,17 @@ Gather the river pebbles just past the clearing checkpoint. A successful gather 
 
 Pause and open Gear. The left page shows owned items and quantities. The right page shows Chibi with her equipment at the corresponding body positions. Choose an item and assign it to one of the three shortcuts. The gameplay hotbar shares the same inventory quantities. Select with 1–3 on keyboard, hold Alt and click a slot, cycle with the controller directional pad, or tap a slot on touch. Chibi carries the selected item overhead on compatible ground and puts it away while climbing, swimming, or gliding. Shift+number remains available for developer section starts.
 
-The clearing's pebble source remains gathered when you walk away and return within a visit. Saving the player inventory and gathered sources across visits is part of the [planting checkpoint](../../changelog/2026-12-02-colony-demo-06-planting.md).
+The clearing's pebbles, remaining source quantity, inventory, and assigned shortcuts return when you reopen the saved Valley.
 
 Use the [Skills mockup](../../source_art/concept_art/Menus/skills-journal-reference.png) for XP gain and level-up feedback in gameplay. Award and unlock behavior belongs in the [player skill design](../player-skils/colony-demo.md).
+
+## Planting and growth
+
+A new Valley save starts with three Forked Birch seeds. Assign Birch Seed to a Gear shortcut and select it in the clearing. Aim at a spot ahead of Chibi. A green tree and footprint mark a valid spot. The preview explains blocked paths, water, steep ground, nearby objects, range, or missing seeds.
+
+Press F on keyboard or Y on controller to plant. Touch players can tap **Plant**, and mouse players can hold Alt to click it. Cancel with Q, the right shoulder button, or **Cancel**. Resume the preview with the same seed. One accepted planting spends one seed and places one sapling.
+
+The world clock runs while the Valley is active. It stops in pause and when the world is closed. The birch becomes young after 45 active seconds and mature after 120. A tree that grows while its chunk is unloaded reappears at the corresponding age. The Valley restores the same tree and inventory when you return through the Atlas. [Planting checkpoint](../../changelog/2026-12-02-colony-demo-06-planting.md)
 
 ## Fairy villager and animation handoff
 

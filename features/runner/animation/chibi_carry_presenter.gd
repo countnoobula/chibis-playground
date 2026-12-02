@@ -74,9 +74,10 @@ func _process(delta: float) -> void:
 		_advance_acknowledgement(delta)
 		if active_acknowledgement == acknowledgement_root and is_instance_valid(active_acknowledgement):
 			active_acknowledgement.visible = eligible
+	var has_selected_item := selected_root != null and inventory.get_quantity(selected_item_id) > 0
 	if selected_root != null:
-		selected_root.visible = eligible and acknowledgement_root == null
-	var has_carry_visual := selected_root != null or acknowledgement_root != null
+		selected_root.visible = eligible and has_selected_item and acknowledgement_root == null
+	var has_carry_visual := has_selected_item or acknowledgement_root != null
 	var target_weight := 1.0 if eligible and has_carry_visual else 0.0
 	_pose_weight = move_toward(_pose_weight, target_weight, maxf(delta, 0.0) * 8.0)
 	if carry_pose_modifier != null:

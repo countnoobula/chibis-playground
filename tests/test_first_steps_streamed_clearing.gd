@@ -23,6 +23,7 @@ func _initialize() -> void:
 
 
 func _run() -> void:
+	ProjectSettings.set_setting("chibi/colony/save_path_override", "")
 	Engine.physics_ticks_per_second = 60
 	_capture_path = _capture_argument()
 	var level := await _open_valley()

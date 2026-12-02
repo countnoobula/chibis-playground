@@ -4,6 +4,7 @@ extends RefCounted
 ## Three ID-only shortcuts into a player's inventory. Slots never contain item counts.
 
 const SLOT_COUNT := 3
+const SNAPSHOT_VERSION := 1
 
 signal changed
 signal selection_changed(slot: int, item_id: StringName)
@@ -70,6 +71,43 @@ func cycle(delta: int) -> void:
 	if delta == 0:
 		return
 	select(posmod(selected_slot + delta, SLOT_COUNT))
+
+
+func snapshot() -> Dictionary:
+	return {
+		"version": SNAPSHOT_VERSION,
+		"slots": slots.duplicate(),
+		"selected_slot": selected_slot,
+	}
+
+
+func restore_snapshot(data: Dictionary, inventory: PlayerInventory, emit_changed: bool = true) -> bool:
+	if int(data.get("version", SNAPSHOT_VERSION)) != SNAPSHOT_VERSION or inventory == null:
+		return false
+	var raw_slots: Variant = data.get("slots", [])
+	var raw_selected: Variant = data.get("selected_slot", 0)
+	if not raw_slots is Array or raw_slots.size() != SLOT_COUNT or typeof(raw_selected) != TYPE_INT:
+		return false
+	var restored: Array[StringName] = [&"", &"", &""]
+	for slot in SLOT_COUNT:
+		var raw_id: Variant = raw_slots[slot]
+		if typeof(raw_id) not in [TYPE_STRING, TYPE_STRING_NAME]:
+			return false
+		restored[slot] = StringName(str(raw_id))
+		if not restored[slot].is_empty() and inventory.get_definition(restored[slot]) == null:
+			return false
+	var new_selected := int(raw_selected)
+	if new_selected < 0 or new_selected >= SLOT_COUNT:
+		return false
+	var previous_selected_item := selected_item_id
+	bind_inventory(inventory)
+	slots = restored
+	selected_slot = new_selected
+	if emit_changed:
+		changed.emit()
+		if previous_selected_item != selected_item_id or not slots[new_selected].is_empty():
+			selection_changed.emit(selected_slot, selected_item_id)
+	return true
 
 
 func _on_inventory_changed() -> void:
