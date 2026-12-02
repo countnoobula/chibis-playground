@@ -1,0 +1,90 @@
+extends RefCounted
+## Shared visual states for the berry journal's fabric tabs and paper buttons.
+
+enum Role { TAB, RESUME, ACTION, SLOT, CATEGORY }
+
+const FONT: Font = preload("res://ui/menu/berry_journal_font.tres")
+const INK := Color("#4f1939")
+const PLUM := Color("#795c9f")
+const THREAD := Color("#fff0da")
+const PEACH_TAB := preload("res://ui/menu/art/pause_journal/tab_peach.png")
+const PLUM_TAB := preload("res://ui/menu/art/pause_journal/tab_plum.png")
+const PATCH := preload("res://ui/menu/art/buttons/patch_base.png")
+
+static var _styles: Dictionary = {}
+
+
+static func apply(button: Button, role: Role, selected: bool = false) -> void:
+	var key := Vector2i(role, int(selected))
+	if not _styles.has(key):
+		_styles[key] = _build_styles(role, selected)
+	var states: Dictionary = _styles[key]
+	for state: StringName in states:
+		button.add_theme_stylebox_override(state, states[state])
+	button.add_theme_font_override(&"font", FONT)
+	for state in [&"font_color", &"font_hover_color", &"font_pressed_color", &"font_hover_pressed_color", &"font_focus_color"]:
+		button.add_theme_color_override(state, INK)
+	button.add_theme_color_override(&"font_disabled_color", Color("#8c7381"))
+
+
+static func _build_styles(role: Role, selected: bool) -> Dictionary:
+	var radius := 10 if role == Role.SLOT else 14
+	var focus := _flat(Color.TRANSPARENT, INK, 2, radius)
+	focus.set_expand_margin_all(-4.0)
+	if role == Role.TAB:
+		var cloth: Texture2D = PLUM_TAB if selected else PEACH_TAB
+		return _states(
+			_texture(cloth, Color.WHITE, false),
+			_texture(cloth, Color("#fff2f6"), false),
+			_texture(PLUM_TAB, Color("#e1c7df"), false),
+			_texture(cloth, Color("#beaeb1"), false), StyleBoxEmpty.new())
+	if role == Role.RESUME:
+		return _states(
+			_texture(PATCH, Color.WHITE, true),
+			_texture(PATCH, Color("#fff3f8"), true),
+			_texture(PATCH, Color("#dfbcd9"), true),
+			_texture(PATCH, Color("#c7b8b5"), true), focus)
+	if role == Role.CATEGORY:
+		return _states(
+			_flat(Color("#d5bfe944"), PLUM, 3, radius) if selected else StyleBoxEmpty.new(),
+			_flat(Color("#fff0da44"), PLUM, 2, radius),
+			_flat(Color("#b492c988"), INK, 2, radius),
+			_flat(Color("#ded2c58e"), Color.TRANSPARENT, 0, radius), focus)
+	var edge := PLUM if selected else Color("#ba846c")
+	var fill := Color("#e8d4ed") if selected else Color("#fff0da")
+	return _states(
+		_flat(fill, edge, 3 if selected else 1, radius),
+		_flat(Color("#f8dfce") if not selected else Color("#e4caea"), PLUM, 2, radius),
+		_flat(Color("#d5b8df"), INK, 2, radius),
+		_flat(Color("#fff0da48"), Color("#cfa78d80"), 1, radius), focus)
+
+
+static func _states(normal: StyleBox, hover: StyleBox, pressed: StyleBox, disabled: StyleBox, focus: StyleBox) -> Dictionary:
+	return {
+		&"normal": normal, &"hover": hover, &"pressed": pressed, &"hover_pressed": pressed,
+		&"disabled": disabled, &"focus": focus,
+	}
+
+
+static func _flat(fill: Color, edge: Color, width: int, radius: int) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = fill
+	style.border_color = edge
+	style.set_border_width_all(width)
+	style.set_corner_radius_all(radius)
+	for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
+		style.set_content_margin(side, 4.0)
+	return style
+
+
+static func _texture(texture: Texture2D, tint: Color, patch: bool) -> StyleBoxTexture:
+	var style := StyleBoxTexture.new()
+	style.texture = texture
+	style.modulate_color = tint
+	if not patch:
+		style.texture_margin_left = 22.0
+		style.texture_margin_right = 22.0
+		style.texture_margin_top = 21.0
+	for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
+		style.set_content_margin(side, 7.0)
+	return style

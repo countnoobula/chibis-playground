@@ -24,6 +24,9 @@ func _run() -> void:
 		return
 	if DisplayServer.get_name() == "headless" or review_layouts:
 		root.size = LANDSCAPE_SIZES["reference"]
+	ProjectSettings.set_setting("chibi/lan/port", 31000 + OS.get_process_id() % 20000)
+	ProjectSettings.set_setting("chibi/colony/save_path_override",
+		"user://menu-flow-%d.json" % OS.get_process_id())
 	var entry: String = ProjectSettings.get_setting("application/run/main_scene")
 	if change_scene_to_file(entry) != OK:
 		_fail("The configured startup scene could not be loaded.")
@@ -289,6 +292,8 @@ func _run() -> void:
 	_action(&"ui_cancel", true)
 	await process_frame
 	_action(&"ui_cancel", false)
+	if not await _verify_pause_pages(runner.touch_hud, touch_input):
+		return
 	var options_tab := runner.touch_hud.find_child("OptionsTabButton", true, false) as BaseButton
 	if not _check(options_tab != null and options_tab.is_visible_in_tree(), "The paused journal should show Options."):
 		return
@@ -300,6 +305,7 @@ func _run() -> void:
 	if touch_input:
 		_click(_center(quit_button), true)
 	else:
+		options_tab.grab_focus()
 		_action(&"ui_down", true)
 		_action(&"ui_down", false)
 		await process_frame
@@ -338,6 +344,95 @@ func _run() -> void:
 	quit(0)
 
 
+func _verify_pause_pages(hud: TouchControlsHUD, touch_input: bool) -> bool:
+	var tabs: Array[BaseButton] = []
+	for label in ["Gear", "Map", "Skills", "Journal", "Options"]:
+		tabs.append(hud.find_child(label + "TabButton", true, false) as BaseButton)
+	var resume := hud.find_child("ResumeButton", true, false) as Button
+	if not _check(not tabs.has(null) and resume != null, "The journal exposes five tabs and one Resume action."):
+		return false
+	var resume_rect := _viewport_rect(resume)
+	var previous: BaseButton
+	var page_names := ["GearContent", "MapContent", "SkillsPage", "JournalContent", "SettingsPage"]
+	hud.set_lookout_traveller_stage(&"discovered")
+	hud.set_lookout_traveller_guidance("Gather Branch Wood by the clearing sign, then use a Gear shortcut to build a Supply Bin.")
+	var journal := tabs[0].get_parent().get_parent() as Control
+	for index in tabs.size():
+		var tab := tabs[index]
+		if previous != null and not _check(
+				_center(previous).x < _center(tab).x
+				and previous.get_node(previous.focus_neighbor_right) == tab
+				and tab.get_node(tab.focus_neighbor_left) == previous,
+				"Tab bounds and navigation follow Gear, Map, Skills, Journal, Options."):
+			return false
+		previous = tab
+		_click(_center(tab), touch_input)
+		await process_frame
+		var page := hud.find_child(page_names[index], true, false) as Control
+		if not _check(page != null and page.is_visible_in_tree()
+				and tab.accessibility_description == "Current page"
+				and _viewport_rect(resume) == resume_rect and resume.text == "Resume",
+				"Each selected tab shows its own page and the same Resume action."):
+			return false
+		if index == 2:
+			var badge := hud.find_child("LevelBadgeLabel", true, false) as Label
+			var status := hud.find_child("UnlockStatus", true, false) as Label
+			if not _check(badge.text == "Lv. 1" and status.text == "Next unlock · 20 XP",
+					"Skills shows a locked Trail Bench for a new player."):
+				return false
+			hud.set_colony_skills_snapshot({
+				"xp": 24, "level": 2, "next_threshold": -1,
+				"unlock_name": "Trail Bench", "unlocked": true,
+			})
+			if not _check(badge.text == "Lv. 2" and status.text == "Trail Bench unlocked",
+					"Skills updates to the earned Trail Bench and level."):
+				return false
+		elif index == 3:
+			await process_frame
+			var entry := hud.find_child("LookoutTravellerEntry", true, false) as Control
+			var guidance := entry.find_child("LookoutTravellerNextAction", true, false) as Label
+			var portrait := hud.find_child("LookoutTravellerPortraitViewport", true, false) as SubViewport
+			var ink_bounds := Rect2(123, 150, 337, 248) if touch_input else Rect2(153, 300, 472, 301)
+			var entry_transform := page.get_global_transform_with_canvas().affine_inverse() * entry.get_global_transform_with_canvas()
+			var entry_rect := Rect2(entry_transform.origin, entry_transform.basis_xform(entry.size))
+			if not _check(ink_bounds.encloses(entry_rect)
+					and _viewport_rect(entry).encloses(_viewport_rect(guidance)) and portrait.own_world_3d
+					and portrait.render_target_update_mode == SubViewport.UPDATE_ALWAYS
+					and portrait.has_node("LookoutTravellerPortraitActor"),
+					"The traveller card fits its page and frames a live isolated portrait (rect %s, viewport %d, actor %s)."
+					% [entry_rect, portrait.render_target_update_mode, portrait.has_node("LookoutTravellerPortraitActor")]):
+				return false
+			if DisplayServer.get_name() != "headless":
+				for _frame in 4:
+					await RenderingServer.frame_post_draw
+				var image := portrait.get_texture().get_image()
+				if not _check(image != null and image.get_used_rect().has_area(),
+						"Forward Mobile draws the traveller portrait."):
+					return false
+			hud.set_lookout_traveller_stage(&"resting")
+			var title := hud.find_child("LookoutTravellerTitle", true, false) as Label
+			if not _check(title.text == "A place to rest", "The card shows the saved resting stage."):
+				return false
+	if touch_input:
+		_click(_center(hud.find_child("CameraSectionButton", true, false) as Control), true)
+		await process_frame
+	var controls := hud.find_child("ViewControlsButton", true, false) as Button
+	if not _check(controls != null and controls.is_visible_in_tree(), "Options reaches View Controls."):
+		return false
+	_click(_center(controls), touch_input)
+	await process_frame
+	await process_frame
+	var close := journal.find_child("CloseControlsGuideButton", true, false) as Button
+	if not _check(close != null and close.is_visible_in_tree() and close.has_focus(),
+			"Opening View Controls gives its Back button focus."):
+		return false
+	_click(_center(close), touch_input)
+	await process_frame
+	await process_frame
+	return _check(not close.is_visible_in_tree() and controls.has_focus() and paused,
+		"Closing View Controls returns focus to Options and keeps the game paused.")
+
+
 func _verify_inventory_flow(runner: ParkourController, touch_input: bool) -> bool:
 	var hud := runner.touch_hud
 	var strawberry := preload("res://features/items/inventory/strawberry.tres")
@@ -369,6 +464,12 @@ func _verify_inventory_flow(runner: ParkourController, touch_input: bool) -> boo
 			pebble_item = child as Button
 	if not _check(berry_item != null and pebble_item != null and berry_item.is_visible_in_tree()
 			and pebble_item.is_visible_in_tree(), "Gear should display both owned items before assignment."):
+		return false
+	var berry_icon := berry_item.get_node("ItemIcon") as TextureRect
+	var berry_count := berry_item.get_node("StackCount") as Label
+	if not _check(berry_icon.texture != null and berry_count.text == "×2"
+			and not _viewport_rect(berry_icon).intersects(_viewport_rect(berry_count)),
+			"Inventory keeps each count readable and separate from the item illustration."):
 		return false
 	_click(_center(berry_item), touch_input)
 	await process_frame
@@ -404,6 +505,24 @@ func _verify_inventory_flow(runner: ParkourController, touch_input: bool) -> boo
 			"The gameplay hotbar hides while Gear is open."):
 		return false
 	await _capture_inventory("gear", touch_input)
+	var preview := hud.find_child("ScarfPreview", true, false) as Control
+	var lantern := hud.find_child("EquipmentSlot2", true, false) as Button
+	var scarf := hud.find_child("EquipmentSlot0", true, false) as Button
+	if not _check(preview != null and int(preview.get("_selected_item")) == 1 and
+			lantern != null and lantern.icon != null and scarf != null and scarf.icon != null,
+			"Gear has illustrated selectors and the snorkel swim preview is active."):
+		return false
+	_click(_center(lantern), touch_input)
+	await process_frame
+	var lamp := preview.find_child("PetalLanternPreview", true, false) as Node3D
+	if not _check(equipment_title.text == "Lantern" and lamp != null and lamp.visible,
+			"Lantern selection puts the petal lantern in Chibi's hand."):
+		return false
+	_click(_center(scarf), touch_input)
+	await process_frame
+	if not _check(equipment_title.text == "Peach Scarf" and bool(preview.get("_gliding")) and not lamp.visible,
+			"Scarf selection switches to Chibi's gliding pose."):
+		return false
 	var resume := hud.find_child("ResumeButton", true, false) as BaseButton
 	_click(_center(resume), touch_input)
 	await process_frame
@@ -602,8 +721,16 @@ func _review_gameplay_layouts(hud: TouchControlsHUD) -> bool:
 		if not _check(_viewport_rect(inventory_heading).end.y <= _viewport_rect(inventory_grid).position.y,
 			profile + " Inventory heading should have its own space above the slots."):
 			return false
-		if not await _capture_layout(profile, "journal"):
+		if not await _capture_layout(profile, "journal-gear"):
 			return false
+		for page_name in ["Map", "Skills", "Journal"]:
+			var tab := hud.find_child(page_name + "TabButton", true, false) as BaseButton
+			if not _check_controls_fit([tab], profile + " Journal tabs"):
+				return false
+			_click(_center(tab), true)
+			await process_frame
+			if not await _capture_layout(profile, "journal-" + page_name.to_lower()):
+				return false
 		var options_tab := hud.find_child("OptionsTabButton", true, false) as BaseButton
 		if not _check_controls_fit([options_tab], profile + " Journal tabs"):
 			return false

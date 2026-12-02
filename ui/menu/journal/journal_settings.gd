@@ -62,11 +62,10 @@ const BERRY := Color("#cc2857")
 const BERRY_DARK := Color("#98244d")
 const RAIL := Color("#f0cbb7")
 const CREAM := Color("#fff0db")
-const BUTTON_FILL := Color("#ffe4cf")
-const SOFT_PINK := Color("#f7d4c5")
 const LAVENDER := Color("#9583bd")
 const LAVENDER_DARK := Color("#766499")
 const LAVENDER_RAIL := Color("#d8c9b5")
+const BUTTON_STYLE := preload("res://ui/menu/journal/journal_button_style.gd")
 const JOURNAL_FONT: Font = preload("res://ui/menu/berry_journal_font.tres")
 const SLIDER_THUMB: Texture2D = preload("res://ui/menu/art/mobile_options/slider_thumb.png")
 const SFX_PREVIEW_STREAM: AudioStream = preload("res://assets/audio/SFX_Jump.wav")
@@ -127,10 +126,10 @@ func _ready() -> void:
 ## Call after adding this Control to the journal canvas and setting its rect.
 func configure(mobile: bool) -> void:
 	_mobile = mobile
-	_slider_fill = LAVENDER if mobile else BERRY
-	_slider_rail = LAVENDER_RAIL if mobile else RAIL
-	_slider_border = LAVENDER_DARK if mobile else BERRY_DARK
-	_focus_color = LAVENDER if mobile else BERRY
+	_slider_fill = LAVENDER
+	_slider_rail = LAVENDER_RAIL
+	_slider_border = BUTTON_STYLE.PLUM
+	_focus_color = INK
 	var page_theme := Theme.new()
 	page_theme.default_font = JOURNAL_FONT
 	theme = page_theme
@@ -337,17 +336,9 @@ func _new_button(parent: Control, button_name: String, button_text: String) -> B
 	button.text = button_text
 	button.focus_mode = Control.FOCUS_ALL
 	button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	for property in [&"font_color", &"font_hover_color", &"font_pressed_color", &"font_hover_pressed_color", &"font_focus_color"]:
-		button.add_theme_color_override(property, INK)
-	var normal_fill := Color("#f8ecdc") if _mobile else BUTTON_FILL
-	var normal_border := LAVENDER_DARK if _mobile else BERRY_DARK
-	var hover_fill := Color("#eee7f4") if _mobile else SOFT_PINK
-	var hover_border := LAVENDER if _mobile else BERRY
-	var pressed_fill := Color("#e1d7ed") if _mobile else Color("#f0b8aa")
-	button.add_theme_stylebox_override("normal", _button_box(normal_fill, normal_border, 18))
-	button.add_theme_stylebox_override("hover", _button_box(hover_fill, hover_border, 18))
-	button.add_theme_stylebox_override("pressed", _button_box(pressed_fill, normal_border, 18))
-	button.add_theme_stylebox_override("focus", _focus_box(18))
+	BUTTON_STYLE.apply(button, BUTTON_STYLE.Role.ACTION)
+
+
 	button.focus_entered.connect(queue_redraw)
 	button.focus_exited.connect(queue_redraw)
 	parent.add_child(button)
@@ -667,8 +658,8 @@ func _draw_invert_toggle() -> void:
 	var button_rect := Rect2(local_transform.origin, local_transform.basis_xform(_invert_button.size))
 	var inset := 5.0 if _mobile else 6.0
 	var track_rect := button_rect.grow_individual(0.0, -inset, 0.0, -inset)
-	var toggle_fill := Color("#d9d0e7") if _mobile else Color("#e8b5ad")
-	var toggle_border := LAVENDER_DARK if _mobile else Color("#aa5369")
+	var toggle_fill := Color("#e5d3eb") if _invert_button.button_pressed else CREAM
+	var toggle_border := BUTTON_STYLE.PLUM
 	draw_style_box(_round_style(toggle_fill, toggle_border, 2, int(track_rect.size.y * 0.5)), track_rect)
 	var thumb_radius := minf(track_rect.size.y * 0.34, 16.0)
 	var knob_x := track_rect.position.x + thumb_radius + 5.0 if not _invert_button.button_pressed else track_rect.end.x - thumb_radius - 5.0
@@ -699,7 +690,6 @@ func _on_invert_toggled(enabled: bool) -> void:
 
 func _on_quality_button_pressed(index: int) -> void:
 	(_sliders[&"quality"] as HSlider).value = index
-	(_sliders[&"quality"] as HSlider).grab_focus()
 	_update_quality_label()
 
 
@@ -710,16 +700,8 @@ func _update_quality_label() -> void:
 	_quality_label.text = "Current Quality: %s" % QUALITY_NAMES[quality]
 	for index in _quality_buttons.size():
 		var selected := index == quality
-		var quality_style: StyleBoxFlat
-		if _mobile:
-			quality_style = _button_box(Color("#ded7ec"), LAVENDER_DARK, 16) if selected else _button_box(Color("#f8ecdc"), Color("#cbbcb0"), 16)
-		else:
-			quality_style = _button_box(Color("#f6d1c2"), BERRY_DARK, 16) if selected else _button_box(BUTTON_FILL, Color("#d9ab9e"), 16)
-		_quality_buttons[index].add_theme_stylebox_override(
-			"normal",
-			quality_style
-		)
-		_quality_buttons[index].add_theme_stylebox_override("focus", _focus_box(16))
+		BUTTON_STYLE.apply(_quality_buttons[index], BUTTON_STYLE.Role.ACTION, selected)
+		_quality_buttons[index].accessibility_description = "Current quality" if selected else ""
 
 
 func _play_sfx_preview() -> void:
@@ -731,7 +713,7 @@ func _play_sfx_preview() -> void:
 func _open_controls_guide() -> void:
 	if _guide == null:
 		_create_controls_guide()
-	_return_focus = get_viewport().gui_get_focus_owner()
+	_return_focus = _view_controls_button
 	_guide.show()
 	_update_hud_toggle_labels()
 	_layout_guide()
@@ -910,14 +892,6 @@ func _round_style(fill: Color, border: Color, border_width: int, radius: int) ->
 	style.set_border_width_all(border_width)
 	style.set_corner_radius_all(radius)
 	return style
-
-
-func _button_box(fill: Color, border: Color, radius: int) -> StyleBoxFlat:
-	return _round_style(fill, border, 2, radius)
-
-
-func _focus_box(radius: int) -> StyleBoxFlat:
-	return _round_style(Color(1.0, 1.0, 1.0, 0.0), BERRY, 3, radius)
 
 
 func _panel_box() -> StyleBoxFlat:

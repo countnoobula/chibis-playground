@@ -136,6 +136,8 @@ Add each active target here with its owner, status, and a short description. Che
 
 ## Completed work
 
+- **2026-12-02 · Galaxy Tab S11 Ultra pause journal polish.** Repaired the book binding, unified the five tabs and Resume, restored the illustrated Gear selectors, and verified the traveller portrait and wrapped guidance. The user approved the checkpoint after reviewing the signed build on the S11. [Plan, verification and approval](changelog/2026-12-02-s11-pause-journal.md)
+
 - **First Steps Creek Lookout · 2026-12-02** · Added a streamed creek crossing, an oak lookout with Retry, and a signed higher trail back to the clearing. Verified both bridge directions and colony save/reopen within the four existing terrain regions. [Route, visual reference and verification](changelog/2026-12-02-first-steps-map-expansion.md)
 
 - **First Steps colony-builder demo · 2026-12-02** · All 11 core checkpoints verified under the upfront approval. The Atlas route includes inventory and carry, saved planting and building, Fern’s gather jobs, Colony Craft, Pip and the eight-species woodland grove. An in-process two-client harness verifies the same colony authority and private snapshots. [Execution plan and Antigravity handoff](changelog/2026-12-02-chibi-expansion-execution.md) · [Map expansion](changelog/2026-12-02-first-steps-map-expansion.md)

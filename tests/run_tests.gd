@@ -240,15 +240,16 @@ func _test_touch_hud() -> void:
 	await process_frame
 	var map_tab := journal.find_child("MapTabButton", true, false) as Button
 	map_tab.grab_focus()
-	for code in [KEY_RIGHT, KEY_ENTER]:
-		for down in [true, false]:
-			var nav := InputEventKey.new()
-			nav.keycode = code
-			nav.pressed = down
-			root.push_input(nav, true)
-	await process_frame
-	_assert_true(journal.find_child("JournalContent", true, false).is_visible_in_tree(),
-		"Arrow and Enter switch pages while the game is paused")
+	for page_name in ["SkillsPage", "JournalContent"]:
+		for code in [KEY_RIGHT, KEY_ENTER]:
+			for down in [true, false]:
+				var nav := InputEventKey.new()
+				nav.keycode = code
+				nav.pressed = down
+				root.push_input(nav, true)
+		await process_frame
+		_assert_true(journal.find_child(page_name, true, false).is_visible_in_tree(),
+			"Arrow and Enter follow Map → Skills → Journal while paused (%s)" % page_name)
 	Input.action_press("jump")
 	root.push_input(escape, true)
 	controls.poll(1.0 / 60.0)

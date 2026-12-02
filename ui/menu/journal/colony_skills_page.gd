@@ -7,7 +7,6 @@ const INK := Color("#4f1939")
 const PLUM := Color("#562644")
 const ROSE := Color("#bd6b89")
 const ROSE_PALE := Color("#f1d4d1")
-const CREAM := Color("#ffebd0")
 const GOLD := Color("#e5b35e")
 const JOURNAL_FONT: Font = preload("res://ui/menu/berry_journal_font.tres")
 
@@ -20,19 +19,20 @@ var _snapshot: Dictionary = {
 	"unlocked": false,
 }
 var _mobile := false
-var _card: PanelContainer
+var _card: Control
+var _left_page: VBoxContainer
+var _right_page: VBoxContainer
+var _heading: Label
 var _track_title: Label
 var _level_badge: Label
 var _skill_card: PanelContainer
 var _skill_card_name: Label
 var _skill_card_level: Label
-var _level_title: Label
 var _xp_label: Label
 var _progress: ProgressBar
 var _activities: Label
 var _unlock_title: Label
 var _unlock_status: Label
-var _middle_seam: ColorRect
 
 
 func _ready() -> void:
@@ -71,7 +71,6 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 	_skill_card_name.text = skill_name
 	_skill_card_level.text = "Level %d" % level
 	_skill_card_level.accessibility_description = "Colony Craft level %d" % level
-	_level_title.text = "Current level · %d" % level
 	_level_badge.text = "Lv. %d" % level
 	_xp_label.text = "%d XP total" % xp if at_max_level else "%d / %d XP" % [xp, next_threshold]
 	_xp_label.accessibility_description = "%d experience points total" % xp if at_max_level else "%d of %d experience points" % [xp, next_threshold]
@@ -102,37 +101,31 @@ func _update_activity_path() -> void:
 
 
 func _build_page() -> void:
-	_card = PanelContainer.new()
+	_card = Control.new()
 	_card.name = "SkillsBookCard"
 	_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_card.add_theme_stylebox_override("panel", _card_style())
 	add_child(_card)
 
-	var body := HBoxContainer.new()
-	body.name = "SkillsBookColumns"
-	body.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	body.add_theme_constant_override("separation", 24)
-	_card.add_child(body)
+	_left_page = VBoxContainer.new()
+	_left_page.name = "SkillList"
+	_left_page.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_card.add_child(_left_page)
+	_heading = _label("Your skills", 30, PLUM)
+	_heading.name = "SkillsHeading"
+	_left_page.add_child(_heading)
 
-	var left := VBoxContainer.new()
-	left.name = "SkillList"
-	left.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	left.add_theme_constant_override("separation", 14)
-	body.add_child(left)
-	var list_title := _label("Your skills", 30, PLUM)
-	list_title.name = "SkillsHeading"
-	left.add_child(list_title)
+
+
 	var heading_rule := ColorRect.new()
 	heading_rule.color = Color("#d895a3")
 	heading_rule.custom_minimum_size = Vector2(0.0, 2.0)
 	heading_rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	left.add_child(heading_rule)
+	_left_page.add_child(heading_rule)
 	_skill_card = PanelContainer.new()
 	_skill_card.name = "ColonyCraftSkillCard"
 	_skill_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_skill_card.add_theme_stylebox_override("panel", _skill_style())
-	left.add_child(_skill_card)
+	_left_page.add_child(_skill_card)
 	var skill_row := HBoxContainer.new()
 	skill_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	skill_row.add_theme_constant_override("separation", 11)
@@ -151,36 +144,30 @@ func _build_page() -> void:
 	skill_text.add_child(_skill_card_level)
 	var path_heading := _label("Activity path", 18, PLUM)
 	path_heading.name = "ActivityPathHeading"
-	left.add_child(path_heading)
+	_left_page.add_child(path_heading)
 	_activities = _label("Gathering  +4 XP\nPlanting  +6 XP\nBuilding  +10 XP", 16, INK)
 	_activities.name = "ActivityPathLabels"
 	_activities.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_activities.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	left.add_child(_activities)
+	_left_page.add_child(_activities)
 
-	var right := VBoxContainer.new()
-	right.name = "CurrentSkillDetails"
-	right.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	right.add_theme_constant_override("separation", 9)
-	_middle_seam = ColorRect.new()
-	_middle_seam.name = "BookGutterSeam"
-	_middle_seam.color = Color("#d895a377")
-	_middle_seam.custom_minimum_size = Vector2(2.0, 0.0)
-	_middle_seam.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_middle_seam.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	body.add_child(_middle_seam)
-	body.add_child(right)
+	_right_page = VBoxContainer.new()
+	_right_page.name = "CurrentSkillDetails"
+	_right_page.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_card.add_child(_right_page)
+
+
 	var title_row := HBoxContainer.new()
 	title_row.name = "SkillTitleRow"
 	title_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	right.add_child(title_row)
+	_right_page.add_child(title_row)
 	_track_title = _label("Colony Craft", 31, PLUM)
 	_track_title.name = "SkillName"
 	_track_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title_row.add_child(_track_title)
 	_level_badge = _label("Lv. 1", 14, PLUM)
 	_level_badge.name = "LevelBadgeLabel"
+	_level_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	var badge_frame := PanelContainer.new()
 	badge_frame.name = "LevelBadge"
 	badge_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -188,13 +175,10 @@ func _build_page() -> void:
 	badge_frame.add_theme_stylebox_override("panel", _badge_style())
 	title_row.add_child(badge_frame)
 	badge_frame.add_child(_level_badge)
-	_level_title = _label("Current level · 1", 16, INK)
-	_level_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	right.add_child(_level_title)
 	var progress_row := HBoxContainer.new()
 	progress_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	progress_row.add_theme_constant_override("separation", 7)
-	right.add_child(progress_row)
+	_right_page.add_child(progress_row)
 	_progress = ProgressBar.new()
 	_progress.name = "ColonyCraftProgress"
 	_progress.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -212,12 +196,12 @@ func _build_page() -> void:
 	unlock_divider.color = Color("#d895a3")
 	unlock_divider.custom_minimum_size = Vector2(0.0, 1.0)
 	unlock_divider.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	right.add_child(unlock_divider)
+	_right_page.add_child(unlock_divider)
 	var unlock_row := HBoxContainer.new()
 	unlock_row.name = "NextUnlockRow"
 	unlock_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	unlock_row.add_theme_constant_override("separation", 10)
-	right.add_child(unlock_row)
+	_right_page.add_child(unlock_row)
 	var unlock_icon := _make_unlock_icon()
 	unlock_row.add_child(unlock_icon)
 	var unlock_text := VBoxContainer.new()
@@ -237,58 +221,22 @@ func _build_page() -> void:
 func _layout() -> void:
 	if _card == null:
 		return
-	var vertical_pad := 10.0 if _mobile else 19.0
-	var horizontal_pad := 16.0 if _mobile else 27.0
-	var left_margin := maxf(42.0, size.x * 0.055)
-	var right_margin := left_margin
-	var top_margin := maxf(84.0, size.y * 0.20) if _mobile else maxf(64.0, size.y * 0.145)
-	# Keep the journal's Resume control clear of the Skills card on both canvases.
-	var bottom_margin := maxf(94.0, size.y * 0.22) if _mobile else maxf(90.0, size.y * 0.16)
-	_card.add_theme_stylebox_override("panel", _card_style(horizontal_pad, vertical_pad))
-	if _mobile:
-		_track_title.add_theme_font_size_override("font_size", 25)
-		_activities.add_theme_font_size_override("font_size", 15)
-		body_compact(true)
-	else:
-		_track_title.add_theme_font_size_override("font_size", 31)
-		_activities.add_theme_font_size_override("font_size", 16)
-		body_compact(false)
-	call_deferred("_apply_card_rect", left_margin, right_margin, top_margin, bottom_margin)
-
-
-func _apply_card_rect(left_margin: float, right_margin: float, top_margin: float, bottom_margin: float) -> void:
-	if _card == null:
-		return
-	_card.position = Vector2(left_margin, top_margin)
-	_card.size = Vector2(maxf(1.0, size.x - left_margin - right_margin), maxf(1.0, size.y - top_margin - bottom_margin))
-
-
-func body_compact(compact: bool) -> void:
-	var body := _card.get_node_or_null("SkillsBookColumns") as HBoxContainer
-	if body == null:
-		return
-	body.add_theme_constant_override("separation", 12 if compact else 24)
-	var left := body.get_node_or_null("SkillList") as VBoxContainer
-	if left != null:
-		left.add_theme_constant_override("separation", 8 if compact else 14)
-	var right := body.get_node_or_null("CurrentSkillDetails") as VBoxContainer
-	if right != null:
-		right.add_theme_constant_override("separation", 7 if compact else 9)
-	var heading := _card.get_node_or_null("SkillsBookColumns/SkillList/SkillsHeading") as Label
-	if heading != null:
-		heading.add_theme_font_size_override("font_size", 24 if compact else 30)
-	if _level_title != null:
-		_level_title.add_theme_font_size_override("font_size", 14 if compact else 16)
-	if _xp_label != null:
-		_xp_label.add_theme_font_size_override("font_size", 14 if compact else 14)
-	if _skill_card_name != null:
-		_skill_card_name.add_theme_font_size_override("font_size", 17 if compact else 19)
-	if _skill_card_level != null:
-		_skill_card_level.add_theme_font_size_override("font_size", 14 if compact else 14)
-	if _unlock_title != null:
-		_unlock_title.add_theme_font_size_override("font_size", 16 if compact else 17)
-	if _unlock_status != null:
-		_unlock_status.add_theme_font_size_override("font_size", 14 if compact else 14)
+	var page_bounds := Rect2(145, 85, 678, 248) if _mobile else Rect2(184, 155, 865, 383)
+	_card.position = page_bounds.position
+	_card.size = page_bounds.size
+	var fold_offset := (458.0 if _mobile else 624.0) - page_bounds.position.x
+	var fold_gap := 26.0 if _mobile else 51.0
+	_left_page.position = Vector2.ZERO
+	_left_page.size = Vector2(fold_offset - fold_gap, page_bounds.size.y)
+	_right_page.position = Vector2(fold_offset + fold_gap, 0)
+	_right_page.size = Vector2(page_bounds.size.x - _right_page.position.x, page_bounds.size.y)
+	_left_page.add_theme_constant_override("separation", 9 if _mobile else 15)
+	_right_page.add_theme_constant_override("separation", 13 if _mobile else 19)
+	_heading.add_theme_font_size_override("font_size", 26 if _mobile else 35)
+	_track_title.add_theme_font_size_override("font_size", 24 if _mobile else 32)
+	_activities.add_theme_font_size_override("font_size", 16 if _mobile else 19)
+	_skill_card_name.add_theme_font_size_override("font_size", 17 if _mobile else 21)
+	_unlock_title.add_theme_font_size_override("font_size", 17 if _mobile else 21)
 
 
 func _label(text: String, font_size: int, color: Color) -> Label:
@@ -328,21 +276,6 @@ func _make_unlock_icon() -> Control:
 		icon.draw_line(Vector2(23, 21), Vector2(21, 26), PLUM, 2.0)
 	)
 	return icon
-
-
-func _card_style(horizontal_pad: float = 24.0, vertical_pad: float = 18.0) -> StyleBoxFlat:
-	var style := StyleBoxFlat.new()
-	style.bg_color = CREAM
-	style.border_color = Color("#d895a3")
-	style.set_border_width_all(1)
-	style.set_corner_radius_all(12)
-	style.shadow_color = Color("#33254266")
-	style.shadow_size = 3
-	style.content_margin_left = horizontal_pad
-	style.content_margin_right = horizontal_pad
-	style.content_margin_top = vertical_pad
-	style.content_margin_bottom = vertical_pad
-	return style
 
 
 func _skill_style() -> StyleBoxFlat:
