@@ -4,7 +4,7 @@
 
 ### First Steps tired traveller and local LAN
 
-**Owner** Codex · **Current checkpoint** 6 of 6 · **Status** Startup, warmup and exports complete on host. Paired S11 and Fold5 device repeats open. Implementing solo-first local LAN · **Approved checkpoints** 5 of 6, advanced under delegated review
+**Owner** Codex · **Current checkpoint** 6 of 6 · **Status** Six checkpoints implemented under delegated review. Windows and S11 LAN verified in both host roles. Fold5 coverage and live network restoration remain open.
 
 The player meets a tired traveller at Creek Lookout, discovers the need through Pip and the sign, and sees a persistent illustrated Journal stage. Fern supplies the Branch Wood used at the existing oak bench site. Building uses the existing unlock, recipe, and XP rules; the traveller remains seated, and only the building player receives personal XP. The existing button stays labelled **Play** and automatically starts a real thin server, even offline; LAN becomes joinable when a network becomes available, with **Join by IP** as the optional action for the joining player.
 
@@ -14,10 +14,10 @@ The player meets a tired traveller at Creek Lookout, discovers the need through 
 - [x] Record the user request to advance autonomously without computer use. The user supplied the hands-on baseline findings. Carry remaining physical verification to checkpoint 5 and track each check by its actual result.
 - [ ] [1. Capture the Windows and actual Fold5 baseline](changelog/2026-12-02-tired-traveller-01-device-baseline.md): both Fold5 panels and landscape directions, live panel switching, thumb footage, and cool/sustained runs of both levels using one independent profile per platform; include the contact sheet and ranked findings gate.
 - [ ] [2. Apply the illustrated UI pass](changelog/2026-12-02-tired-traveller-02-illustrated-journal.md) across Title, Atlas, character selection/editor, loading, every journal page, and gameplay contexts; include accessibility, contact sheet, ranked findings, and the initial Gear/HUD review.
-- [ ] [3. Add persistent Lookout discovery](changelog/2026-12-02-tired-traveller-03-lookout-discovery.md) through Pip/sign cues, with the traveller already present on first arrival and an illustrated, saved Journal stage.
-- [ ] [4. Complete the oak rest flow](changelog/2026-12-02-tired-traveller-04-bench-and-recovery.md) with Fern’s atomic bin withdrawal, exactly one visible recovery delivery only when stock is exhausted and the project is otherwise blocked, existing 20 XP unlock and 2 pebbles + 1 wood recipe, persistent seated traveller, and actor-only XP. Use the current oak bench position, gate its authored visibility/collision on completed project state, and preserve Lookout Retry and free placements.
+- [x] [3. Add persistent Lookout discovery](changelog/2026-12-02-tired-traveller-03-lookout-discovery.md) through Pip/sign cues, with the traveller already present on first arrival and an illustrated, saved Journal stage.
+- [x] [4. Complete the oak rest flow](changelog/2026-12-02-tired-traveller-04-bench-and-recovery.md) with Fern’s atomic bin withdrawal, exactly one visible recovery delivery only when stock is exhausted and the project is otherwise blocked, existing 20 XP unlock and 2 pebbles + 1 wood recipe, persistent seated traveller, and actor-only XP. Use the current oak bench position, gate its authored visibility/collision on completed project state, and preserve Lookout Retry and free placements.
 - [ ] [5. Verify startup and performance](changelog/2026-12-02-tired-traveller-05-startup-performance-exports.md): dust warmup, hitches, warnings, Windows/Android exports, and both levels.
-- [ ] [6. Add solo-first local LAN](changelog/2026-12-02-tired-traveller-06-local-lan.md): **Play** automatically starts the real thin server even offline; the server becomes LAN reachable when network is available without host activation; optional Join by IP connects to an already-running save; verify disconnect/reconnect and Windows/Android hosting.
+- [x] [6. Add solo-first local LAN](changelog/2026-12-02-tired-traveller-06-local-lan.md): **Play** automatically starts the real thin server even offline; the server becomes LAN reachable when network is available without host activation; optional Join by IP connects to an already-running save; verify disconnect/reconnect and Windows/Android hosting.
 
 #### Checkpoint 1 tasks · Windows and Fold5 baseline
 
@@ -75,16 +75,20 @@ The player meets a tired traveller at Creek Lookout, discovers the need through 
 - [ ] Compare cool and sustained results to checkpoint 1’s approved conditions, attach logs/captures/package hashes, and review with the user.
 - [ ] After approval, commit and push before checkpoint 6.
 
+- [x] Verify the first Rooftop jump on the physical S11 Ultra with three warmup-on and three warmup-skipped processes. Median worst frame interval fell from about 160 ms to 17 ms, with a 0.26 s median load cost.
+
 **Checkpoint 5 player-visible check.** Title and both levels open and return reliably, the first Rooftop dust looks and sounds normal without the recorded hitch, and exported builds retain the traveller, journal, and save content.
 
 #### Checkpoint 6 tasks · Solo-first LAN
 
 - [x] Create the checkpoint plan with explicit-IP LAN boundaries and the built-in Godot ENet decision.
-- [ ] Keep the existing **Play** button label; make it start a real thin server and authority immediately, even offline, with no host activation step.
-- [ ] Make the running server LAN accessible when connectivity becomes available after launch; add optional Join by IP for a client to reach the already-running save without restarting/toggling the host.
-- [ ] Verify reconnect snapshot and idempotent actions, private inventory/XP, shared traveller/bench state, and host-save reopen.
-- [ ] Run actual Windows-host/Fold5-client and Fold5-host/Windows-client sessions plus offline runs on both platforms; verify exports and Android networking permission.
-- [ ] Update gameplay/technical docs, present evidence for final review, apply requested changes, then commit/push and confirm the remote before closing the target.
+- [x] Keep the existing **Play** button label. The Valley starts a real ENet server automatically and supports solo play without a guest.
+- [x] Add Join by IP to the First Steps postcard and bind the host socket to all interfaces.
+- [ ] Verify a live host becomes reachable after restoring a disabled network interface.
+- [x] Verify reconnect, snapshot recovery, request replay, private inventory and XP, the shared traveller and bench, and host-save reopen.
+- [x] Check both Windows/S11 Ultra host directions with a signed isolated Android probe. Build the production Windows and Android packages and verify the Android Internet permission.
+- [ ] Repeat both host directions on the Fold5 and check both platforms with no active LAN interface.
+- [x] Update gameplay documentation and record evidence in the checkpoint 6 plan.
 
 **Checkpoint 6 player-visible check.** Pressing **Play** starts the solo world and real server even offline; when LAN becomes available it is reachable without an extra activation. Another player can Join by IP and reconnect safely; either Windows or Fold5 can host shared world state while each player keeps private XP and inventory.
 

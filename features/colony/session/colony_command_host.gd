@@ -102,6 +102,12 @@ func submit(peer_id: int, intent: Dictionary) -> Dictionary:
 			if intent.has("target") or intent.has("item_id") or intent.has("bin_id"):
 				return _rejected(&"request_invalid")
 			return _world.request_build_lookout_bench(session.actor_id, request_id)
+		&"hotbar":
+			var operation := _read_id(intent.get("operation"))
+			var slot: Variant = intent.get("slot")
+			var item_id := _read_id(intent.get("item_id", ""))
+			if not operation.is_empty() and slot is int:
+				return _world.request_hotbar_change(session.actor_id, request_id, operation, slot, item_id)
 	return _rejected(&"request_invalid")
 
 

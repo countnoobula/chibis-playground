@@ -38,12 +38,15 @@ var _status_lock_timer := 0.0
 var _status_lock_text := ""
 var _owned_touch_index := -1
 var _owned_touch_action := TouchAction.NONE
+var _submit_placement: Callable
 
 
-func bind(player_runner: ParkourController, colony_world: ColonyWorld, player_actor_id: StringName) -> void:
+func bind(player_runner: ParkourController, colony_world: ColonyWorld, player_actor_id: StringName,
+		submit_placement: Callable = Callable()) -> void:
 	runner = player_runner
 	world = colony_world
 	actor_id = player_actor_id
+	_submit_placement = submit_placement
 	if is_inside_tree():
 		_bind_hotbar()
 		_build_hud()
@@ -359,14 +362,16 @@ func _plant_action() -> void:
 		return
 	_request_counter += 1
 	var request_id := StringName("%s/plant/%d/%d" % [actor_id, Time.get_ticks_usec(), _request_counter])
-	var result := world.request_placement(
-		actor_id,
-		request_id,
-		_selected_item_id,
-		_target,
-		runner.inventory.revision
-	)
-	if bool(result.get("ok", false)):
+	var result: Dictionary
+	if _submit_placement.is_valid():
+		result = _submit_placement.call(request_id, _selected_item_id, _target, runner.inventory.revision)
+	else:
+		result = world.request_placement(actor_id, request_id, _selected_item_id, _target, runner.inventory.revision)
+	if bool(result.get("pending", false)):
+		_status_lock_text = "Waiting for host…"
+		_status_lock_timer = 1.0
+		_status.text = _status_lock_text
+	elif bool(result.get("ok", false)):
 		_last_placed_tile = Vector2(_target.x, _target.z)
 		_ghost_root.hide()
 		_last_preview.clear()

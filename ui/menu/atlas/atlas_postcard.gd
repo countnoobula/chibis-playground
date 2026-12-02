@@ -2,6 +2,8 @@ extends Control
 
 signal launch_requested
 signal character_picker_requested
+signal join_requested
+signal continue_guest_requested
 
 class StitchOverlay extends Control:
 	const STITCH_COLOR := Color("#F7CCB1")
@@ -36,6 +38,10 @@ const CARD_FONT := preload("res://ui/menu/berry_journal_font.tres")
 var _launch_hovered := false
 var _highlight_scale := TitleControls.FOCUS_SCALE
 var _launch_error_label: Label
+var _join_button: Button
+var _join_connection_state: StringName = &"disconnected"
+var _join_connection_reason: StringName = &""
+var _has_guest_session := false
 
 var _record: Dictionary = {}
 var _current_destination: StringName = &""
@@ -82,6 +88,7 @@ func _ready() -> void:
 	_launch_button.mouse_exited.connect(_set_launch_hovered.bind(false))
 	_add_stitch_overlay()
 	_add_launch_error_label()
+	_add_join_button()
 	var ink := Color("#95506c")
 	_character_button.add_theme_stylebox_override("normal", CharacterPicker.style(Color("#f8ddbe"), ink, 38, 2))
 	_character_button.add_theme_stylebox_override("disabled", CharacterPicker.style(Color("#f8ddbe"), ink, 38, 2))
@@ -100,7 +107,7 @@ func _capture_side_layout() -> void:
 	for control_path in [
 		"CardRim", "Paper", "PaperTexture", "HeroFrame", "TitleLabel", "LeadInLabel",
 		"StoryDivider", "StoryDivider/CenterDiamond", "DescriptionLabel", "CharacterPortrait",
-		"LaunchButton", "LaunchErrorLabel",
+		"LaunchButton", "LaunchErrorLabel", "JoinByIPButton",
 	]:
 		var control := get_node_or_null(control_path) as Control
 		if control == null:
@@ -150,6 +157,7 @@ func set_bottom_layout(bottom: bool, card_size: Vector2 = Vector2.ZERO) -> void:
 	_lead_in_label.remove_theme_font_size_override("normal_font_size")
 	_lead_in_label.remove_theme_font_size_override("italics_font_size")
 	_description_label.remove_theme_font_size_override("font_size")
+	_layout_launch_error_label()
 
 
 func _layout_horizontal_card() -> void:
@@ -170,13 +178,13 @@ func _layout_horizontal_card() -> void:
 	_set_card_rect($StoryDivider/CenterDiamond, Vector2(text_width * 0.5 - 3.5, -2.5), Vector2(7.0, 7.0))
 	_set_card_rect(_description_label, Vector2(text_left, 150.0), Vector2(text_width, 69.0))
 	_set_card_rect(_character_button, Vector2(card_size.x - 90.0, 25.0), Vector2(64.0, 64.0))
+	_set_card_rect(_join_button, Vector2(card_size.x - 196.0, card_size.y - 187.0), Vector2(176.0, 84.0))
 	_set_card_rect(_launch_button, Vector2(card_size.x - 196.0, card_size.y - 99.0), Vector2(176.0, 78.0))
 	_title_label.add_theme_font_size_override("font_size", 24)
 	_lead_in_label.add_theme_font_size_override("normal_font_size", 16)
 	_lead_in_label.add_theme_font_size_override("italics_font_size", 16)
 	_description_label.add_theme_font_size_override("font_size", 14)
-	if is_instance_valid(_launch_error_label):
-		_set_card_rect(_launch_error_label, Vector2(text_left, card_size.y - 62.0), Vector2(text_width, 44.0))
+	_layout_launch_error_label()
 
 
 func _set_card_rect(control: Control, rect_position: Vector2, rect_size: Vector2) -> void:
@@ -227,7 +235,17 @@ func present(record: Dictionary) -> void:
 	_launch_button.tooltip_text = _launch_button.accessibility_description
 	_launch_button.modulate = Color.WHITE if _launch_is_available else Color("#D9D0C8")
 	_launch_label.add_theme_color_override("font_color", Color("#642044") if _launch_is_available else Color("#8D706D"))
+	_join_button.visible = _current_destination == &"first_steps" and _launch_is_available
+	_update_join_button()
 	_update_launch_highlight()
+	_layout_launch_error_label()
+
+
+func set_join_connection_state(state: StringName, reason: StringName = &"", has_guest_session: bool = false) -> void:
+	_join_connection_state = state
+	_join_connection_reason = reason
+	_has_guest_session = has_guest_session
+	_update_join_button()
 
 
 func set_launch_pending(pending: bool) -> void:
@@ -265,6 +283,7 @@ func show_launch_error(message: String) -> void:
 	_launch_button.accessibility_name = "Retry %s" % _title_label.text
 	_launch_button.accessibility_description = "%s Activate to try again." % message
 	_launch_button.tooltip_text = _launch_button.accessibility_description
+	_layout_launch_error_label()
 
 
 func _add_launch_error_label() -> void:
@@ -282,6 +301,98 @@ func _add_launch_error_label() -> void:
 	_launch_error_label.add_theme_color_override("font_color", Color("#8D2C52"))
 	_launch_error_label.hide()
 	add_child(_launch_error_label)
+
+
+func _add_join_button() -> void:
+	_join_button = Button.new()
+	_join_button.name = "JoinByIPButton"
+	_join_button.text = "Join by IP"
+	_join_button.position = Vector2(111.0, 550.0)
+	_join_button.size = Vector2(197.0, 52.0)
+	_join_button.focus_mode = Control.FOCUS_ALL
+	_join_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_join_button.accessibility_name = "Join First Steps by IP"
+	_join_button.accessibility_description = "Connect to a friend’s First Steps game using their local IP address."
+	_join_button.tooltip_text = _join_button.accessibility_description
+	_join_button.add_theme_font_override("font", CARD_FONT)
+	_join_button.add_theme_font_size_override("font_size", 19)
+	_join_button.add_theme_color_override("font_color", Color("#642044"))
+	_join_button.add_theme_color_override("font_hover_color", Color("#642044"))
+	_join_button.add_theme_color_override("font_pressed_color", Color("#642044"))
+	_join_button.add_theme_stylebox_override("normal", CharacterPicker.style(Color("#f6e4d3"), Color("#a25b71"), 18, 2))
+	_join_button.add_theme_stylebox_override("hover", CharacterPicker.style(Color("#fff4df"), Color("#a25b71"), 18, 3))
+	_join_button.add_theme_stylebox_override("pressed", CharacterPicker.style(Color("#f0c7b9"), Color("#8e4161"), 18, 3))
+	_join_button.add_theme_stylebox_override("focus", CharacterPicker.style(Color("#fff4df"), Color("#d58a3e"), 18, 4))
+	_join_button.add_theme_stylebox_override("disabled", CharacterPicker.style(Color("#eaded4"), Color("#cbb6ad"), 18, 1))
+	_join_button.pressed.connect(_on_join_pressed)
+	_join_button.hide()
+	add_child(_join_button)
+
+
+func _update_join_button() -> void:
+	if not is_instance_valid(_join_button):
+		return
+	_join_button.visible = _current_destination == &"first_steps" and _launch_is_available
+	var description := "Connect to a friend’s First Steps game using their local IP address."
+	var busy := _join_connection_state in [&"connecting", &"authenticating", &"synchronizing", &"reconnecting"]
+	if _has_guest_session and _join_connection_state == &"connected":
+		_join_button.text = "Continue"
+		description = "Return to your connected First Steps session."
+	elif _join_connection_state == &"connecting":
+		_join_button.text = "Connecting…"
+		description = "Connecting to the First Steps host."
+	elif _join_connection_state == &"authenticating":
+		_join_button.text = "Checking host…"
+		description = "Checking the First Steps host."
+	elif _join_connection_state == &"synchronizing":
+		_join_button.text = "Syncing valley…"
+		description = "Syncing the shared First Steps valley."
+	elif _join_connection_state == &"reconnecting":
+		_join_button.text = "Reconnecting…"
+		description = "The connection was interrupted. Reconnecting to the host."
+	elif _join_connection_state == &"failed":
+		_join_button.text = "Try Join by IP"
+		description = _join_failure_description(_join_connection_reason)
+	elif _has_guest_session and _join_connection_state == &"disconnected":
+		_join_button.text = "Reconnect by IP"
+		description = "Disconnected from the host. Enter its local IP address to reconnect."
+	else:
+		_join_button.text = "Join by IP"
+	_join_button.disabled = not _join_button.visible or busy \
+		or (_join_connection_state == &"connected" and not _has_guest_session)
+	_join_button.accessibility_description = description
+	_join_button.tooltip_text = description
+	_join_button.accessibility_name = _join_button.text
+
+
+func _join_failure_description(reason: StringName) -> String:
+	match reason:
+		&"invalid_address":
+			return "Enter a valid IPv4 address."
+		&"host_unavailable", &"timeout":
+			return "Could not reach the host. Check the IP and local network."
+		&"authentication_failed":
+			return "The host could not verify the connection."
+		&"host_closed":
+			return "The host closed the session. You can enter its IP to reconnect."
+		&"version_mismatch":
+			return "Your game version does not match the host."
+		&"snapshot_invalid":
+			return "The host’s saved valley is not compatible with this game version."
+	return "The connection failed. Check the address and try again."
+
+
+func _layout_launch_error_label() -> void:
+	if not is_instance_valid(_launch_error_label):
+		return
+	if _bottom_layout_active:
+		var text_left := 274.0
+		var text_right := size.x - 198.0 - 22.0
+		_set_card_rect(_launch_error_label, Vector2(text_left, size.y - 62.0), Vector2(maxf(120.0, text_right - text_left), 44.0))
+		_launch_error_label.add_theme_font_size_override("font_size", 14)
+	else:
+		_set_card_rect(_launch_error_label, Vector2(27.0, 512.0), Vector2(276.0, 34.0))
+		_launch_error_label.add_theme_font_size_override("font_size", 12)
 
 
 func _add_stitch_overlay() -> void:
@@ -314,3 +425,12 @@ func _on_launch_pressed() -> void:
 	if not _launch_is_available or _launch_scene.is_empty():
 		return
 	launch_requested.emit()
+
+
+func _on_join_pressed() -> void:
+	if _join_button.disabled or not _join_button.visible:
+		return
+	if _has_guest_session and _join_connection_state == &"connected":
+		continue_guest_requested.emit()
+	else:
+		join_requested.emit()

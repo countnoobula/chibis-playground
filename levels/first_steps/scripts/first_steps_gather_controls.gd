@@ -19,6 +19,8 @@ var actor_id: StringName
 var worker_id: StringName
 var home: Vector3
 var withdraw_request: Callable
+var gather_request: Callable
+var cancel_request: Callable
 var _panel: PanelContainer
 var _label: Label
 var _button: Button
@@ -37,13 +39,16 @@ var _toast_time := 0.0
 
 func configure(
 		player: ParkourController, colony: ColonyWorld, player_id: StringName,
-		fairy_id: StringName, perch: Vector3, withdraw: Callable = Callable()) -> void:
+		fairy_id: StringName, perch: Vector3, withdraw: Callable = Callable(),
+		gather: Callable = Callable(), cancel: Callable = Callable()) -> void:
 	runner = player
 	world = colony
 	actor_id = player_id
 	worker_id = fairy_id
 	home = perch
 	withdraw_request = withdraw
+	gather_request = gather
+	cancel_request = cancel
 	_job = world.gather_job_for_worker(worker_id)
 	world.gather_order_updated.connect(_on_order_updated)
 	_refresh()
@@ -254,7 +259,10 @@ func _send_withdrawal() -> void:
 	if _near_bin_id.is_empty() or not withdraw_request.is_valid():
 		return
 	var result: Dictionary = withdraw_request.call(_near_bin_id)
-	if bool(result.get("ok", false)):
+	if bool(result.get("pending", false)):
+		_toast = "Waiting for host…"
+		_toast_time = 1.0
+	elif bool(result.get("ok", false)):
 		_toast = "1 Branch Wood added to your pack."
 		_toast_time = 2.3
 	else:
@@ -268,8 +276,15 @@ func _send_gather_order() -> void:
 		return
 	_sequence += 1
 	var request := StringName("%s-%d" % [_request_prefix, _sequence])
-	var result := world.request_gather_order(actor_id, request, worker_id, _bin_id)
-	if bool(result.get("ok", false)):
+	var result: Dictionary
+	if gather_request.is_valid():
+		result = gather_request.call(request, worker_id, _bin_id)
+	else:
+		result = world.request_gather_order(actor_id, request, worker_id, _bin_id)
+	if bool(result.get("pending", false)):
+		_toast = "Waiting for host…"
+		_toast_time = 1.0
+	elif bool(result.get("ok", false)):
 		_toast = "Fern has started her one-time recovery delivery." \
 			if bool(result.get("recovery_delivery", false)) else "Fern accepted the gathering order."
 		_toast_time = 2.4
@@ -285,8 +300,15 @@ func _send_cancel() -> void:
 		return
 	_sequence += 1
 	var request := StringName("%s-cancel-%d" % [_request_prefix, _sequence])
-	var result := world.request_cancel_job(actor_id, request, job_id)
-	if not bool(result.get("ok", false)):
+	var result: Dictionary
+	if cancel_request.is_valid():
+		result = cancel_request.call(request, job_id)
+	else:
+		result = world.request_cancel_job(actor_id, request, job_id)
+	if bool(result.get("pending", false)):
+		_toast = "Waiting for host…"
+		_toast_time = 1.0
+	elif not bool(result.get("ok", false)):
 		_toast = _reason_text(StringName(str(result.get("reason", ""))))
 		_toast_time = 2.2
 	_refresh()

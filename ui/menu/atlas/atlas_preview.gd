@@ -2,6 +2,9 @@ extends Control
 
 signal back_requested
 signal launch_requested(scene_path: String)
+signal join_requested(address: String)
+signal join_cancelled
+signal continue_guest_requested
 
 const DESIGN_SIZE := Vector2(1280.0, 720.0)
 const MAP_DESIGN_SIZE := Vector2(1550.0, 720.0)
@@ -20,6 +23,7 @@ const PIN_SCENE := preload("res://ui/menu/atlas/atlas_map_pin.tscn")
 const POSTCARD_SCENE_PATH := "res://ui/menu/atlas/atlas_postcard.tscn"
 const CharacterPicker := preload("res://ui/menu/atlas/atlas_character_picker.gd")
 const CharacterEditor := preload("res://ui/menu/character/chibi_editor.gd")
+const JoinDialog := preload("res://ui/menu/atlas/atlas_join_dialog.gd")
 const Wardrobe := preload("res://features/runner/appearance/runner_appearance.gd")
 
 @export_file("*.json") var catalog_path: String = CATALOG.DEFAULT_PATH
@@ -70,6 +74,11 @@ var _interaction_enabled := true
 var _character_picker: CharacterPicker
 var _character_editor: CharacterEditor
 var _portrait_button: BaseButton
+var _join_dialog: Control
+var _join_connection_state: StringName = &"disconnected"
+var _join_connection_reason: StringName = &""
+var _has_guest_session := false
+var _last_join_address := ""
 
 var is_bottom_postcard: bool:
 	get:
@@ -116,6 +125,10 @@ func _setup_postcard() -> void:
 	design_canvas.add_child(_postcard)
 	if _postcard.has_signal("launch_requested"):
 		_postcard.connect("launch_requested", _on_postcard_launch_requested)
+	if _postcard.has_signal("join_requested"):
+		_postcard.connect("join_requested", _open_join_dialog)
+	if _postcard.has_signal("continue_guest_requested"):
+		_postcard.connect("continue_guest_requested", continue_guest_requested.emit)
 	_portrait_button = _postcard.get_node("CharacterPortrait") as BaseButton
 	_postcard.connect("character_picker_requested", _open_character_picker)
 
@@ -158,6 +171,82 @@ func _close_character_picker() -> void:
 	_character_picker = null
 	set_interaction_enabled(true)
 	_portrait_button.grab_focus()
+
+
+func set_join_connection_state(state: StringName, reason: StringName = &"", has_guest_session: bool = false) -> void:
+	_join_connection_state = state
+	_join_connection_reason = reason
+	_has_guest_session = has_guest_session
+	if is_instance_valid(_postcard):
+		_postcard.call("set_join_connection_state", state, reason, has_guest_session)
+	if is_instance_valid(_join_dialog):
+		_join_dialog.call("set_connection_state", state, reason)
+	if _interaction_enabled:
+		_update_focus_links()
+	else:
+		set_interaction_enabled(false)
+
+
+func set_last_join_address(address: String) -> void:
+	_last_join_address = address.strip_edges()
+
+
+func launch_selected_destination() -> void:
+	if selected_destination_id != &"first_steps" or not _launch_is_enabled():
+		return
+	if is_instance_valid(_join_dialog):
+		_dispose_join_dialog()
+	set_interaction_enabled(true)
+	var join_button := _postcard.get_node_or_null("JoinByIPButton") as Control if is_instance_valid(_postcard) else null
+	if join_button != null and join_button.is_visible_in_tree() and join_button.focus_mode != Control.FOCUS_NONE:
+		join_button.grab_focus()
+	_on_postcard_launch_requested()
+
+
+func _open_join_dialog() -> void:
+	if not _interaction_enabled or selected_destination_id != &"first_steps" or is_instance_valid(_join_dialog):
+		return
+	_pointer_down = false
+	_pointer_dragging = false
+	_cancel_pressed_pins()
+	set_interaction_enabled(false)
+	_join_dialog = JoinDialog.new()
+	_join_dialog.name = "JoinByIPDialog"
+	_join_dialog.connect("join_requested", _on_join_dialog_requested)
+	_join_dialog.connect("cancel_requested", _close_join_dialog)
+	design_canvas.add_child(_join_dialog)
+	_layout_modal(_join_dialog)
+	var reason := _join_connection_reason
+	if reason.is_empty() and _has_guest_session and _join_connection_state == &"disconnected":
+		reason = &"host_unavailable"
+	_join_dialog.call("present", _last_join_address, _join_connection_state, reason)
+
+
+func _on_join_dialog_requested(address: String) -> void:
+	join_requested.emit(address)
+
+
+func _close_join_dialog() -> void:
+	if not is_instance_valid(_join_dialog):
+		return
+	_dispose_join_dialog()
+	join_cancelled.emit()
+	set_interaction_enabled(true)
+	var join_button := _postcard.get_node_or_null("JoinByIPButton") as Control if is_instance_valid(_postcard) else null
+	if join_button != null and join_button.is_visible_in_tree() and join_button.focus_mode != Control.FOCUS_NONE:
+		join_button.grab_focus.call_deferred()
+	else:
+		focus_back()
+
+
+func _dispose_join_dialog() -> void:
+	if not is_instance_valid(_join_dialog):
+		return
+	var dialog := _join_dialog
+	_join_dialog = null
+	dialog.hide()
+	design_canvas.remove_child(dialog)
+	dialog.queue_free()
 
 
 func _open_character_editor(id: String) -> void:
@@ -426,6 +515,11 @@ func set_interaction_enabled(enabled: bool) -> void:
 		if launch_button != null:
 			launch_button.mouse_filter = Control.MOUSE_FILTER_STOP if enabled else Control.MOUSE_FILTER_IGNORE
 			launch_button.focus_mode = Control.FOCUS_ALL if enabled and _launch_is_enabled() else Control.FOCUS_NONE
+		var join_button := _postcard.get_node_or_null("JoinByIPButton") as BaseButton
+		if join_button != null:
+			join_button.mouse_filter = Control.MOUSE_FILTER_STOP if enabled else Control.MOUSE_FILTER_IGNORE
+			join_button.focus_mode = Control.FOCUS_ALL if enabled and _join_is_enabled() else Control.FOCUS_NONE
+			join_button.disabled = not enabled or not _join_is_enabled()
 	if enabled:
 		_update_focus_links()
 
@@ -508,6 +602,18 @@ func _update_focus_links() -> void:
 		return
 	var launch_enabled := _launch_is_enabled()
 	launch_button.focus_mode = Control.FOCUS_ALL if launch_enabled else Control.FOCUS_NONE
+	var join_button := _postcard.get_node_or_null("JoinByIPButton") as BaseButton
+	var join_enabled := join_button != null and join_button.visible and _join_is_enabled()
+	if join_button != null:
+		join_button.focus_mode = Control.FOCUS_ALL if join_enabled else Control.FOCUS_NONE
+		join_button.disabled = not join_enabled
+		if join_enabled:
+			join_button.focus_neighbor_top = join_button.get_path_to(selected_pin)
+			join_button.focus_neighbor_bottom = join_button.get_path_to(launch_button)
+			join_button.focus_neighbor_left = join_button.get_path_to(_portrait_button)
+			join_button.focus_neighbor_right = join_button.get_path_to(map_viewport)
+			join_button.focus_previous = join_button.get_path_to(launch_button)
+			join_button.focus_next = join_button.get_path_to(back_button)
 	for id in _pin_nodes:
 		var pin := _pin_nodes[id] as Control
 		for action in [&"ui_left", &"ui_right", &"ui_up", &"ui_down"]:
@@ -526,11 +632,15 @@ func _update_focus_links() -> void:
 		pin.focus_next = pin.get_path_to(next_node)
 		pin.focus_previous = pin.get_path_to(previous_node)
 	launch_button.focus_neighbor_left = launch_button.get_path_to(_portrait_button)
-	launch_button.focus_neighbor_top = launch_button.get_path_to(selected_pin)
+	launch_button.focus_neighbor_top = launch_button.get_path_to(join_button if join_enabled else selected_pin)
 	launch_button.focus_neighbor_right = launch_button.get_path_to(map_viewport)
 	launch_button.focus_neighbor_bottom = launch_button.get_path_to(map_viewport)
 	launch_button.focus_previous = launch_button.get_path_to(_portrait_button)
-	launch_button.focus_next = launch_button.get_path_to(back_button)
+	launch_button.focus_next = launch_button.get_path_to(join_button if join_enabled else back_button)
+	if join_enabled:
+		back_button.focus_previous = back_button.get_path_to(join_button)
+	else:
+		back_button.focus_previous = back_button.get_path_to(back_button)
 	_portrait_button.focus_neighbor_left = _portrait_button.get_path_to(selected_pin)
 	_portrait_button.focus_neighbor_right = _portrait_button.get_path_to(launch_button if launch_enabled else back_button)
 	_portrait_button.focus_previous = _portrait_button.get_path_to(selected_pin)
@@ -578,6 +688,11 @@ func _neighbor_pin_id(current_id: StringName, action: StringName) -> StringName:
 
 
 func _input(event: InputEvent) -> void:
+	if is_instance_valid(_join_dialog):
+		if event.is_action_pressed(&"ui_cancel") and not (event is InputEventKey and event.echo):
+			get_viewport().set_input_as_handled()
+			_close_join_dialog()
+		return
 	if is_instance_valid(_character_editor):
 		# The editor owns Cancel, including the open custom color popup.
 		return
@@ -688,11 +803,27 @@ func _handle_navigation_action(event: InputEvent) -> void:
 				_pan_from_direction(direction)
 		get_viewport().set_input_as_handled()
 		return
+	if is_instance_valid(_postcard) and focus_owner == _postcard.get_node_or_null("JoinByIPButton"):
+		if direction == &"ui_up":
+			_focus_selected_pin()
+		elif direction == &"ui_down":
+			_postcard.get_node("LaunchButton").grab_focus()
+		elif direction == &"ui_left":
+			_portrait_button.grab_focus()
+		else:
+			map_viewport.grab_focus()
+			_pan_from_direction(direction)
+		get_viewport().set_input_as_handled()
+		return
 	if is_instance_valid(_postcard) and focus_owner == _postcard.get_node_or_null("LaunchButton"):
 		if direction == &"ui_left":
 			_portrait_button.grab_focus()
 		elif direction == &"ui_up":
-			_focus_selected_pin()
+			var join_button := _postcard.get_node_or_null("JoinByIPButton") as BaseButton
+			if join_button != null and join_button.visible and _join_is_enabled():
+				join_button.grab_focus()
+			else:
+				_focus_selected_pin()
 		else:
 			map_viewport.grab_focus()
 			_pan_from_direction(direction)
@@ -748,6 +879,12 @@ func _launch_is_enabled() -> bool:
 		return false
 	var launch_button := _postcard.get_node_or_null("LaunchButton") as BaseButton
 	return launch_button != null and not launch_button.disabled and not _selected_scene_path().is_empty()
+
+
+func _join_is_enabled() -> bool:
+	if _join_connection_state in [&"connecting", &"authenticating", &"synchronizing", &"reconnecting"]:
+		return false
+	return _join_connection_state != &"connected" or _has_guest_session
 
 
 func _selected_scene_path() -> String:

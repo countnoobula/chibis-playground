@@ -193,7 +193,10 @@ func _send_request() -> void:
 	if not _panel.visible or not _button.visible or not discover_request.is_valid():
 		return
 	var result: Dictionary = discover_request.call()
-	if bool(result.get("ok", false)):
+	if bool(result.get("pending", false)):
+		_toast = "Waiting for host…"
+		_toast_time = 1.0
+	elif bool(result.get("ok", false)):
 		_toast = "You found someone who could use a rest."
 		_toast_time = 2.4
 	else:
@@ -207,7 +210,10 @@ func _send_build_request() -> void:
 			or not build_request.is_valid():
 		return
 	var result: Dictionary = build_request.call()
-	if bool(result.get("ok", false)):
+	if bool(result.get("pending", false)):
+		_toast = "Waiting for host…"
+		_toast_time = 1.0
+	elif bool(result.get("ok", false)):
 		_toast = "Trail Bench built · the traveller can rest."
 		_toast_time = 2.8
 	else:

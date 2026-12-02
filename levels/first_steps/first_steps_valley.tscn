@@ -491,6 +491,8 @@ shape = SubResource("CylinderShape3D_tree_berry_rowan")
 
 [node name="TrailStrawberry" parent="Dressing/Trailhead" unique_id=496543898 instance=ExtResource("16_strawberry")]
 transform = Transform3D(0.87202114, 0, -0.22266357, 0, 0.9, 0, 0.22266357, 0, 0.87202114, -7.5, 3.81, 14)
+source_id = &"first_steps.trailhead.strawberry"
+metadata/colony_gather_xp = false
 
 [node name="MossAtTrailhead" parent="Dressing/Trailhead" unique_id=2071420247 instance=ExtResource("mound_trail_cushion")]
 transform = Transform3D(0.280826, 0, 0.153416, 0, 0.32, 0, -0.153416, 0, 0.280826, 7.2, 2.806995, 19)

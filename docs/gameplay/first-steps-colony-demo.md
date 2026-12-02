@@ -2,6 +2,12 @@
 
 **Status** The clearing, inventory, saved planting, supply bin, Fern’s gather order, Colony Craft and Pip’s follower role are playable. [Execution plan](../../changelog/2026-12-02-chibi-expansion-execution.md)
 
+## Playing solo or on local Wi-Fi
+
+Choose **Play** on the First Steps postcard to open your Valley. You can play offline. The Valley starts a local game server automatically. When your device is on the local network, open the pause journal to see the address others can use. On their own First Steps postcard, friends choose **Join by IP** and enter that address.
+
+The host’s save owns the Valley and its colony. Each player has their own items, shortcuts and Colony Craft XP. If a guest leaves, the host can keep playing. Rejoining the same host restores the guest’s items, shortcuts and XP from that Valley save. [Local co-op checkpoint](../../changelog/2026-12-02-tired-traveller-06-local-lan.md)
+
 ## Reaching the clearing
 
 Launch First Steps Valley from the Atlas and turn east from the trailhead toward the colony sign above the dry slope. The existing course remains accessible from the trailhead. A mixed grove of eight tree species grows along the dry bench east of the clearing. The grove belongs to the clearing chunk and returns with it. Entering the clearing sets a retry checkpoint; its position remains available during the visit when Chibi travels far enough for the clearing to unload. Retry brings the clearing back before moving Chibi there. [Clearing checkpoint](../../changelog/2026-12-02-first-steps-streaming-02-valley.md)

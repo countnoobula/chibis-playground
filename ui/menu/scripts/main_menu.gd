@@ -232,6 +232,12 @@ class TransitionRevealOwner extends Node:
 var _pointer := preload("res://ui/hud/menu_touch_pointer.gd").new()
 var _atlas_preview: Control
 var _transitioning := false
+var _lan_session: Node
+var _lan_connection_state: StringName = &"disconnected"
+var _lan_connection_reason: StringName = &""
+var _join_flow_pending := false
+var _join_attempt_owned := false
+static var _last_join_address := ""
 
 @onready var artwork_canvas: Control = $ArtworkCanvas
 @onready var title_art: Control = $ArtworkCanvas/TitleArt
@@ -241,6 +247,7 @@ var _transitioning := false
 
 func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_bind_lan_session()
 	if OS.get_cmdline_user_args().has("--mobile-menu"):
 		get_window().title = "Strawberry Hollow · Mobile preview"
 	resized.connect(_fit_canvas)
@@ -333,7 +340,11 @@ func _open_atlas(destination_id: StringName = &"") -> void:
 	_atlas_preview.modulate.a = 0.0
 	_atlas_preview.connect("back_requested", _return_to_title)
 	_atlas_preview.connect("launch_requested", _launch_scene)
+	_atlas_preview.connect("join_requested", _on_join_requested)
+	_atlas_preview.connect("join_cancelled", _on_join_cancelled)
+	_atlas_preview.connect("continue_guest_requested", _continue_guest_session)
 	add_child(_atlas_preview)
+	_push_lan_state_to_atlas()
 	if not destination_id.is_empty():
 		_atlas_preview.call("_set_selected_destination", destination_id)
 	_atlas_preview.call("set_interaction_enabled", false)
@@ -376,6 +387,97 @@ func _return_to_title() -> void:
 	_atlas_preview = null
 	_transitioning = false
 	title_controls.get_node("PlayButton").grab_focus.call_deferred()
+
+
+func _bind_lan_session() -> void:
+	_lan_session = get_node_or_null("/root/ColonyLan")
+	if not is_instance_valid(_lan_session):
+		return
+	_connect_lan_signal(&"connection_state_changed", Callable(self, "_on_lan_connection_state_changed"))
+	_connect_lan_signal(&"join_ready", Callable(self, "_on_lan_join_ready"))
+	_lan_connection_state = StringName(_lan_session.get("connection_state"))
+	_lan_connection_reason = &""
+
+
+func _connect_lan_signal(signal_name: StringName, callback: Callable) -> void:
+	if not _lan_session.has_signal(signal_name) or _lan_session.is_connected(signal_name, callback):
+		return
+	_lan_session.connect(signal_name, callback)
+
+
+func _on_lan_connection_state_changed(state: StringName, reason: StringName) -> void:
+	_lan_connection_state = state
+	_lan_connection_reason = reason
+	if state in [&"failed", &"disconnected"]:
+		_join_flow_pending = false
+	_push_lan_state_to_atlas()
+
+
+func _on_lan_join_ready(_actor_id: StringName, _initial_packet: Dictionary) -> void:
+	if not _join_flow_pending:
+		return
+	_join_flow_pending = false
+	_join_attempt_owned = false
+	if not is_instance_valid(_atlas_preview):
+		if is_instance_valid(_lan_session):
+			_lan_session.call("stop")
+		return
+	if StringName(_atlas_preview.get("selected_destination_id")) != &"first_steps":
+		if is_instance_valid(_lan_session):
+			_lan_session.call("stop")
+		return
+	_push_lan_state_to_atlas()
+	_atlas_preview.call("launch_selected_destination")
+
+
+func _on_join_requested(address: String) -> void:
+	if _transitioning or not is_instance_valid(_atlas_preview) \
+			or StringName(_atlas_preview.get("selected_destination_id")) != &"first_steps":
+		return
+	if not is_instance_valid(_lan_session):
+		_lan_connection_state = &"failed"
+		_lan_connection_reason = &"host_unavailable"
+		_push_lan_state_to_atlas()
+		return
+	_last_join_address = address.strip_edges()
+	_atlas_preview.call("set_last_join_address", _last_join_address)
+	_join_flow_pending = true
+	_join_attempt_owned = true
+	var result := int(_lan_session.call("join_by_ip", _last_join_address))
+	if result != OK:
+		_join_flow_pending = false
+		_lan_connection_state = &"failed"
+		_lan_connection_reason = &"join_in_progress" if result == ERR_BUSY else &"host_unavailable"
+		_push_lan_state_to_atlas()
+
+
+func _on_join_cancelled() -> void:
+	if not _join_attempt_owned:
+		return
+	_join_flow_pending = false
+	_join_attempt_owned = false
+	if is_instance_valid(_lan_session):
+		_lan_session.call("stop")
+
+
+func _continue_guest_session() -> void:
+	if _lan_connection_state != &"connected" or not _is_guest_session() \
+			or not is_instance_valid(_atlas_preview):
+		return
+	_atlas_preview.call("launch_selected_destination")
+
+
+func _is_guest_session() -> bool:
+	return is_instance_valid(_lan_session) and not StringName(_lan_session.get("guest_actor_id")).is_empty()
+
+
+func _push_lan_state_to_atlas() -> void:
+	if not is_instance_valid(_atlas_preview):
+		return
+	_atlas_preview.call(
+		"set_join_connection_state", _lan_connection_state, _lan_connection_reason, _is_guest_session()
+	)
+	_atlas_preview.call("set_last_join_address", _last_join_address)
 
 
 func _launch_scene(scene_path: String) -> void:

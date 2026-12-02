@@ -49,6 +49,8 @@ var _actors: Dictionary[StringName, Dictionary] = {}
 var _placeable_definitions: Dictionary[StringName, ColonyPlaceableDefinition] = {}
 var _clock_accumulator: float = 0.0
 var _configured: bool = false
+var _readonly_replica := false
+var _readonly_replica_actor_id: StringName = &""
 var _committing: bool = false
 var _dirty: bool = false
 var _last_periodic_save_tick: int = 0
@@ -60,6 +62,8 @@ var _pending_lookout_bench_state_event := false
 var _pickup_sources: Dictionary[StringName, Dictionary] = {}
 var _lookout_traveller_registration: Dictionary = {}
 var _lookout_bench_registration: Dictionary = {}
+var _replica_private_players: Dictionary[StringName, Dictionary] = {}
+var _replica_progression_snapshots: Dictionary[StringName, Dictionary] = {}
 
 
 func configure(save_store: ColonySaveStore, validator: Callable = Callable()) -> bool:
@@ -80,6 +84,235 @@ func configure(save_store: ColonySaveStore, validator: Callable = Callable()) ->
 	world_clock_tick = int(_snapshot.world.world_clock_tick)
 	_register_item_placeables()
 	_configured = true
+	return true
+
+
+## Configure a non-authoritative mirror for a remote player's accepted snapshots.
+## This instance never opens a local save or advances the shared world clock.
+func configure_readonly_replica(
+		actor_id: StringName, inventory: PlayerInventory, actor_body: Node3D,
+		hotbar: PlayerHotbar, validator: Callable = Callable()) -> bool:
+	if _configured or actor_id.is_empty() or inventory == null or actor_body == null or hotbar == null:
+		return false
+	_readonly_replica = true
+	_readonly_replica_actor_id = actor_id
+	placement_validator = validator
+	_snapshot = _new_snapshot()
+	world_clock_tick = 0
+	_clock_accumulator = 0.0
+	_register_item_placeables()
+	for item_definition in ITEM_DEFINITIONS:
+		inventory.register_definition(item_definition)
+	hotbar.bind_inventory(inventory)
+	_actors[actor_id] = {
+		"inventory": inventory,
+		"actor_body": actor_body,
+		"hotbar": hotbar,
+	}
+	_configured = true
+	return true
+
+
+## Replace the scoped client mirror atomically after ColonyClientState has
+## accepted a complete snapshot or contiguous patch. The client never imports
+## host receipts and cannot use this state to write back into its local save.
+func apply_readonly_replica_state(state: Dictionary) -> bool:
+	if not _readonly_replica or not _configured:
+		return false
+	var raw_tick: Variant = state.get("tick")
+	var raw_cells: Variant = state.get("cells")
+	var raw_player: Variant = state.get("player")
+	var raw_bench: Variant = state.get("lookout_bench")
+	var raw_stage: Variant = state.get("lookout_traveller_stage")
+	if typeof(raw_tick) != TYPE_INT or int(raw_tick) < 0 \
+			or not raw_cells is Dictionary or not raw_player is Dictionary \
+			or not raw_bench is Dictionary or not _is_valid_lookout_traveller_stage(raw_stage):
+		return false
+	var actor_id := _readonly_replica_actor_id
+	if actor_id.is_empty() or not _actors.has(actor_id):
+		return false
+	var actor_data: Dictionary = _actors[actor_id]
+	var inventory := actor_data.get("inventory") as PlayerInventory
+	var hotbar := actor_data.get("hotbar") as PlayerHotbar
+	if inventory == null or hotbar == null:
+		return false
+	var inventory_data: Variant = raw_player.get("inventory")
+	var hotbar_data: Variant = raw_player.get("hotbar", _empty_hotbar_snapshot())
+	var progression: Variant = raw_player.get("progression")
+	if not inventory_data is Dictionary or not hotbar_data is Dictionary or not progression is Dictionary:
+		return false
+	# Validate both private snapshots against the local catalog before touching
+	# the runner's live inventory or hotbar.
+	var inventory_probe := PlayerInventory.new()
+	for item_definition in ITEM_DEFINITIONS:
+		inventory_probe.register_definition(item_definition)
+	if not inventory_probe.restore_snapshot(inventory_data, ITEM_DEFINITIONS, false):
+		return false
+	var hotbar_probe := PlayerHotbar.new()
+	hotbar_probe.bind_inventory(inventory_probe)
+	if not hotbar_probe.restore_snapshot(hotbar_data, inventory_probe, false):
+		return false
+	var previous_tick := world_clock_tick
+	var previous_stage := lookout_traveller_stage()
+	var previous_bench := lookout_bench_snapshot()
+	var previous_world: Dictionary = _snapshot.get("world", {})
+	var previous_placements: Dictionary[StringName, Dictionary] = {}
+	for record: Dictionary in previous_world.get("placements", []):
+		previous_placements[StringName(str(record.get("object_id", "")))] = record
+	var previous_source_counts: Dictionary = previous_world.get("source_remaining_counts", {})
+	var previous_bin_counts: Dictionary = previous_world.get("bin_delivered_counts", {})
+	var previous_jobs: Dictionary = previous_world.get("gather_jobs", {})
+	var next_snapshot := _new_snapshot()
+	var next_world: Dictionary = next_snapshot["world"]
+	next_world["world_clock_tick"] = int(raw_tick)
+	var next_placements: Array[Dictionary] = []
+	var placement_ids: Dictionary[StringName, bool] = {}
+	var next_pickup_sources: Dictionary[StringName, Dictionary] = {}
+	var next_saved_sources: Dictionary[StringName, Dictionary] = {}
+	var next_source_counts: Dictionary[StringName, int] = {}
+	var next_bin_counts: Dictionary[StringName, int] = {}
+	var next_gather_jobs: Dictionary[StringName, Dictionary] = {}
+	var next_runtime_sources: Dictionary[StringName, Dictionary] = {}
+	for raw_cell: Variant in raw_cells:
+		if not raw_cell is Vector2i or not raw_cells[raw_cell] is Dictionary:
+			return false
+		var cell: Vector2i = raw_cell
+		var cell_state: Dictionary = raw_cells[raw_cell]
+		var raw_placements: Variant = cell_state.get("placements", [])
+		var raw_sources: Variant = cell_state.get("sources", [])
+		var raw_bins: Variant = cell_state.get("bin_counts", {})
+		var raw_jobs: Variant = cell_state.get("jobs", {})
+		if not raw_placements is Array or not raw_sources is Array \
+				or not raw_bins is Dictionary or not raw_jobs is Dictionary:
+			return false
+		for raw_record: Variant in raw_placements:
+			if not raw_record is Dictionary:
+				return false
+			var record: Dictionary = raw_record
+			var object_id := StringName(str(record.get("object_id", "")))
+			if object_id.is_empty() or record.get("cell", Vector2i.ZERO) != cell \
+					or placement_ids.has(object_id):
+				return false
+			placement_ids[object_id] = true
+			next_placements.append(record.duplicate(true))
+		for raw_source: Variant in raw_sources:
+			if not raw_source is Dictionary:
+				return false
+			var source: Dictionary = raw_source
+			var source_id := StringName(str(source.get("source_id", "")))
+			var item_id := StringName(str(source.get("item_id", "")))
+			var authored_count := int(source.get("authored_count", 0))
+			var remaining_count := int(source.get("remaining_count", -1))
+			if source_id.is_empty() or item_id.is_empty() or authored_count <= 0 \
+					or remaining_count < 0 or remaining_count > authored_count \
+					or source.get("cell", cell) != cell or next_pickup_sources.has(source_id):
+				return false
+			var saved_source := {
+				"item_id": item_id,
+				"authored_count": authored_count,
+				"cell": cell,
+				"revision": maxi(0, int(source.get("revision", 0))),
+			}
+			next_saved_sources[source_id] = saved_source
+			next_pickup_sources[source_id] = saved_source
+			next_source_counts[source_id] = remaining_count
+			var definition := _replica_item_definition(item_id, inventory)
+			if definition == null:
+				return false
+			next_runtime_sources[source_id] = {
+				"source_id": source_id,
+				"item_id": item_id,
+				"item_definition": definition,
+				"authored_count": authored_count,
+				"cell": cell,
+				"reach_validator": Callable(),
+			}
+		for raw_bin_id: Variant in raw_bins:
+			var bin_id := StringName(str(raw_bin_id))
+			var count: Variant = raw_bins[raw_bin_id]
+			if bin_id.is_empty() or typeof(count) != TYPE_INT or int(count) < 0:
+				return false
+			next_bin_counts[bin_id] = int(count)
+		for raw_worker_id: Variant in raw_jobs:
+			var worker_id := StringName(str(raw_worker_id))
+			var job: Variant = raw_jobs[raw_worker_id]
+			if worker_id.is_empty() or not job is Dictionary:
+				return false
+			var job_id := StringName(str(job.get("job_id", "")))
+			if job_id.is_empty() or StringName(str(job.get("worker_id", ""))) != worker_id:
+				return false
+			next_gather_jobs[job_id] = job.duplicate(true)
+	var bench_record: Variant = raw_bench.get("record", {})
+	var recovery_status: Variant = raw_bench.get("recovery_status", LOOKOUT_RECOVERY_AVAILABLE)
+	var first_withdrawal_recorded: Variant = raw_bench.get("first_withdrawal_recorded", false)
+	var built: Variant = raw_bench.get("built", false)
+	if not bench_record is Dictionary or not _is_valid_lookout_recovery_status(recovery_status) \
+			or typeof(first_withdrawal_recorded) != TYPE_BOOL or typeof(built) != TYPE_BOOL \
+			or bool(built) != (StringName(str(raw_stage)) == LOOKOUT_TRAVELLER_STAGE_RESTING):
+		return false
+	var next_bench := _new_lookout_bench_record()
+	next_bench["first_withdrawal_recorded"] = first_withdrawal_recorded
+	next_bench["recovery_status"] = StringName(str(recovery_status))
+	next_bench["record"] = bench_record.duplicate(true)
+	var next_traveller := _new_lookout_traveller_record()
+	next_traveller["stage"] = StringName(str(raw_stage))
+	next_world["placements"] = next_placements
+	next_world["pickup_sources"] = next_saved_sources
+	next_world["source_remaining_counts"] = next_source_counts
+	next_world["bin_delivered_counts"] = next_bin_counts
+	next_world["gather_jobs"] = next_gather_jobs
+	next_world["lookout_bench"] = next_bench
+	next_world["lookout_travellers"] = {LOOKOUT_TRAVELLER_ID: next_traveller}
+	var next_player := {
+		"inventory": inventory_data.duplicate(true),
+		"hotbar": hotbar_data.duplicate(true),
+		"progression": {},
+		"pickup_receipts": {},
+		"hotbar_receipts": {},
+	}
+	next_snapshot["players"][actor_id] = next_player
+	if not inventory.restore_snapshot(inventory_data, ITEM_DEFINITIONS, false):
+		return false
+	if not hotbar.restore_snapshot(hotbar_data, inventory, false):
+		return false
+	_replica_private_players[actor_id] = {
+		"inventory": inventory_data.duplicate(true),
+		"hotbar": hotbar_data.duplicate(true),
+		"progression": progression.duplicate(true),
+	}
+	_replica_progression_snapshots[actor_id] = progression.duplicate(true)
+	_snapshot = next_snapshot
+	world_clock_tick = int(raw_tick)
+	_pickup_sources = next_runtime_sources
+	_dirty = false
+	_pending_gather_job_events.clear()
+	_pending_bin_events.clear()
+	_pending_progression_events.clear()
+	_pending_lookout_bench_state_event = false
+	inventory.changed.emit()
+	hotbar.changed.emit()
+	hotbar.selection_changed.emit(hotbar.selected_slot, hotbar.selected_item_id)
+	if previous_tick != world_clock_tick:
+		clock_advanced.emit(world_clock_tick)
+	for record: Dictionary in next_placements:
+		var object_id := StringName(str(record.get("object_id", "")))
+		if previous_placements.get(object_id, {}) != record:
+			placement_committed.emit(record.duplicate(true))
+	for source_id: StringName in next_source_counts:
+		if int(previous_source_counts.get(source_id, -1)) != int(next_source_counts[source_id]):
+			source_remaining_changed.emit(source_id, int(next_source_counts[source_id]))
+	for bin_id: StringName in next_bin_counts:
+		if int(previous_bin_counts.get(bin_id, -1)) != int(next_bin_counts[bin_id]):
+			bin_supplies_changed.emit(bin_id, int(next_bin_counts[bin_id]))
+	for job_id: StringName in next_gather_jobs:
+		if previous_jobs.get(job_id, {}) != next_gather_jobs[job_id]:
+			gather_order_updated.emit(next_gather_jobs[job_id].duplicate(true))
+	var next_stage := lookout_traveller_stage()
+	if next_stage != previous_stage:
+		lookout_traveller_stage_changed.emit(next_stage)
+	var next_bench_snapshot := lookout_bench_snapshot()
+	if next_bench_snapshot != previous_bench:
+		lookout_bench_state_changed.emit(next_bench_snapshot)
 	return true
 
 
@@ -106,12 +339,11 @@ func register_pickup_source(
 	item_definition: ItemDefinition,
 	authored_count: int,
 	reach_validator: Callable,
-	cell: Vector2i = Vector2i.ZERO
+	cell: Vector2i = Vector2i.ZERO,
+	award_gather_xp: bool = true
 ) -> bool:
 	if not _configured or source_id.is_empty() or item_definition == null \
 		or not item_definition.is_valid() or authored_count <= 0 or not reach_validator.is_valid():
-		return false
-	if _pickup_sources.has(source_id):
 		return false
 	var saved_sources: Dictionary = _snapshot.world.get("pickup_sources", {})
 	if saved_sources.has(source_id):
@@ -120,6 +352,10 @@ func register_pickup_source(
 			or int(saved.get("authored_count", -1)) != authored_count \
 			or saved.get("cell", Vector2i.ZERO) != cell:
 			return false
+	if _readonly_replica and not saved_sources.has(source_id):
+		return false
+	if _pickup_sources.has(source_id) and not _readonly_replica:
+		return false
 	for actor_data: Dictionary in _actors.values():
 		var inventory := actor_data.get("inventory") as PlayerInventory
 		if inventory == null:
@@ -136,6 +372,7 @@ func register_pickup_source(
 		"authored_count": authored_count,
 		"cell": cell,
 		"reach_validator": reach_validator,
+		"award_gather_xp": award_gather_xp,
 	}
 	return true
 
@@ -171,6 +408,8 @@ func request_pickup(
 	source_id: StringName,
 	expected_inventory_revision: int
 ) -> Dictionary:
+	if _readonly_replica:
+		return _rejection(&"read_only_replica")
 	if not _configured:
 		return _rejection(&"world_unavailable")
 	if _committing:
@@ -240,12 +479,14 @@ func request_pickup(
 	player_record = staged_players.get(actor_id, {}).duplicate(true)
 	var staged_inventory: Dictionary = staged_inventory_result.inventory
 	player_record["inventory"] = staged_inventory
-	var progression_result := _apply_progression_to_record(
-		actor_id,
-		player_record,
-		&"gathering",
-		StringName("gather:%s:%d:%d" % [source_id, remaining_count, remaining_after])
-	)
+	var progression_result: Dictionary = {"applied": false}
+	if bool(source.get("award_gather_xp", true)):
+		progression_result = _apply_progression_to_record(
+			actor_id,
+			player_record,
+			&"gathering",
+			StringName("gather:%s:%d:%d" % [source_id, remaining_count, remaining_after])
+		)
 	var result := {
 		"ok": true,
 		"request_id": request_id,
@@ -301,6 +542,15 @@ func configure_gather_worker(
 	if not _configured or worker_id.is_empty() or batch_count <= 0 or patch_capacity == 0:
 		return false
 	var source_id := StringName("gather.branch_patch.%s" % worker_id)
+	if _readonly_replica:
+		_gather_workers[worker_id] = {
+			"worker_id": worker_id,
+			"home_position": home,
+			"patch_position": patch,
+			"batch_count": batch_count,
+			"source_id": source_id,
+		}
+		return true
 	var source_counts: Dictionary = _snapshot.world.source_remaining_counts
 	if not source_counts.has(source_id):
 		var staged := _snapshot.duplicate(true)
@@ -327,7 +577,7 @@ func register_actor(
 	actor_body: Node3D,
 	hotbar: PlayerHotbar = null
 ) -> bool:
-	if not _configured or actor_id.is_empty() or inventory == null or actor_body == null:
+	if _readonly_replica or not _configured or actor_id.is_empty() or inventory == null or actor_body == null:
 		return false
 	if _actors.has(actor_id):
 		var current: Dictionary = _actors[actor_id]
@@ -349,9 +599,14 @@ func register_actor(
 		var quantities: Dictionary = inventory_data.get("quantities", {}).duplicate(true)
 		quantities[SEED_ITEM_ID] = STARTER_SEED_COUNT
 		inventory_data["quantities"] = quantities
-		player_record = {"inventory": inventory_data, "hotbar": _empty_hotbar_snapshot()}
+		player_record = {
+			"inventory": inventory_data,
+			"hotbar": _empty_hotbar_snapshot(),
+			"hotbar_receipts": {},
+		}
 		player_record["progression"] = {}
 		player_record["pickup_receipts"] = {}
+		player_record["hotbar_receipts"] = {}
 		players[actor_id] = player_record
 		var staged := _snapshot.duplicate(true)
 		staged["players"] = players
@@ -454,6 +709,8 @@ func lookout_bench_snapshot() -> Dictionary:
 ## target input: the authority uses the one traveller registered by the live
 ## Lookout chunk, and a saved receipt makes accepted retries idempotent.
 func request_discover_lookout_traveller(actor_id: StringName, request_id: StringName) -> Dictionary:
+	if _readonly_replica:
+		return _rejection(&"read_only_replica")
 	if not _configured:
 		return _rejection(&"world_unavailable")
 	if _committing:
@@ -523,6 +780,8 @@ func request_discover_lookout_traveller(actor_id: StringName, request_id: String
 ## first-withdrawal gate, and this replay receipt are saved together.
 func request_withdraw_fern_wood(
 		actor_id: StringName, request_id: StringName, bin_id: StringName) -> Dictionary:
+	if _readonly_replica:
+		return _rejection(&"read_only_replica")
 	if not _configured:
 		return _rejection(&"world_unavailable")
 	if _committing:
@@ -619,6 +878,8 @@ func request_withdraw_fern_wood(
 ## No target is accepted from the caller, so normal free placement stays on its
 ## existing preview/validation path.
 func request_build_lookout_bench(actor_id: StringName, request_id: StringName) -> Dictionary:
+	if _readonly_replica:
+		return _rejection(&"read_only_replica")
 	if not _configured:
 		return _rejection(&"world_unavailable")
 	if _committing:
@@ -763,6 +1024,8 @@ func request_placement(
 	target: Vector3,
 	expected_inventory_revision: int
 ) -> Dictionary:
+	if _readonly_replica:
+		return _rejection(&"read_only_replica")
 	if not _configured:
 		return _rejection(&"world_unavailable")
 	if _committing:
@@ -972,6 +1235,8 @@ func _evaluate_placement(actor_id: StringName, item_id: StringName, target: Vect
 
 
 func advance_ticks(tick_count: int) -> Error:
+	if _readonly_replica:
+		return ERR_UNAUTHORIZED
 	if not _configured or tick_count <= 0:
 		return ERR_INVALID_PARAMETER
 	for _tick in tick_count:
@@ -984,6 +1249,8 @@ func advance_ticks(tick_count: int) -> Error:
 
 
 func save_now() -> Error:
+	if _readonly_replica:
+		return ERR_UNAUTHORIZED
 	if not _configured:
 		return ERR_UNCONFIGURED
 	if not _dirty:
@@ -1013,6 +1280,8 @@ func record_source_remaining(
 	remaining_count: int,
 	accepted_count: int = 0
 ) -> Error:
+	if _readonly_replica:
+		return ERR_UNAUTHORIZED
 	if not _configured or source_id.is_empty() or remaining_count < 0 or accepted_count < 0:
 		return ERR_INVALID_PARAMETER
 	var actor_data: Dictionary = _actors.get(actor_id, {})
@@ -1064,6 +1333,8 @@ func source_remaining_count(source_id: StringName, default_count: int = -1) -> i
 
 
 func private_player_snapshot(actor_id: StringName) -> Dictionary:
+	if _readonly_replica:
+		return _replica_private_players.get(actor_id, {}).duplicate(true)
 	if not _configured or not _actors.has(actor_id):
 		return {}
 	var actor_data: Dictionary = _actors[actor_id]
@@ -1072,18 +1343,94 @@ func private_player_snapshot(actor_id: StringName) -> Dictionary:
 		return {}
 	return {
 		"inventory": inventory.snapshot(),
+		"hotbar": (actor_data.get("hotbar") as PlayerHotbar).snapshot()
+			if actor_data.get("hotbar") is PlayerHotbar else _empty_hotbar_snapshot(),
 		"progression": progression_snapshot(actor_id),
 	}
 
 
 func progression_snapshot(actor_id: StringName) -> Dictionary:
+	if _readonly_replica:
+		return _replica_progression_snapshots.get(actor_id, {}).duplicate(true)
 	if not _configured or actor_id.is_empty():
 		return _progression_snapshot_for_record(actor_id, {})
 	var record: Dictionary = _snapshot.players.get(actor_id, {})
 	return _progression_snapshot_for_record(actor_id, record)
 
 
+## Host-side private shortcut update. PlayerHotbar enforces the same inventory
+## membership checks as local Gear, and the updated snapshot is saved before it
+## is acknowledged to the requesting peer.
+func request_hotbar_change(
+		actor_id: StringName, request_id: StringName, operation: StringName,
+		slot: int, item_id: StringName = &"") -> Dictionary:
+	if _readonly_replica:
+		return _rejection(&"read_only_replica")
+	if not _configured or _committing:
+		return _rejection(&"world_unavailable" if not _configured else &"transaction_in_progress")
+	if actor_id.is_empty() or not _actors.has(actor_id):
+		return _rejection(&"actor_unregistered")
+	if request_id.is_empty() or slot < 0 or slot >= PlayerHotbar.SLOT_COUNT:
+		return _rejection(&"request_identity_missing")
+	var actor_data: Dictionary = _actors[actor_id]
+	var inventory := actor_data.get("inventory") as PlayerInventory
+	var hotbar := actor_data.get("hotbar") as PlayerHotbar
+	if inventory == null or hotbar == null:
+		return _rejection(&"hotbar_unavailable")
+	var payload := {"operation": operation, "slot": slot, "item_id": item_id}
+	var player_record: Dictionary = _snapshot.players.get(actor_id, {})
+	var receipts: Dictionary = player_record.get("hotbar_receipts", {})
+	var receipt_key := _receipt_key(actor_id, request_id)
+	if receipts.has(receipt_key):
+		var prior: Dictionary = receipts[receipt_key]
+		if prior.get("payload", {}) != payload:
+			return _rejection(&"request_id_reused")
+		var replay: Dictionary = prior.get("result", {}).duplicate(true)
+		replay["replayed"] = true
+		return replay
+	var candidate := PlayerHotbar.new()
+	candidate.bind_inventory(inventory)
+	if not candidate.restore_snapshot(hotbar.snapshot(), inventory, false):
+		return _rejection(&"hotbar_unavailable")
+	var changed := false
+	match operation:
+		&"assign":
+			changed = candidate.assign(slot, item_id, inventory)
+		&"clear":
+			changed = item_id.is_empty() and candidate.clear(slot)
+		&"select":
+			changed = item_id.is_empty() and candidate.select(slot)
+		_:
+			return _rejection(&"request_invalid")
+	if not changed:
+		return _rejection(&"hotbar_item_unavailable")
+	var next_hotbar := candidate.snapshot()
+	var staged := _snapshot.duplicate(true)
+	_sync_registered_actor_records(staged)
+	var staged_players: Dictionary = staged.get("players", {}).duplicate(true)
+	var staged_player: Dictionary = staged_players.get(actor_id, {}).duplicate(true)
+	staged_player["hotbar"] = next_hotbar
+	var staged_receipts: Dictionary = staged_player.get("hotbar_receipts", {}).duplicate(true)
+	var result := {"ok": true, "hotbar": next_hotbar.duplicate(true), "replayed": false}
+	staged_receipts[receipt_key] = {"payload": payload, "result": result.duplicate(true)}
+	staged_player["hotbar_receipts"] = staged_receipts
+	staged_players[actor_id] = staged_player
+	staged["players"] = staged_players
+	if _write_snapshot(staged) != OK:
+		return _rejection(&"save_failed")
+	_snapshot = staged
+	_dirty = false
+	_last_periodic_save_tick = world_clock_tick
+	if not hotbar.restore_snapshot(next_hotbar, inventory, true):
+		push_error("Saved hotbar update could not be installed on its registered actor.")
+		return _rejection(&"hotbar_unavailable")
+	_dirty = false
+	return result
+
+
 func request_gather_order(actor_id: StringName, request_id: StringName, worker_id: StringName, bin_object_id: StringName) -> Dictionary:
+	if _readonly_replica:
+		return _rejection(&"read_only_replica")
 	if not _configured:
 		return _rejection(&"world_unavailable")
 	if _committing:
@@ -1172,6 +1519,8 @@ func request_gather_order(actor_id: StringName, request_id: StringName, worker_i
 
 
 func request_cancel_job(actor_id: StringName, request_id: StringName, job_id: StringName) -> Dictionary:
+	if _readonly_replica:
+		return _rejection(&"read_only_replica")
 	if not _configured:
 		return _rejection(&"world_unavailable")
 	if _committing:
@@ -1287,7 +1636,7 @@ func snapshot() -> Dictionary:
 
 
 func _process(delta: float) -> void:
-	if not _configured:
+	if not _configured or _readonly_replica:
 		return
 	_clock_accumulator += delta
 	while _clock_accumulator >= 1.0 / CLOCK_TICKS_PER_SECOND:
@@ -1305,7 +1654,7 @@ func _process(delta: float) -> void:
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_WM_CLOSE_REQUEST and _configured:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST and _configured and not _readonly_replica:
 		save_now()
 
 
@@ -1333,7 +1682,8 @@ func _sync_registered_actor_records(target_snapshot: Dictionary) -> void:
 		if inventory == null:
 			continue
 		var player_record: Dictionary = players.get(actor_id, {
-			"inventory": {}, "hotbar": _empty_hotbar_snapshot(), "progression": {}, "pickup_receipts": {},
+			"inventory": {}, "hotbar": _empty_hotbar_snapshot(), "progression": {},
+			"pickup_receipts": {}, "hotbar_receipts": {},
 		}).duplicate(true)
 		player_record["inventory"] = inventory.snapshot()
 		var hotbar := actor_data.hotbar as PlayerHotbar
@@ -1578,7 +1928,7 @@ func _bin_delivery_position(record: Dictionary) -> Vector3:
 
 
 func _write_snapshot(snapshot_data: Dictionary) -> Error:
-	if _save_store == null:
+	if _readonly_replica or _save_store == null:
 		return ERR_UNCONFIGURED
 	return _save_store.write(snapshot_data)
 
@@ -1858,6 +2208,9 @@ func _is_supported_snapshot(snapshot_data: Dictionary) -> bool:
 		player_record.get_or_add("pickup_receipts", {})
 		if not player_record.get("pickup_receipts", {}) is Dictionary:
 			return false
+		player_record.get_or_add("hotbar_receipts", {})
+		if not player_record.get("hotbar_receipts", {}) is Dictionary:
+			return false
 		for pickup_receipt_key: Variant in player_record.pickup_receipts:
 			var pickup_receipt: Variant = player_record.pickup_receipts[pickup_receipt_key]
 			if StringName(str(pickup_receipt_key)).is_empty() or not pickup_receipt is Dictionary \
@@ -1869,6 +2222,13 @@ func _is_supported_snapshot(snapshot_data: Dictionary) -> bool:
 			if StringName(str(receipt_key)).is_empty() or not pickup_receipt is Dictionary \
 				or not pickup_receipt.get("payload", {}) is Dictionary \
 				or not pickup_receipt.get("result", {}) is Dictionary:
+				return false
+		for receipt_key: Variant in player_record.hotbar_receipts:
+			var hotbar_receipt: Variant = player_record.hotbar_receipts[receipt_key]
+			if StringName(str(receipt_key)).is_empty() or not hotbar_receipt is Dictionary \
+				or not hotbar_receipt.get("payload", {}) is Dictionary \
+				or not hotbar_receipt.get("result", {}) is Dictionary \
+				or not bool(hotbar_receipt.result.get("ok", false)):
 				return false
 		for skill_id: Variant in player_record.progression:
 			var skill_progress: Variant = player_record.progression[skill_id]
@@ -1985,6 +2345,17 @@ func _material_costs(definition: Resource, selected_item_id: StringName) -> Dict
 
 func _empty_hotbar_snapshot() -> Dictionary:
 	return {"version": 1, "slots": [&"", &"", &""], "selected_slot": 0}
+
+
+func _replica_item_definition(item_id: StringName, inventory: PlayerInventory) -> ItemDefinition:
+	if inventory != null:
+		var registered := inventory.get_definition(item_id)
+		if registered != null:
+			return registered
+	for definition in ITEM_DEFINITIONS:
+		if definition.id == item_id:
+			return definition
+	return null
 
 
 func _new_lookout_traveller_record() -> Dictionary:

@@ -6,6 +6,7 @@ extends Node
 const LOCAL_PLAYER_ID := &"local_player"
 const PickupItem := preload("res://features/items/scripts/pickup_item.gd")
 const PIP_FOLLOWER := preload("res://features/fairies/pip_follower.tscn")
+const LanWorldBridge := preload("res://features/colony/session/colony_lan_world_bridge.gd")
 const VIEW_CONTAINER := "PlayerPlacements"
 const CLEARING_CELL := Vector2i.ZERO
 const LOOKOUT_CELL := Vector2i(0, -1)
@@ -28,10 +29,21 @@ var _local_hud: TouchControlsHUD
 var _local_runner: ParkourController
 var _source_views: Dictionary[StringName, PickupItem] = {}
 var _chunk_source_ids: Dictionary[Vector2i, Array] = {}
+var _resident_source_cells: Array[Vector2i] = []
 var _last_worker_record: Dictionary = {}
 var _lookout_request_prefix := ""
 var _lookout_request_sequence := 0
 var _lookout_attention_cued := false
+var _lan: Node
+var _lan_guest := false
+var _lan_replica: ColonyClientReplica
+var _lan_bridge: RefCounted
+var _lan_avatars: Dictionary[int, Node3D] = {}
+var _pose_elapsed := 0.0
+var _lan_status: Label
+var _lan_status_time := 0.0
+var _applying_lan_state := false
+var _last_hotbar: Dictionary = {}
 
 
 func configure(
@@ -39,12 +51,20 @@ func configure(
 		streamer: WorldChunkStreamer, save_path: String) -> bool:
 	_streamer = streamer
 	_local_runner = runner
+	_lan = get_node_or_null("/root/ColonyLan")
+	_lan_guest = is_instance_valid(_lan) and _lan.call("is_guest")
 	_rules = FirstStepsPlacementRules.new(terrain, water, streamer)
 	world = ColonyWorld.new()
 	world.name = "ColonyWorld"
 	add_child(world)
-	if not world.configure(ColonySaveStore.new(save_path), _rules.validate) \
-			or not world.register_actor(LOCAL_PLAYER_ID, runner.inventory, runner, runner.hotbar):
+	var configured := false
+	if _lan_guest:
+		_lan_replica = ColonyClientReplica.new()
+		configured = _lan_replica.configure(world, LOCAL_PLAYER_ID, runner.inventory, runner, runner.hotbar, _rules.validate)
+	else:
+		configured = world.configure(ColonySaveStore.new(save_path), _rules.validate) \
+			and world.register_actor(LOCAL_PLAYER_ID, runner.inventory, runner, runner.hotbar)
+	if not configured:
 		world.queue_free()
 		world = null
 		return false
@@ -66,18 +86,22 @@ func configure(
 	world.clock_advanced.connect(_on_clock_advanced)
 	world.source_remaining_changed.connect(_on_source_remaining_changed)
 	world.lookout_traveller_stage_changed.connect(_on_lookout_traveller_stage_changed)
-	_bind_sources(runner.get_parent())
+	for source_id in _bind_sources(runner.get_parent()):
+		var cell := _streamer.cell_for_position(_source_views[source_id].global_position)
+		if not _resident_source_cells.has(cell):
+			_resident_source_cells.append(cell)
 	_placement_preview = ColonyPlacementPreview.new()
 	_placement_preview.name = "ColonyPlacementPreview"
 	add_child(_placement_preview)
-	_placement_preview.bind(runner, world, LOCAL_PLAYER_ID)
-	if world.configure_gather_worker(WORKER_ID, WORKER_HOME, WORKER_PATCH, 3, 6):
+	_placement_preview.bind(runner, world, LOCAL_PLAYER_ID, _submit_lan_placement if _lan_guest else Callable())
+	if _lan_guest or world.configure_gather_worker(WORKER_ID, WORKER_HOME, WORKER_PATCH, 3, 6):
 		_last_worker_record = world.gather_job_for_worker(WORKER_ID)
 		_gather_controls = FirstStepsGatherControls.new()
 		_gather_controls.name = "FernGatherControls"
 		add_child(_gather_controls)
 		_gather_controls.configure(
-			runner, world, LOCAL_PLAYER_ID, WORKER_ID, WORKER_HOME, _request_withdraw_fern_wood
+			runner, world, LOCAL_PLAYER_ID, WORKER_ID, WORKER_HOME, _request_withdraw_fern_wood,
+			_submit_lan_order if _lan_guest else Callable(), _submit_lan_cancel if _lan_guest else Callable()
 		)
 		world.gather_order_updated.connect(_on_gather_order_updated)
 		world.bin_supplies_changed.connect(_on_bin_supplies_changed)
@@ -88,6 +112,7 @@ func configure(
 		_local_hud.set_lookout_traveller_stage(world.lookout_traveller_stage())
 		world.progression_awarded.connect(_on_progression_awarded)
 	_lookout_controls.set_stage(world.lookout_traveller_stage())
+	_start_lan()
 	return true
 
 
@@ -115,6 +140,13 @@ func _set_world_menu_open(open: bool) -> void:
 		_gather_controls.set_menu_open(open)
 	if _lookout_controls != null:
 		_lookout_controls.set_menu_open(open)
+	if open and _lan_bridge != null:
+		var addresses := PackedStringArray()
+		for address: String in IP.get_local_addresses():
+			if "." in address and not ":" in address and not address.begins_with("127."):
+				addresses.append(address)
+		_show_lan_status("Join by IP · %s" % ", ".join(addresses) if not addresses.is_empty()
+			else "Solo play · waiting for a local network")
 
 
 func _cancel_world_touches() -> void:
@@ -127,8 +159,10 @@ func _cancel_world_touches() -> void:
 
 
 func _exit_tree() -> void:
-	if is_instance_valid(world) and world.save_now() != OK:
+	if not _lan_guest and is_instance_valid(world) and world.save_now() != OK:
 		push_warning("First Steps colony save could not be written.")
+	if is_instance_valid(_lan) and (_lan_guest or _lan_bridge != null):
+		_lan.call("stop")
 
 
 func _on_chunk_activated(cell: Vector2i, chunk: Node3D) -> void:
@@ -188,6 +222,8 @@ func _request_lookout_discovery() -> Dictionary:
 	if not is_instance_valid(world):
 		return {"ok": false, "reason": &"world_unavailable"}
 	var request_id := _next_lookout_request_id(&"discover")
+	if _lan_guest:
+		return _submit_lan({"command": &"discover_lookout_traveller"}, request_id)
 	return world.request_discover_lookout_traveller(LOCAL_PLAYER_ID, request_id)
 
 
@@ -198,7 +234,10 @@ func build_lookout_bench() -> Dictionary:
 func _request_build_lookout_bench() -> Dictionary:
 	if not is_instance_valid(world):
 		return {"ok": false, "reason": &"world_unavailable"}
-	return world.request_build_lookout_bench(LOCAL_PLAYER_ID, _next_lookout_request_id(&"build"))
+	var request_id := _next_lookout_request_id(&"build")
+	if _lan_guest:
+		return _submit_lan({"command": &"build_lookout_bench"}, request_id)
+	return world.request_build_lookout_bench(LOCAL_PLAYER_ID, request_id)
 
 
 func withdraw_fern_wood(bin_id: StringName) -> Dictionary:
@@ -208,8 +247,11 @@ func withdraw_fern_wood(bin_id: StringName) -> Dictionary:
 func _request_withdraw_fern_wood(bin_id: StringName) -> Dictionary:
 	if not is_instance_valid(world):
 		return {"ok": false, "reason": &"world_unavailable"}
+	var request_id := _next_lookout_request_id(&"withdraw")
+	if _lan_guest:
+		return _submit_lan({"command": &"withdraw_fern_wood", "bin_id": bin_id}, request_id)
 	return world.request_withdraw_fern_wood(
-		LOCAL_PLAYER_ID, _next_lookout_request_id(&"withdraw"), bin_id
+		LOCAL_PLAYER_ID, request_id, bin_id
 	)
 
 
@@ -326,8 +368,9 @@ func _bind_sources(container: Node) -> Array[StringName]:
 			continue
 		var cell := _streamer.cell_for_position(pickup.global_position)
 		var source_id := pickup.source_id
-		if _source_views.has(source_id) or not world.register_pickup_source(
-				source_id, pickup.item_definition, pickup.remaining_count, _can_gather.bind(pickup), cell):
+		if _source_views.has(source_id) or (not _lan_guest and not world.register_pickup_source(
+				source_id, pickup.item_definition, pickup.remaining_count, _can_gather.bind(pickup), cell,
+				bool(pickup.get_meta("colony_gather_xp", true)))):
 			push_warning("First Steps could not register pickup source '%s'." % source_id)
 			pickup.apply_world_remaining_count(0)
 			continue
@@ -339,14 +382,21 @@ func _bind_sources(container: Node) -> Array[StringName]:
 
 
 func _can_gather(actor: Node3D, pickup: PickupItem) -> bool:
+	if not is_instance_valid(pickup) or not actor is PhysicsBody3D:
+		return false
 	var runner := actor as ParkourController
-	return runner != null and is_instance_valid(pickup) and pickup.is_reachable(runner, runner.get_capsule_center())
+	var origin := runner.get_capsule_center() if runner != null else actor.global_position + Vector3.UP * 0.4
+	return pickup.is_reachable(actor as PhysicsBody3D, origin)
 
 
 func _request_local_gather(picker: PhysicsBody3D, source_id: StringName) -> int:
 	if picker != _local_runner:
 		return 0
 	var revision := _local_runner.inventory.revision
+	if _lan_guest:
+		_submit_lan({"command": &"pickup", "source_id": source_id, "inventory_revision": revision},
+			_next_lookout_request_id(&"pickup"))
+		return 0
 	var request_id := StringName("solo-gather/%s/%d" % [source_id, revision])
 	var result := world.request_pickup(LOCAL_PLAYER_ID, request_id, source_id, revision)
 	return int(result.get("accepted_count", 0)) if not result.get("replayed", false) else 0
@@ -356,3 +406,177 @@ func _on_source_remaining_changed(source_id: StringName, remaining: int) -> void
 	var pickup := _source_views.get(source_id) as PickupItem
 	if is_instance_valid(pickup):
 		pickup.apply_world_remaining_count(remaining)
+
+
+func _start_lan() -> void:
+	if not is_instance_valid(_lan):
+		return
+	_lan.connect(&"remote_pose", _on_lan_pose)
+	_lan.connect(&"remote_peer_left", _remove_lan_avatar)
+	if _lan_guest:
+		_lan.connect(&"state_packet_received", _on_lan_state_packet)
+		_lan.connect(&"guest_result", _on_lan_result)
+		_lan.connect(&"connection_state_changed", _on_lan_connection_state_changed)
+		_on_lan_state_packet({})
+		_local_runner.hotbar.changed.connect(_on_guest_hotbar_changed)
+		_local_runner.hotbar.selection_changed.connect(_on_guest_hotbar_selection_changed)
+		_show_lan_status("Connected to the Valley host")
+		return
+	var level := _local_runner.get_parent() as Node3D
+	var marker := level.get_node_or_null("SafeSpawn") as Marker3D
+	var spawn := marker.global_transform if marker != null else _local_runner.global_transform
+	_lan_bridge = LanWorldBridge.new(world, _streamer, level, spawn, {WORKER_ID: CLEARING_CELL}, _resident_source_cells)
+	var port := int(ProjectSettings.get_setting("chibi/lan/port", 24777))
+	if _lan.call("host", _lan_bridge, port) != OK:
+		_lan_bridge = null
+		_show_lan_status("Local co-op unavailable. Solo will continue.")
+
+
+func _process(delta: float) -> void:
+	if not is_instance_valid(_lan) or not is_instance_valid(_local_runner):
+		return
+	if _lan_status_time > 0.0:
+		_lan_status_time -= delta
+		if _lan_status_time <= 0.0 and is_instance_valid(_lan_status):
+			_lan_status.hide()
+	if not _lan_guest and _lan_bridge == null:
+		return
+	_pose_elapsed += delta
+	if _pose_elapsed >= 0.05:
+		_pose_elapsed = 0.0
+		var item := _local_runner.hotbar.selected_item_id
+		if _local_runner.current_state != "Locomotion" or _local_runner.inventory.get_quantity(item) <= 0:
+			item = &""
+		_lan.call("send_pose", _local_runner.global_transform, item)
+
+
+func _submit_lan(intent: Dictionary, request_id: StringName) -> Dictionary:
+	intent["request_id"] = StringName(String(request_id).replace("/", "-").replace(":", "-"))
+	if StringName(str(_lan.call("submit_guest", intent))).is_empty():
+		return {"ok": false, "reason": &"lan_unavailable", "reason_text": "Waiting for the Valley host."}
+	return {"ok": false, "pending": true}
+
+
+func _submit_lan_placement(request_id: StringName, item_id: StringName, target: Vector3, revision: int) -> Dictionary:
+	return _submit_lan({"command": &"place", "item_id": item_id, "target": target, "inventory_revision": revision}, request_id)
+
+
+func _submit_lan_order(request_id: StringName, worker_id: StringName, bin_id: StringName) -> Dictionary:
+	return _submit_lan({"command": &"order", "worker_id": worker_id, "bin_id": bin_id}, request_id)
+
+
+func _submit_lan_cancel(request_id: StringName, job_id: StringName) -> Dictionary:
+	return _submit_lan({"command": &"cancel", "job_id": job_id}, request_id)
+
+
+func _on_lan_state_packet(_packet: Dictionary) -> void:
+	var state: Dictionary = _lan.call("guest_snapshot")
+	if state.is_empty() or _lan_replica == null:
+		return
+	_applying_lan_state = true
+	var applied := _lan_replica.apply_state(state)
+	_last_hotbar = _local_runner.hotbar.snapshot()
+	_applying_lan_state = false
+	if not applied:
+		return
+	for cell: Vector2i in state.get("cells", {}):
+		var chunk := _streamer.get_chunk(cell)
+		if chunk != null:
+			for record: Dictionary in world.placements_for_cell(cell):
+				_show_placement(record, chunk)
+				_on_bin_supplies_changed(StringName(record.object_id), world.get_bin_delivered_count(record.object_id))
+	for source_id: StringName in _source_views:
+		var pickup := _source_views[source_id]
+		if is_instance_valid(pickup):
+			pickup.apply_world_remaining_count(world.source_remaining_count(source_id, pickup.remaining_count))
+	_apply_lookout_presentation(world.lookout_traveller_stage())
+	if is_instance_valid(_local_hud):
+		_local_hud.set_lookout_traveller_stage(world.lookout_traveller_stage())
+		_local_hud.set_colony_skills_snapshot(world.progression_snapshot(LOCAL_PLAYER_ID))
+
+
+func _on_lan_result(_request_id: StringName, result: Dictionary) -> void:
+	if not bool(result.get("ok", false)):
+		var reason := str(result.get("reason", "Request rejected")).replace("_", " ").capitalize()
+		_show_lan_status(str(result.get("reason_text", reason)))
+		return
+	if not bool(result.get("replayed", false)) and result.get("award") is Dictionary:
+		_on_progression_awarded(LOCAL_PLAYER_ID, result.award)
+	_show_lan_status("Valley updated")
+
+
+func _on_guest_hotbar_changed() -> void:
+	if _applying_lan_state:
+		return
+	var current := _local_runner.hotbar.snapshot()
+	var previous_slots: Array = _last_hotbar.get("slots", [])
+	for slot in current.slots.size():
+		var item_id: StringName = current.slots[slot]
+		if slot < previous_slots.size() and item_id == previous_slots[slot]:
+			continue
+		var operation := &"clear" if item_id.is_empty() else &"assign"
+		_submit_lan({"command": &"hotbar", "operation": operation, "slot": slot, "item_id": item_id},
+			_next_lookout_request_id(&"shortcut"))
+	_last_hotbar = current
+
+
+func _on_guest_hotbar_selection_changed(slot: int, _item_id: StringName) -> void:
+	if not _applying_lan_state:
+		_submit_lan({"command": &"hotbar", "operation": &"select", "slot": slot}, _next_lookout_request_id(&"select"))
+
+
+func _on_lan_connection_state_changed(state: StringName, _reason: StringName) -> void:
+	match state:
+		&"reconnecting", &"connecting", &"authenticating", &"synchronizing":
+			_show_lan_status("Reconnecting to the Valley host…", 8.0)
+		&"connected":
+			_show_lan_status("Connected to the Valley host")
+		&"failed", &"disconnected":
+			_show_lan_status("Disconnected from the Valley host", 8.0)
+			for peer_id: int in _lan_avatars.keys():
+				_remove_lan_avatar(peer_id)
+
+
+func _on_lan_pose(peer_id: int, pose: Transform3D, item_id: StringName = &"") -> void:
+	var avatar := _lan_avatars.get(peer_id) as Node3D
+	if not is_instance_valid(avatar):
+		var script := load("res://features/colony/session/colony_lan_avatar.gd") as Script
+		if script == null:
+			return
+		avatar = script.new() as Node3D
+		avatar.name = "LanAvatar%d" % peer_id
+		_local_runner.get_parent().add_child(avatar)
+		avatar.call("configure", peer_id)
+		_lan_avatars[peer_id] = avatar
+	avatar.call("apply_pose", pose)
+	avatar.call("set_carried_item", item_id)
+
+
+func _remove_lan_avatar(peer_id: int) -> void:
+	var avatar := _lan_avatars.get(peer_id) as Node3D
+	_lan_avatars.erase(peer_id)
+	if is_instance_valid(avatar):
+		avatar.queue_free()
+
+
+func _show_lan_status(message: String, duration: float = 3.0) -> void:
+	if not is_instance_valid(_lan_status):
+		var layer := CanvasLayer.new()
+		layer.layer = 55
+		add_child(layer)
+		var margin := MarginContainer.new()
+		margin.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+		margin.add_theme_constant_override("margin_top", 14)
+		margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		layer.add_child(margin)
+		_lan_status = Label.new()
+		_lan_status.name = "ColonyLanStatus"
+		_lan_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_lan_status.add_theme_color_override("font_color", Color("fff1d7"))
+		_lan_status.add_theme_color_override("font_outline_color", Color("392434"))
+		_lan_status.add_theme_constant_override("outline_size", 7)
+		_lan_status.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		margin.add_child(_lan_status)
+	_lan_status.text = message
+	_lan_status.show()
+	_lan_status_time = duration

@@ -22,6 +22,7 @@ config/icon="res://icon.svg"
 [autoload]
 
 GameSettings="*res://settings/game_settings.gd"
+ColonyLan="*res://features/colony/session/colony_lan_runtime.gd"
 PhantomCameraManager="*res://addons/phantom_camera/scripts/managers/phantom_camera_manager.gd"
 SimpleGrass="*res://addons/simplegrasstextured/singleton.tscn"
 

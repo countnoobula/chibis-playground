@@ -19,6 +19,7 @@ var _records: Dictionary = {}
 var _failed_cells: Dictionary = {}
 var _attach_queue: Array[Vector2i] = []
 var _waiting_for_physics: Array[Vector2i] = []
+var _peer_positions: Dictionary[int, Vector3] = {}
 var _connected := false
 
 
@@ -35,6 +36,7 @@ func configure(chunk_root: Node3D, scene_paths: Dictionary, cell_size: float = D
 	_failed_cells.clear()
 	_attach_queue.clear()
 	_waiting_for_physics.clear()
+	_peer_positions.clear()
 	_has_interest = false
 	if _tree != null:
 		_tree.process_frame.connect(_on_process_frame)
@@ -55,6 +57,8 @@ func update_interest(world_position: Vector3) -> void:
 		var cell: Vector2i = cell_variant
 		var record: Dictionary = _records.get(cell, {})
 		var distance := _distance_to_cell(world_position, cell)
+		for peer_position: Vector3 in _peer_positions.values():
+			distance = minf(distance, _distance_to_cell(peer_position, cell))
 		var desired := distance <= load_distance
 		if record.get("state", "") in ["requested", "queued", "attaching", "waiting_physics", "ready"]:
 			desired = distance <= unload_distance
@@ -79,6 +83,23 @@ func update_interest(world_position: Vector3) -> void:
 			_failed_cells.erase(cell)
 			if _records.get(cell, {}).get("state") == "failed":
 				_records.erase(cell)
+
+
+func set_peer_interest(peer_id: int, position: Vector3) -> void:
+	if position.is_finite():
+		_peer_positions[peer_id] = position
+
+
+func remove_peer_interest(peer_id: int) -> void:
+	_peer_positions.erase(peer_id)
+
+
+func interested_cells(position: Vector3) -> Array[Vector2i]:
+	var cells: Array[Vector2i] = []
+	for cell: Vector2i in _scene_paths:
+		if _distance_to_cell(position, cell) <= unload_distance:
+			cells.append(cell)
+	return cells
 
 
 func cell_for_position(world_position: Vector3) -> Vector2i:
