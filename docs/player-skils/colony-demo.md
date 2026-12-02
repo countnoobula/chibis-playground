@@ -8,6 +8,8 @@
 
 Colony Craft grants 4 XP per successful gather action, 6 per planted tree, and 10 per built structure. At 20 XP, Chibi reaches level 2 and can build a Trail Bench with two River Pebbles and one Branch Wood. One gather action can add multiple items. Rejected and canceled actions, request replays, and villager deliveries grant zero XP. Player data saves XP, completed action IDs, and earned unlocks. [Colony Craft definition](../../features/colony/progression/colony_craft.tres) · [Skills mockup](../../source_art/concept_art/Menus/skills-journal-reference.png)
 
+At Creek Lookout, the accepted project bench awards the usual 10 XP to the player who builds it. Each player keeps their own action XP. The group shares the finished bench and the resting traveller. Meeting the traveller and taking Fern’s wood from the bin do not grant XP. [Project checkpoint](../../changelog/2026-12-02-tired-traveller-04-bench-and-recovery.md)
+
 | Existing behavior | Connection |
 | --- | --- |
 | [Activity progression](../references/activity-progression.md) | Compatible. Explicit XP and automatic thresholds already fit the documented design. Eligibility and the first threshold become demo data. |

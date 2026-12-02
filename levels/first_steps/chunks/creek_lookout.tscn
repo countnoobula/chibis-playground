@@ -1,4 +1,4 @@
-[gd_scene load_steps=10 format=3]
+[gd_scene load_steps=12 format=3]
 
 [ext_resource type="PackedScene" path="res://features/scenery/woodland_footbridge/woodland_footbridge.tscn" id="1_bridge"]
 [ext_resource type="PackedScene" path="res://features/scenery/woodland_waymark/woodland_waymark.tscn" id="2_waymark"]
@@ -7,6 +7,8 @@
 [ext_resource type="PackedScene" path="res://assets/environment/woodland/valley_flora/mixed_bellflower_cluster.glb" id="5_blooms"]
 [ext_resource type="PackedScene" path="res://assets/environment/woodland/boulder_variants/olive_cushion.glb" id="6_boulder"]
 [ext_resource type="PackedScene" path="res://features/fairies/lookout_traveller.tscn" id="7_traveller"]
+[ext_resource type="Script" path="res://levels/first_steps/scripts/first_steps_lookout_bench_view.gd" id="8_bench_view"]
+[ext_resource type="PackedScene" path="res://features/items/river_pebble/river_pebble_pickup.tscn" id="9_pebbles"]
 
 [sub_resource type="SphereShape3D" id="LookoutCheckpoint"]
 radius = 1.1
@@ -53,6 +55,13 @@ rotation = Vector3(0, -2.19, 0)
 [node name="Bench" parent="." instance=ExtResource("4_bench")]
 position = Vector3(22, 5.43, 11)
 rotation = Vector3(0, 0.52, 0)
+script = ExtResource("8_bench_view")
+visible = false
+
+[node name="LookoutRiverPebblePickup" parent="." instance=ExtResource("9_pebbles")]
+position = Vector3(49, 6.05, 43.5)
+quantity = 2
+source_id = &"first_steps.creek_lookout.river_pebble_01"
 
 [node name="LowerTrailMarker" parent="." instance=ExtResource("2_waymark")]
 position = Vector3(25, 3.40, 52)

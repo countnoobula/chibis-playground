@@ -22,11 +22,13 @@ var _gather_controls: FirstStepsGatherControls
 var _lookout_controls: FirstStepsLookoutTravellerControls
 var _worker_view: FairyGatherWorkerView
 var _pip_follower: PipFollower
-var _lookout_traveller: Node3D
+var _lookout_bench: FirstStepsLookoutBenchView
+var _lookout_traveller: LookoutTravellerView
 var _local_hud: TouchControlsHUD
 var _local_runner: ParkourController
 var _source_views: Dictionary[StringName, PickupItem] = {}
 var _chunk_source_ids: Dictionary[Vector2i, Array] = {}
+var _last_worker_record: Dictionary = {}
 var _lookout_request_prefix := ""
 var _lookout_request_sequence := 0
 var _lookout_attention_cued := false
@@ -54,7 +56,9 @@ func configure(
 	_lookout_controls = FirstStepsLookoutTravellerControls.new()
 	_lookout_controls.name = "LookoutTravellerControls"
 	add_child(_lookout_controls)
-	_lookout_controls.configure(runner, _request_lookout_discovery)
+	_lookout_controls.configure(
+		runner, world, LOCAL_PLAYER_ID, _request_lookout_discovery, _request_build_lookout_bench
+	)
 	_lookout_controls.attention_cue_requested.connect(_on_lookout_attention_cue_requested)
 	_streamer.chunk_activated.connect(_on_chunk_activated)
 	_streamer.chunk_retiring.connect(_on_chunk_retiring)
@@ -68,10 +72,13 @@ func configure(
 	add_child(_placement_preview)
 	_placement_preview.bind(runner, world, LOCAL_PLAYER_ID)
 	if world.configure_gather_worker(WORKER_ID, WORKER_HOME, WORKER_PATCH, 3, 6):
+		_last_worker_record = world.gather_job_for_worker(WORKER_ID)
 		_gather_controls = FirstStepsGatherControls.new()
 		_gather_controls.name = "FernGatherControls"
 		add_child(_gather_controls)
-		_gather_controls.configure(runner, world, LOCAL_PLAYER_ID, WORKER_ID, WORKER_HOME)
+		_gather_controls.configure(
+			runner, world, LOCAL_PLAYER_ID, WORKER_ID, WORKER_HOME, _request_withdraw_fern_wood
+		)
 		world.gather_order_updated.connect(_on_gather_order_updated)
 		world.bin_supplies_changed.connect(_on_bin_supplies_changed)
 	_local_hud = runner.touch_hud
@@ -127,12 +134,19 @@ func _exit_tree() -> void:
 func _on_chunk_activated(cell: Vector2i, chunk: Node3D) -> void:
 	_chunk_source_ids[cell] = _bind_sources(chunk)
 	if cell == LOOKOUT_CELL:
-		_lookout_traveller = chunk.get_node_or_null("LookoutTraveller") as Node3D
+		_lookout_bench = chunk.get_node_or_null("Bench") as FirstStepsLookoutBenchView
+		_lookout_traveller = chunk.get_node_or_null("LookoutTraveller") as LookoutTravellerView
+		if is_instance_valid(_lookout_bench):
+			world.register_lookout_bench(_lookout_bench.global_position)
+			_lookout_controls.bind_bench_site(_lookout_bench)
+		else:
+			push_warning("First Steps Lookout chunk has no authored Bench site.")
 		if is_instance_valid(_lookout_traveller):
 			world.register_lookout_traveller(_lookout_traveller.global_position)
 			_lookout_controls.bind_traveller(_lookout_traveller)
 		else:
 			push_warning("First Steps Lookout chunk has no LookoutTraveller view.")
+		_apply_lookout_presentation(world.lookout_traveller_stage())
 	for record: Dictionary in world.placements_for_cell(cell):
 		_show_placement(record, chunk)
 	if cell == CLEARING_CELL and _gather_controls != null:
@@ -146,8 +160,11 @@ func _on_chunk_activated(cell: Vector2i, chunk: Node3D) -> void:
 func _on_chunk_retiring(cell: Vector2i, chunk: Node3D) -> void:
 	if cell == LOOKOUT_CELL:
 		world.unregister_lookout_traveller()
+		world.unregister_lookout_bench()
 		_lookout_controls.bind_traveller(null)
+		_lookout_controls.bind_bench_site(null)
 		_lookout_traveller = null
+		_lookout_bench = null
 	for source_id: StringName in _chunk_source_ids.get(cell, []):
 		world.unregister_pickup_source(source_id)
 		_source_views.erase(source_id)
@@ -170,15 +187,50 @@ func discover_lookout_traveller() -> Dictionary:
 func _request_lookout_discovery() -> Dictionary:
 	if not is_instance_valid(world):
 		return {"ok": false, "reason": &"world_unavailable"}
-	_lookout_request_sequence += 1
-	var request_id := StringName("%s-%d" % [_lookout_request_prefix, _lookout_request_sequence])
+	var request_id := _next_lookout_request_id(&"discover")
 	return world.request_discover_lookout_traveller(LOCAL_PLAYER_ID, request_id)
 
 
+func build_lookout_bench() -> Dictionary:
+	return _request_build_lookout_bench()
+
+
+func _request_build_lookout_bench() -> Dictionary:
+	if not is_instance_valid(world):
+		return {"ok": false, "reason": &"world_unavailable"}
+	return world.request_build_lookout_bench(LOCAL_PLAYER_ID, _next_lookout_request_id(&"build"))
+
+
+func withdraw_fern_wood(bin_id: StringName) -> Dictionary:
+	return _request_withdraw_fern_wood(bin_id)
+
+
+func _request_withdraw_fern_wood(bin_id: StringName) -> Dictionary:
+	if not is_instance_valid(world):
+		return {"ok": false, "reason": &"world_unavailable"}
+	return world.request_withdraw_fern_wood(
+		LOCAL_PLAYER_ID, _next_lookout_request_id(&"withdraw"), bin_id
+	)
+
+
+func _next_lookout_request_id(action: StringName) -> StringName:
+	_lookout_request_sequence += 1
+	return StringName("%s/%s/%d" % [_lookout_request_prefix, action, _lookout_request_sequence])
+
+
 func _on_lookout_traveller_stage_changed(stage: StringName) -> void:
-	_lookout_controls.set_stage(stage)
+	_apply_lookout_presentation(stage)
 	if is_instance_valid(_local_hud):
 		_local_hud.set_lookout_traveller_stage(stage)
+
+
+func _apply_lookout_presentation(stage: StringName) -> void:
+	if is_instance_valid(_lookout_controls):
+		_lookout_controls.set_stage(stage)
+	if is_instance_valid(_lookout_bench):
+		_lookout_bench.set_built(stage == &"resting")
+	if is_instance_valid(_lookout_traveller):
+		_lookout_traveller.set_stage(stage, _lookout_bench)
 
 
 func _on_lookout_attention_cue_requested() -> void:
@@ -226,9 +278,37 @@ func _on_bin_supplies_changed(object_id: StringName, count: int) -> void:
 		counter.set_wood_count(count)
 
 
+func _show_bin_deposit_cue(object_id: StringName, count: int, recovery_delivery: bool) -> void:
+	var view := get_placement_view(object_id)
+	if view == null:
+		return
+	var counter := view.get_child(0) as SupplyBinCounter
+	if counter != null:
+		counter.show_deposit_cue(count, recovery_delivery)
+
+
 func _on_gather_order_updated(record: Dictionary) -> void:
-	if is_instance_valid(_worker_view) and record.get("worker_id", &"") == WORKER_ID:
+	if record.get("worker_id", &"") != WORKER_ID:
+		return
+	var previous_job_id := StringName(str(_last_worker_record.get("job_id", "")))
+	var previous_phase := StringName(str(_last_worker_record.get("phase", "")))
+	var job_id := StringName(str(record.get("job_id", "")))
+	var phase := StringName(str(record.get("phase", "")))
+	var committed_delivery_transition := job_id == previous_job_id \
+		and previous_phase == &"delivering" and phase == &"delivered" \
+		and bool(record.get("delivery_applied", false))
+	_last_worker_record = record.duplicate(true)
+	if is_instance_valid(_worker_view):
 		_worker_view.apply_order(record, world.world_clock_tick)
+		if committed_delivery_transition:
+			var bin_id := StringName(str(record.get("bin_object_id", "")))
+			var delivery_position: Vector3 = record.get(
+				"delivery_position", record.get("to_position", Vector3.ZERO)
+			)
+			var delivered_count := int(record.get("delivered_count", record.get("batch_count", 0)))
+			var recovery_delivery := bool(record.get("recovery_delivery", false))
+			_worker_view.show_accepted_deposit(delivery_position, delivered_count, recovery_delivery)
+			_show_bin_deposit_cue(bin_id, delivered_count, recovery_delivery)
 
 
 func _on_clock_advanced(tick: int) -> void:

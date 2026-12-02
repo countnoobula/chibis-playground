@@ -5,6 +5,8 @@ const CLEARING := Vector2i.ZERO
 const LOOKOUT := Vector2i(0, -1)
 const PLAYER := &"local_player"
 const SEED := &"seed.birch"
+const PEBBLE := &"material.river_pebble"
+const WOOD := &"material.branch_wood"
 const APPROACH: Array[Vector2] = [Vector2(11, 24), Vector2(20, 18), Vector2(26, 15), Vector2(32, 15)]
 const LOWER_TRAIL: Array[Vector2] = [
 	Vector2(26, 15), Vector2(24, 10), Vector2(25, -4), Vector2(27, -20),
@@ -162,16 +164,84 @@ func _run() -> void:
 			_frame_ms.back(),
 		])
 
+	var build_project := OS.get_cmdline_user_args().has("--traveller-project")
+	if build_project and not await _build_traveller_project(level, runner):
+		await _finish()
+		return
 	level = await _open_valley()
 	if _check(level != null and level.colony_session != null, "the saved Valley reopens through Title and Atlas"):
 		var reopened := level.colony_session.world
 		var records := reopened.placements_for_cell(CLEARING)
-		_check(records.size() == 1 and records[0].object_id == planted_id
-			and reopened.progression_snapshot(PLAYER).xp == 6,
+		var expected_placements := 2 if build_project else 1
+		var expected_xp := 34 if build_project else 6
+		_check(records.size() == expected_placements and records[0].object_id == planted_id
+			and reopened.progression_snapshot(PLAYER).xp == expected_xp,
 			"the planted ID and credit survive the lookout route and save reopen")
-		_check(reopened.lookout_traveller_stage() == &"discovered",
-			"the traveller discovery survives save reopen")
+		var expected_stage := &"resting" if build_project else &"discovered"
+		_check(reopened.lookout_traveller_stage() == expected_stage,
+			"the traveller stage survives save reopen")
+		if build_project:
+			var reopened_runner := level.get_node("ChibiRunner") as ParkourController
+			reopened_runner.reset_for_respawn(Vector3(22.0, 5.42, -50.0))
+			if _check(await level.ensure_streamed_cell_ready(LOOKOUT), "the built site streams again after reopening"):
+				var reopened_chunk := level.get_streamed_chunk(LOOKOUT)
+				var bench := reopened_chunk.get_node_or_null("Bench") as Node3D
+				var resting_traveller := reopened_chunk.get_node_or_null("LookoutTraveller") as Node3D
+				_check(bench != null and bench.is_visible_in_tree() and resting_traveller != null
+					and resting_traveller.global_position.distance_to(bench.global_position) < 0.7,
+					"the saved bench and seated traveller are reconstructed at the oak")
 	await _finish()
+
+
+func _build_traveller_project(level: FirstStepsValleyController, runner: ParkourController) -> bool:
+	var world := level.colony_session.world
+	runner.reset_for_respawn(Vector3(32.4, 4.53, 16.0))
+	await _ticks(12)
+	runner.chibi_input.trigger_touch_pickup()
+	await _ticks(6)
+	runner.reset_for_respawn(Vector3(33.65, 4.68, 17.3))
+	await _ticks(12)
+	runner.chibi_input.trigger_touch_pickup()
+	await _ticks(6)
+	if not _check(runner.inventory.get_quantity(PEBBLE) == 3 and runner.inventory.get_quantity(WOOD) == 6,
+		"gathering in the same Valley supplies the project materials"):
+		return false
+	runner.reset_for_respawn(Vector3(34.25, 4.79, 15.5))
+	await _ticks(12)
+	var bin := world.request_placement(PLAYER, &"lookout-project-bin", WOOD,
+		Vector3(34.25, 0.0, 18.75), runner.inventory.revision)
+	if not _check(bin.ok and world.progression_snapshot(PLAYER).xp == 24,
+		"building Fern's supply bin unlocks the existing Trail Bench for Chibi"):
+		return false
+	var bin_id := StringName(bin.record.object_id)
+	runner.reset_for_respawn(Vector3(37.1, 5.43, 17.6))
+	await _ticks(12)
+	var order := world.request_gather_order(PLAYER, &"lookout-project-order", &"fern", bin_id)
+	if not _check(order.ok and world.advance_ticks(30) == OK and world.get_bin_delivered_count(bin_id) == 3,
+		"Fern delivers her ordinary batch to the player's bin"):
+		return false
+	runner.reset_for_respawn(Vector3(34.25, 5.0, 18.0))
+	await _ticks(12)
+	var wood_before := runner.inventory.get_quantity(WOOD)
+	var collected := world.request_withdraw_fern_wood(PLAYER, &"lookout-project-withdraw", bin_id)
+	if not _check(collected.ok and runner.inventory.get_quantity(WOOD) == wood_before + 1
+		and world.get_bin_delivered_count(bin_id) == 2, "collecting Fern's wood transfers one item to Chibi"):
+		return false
+	runner.reset_for_respawn(Vector3(22.0, 5.42, -50.0))
+	if not _check(await level.ensure_streamed_cell_ready(LOOKOUT), "the oak site is ready when Chibi returns"):
+		return false
+	await _ticks(8)
+	var bench := level.get_streamed_chunk(LOOKOUT).get_node_or_null("Bench") as Node3D
+	if not _check(bench != null and not bench.is_visible_in_tree(), "the authored oak bench stays hidden before building"):
+		return false
+	var pebble_before := runner.inventory.get_quantity(PEBBLE)
+	var build := world.request_build_lookout_bench(PLAYER, &"lookout-project-build")
+	await _ticks(8)
+	return _check(build.ok and world.lookout_traveller_stage() == &"resting" and bench.is_visible_in_tree()
+		and runner.inventory.get_quantity(WOOD) == wood_before
+		and runner.inventory.get_quantity(PEBBLE) == pebble_before - 2
+		and world.progression_snapshot(PLAYER).xp == 34,
+		"the oak bench spends its ordinary recipe once and seats the traveller")
 
 
 func _open_valley() -> FirstStepsValleyController:

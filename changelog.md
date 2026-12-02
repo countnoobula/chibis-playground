@@ -4,7 +4,7 @@
 
 ### First Steps tired traveller and local LAN
 
-**Owner** Codex · **Current checkpoint** 4 of 6 · **Status** Lookout discovery and Journal stage verified headlessly. Fern and the bench are next · **Approved checkpoints** 3 of 6, advanced under delegated review
+**Owner** Codex · **Current checkpoint** 5 of 6 · **Status** The Fern-to-bench route and save reopen pass headlessly. Startup and performance are next · **Approved checkpoints** 4 of 6, advanced under delegated review
 
 The player meets a tired traveller at Creek Lookout, discovers the need through Pip and the sign, and sees a persistent illustrated Journal stage. Fern supplies the Branch Wood used at the existing oak bench site. Building uses the existing unlock, recipe, and XP rules; the traveller remains seated, and only the building player receives personal XP. The existing button stays labelled **Play** and automatically starts a real thin server, even offline; LAN becomes joinable when a network becomes available, with **Join by IP** as the optional action for the joining player.
 
@@ -55,6 +55,8 @@ The player meets a tired traveller at Creek Lookout, discovers the need through 
 **Checkpoint 3 player-visible check.** The tired traveller is already present when the player reaches the Lookout; discovery through the sign/Pip cue updates the Journal stage, which survives return/reopen without duplicate actors or rewards.
 
 #### Checkpoint 4 tasks · Fern wood and oak rest
+
+- [x] Verify the playable project, one-use recovery, ordinary pebbles and recipe, builder XP, and the reconstructed seated traveller across a save reopen.
 
 - [x] Create the checkpoint plan and record the user-approved oak-site treatment: transactional build at the existing bench position; saved completion gates authored visibility/collision; Retry and free placements stay intact.
 - [ ] Build the approved Trail Bench by atomically withdrawing Fern’s Branch Wood, spending the builder’s two River Pebbles, saving the bench and seated traveller, and crediting only the initiating player’s existing building XP.

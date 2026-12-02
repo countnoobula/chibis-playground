@@ -12,10 +12,13 @@ signal bin_supplies_changed(object_id: StringName, count: int)
 signal progression_awarded(actor_id: StringName, award: Dictionary)
 signal pickup_committed(actor_id: StringName, result: Dictionary)
 signal lookout_traveller_stage_changed(stage: StringName)
+signal lookout_bench_state_changed(state: Dictionary)
 
 const ColonySaveStore := preload("res://features/colony/colony_save_store.gd")
 const GatherJobs := preload("res://features/colony/colony_gather_jobs.gd")
 const ColonyCraftTrack: ColonySkillTrackDefinition = preload("res://features/colony/progression/colony_craft.tres")
+const LOOKOUT_BENCH_DEFINITION: ColonyPlaceableDefinition = preload("res://features/colony/placeables/trail_bench.tres")
+const BRANCH_WOOD_DEFINITION: ItemDefinition = preload("res://features/items/branch_wood/branch_wood.tres")
 const ITEM_DEFINITIONS: Array[ItemDefinition] = [
 	preload("res://features/items/inventory/strawberry.tres"),
 	preload("res://features/items/inventory/river_pebble.tres"),
@@ -29,6 +32,12 @@ const LOOKOUT_TRAVELLER_STAGE_UNDISCOVERED := &"undiscovered"
 const LOOKOUT_TRAVELLER_STAGE_DISCOVERED := &"discovered"
 const LOOKOUT_TRAVELLER_STAGE_RESTING := &"resting"
 const LOOKOUT_TRAVELLER_REACH_M := 4.0
+const LOOKOUT_BENCH_ID := &"first_steps.creek_lookout.trail_bench"
+const LOOKOUT_BENCH_REACH_M := 4.0
+const LOOKOUT_BIN_WITHDRAW_REACH_M := 3.1
+const LOOKOUT_RECOVERY_AVAILABLE := &"available"
+const LOOKOUT_RECOVERY_RESERVED := &"reserved"
+const LOOKOUT_RECOVERY_USED := &"used"
 const SEED_ITEM_ID := &"seed.birch"
 const STARTER_SEED_COUNT := 3
 
@@ -47,8 +56,10 @@ var _gather_workers: Dictionary[StringName, Dictionary] = {}
 var _pending_gather_job_events: Array[Dictionary] = []
 var _pending_bin_events: Array[Dictionary] = []
 var _pending_progression_events: Array[Dictionary] = []
+var _pending_lookout_bench_state_event := false
 var _pickup_sources: Dictionary[StringName, Dictionary] = {}
 var _lookout_traveller_registration: Dictionary = {}
+var _lookout_bench_registration: Dictionary = {}
 
 
 func configure(save_store: ColonySaveStore, validator: Callable = Callable()) -> bool:
@@ -399,12 +410,44 @@ func unregister_lookout_traveller() -> void:
 	_lookout_traveller_registration.clear()
 
 
+## The designated site belongs to the active Lookout chunk view. It is
+## runtime-only; the shared saved bench record stores its stable completion.
+func register_lookout_bench(position: Vector3) -> void:
+	if not position.is_finite():
+		_lookout_bench_registration.clear()
+		return
+	_lookout_bench_registration = {"position": position}
+
+
+func unregister_lookout_bench() -> void:
+	_lookout_bench_registration.clear()
+
+
 func lookout_traveller_stage() -> StringName:
 	if not _configured:
 		return LOOKOUT_TRAVELLER_STAGE_UNDISCOVERED
 	var traveller_records: Dictionary = _snapshot.world.get("lookout_travellers", {})
 	var traveller: Dictionary = traveller_records.get(LOOKOUT_TRAVELLER_ID, {})
 	return StringName(str(traveller.get("stage", LOOKOUT_TRAVELLER_STAGE_UNDISCOVERED)))
+
+
+## Public shared project state. Receipts stay in the authority save; peers only
+## need the durable gate, recovery status, and authored bench record.
+func lookout_bench_snapshot() -> Dictionary:
+	if not _configured:
+		return {
+			"built": false,
+			"first_withdrawal_recorded": false,
+			"recovery_status": LOOKOUT_RECOVERY_AVAILABLE,
+			"record": {},
+		}
+	var bench: Dictionary = _snapshot.world.get("lookout_bench", _new_lookout_bench_record())
+	return {
+		"built": lookout_traveller_stage() == LOOKOUT_TRAVELLER_STAGE_RESTING,
+		"first_withdrawal_recorded": bool(bench.get("first_withdrawal_recorded", false)),
+		"recovery_status": StringName(str(bench.get("recovery_status", LOOKOUT_RECOVERY_AVAILABLE))),
+		"record": bench.get("record", {}).duplicate(true),
+	}
 
 
 ## Discovery is a world-scoped durable fact. The request deliberately has no
@@ -472,6 +515,244 @@ func request_discover_lookout_traveller(actor_id: StringName, request_id: String
 	_dirty = false
 	if previous_stage != next_stage:
 		lookout_traveller_stage_changed.emit(next_stage)
+	return result
+
+
+## Moves one Fern-delivered Branch Wood from a reachable Supply Bin into the
+## requesting player's private inventory. Bin stock, inventory, the shared
+## first-withdrawal gate, and this replay receipt are saved together.
+func request_withdraw_fern_wood(
+		actor_id: StringName, request_id: StringName, bin_id: StringName) -> Dictionary:
+	if not _configured:
+		return _rejection(&"world_unavailable")
+	if _committing:
+		return _rejection(&"transaction_in_progress")
+	if actor_id.is_empty() or not _actors.has(actor_id):
+		return _rejection(&"actor_unregistered")
+	if request_id.is_empty() or bin_id.is_empty():
+		return _rejection(&"request_identity_missing")
+	var receipt_key := _receipt_key(actor_id, request_id)
+	var current_bench: Dictionary = _snapshot.world.get("lookout_bench", _new_lookout_bench_record())
+	var current_receipts: Dictionary = current_bench.get("withdrawal_receipts", {})
+	var payload := {"bin_id": bin_id, "item_id": BRANCH_WOOD_DEFINITION.id, "count": 1}
+	if current_receipts.has(receipt_key):
+		var prior: Dictionary = current_receipts[receipt_key]
+		if prior.get("payload", {}) == payload:
+			var replay: Dictionary = prior.get("result", {}).duplicate(true)
+			replay["replayed"] = true
+			return replay
+		return _rejection(&"request_id_reused")
+	if lookout_traveller_stage() != LOOKOUT_TRAVELLER_STAGE_DISCOVERED:
+		return _rejection(&"lookout_traveller_not_ready")
+	var bin_record := _placement_for_object(bin_id)
+	if bin_record.is_empty() or bin_record.get("definition_id", &"") != &"colony.supply_bin" \
+			or _is_object_reclaimed(bin_id):
+		return _rejection(&"supply_bin_unavailable")
+	var bin_count := get_bin_delivered_count(bin_id)
+	if bin_count <= 0:
+		return _rejection(&"supply_bin_empty")
+	var actor_data: Dictionary = _actors[actor_id]
+	var inventory := actor_data.get("inventory") as PlayerInventory
+	var actor_body := actor_data.get("actor_body") as Node3D
+	if inventory == null or actor_body == null or not actor_body.is_inside_tree():
+		return _rejection(&"actor_unregistered")
+	var bin_transform: Transform3D = bin_record.get("transform", Transform3D.IDENTITY)
+	if actor_body.global_position.distance_to(bin_transform.origin) > LOOKOUT_BIN_WITHDRAW_REACH_M:
+		return _rejection(&"supply_bin_out_of_reach")
+	var simulated := _simulate_pickup_add(inventory, BRANCH_WOOD_DEFINITION, 1)
+	if int(simulated.get("accepted_count", 0)) != 1:
+		return _rejection(&"inventory_full")
+	var staged_inventory: Dictionary = simulated.inventory
+	var next_bin_count := bin_count - 1
+	var result := {
+		"ok": true,
+		"request_id": request_id,
+		"bin_id": bin_id,
+		"item_id": BRANCH_WOOD_DEFINITION.id,
+		"count": 1,
+		"bin_delivered_count": next_bin_count,
+		"inventory_revision": int(staged_inventory.revision),
+		"first_withdrawal_recorded": true,
+		"replayed": false,
+	}
+	var staged := _snapshot.duplicate(true)
+	var staged_world: Dictionary = staged.world
+	var staged_counts: Dictionary = staged_world.bin_delivered_counts.duplicate(true)
+	staged_counts[bin_id] = next_bin_count
+	staged_world["bin_delivered_counts"] = staged_counts
+	var staged_bench: Dictionary = staged_world.get("lookout_bench", _new_lookout_bench_record()).duplicate(true)
+	var staged_receipts: Dictionary = staged_bench.get("withdrawal_receipts", {}).duplicate(true)
+	staged_receipts[receipt_key] = {"payload": payload, "result": result.duplicate(true)}
+	staged_bench["first_withdrawal_recorded"] = true
+	staged_bench["withdrawal_receipts"] = staged_receipts
+	staged_world["lookout_bench"] = staged_bench
+	_sync_registered_actor_records(staged)
+	var staged_players: Dictionary = staged.players.duplicate(true)
+	var player_record: Dictionary = staged_players.get(actor_id, {}).duplicate(true)
+	player_record["inventory"] = staged_inventory
+	staged_players[actor_id] = player_record
+	staged["players"] = staged_players
+	var previous_snapshot := _snapshot
+	_committing = true
+	var save_error := _write_snapshot(staged)
+	if save_error != OK:
+		_committing = false
+		return _rejection(&"save_failed")
+	_snapshot = staged
+	if not _install_inventory_snapshot(inventory, staged_inventory):
+		_snapshot = previous_snapshot
+		var rollback_error := _write_snapshot(previous_snapshot)
+		_committing = false
+		if rollback_error != OK:
+			push_error("Fern wood withdrawal restore failed and save rollback also failed: %s" % rollback_error)
+		return _rejection(&"inventory_commit_failed")
+	inventory.item_accepted.emit(BRANCH_WOOD_DEFINITION.id, 1)
+	inventory.changed.emit()
+	_committing = false
+	_dirty = false
+	bin_supplies_changed.emit(bin_id, next_bin_count)
+	lookout_bench_state_changed.emit(lookout_bench_snapshot())
+	return result
+
+
+## Builds the single authored Trail Bench at the currently registered oak site.
+## No target is accepted from the caller, so normal free placement stays on its
+## existing preview/validation path.
+func request_build_lookout_bench(actor_id: StringName, request_id: StringName) -> Dictionary:
+	if not _configured:
+		return _rejection(&"world_unavailable")
+	if _committing:
+		return _rejection(&"transaction_in_progress")
+	if actor_id.is_empty() or not _actors.has(actor_id):
+		return _rejection(&"actor_unregistered")
+	if request_id.is_empty():
+		return _rejection(&"request_identity_missing")
+	var receipt_key := _receipt_key(actor_id, request_id)
+	var current_bench: Dictionary = _snapshot.world.get("lookout_bench", _new_lookout_bench_record())
+	var current_receipts: Dictionary = current_bench.get("build_receipts", {})
+	var payload := {"site_id": LOOKOUT_BENCH_ID, "definition_id": LOOKOUT_BENCH_DEFINITION.definition_id}
+	if current_receipts.has(receipt_key):
+		var prior: Dictionary = current_receipts[receipt_key]
+		if prior.get("payload", {}) == payload:
+			var replay: Dictionary = prior.get("result", {}).duplicate(true)
+			replay["replayed"] = true
+			return replay
+		return _rejection(&"request_id_reused")
+	if lookout_traveller_stage() != LOOKOUT_TRAVELLER_STAGE_DISCOVERED:
+		return _rejection(&"lookout_traveller_not_ready")
+	if not bool(current_bench.get("first_withdrawal_recorded", false)):
+		return _rejection(&"fern_wood_withdrawal_required")
+	if not _lookout_bench_registration.get("position", null) is Vector3:
+		return _rejection(&"lookout_bench_chunk_unavailable")
+	var site_position: Vector3 = _lookout_bench_registration.position
+	var actor_data: Dictionary = _actors[actor_id]
+	var inventory := actor_data.get("inventory") as PlayerInventory
+	var actor_body := actor_data.get("actor_body") as Node3D
+	if inventory == null or actor_body == null or not actor_body.is_inside_tree():
+		return _rejection(&"actor_unregistered")
+	if actor_body.global_position.distance_to(site_position) > LOOKOUT_BENCH_REACH_M:
+		return _rejection(&"lookout_bench_out_of_reach")
+	var bench_definition := definition_for_id(LOOKOUT_BENCH_DEFINITION.definition_id)
+	if bench_definition == null or bench_definition.version != LOOKOUT_BENCH_DEFINITION.version:
+		return _rejection(&"definition_not_registered")
+	if not bench_definition.required_unlock.is_empty() \
+			and not progression_snapshot(actor_id).get("unlocked_ids", []).has(bench_definition.required_unlock):
+		return _rejection(&"required_unlock_missing")
+	if _lookout_bench_site_occupied(site_position, bench_definition.footprint_radius_m):
+		return _rejection(&"occupied")
+	var costs: Dictionary = bench_definition.material_costs.duplicate(true)
+	if costs.is_empty():
+		return _rejection(&"definition_costs_missing")
+	for cost_item_id: Variant in costs:
+		var cost_id := StringName(str(cost_item_id))
+		var count := int(costs[cost_item_id])
+		if cost_id.is_empty() or count <= 0:
+			return _rejection(&"definition_costs_invalid")
+		if inventory.get_quantity(cost_id) < count:
+			return _rejection(&"insufficient_materials")
+	var staged_inventory: Dictionary = inventory.snapshot().duplicate(true)
+	var staged_quantities: Dictionary = staged_inventory.get("quantities", {}).duplicate(true)
+	for cost_item_id: Variant in costs:
+		var cost_id := StringName(str(cost_item_id))
+		var remaining := int(staged_quantities.get(cost_id, 0)) - int(costs[cost_item_id])
+		if remaining <= 0:
+			staged_quantities.erase(cost_id)
+		else:
+			staged_quantities[cost_id] = remaining
+	staged_inventory["quantities"] = staged_quantities
+	staged_inventory["revision"] = inventory.revision + 1
+	var completion_id := StringName("lookout-bench:%s" % LOOKOUT_BENCH_ID)
+	var record := {
+		"object_id": LOOKOUT_BENCH_ID,
+		"site_id": LOOKOUT_BENCH_ID,
+		"request_id": request_id,
+		"actor_id": actor_id,
+		"definition_id": bench_definition.definition_id,
+		"definition_version": bench_definition.version,
+		"position": site_position,
+		"transform": Transform3D(Basis.IDENTITY, site_position),
+		"built_tick": world_clock_tick,
+		"completion_id": completion_id,
+	}
+	var result := {
+		"ok": true,
+		"request_id": request_id,
+		"record": record.duplicate(true),
+		"stage": LOOKOUT_TRAVELLER_STAGE_RESTING,
+		"inventory_revision": int(staged_inventory.revision),
+		"replayed": false,
+	}
+	var staged := _snapshot.duplicate(true)
+	var staged_world: Dictionary = staged.world
+	var staged_bench: Dictionary = staged_world.get("lookout_bench", _new_lookout_bench_record()).duplicate(true)
+	var staged_build_receipts: Dictionary = staged_bench.get("build_receipts", {}).duplicate(true)
+	staged_build_receipts[receipt_key] = {"payload": payload, "result": result.duplicate(true)}
+	staged_bench["record"] = record.duplicate(true)
+	staged_bench["build_receipts"] = staged_build_receipts
+	staged_world["lookout_bench"] = staged_bench
+	var traveller_records: Dictionary = staged_world.lookout_travellers.duplicate(true)
+	var traveller: Dictionary = traveller_records.get(
+		LOOKOUT_TRAVELLER_ID, _new_lookout_traveller_record()
+	).duplicate(true)
+	traveller["stage"] = LOOKOUT_TRAVELLER_STAGE_RESTING
+	traveller_records[LOOKOUT_TRAVELLER_ID] = traveller
+	staged_world["lookout_travellers"] = traveller_records
+	_sync_registered_actor_records(staged)
+	var staged_players: Dictionary = staged.players.duplicate(true)
+	var player_record: Dictionary = staged_players.get(actor_id, {}).duplicate(true)
+	player_record["inventory"] = staged_inventory
+	var progression_result := _apply_progression_to_record(
+		actor_id, player_record, bench_definition.activity_id, completion_id
+	)
+	if not bool(progression_result.get("applied", false)):
+		return _rejection(&"build_completion_already_applied")
+	result["award"] = progression_result.award.duplicate(true)
+	staged_build_receipts[receipt_key] = {"payload": payload, "result": result.duplicate(true)}
+	staged_bench["build_receipts"] = staged_build_receipts
+	staged_world["lookout_bench"] = staged_bench
+	staged_players[actor_id] = player_record
+	staged["players"] = staged_players
+	var previous_snapshot := _snapshot
+	_committing = true
+	var save_error := _write_snapshot(staged)
+	if save_error != OK:
+		_committing = false
+		return _rejection(&"save_failed")
+	_snapshot = staged
+	if not _install_inventory_snapshot(inventory, staged_inventory):
+		_snapshot = previous_snapshot
+		var rollback_error := _write_snapshot(previous_snapshot)
+		_committing = false
+		if rollback_error != OK:
+			push_error("Lookout bench restore failed and save rollback also failed: %s" % rollback_error)
+		return _rejection(&"inventory_commit_failed")
+	inventory.changed.emit()
+	_committing = false
+	_dirty = false
+	lookout_traveller_stage_changed.emit(LOOKOUT_TRAVELLER_STAGE_RESTING)
+	_queue_progression_notification(actor_id, progression_result.award)
+	lookout_bench_state_changed.emit(lookout_bench_snapshot())
+	_flush_gather_notifications()
 	return result
 
 
@@ -832,9 +1113,11 @@ func request_gather_order(actor_id: StringName, request_id: StringName, worker_i
 		return _rejection(&"supply_bin_unavailable")
 	if not _active_gather_job_for_worker(worker_id).is_empty():
 		return _rejection(&"worker_busy")
-	var batch_count := int(worker.batch_count)
-	if source_remaining_count(worker.source_id) < batch_count:
-		return _rejection(&"patch_depleted")
+	var readiness := _gather_order_readiness(actor_id, worker_id, bin_object_id)
+	if not bool(readiness.get("ok", false)):
+		return readiness
+	var recovery_delivery := bool(readiness.get("recovery_delivery", false))
+	var batch_count := int(readiness.get("batch_count", worker.batch_count))
 	var delivery_position := _bin_delivery_position(bin_record)
 	var job_record := GatherJobs.create_record(
 		actor_id,
@@ -848,10 +1131,17 @@ func request_gather_order(actor_id: StringName, request_id: StringName, worker_i
 		delivery_position,
 		world_clock_tick
 	)
+	job_record["recovery_delivery"] = recovery_delivery
 	var world_data: Dictionary = _snapshot.world
 	job_record["sequence"] = int(world_data.get("next_gather_sequence", 1))
 	var job_id: StringName = job_record.job_id
-	var result := {"ok": true, "job_id": job_id, "record": job_record.duplicate(true), "replayed": false}
+	var result := {
+		"ok": true,
+		"job_id": job_id,
+		"record": job_record.duplicate(true),
+		"recovery_delivery": recovery_delivery,
+		"replayed": false,
+	}
 	var staged := _snapshot.duplicate(true)
 	var staged_world: Dictionary = staged.world
 	var jobs: Dictionary = staged_world.gather_jobs.duplicate(true)
@@ -861,6 +1151,11 @@ func request_gather_order(actor_id: StringName, request_id: StringName, worker_i
 	staged_receipts[receipt_key] = {"payload": payload, "result": result}
 	staged_world["gather_order_receipts"] = staged_receipts
 	staged_world["next_gather_sequence"] = int(job_record.sequence) + 1
+	if recovery_delivery:
+		var staged_bench: Dictionary = staged_world.get("lookout_bench", _new_lookout_bench_record()).duplicate(true)
+		staged_bench["recovery_status"] = LOOKOUT_RECOVERY_RESERVED
+		staged_bench["recovery_job_id"] = job_id
+		staged_world["lookout_bench"] = staged_bench
 	_sync_registered_actor_records(staged)
 	_committing = true
 	var save_error := _write_snapshot(staged)
@@ -870,6 +1165,8 @@ func request_gather_order(actor_id: StringName, request_id: StringName, worker_i
 	_snapshot = staged
 	_dirty = false
 	gather_order_updated.emit(job_record.duplicate(true))
+	if recovery_delivery:
+		lookout_bench_state_changed.emit(lookout_bench_snapshot())
 	_flush_gather_notifications()
 	return result
 
@@ -924,6 +1221,15 @@ func request_cancel_job(actor_id: StringName, request_id: StringName, job_id: St
 	var staged_jobs: Dictionary = staged_world.gather_jobs.duplicate(true)
 	staged_jobs[job_id] = cancelled
 	staged_world["gather_jobs"] = staged_jobs
+	var recovery_released := false
+	if bool(current.get("recovery_delivery", false)):
+		var staged_bench: Dictionary = staged_world.get("lookout_bench", _new_lookout_bench_record()).duplicate(true)
+		if StringName(str(staged_bench.get("recovery_status", ""))) == LOOKOUT_RECOVERY_RESERVED \
+				and StringName(str(staged_bench.get("recovery_job_id", ""))) == job_id:
+			staged_bench["recovery_status"] = LOOKOUT_RECOVERY_AVAILABLE
+			staged_bench["recovery_job_id"] = &""
+			staged_world["lookout_bench"] = staged_bench
+			recovery_released = true
 	var staged_receipts: Dictionary = staged_world.gather_cancel_receipts.duplicate(true)
 	staged_receipts[receipt_key] = {"payload": payload, "result": result}
 	staged_world["gather_cancel_receipts"] = staged_receipts
@@ -936,6 +1242,8 @@ func request_cancel_job(actor_id: StringName, request_id: StringName, job_id: St
 	_snapshot = staged
 	_dirty = false
 	gather_order_updated.emit(cancelled.duplicate(true))
+	if recovery_released:
+		lookout_bench_state_changed.emit(lookout_bench_snapshot())
 	_flush_gather_notifications()
 	return result
 
@@ -962,6 +1270,16 @@ func get_bin_delivered_count(object_id: StringName) -> int:
 	if not _configured:
 		return 0
 	return int(_snapshot.world.bin_delivered_counts.get(object_id, 0))
+
+
+## Read-only preflight shared by Fern's prompt and the authoritative order path.
+## Normal orders remain unchanged; the fallback advertises only a viable,
+## one-use delivery under the same conditions it will accept.
+func gather_order_readiness(
+		actor_id: StringName, worker_id: StringName, bin_object_id: StringName) -> Dictionary:
+	if not _configured:
+		return _rejection(&"world_unavailable")
+	return _gather_order_readiness(actor_id, worker_id, bin_object_id)
 
 
 func snapshot() -> Dictionary:
@@ -1059,26 +1377,34 @@ func _advance_gather_jobs_for_tick(tick: int) -> bool:
 					GatherJobs.WORK_DURATION_TICKS
 				)
 			GatherJobs.PHASE_WORKING:
-				var source_id: StringName = current.source_id
 				var batch_count := int(current.batch_count)
-				var sources: Dictionary = world_data.source_remaining_counts.duplicate(true)
-				var available := int(sources.get(source_id, 0))
-				if available < batch_count:
-					updated = GatherJobs.set_phase(
-						current, GatherJobs.PHASE_CANCELLED,
-						current.patch_position, current.home_position, tick,
-						GatherJobs.travel_ticks(current.patch_position, current.home_position)
-					)
-					updated["cancel_reason"] = &"patch_depleted"
-				else:
-					sources[source_id] = available - batch_count
-					world_data["source_remaining_counts"] = sources
+				if bool(current.get("recovery_delivery", false)):
 					updated = GatherJobs.set_phase(
 						current, GatherJobs.PHASE_DELIVERING,
 						current.patch_position, current.delivery_position, tick,
 						GatherJobs.travel_ticks(current.patch_position, current.delivery_position)
 					)
 					updated["gathered_count"] = batch_count
+				else:
+					var source_id: StringName = current.source_id
+					var sources: Dictionary = world_data.source_remaining_counts.duplicate(true)
+					var available := int(sources.get(source_id, 0))
+					if available < batch_count:
+						updated = GatherJobs.set_phase(
+							current, GatherJobs.PHASE_CANCELLED,
+							current.patch_position, current.home_position, tick,
+							GatherJobs.travel_ticks(current.patch_position, current.home_position)
+						)
+						updated["cancel_reason"] = &"patch_depleted"
+					else:
+						sources[source_id] = available - batch_count
+						world_data["source_remaining_counts"] = sources
+						updated = GatherJobs.set_phase(
+							current, GatherJobs.PHASE_DELIVERING,
+							current.patch_position, current.delivery_position, tick,
+							GatherJobs.travel_ticks(current.patch_position, current.delivery_position)
+						)
+						updated["gathered_count"] = batch_count
 			GatherJobs.PHASE_DELIVERING:
 				var bin_id: StringName = current.bin_object_id
 				var delivered_counts: Dictionary = world_data.bin_delivered_counts.duplicate(true)
@@ -1087,6 +1413,13 @@ func _advance_gather_jobs_for_tick(tick: int) -> bool:
 					delivered_counts[bin_id] = new_count
 					world_data["bin_delivered_counts"] = delivered_counts
 					_pending_bin_events.append({"object_id": bin_id, "count": new_count})
+					if bool(current.get("recovery_delivery", false)):
+						var bench: Dictionary = world_data.get("lookout_bench", _new_lookout_bench_record()).duplicate(true)
+						if StringName(str(bench.get("recovery_status", ""))) == LOOKOUT_RECOVERY_RESERVED \
+								and StringName(str(bench.get("recovery_job_id", ""))) == StringName(str(current.get("job_id", ""))):
+							bench["recovery_status"] = LOOKOUT_RECOVERY_USED
+							world_data["lookout_bench"] = bench
+							_pending_lookout_bench_state_event = true
 				updated = GatherJobs.set_phase(
 					current, GatherJobs.PHASE_DELIVERED,
 					current.delivery_position, current.delivery_position, tick, 0
@@ -1112,11 +1445,14 @@ func _flush_gather_notifications() -> void:
 		gather_order_updated.emit(record)
 	for event: Dictionary in _pending_bin_events:
 		bin_supplies_changed.emit(event.object_id, int(event.count))
+	if _pending_lookout_bench_state_event:
+		lookout_bench_state_changed.emit(lookout_bench_snapshot())
 	for event: Dictionary in _pending_progression_events:
 		progression_awarded.emit(event.actor_id, event.award)
 	_pending_gather_job_events.clear()
 	_pending_bin_events.clear()
 	_pending_progression_events.clear()
+	_pending_lookout_bench_state_event = false
 
 
 func _queue_progression_notification(actor_id: StringName, award: Dictionary) -> void:
@@ -1146,6 +1482,85 @@ func _actor_within_worker_range(actor_id: StringName, worker: Dictionary) -> boo
 	var actor_data: Dictionary = _actors.get(actor_id, {})
 	var actor_body := actor_data.get("actor_body") as Node3D
 	return actor_body != null and actor_body.global_position.distance_to(worker.home_position) <= 4.0
+
+
+func _gather_order_readiness(
+		actor_id: StringName, worker_id: StringName, bin_object_id: StringName) -> Dictionary:
+	if _committing:
+		return _rejection(&"transaction_in_progress")
+	if actor_id.is_empty() or not _actors.has(actor_id):
+		return _rejection(&"actor_unregistered")
+	if worker_id.is_empty() or bin_object_id.is_empty():
+		return _rejection(&"request_identity_missing")
+	if not _gather_workers.has(worker_id):
+		return _rejection(&"worker_unavailable")
+	var worker: Dictionary = _gather_workers[worker_id]
+	if not _actor_within_worker_range(actor_id, worker):
+		return _rejection(&"actor_out_of_range")
+	var bin_record := _placement_for_object(bin_object_id)
+	if bin_record.is_empty() or bin_record.get("definition_id", &"") != &"colony.supply_bin" \
+			or _is_object_reclaimed(bin_object_id):
+		return _rejection(&"supply_bin_unavailable")
+	if not _active_gather_job_for_worker(worker_id).is_empty():
+		return _rejection(&"worker_busy")
+	var batch_count := int(worker.batch_count)
+	var remaining := source_remaining_count(worker.source_id)
+	if remaining >= batch_count:
+		return {"ok": true, "recovery_delivery": false, "batch_count": batch_count}
+	if remaining > 0:
+		return _rejection(&"patch_depleted")
+	if _has_usable_branch_wood_in_any_bin():
+		var patch_rejection := _rejection(&"patch_depleted")
+		patch_rejection["branch_wood_in_bin"] = true
+		return patch_rejection
+	if lookout_traveller_stage() != LOOKOUT_TRAVELLER_STAGE_DISCOVERED:
+		return _rejection(&"lookout_traveller_not_ready")
+	var bench: Dictionary = _snapshot.world.get("lookout_bench", _new_lookout_bench_record())
+	var recovery_status := StringName(str(bench.get("recovery_status", LOOKOUT_RECOVERY_AVAILABLE)))
+	if recovery_status == LOOKOUT_RECOVERY_USED:
+		return _rejection(&"recovery_delivery_used")
+	if recovery_status == LOOKOUT_RECOVERY_RESERVED:
+		return _rejection(&"recovery_delivery_reserved")
+	if recovery_status != LOOKOUT_RECOVERY_AVAILABLE:
+		return _rejection(&"recovery_state_invalid")
+	var actor_data: Dictionary = _actors[actor_id]
+	var inventory := actor_data.get("inventory") as PlayerInventory
+	if inventory == null:
+		return _rejection(&"actor_unregistered")
+	if bool(bench.get("first_withdrawal_recorded", false)) \
+			and inventory.get_quantity(BRANCH_WOOD_DEFINITION.id) > 0:
+		return _rejection(&"branch_wood_already_available")
+	if not progression_snapshot(actor_id).get("unlocked_ids", []).has(LOOKOUT_BENCH_DEFINITION.required_unlock):
+		return _rejection(&"required_unlock_missing")
+	var pebble_definition := inventory.get_definition(&"material.river_pebble")
+	if pebble_definition == null or inventory.get_quantity(&"material.river_pebble") < int(
+			LOOKOUT_BENCH_DEFINITION.material_costs.get(&"material.river_pebble", 2)):
+		return _rejection(&"insufficient_materials")
+	return {"ok": true, "recovery_delivery": true, "batch_count": batch_count}
+
+
+func _has_usable_branch_wood_in_any_bin() -> bool:
+	var reclaimed: Array = _snapshot.world.get("reclaimed_object_ids", [])
+	var delivered_counts: Dictionary = _snapshot.world.get("bin_delivered_counts", {})
+	for record: Dictionary in _snapshot.world.get("placements", []):
+		var object_id := StringName(str(record.get("object_id", "")))
+		if object_id.is_empty() or reclaimed.has(object_id) \
+				or StringName(str(record.get("definition_id", ""))) != &"colony.supply_bin":
+			continue
+		if int(delivered_counts.get(object_id, 0)) > 0:
+			return true
+	return false
+
+
+func _lookout_bench_site_occupied(position: Vector3, footprint_radius_m: float) -> bool:
+	var point := Vector2(position.x, position.z)
+	for record: Dictionary in _snapshot.world.get("placements", []):
+		var transform: Transform3D = record.get("transform", Transform3D.IDENTITY)
+		var other := Vector2(transform.origin.x, transform.origin.z)
+		var other_radius := float(record.get("footprint_radius_m", 0.0))
+		if point.distance_to(other) < footprint_radius_m + other_radius:
+			return true
+	return false
 
 
 func _placement_for_object(object_id: StringName) -> Dictionary:
@@ -1208,6 +1623,7 @@ func _new_snapshot() -> Dictionary:
 			"gather_cancel_receipts": {},
 			"bin_delivered_counts": {},
 			"next_gather_sequence": 1,
+			"lookout_bench": _new_lookout_bench_record(),
 			"lookout_travellers": {
 				LOOKOUT_TRAVELLER_ID: _new_lookout_traveller_record(),
 			},
@@ -1234,6 +1650,7 @@ func _is_supported_snapshot(snapshot_data: Dictionary) -> bool:
 	world_data.get_or_add("gather_cancel_receipts", {})
 	world_data.get_or_add("bin_delivered_counts", {})
 	world_data.get_or_add("next_gather_sequence", 1)
+	world_data.get_or_add("lookout_bench", _new_lookout_bench_record())
 	world_data.get_or_add("lookout_travellers", {})
 	if not world_data.get("source_remaining_counts", {}) is Dictionary:
 		return false
@@ -1246,6 +1663,42 @@ func _is_supported_snapshot(snapshot_data: Dictionary) -> bool:
 		return false
 	if not world_data.get("lookout_travellers", {}) is Dictionary:
 		return false
+	if not world_data.get("lookout_bench", {}) is Dictionary:
+		return false
+	var bench: Dictionary = world_data.lookout_bench
+	bench.get_or_add("version", 1)
+	bench.get_or_add("first_withdrawal_recorded", false)
+	bench.get_or_add("withdrawal_receipts", {})
+	bench.get_or_add("build_receipts", {})
+	bench.get_or_add("record", {})
+	bench.get_or_add("recovery_status", LOOKOUT_RECOVERY_AVAILABLE)
+	bench.get_or_add("recovery_job_id", &"")
+	if int(bench.get("version", 0)) != 1 \
+			or typeof(bench.get("first_withdrawal_recorded")) != TYPE_BOOL \
+			or not bench.get("withdrawal_receipts", {}) is Dictionary \
+			or not bench.get("build_receipts", {}) is Dictionary \
+			or not bench.get("record", {}) is Dictionary \
+			or not _is_valid_lookout_recovery_status(bench.get("recovery_status")):
+		return false
+	var recovery_job_id := StringName(str(bench.get("recovery_job_id", "")))
+	if (StringName(str(bench.get("recovery_status", ""))) == LOOKOUT_RECOVERY_AVAILABLE) \
+			!= recovery_job_id.is_empty():
+		return false
+	for receipts_key in ["withdrawal_receipts", "build_receipts"]:
+		for receipt_key: Variant in bench[receipts_key]:
+			var receipt: Variant = bench[receipts_key][receipt_key]
+			if StringName(str(receipt_key)).is_empty() or not receipt is Dictionary \
+					or not receipt.get("payload", {}) is Dictionary \
+					or not receipt.get("result", {}) is Dictionary \
+					or not bool(receipt.result.get("ok", false)):
+				return false
+	if not bench.record.is_empty():
+		if StringName(str(bench.record.get("object_id", ""))) != LOOKOUT_BENCH_ID \
+				or StringName(str(bench.record.get("definition_id", ""))) != LOOKOUT_BENCH_DEFINITION.definition_id \
+				or StringName(str(bench.record.get("actor_id", ""))).is_empty() \
+				or not bench.record.get("position", null) is Vector3 \
+				or not Vector3(bench.record.position).is_finite():
+			return false
 	var traveller_records: Dictionary = world_data.lookout_travellers
 	if not traveller_records.has(LOOKOUT_TRAVELLER_ID):
 		traveller_records[LOOKOUT_TRAVELLER_ID] = _new_lookout_traveller_record()
@@ -1275,6 +1728,10 @@ func _is_supported_snapshot(snapshot_data: Dictionary) -> bool:
 				or not bool(receipt_result.get("ok", false)) \
 				or not _is_valid_lookout_traveller_stage(receipt_result.get("stage")):
 				return false
+	var lookout_traveller: Dictionary = traveller_records[LOOKOUT_TRAVELLER_ID]
+	if StringName(str(lookout_traveller.get("stage", ""))) == LOOKOUT_TRAVELLER_STAGE_RESTING \
+			and bench.get("record", {}).is_empty():
+		return false
 	if int(world_data.get("world_clock_tick", -1)) < 0:
 		return false
 	for source_id: Variant in world_data.source_remaining_counts:
@@ -1341,6 +1798,8 @@ func _is_supported_snapshot(snapshot_data: Dictionary) -> bool:
 			return false
 		if int(job.get("batch_count", 0)) <= 0 or int(job.get("sequence", 0)) <= 0:
 			return false
+		if typeof(job.get("recovery_delivery", false)) != TYPE_BOOL:
+			return false
 		if int(job.get("phase_start_tick", -1)) < 0 \
 			or int(job.get("phase_end_tick", -1)) < int(job.get("phase_start_tick", -1)):
 			return false
@@ -1366,6 +1825,16 @@ func _is_supported_snapshot(snapshot_data: Dictionary) -> bool:
 			return false
 		if StringName(str(job.phase)) != GatherJobs.PHASE_DELIVERED \
 			and (bool(job.get("delivery_applied", false)) or int(job.get("delivered_count", 0)) != 0):
+			return false
+	if StringName(str(bench.get("recovery_status", ""))) != LOOKOUT_RECOVERY_AVAILABLE:
+		var recovery_job: Variant = world_data.gather_jobs.get(recovery_job_id, null)
+		if not recovery_job is Dictionary or not bool(recovery_job.get("recovery_delivery", false)):
+			return false
+		if StringName(str(bench.get("recovery_status", ""))) == LOOKOUT_RECOVERY_RESERVED \
+				and not GatherJobs.is_active(recovery_job):
+			return false
+		if StringName(str(bench.get("recovery_status", ""))) == LOOKOUT_RECOVERY_USED \
+				and StringName(str(recovery_job.get("phase", ""))) != GatherJobs.PHASE_DELIVERED:
 			return false
 	for receipts_key in ["gather_order_receipts", "gather_cancel_receipts"]:
 		for receipt_key: Variant in world_data[receipts_key]:
@@ -1526,6 +1995,18 @@ func _new_lookout_traveller_record() -> Dictionary:
 	}
 
 
+func _new_lookout_bench_record() -> Dictionary:
+	return {
+		"version": 1,
+		"first_withdrawal_recorded": false,
+		"withdrawal_receipts": {},
+		"build_receipts": {},
+		"record": {},
+		"recovery_status": LOOKOUT_RECOVERY_AVAILABLE,
+		"recovery_job_id": &"",
+	}
+
+
 func _is_valid_lookout_traveller_stage(stage: Variant) -> bool:
 	if typeof(stage) not in [TYPE_STRING, TYPE_STRING_NAME]:
 		return false
@@ -1533,6 +2014,16 @@ func _is_valid_lookout_traveller_stage(stage: Variant) -> bool:
 		LOOKOUT_TRAVELLER_STAGE_UNDISCOVERED,
 		LOOKOUT_TRAVELLER_STAGE_DISCOVERED,
 		LOOKOUT_TRAVELLER_STAGE_RESTING,
+	]
+
+
+func _is_valid_lookout_recovery_status(status: Variant) -> bool:
+	if typeof(status) not in [TYPE_STRING, TYPE_STRING_NAME]:
+		return false
+	return StringName(str(status)) in [
+		LOOKOUT_RECOVERY_AVAILABLE,
+		LOOKOUT_RECOVERY_RESERVED,
+		LOOKOUT_RECOVERY_USED,
 	]
 
 
@@ -1579,7 +2070,7 @@ func _preview_rejection(reason: StringName, position: Vector3, reason_text: Stri
 func _friendly_reason(reason: StringName) -> String:
 	match reason:
 		&"insufficient_materials":
-			return "Gather the required materials before planting."
+			return "Gather the required materials first."
 		&"selected_item_not_a_cost":
 			return "Select a material required by this plant."
 		&"item_not_placeable":
@@ -1606,6 +2097,50 @@ func _friendly_reason(reason: StringName) -> String:
 			return "Move closer to Fern to give this order."
 		&"supply_bin_unavailable":
 			return "Build a supply bin before giving this order."
+		&"supply_bin_empty":
+			return "Fern has not delivered any wood to this bin yet."
+		&"supply_bin_out_of_reach":
+			return "Move closer to the Supply Bin."
+		&"supply_bin_stock_available":
+			return "Use the Branch Wood already stored in a Supply Bin."
+		&"lookout_traveller_not_ready":
+			return "Check on the tired traveller first."
+		&"fern_wood_withdrawal_required":
+			return "Collect one Branch Wood from Fern's bin first."
+		&"lookout_bench_chunk_unavailable":
+			return "The Lookout oak is not loaded right now."
+		&"lookout_bench_out_of_reach":
+			return "Move closer to the oak bench."
+		&"recovery_delivery_used":
+			return "Fern has already made her one recovery delivery."
+		&"recovery_delivery_reserved":
+			return "Fern is already bringing the recovery wood."
+		&"branch_wood_already_available":
+			return "You already have Branch Wood to use."
+		&"required_unlock_missing":
+			return "Reach Colony Craft level 2 first."
+		&"supply_bin_empty":
+			return "Fern has not delivered any wood to this bin yet."
+		&"supply_bin_out_of_reach":
+			return "Move closer to the Supply Bin."
+		&"supply_bin_stock_available":
+			return "Use the Branch Wood already stored in a Supply Bin."
+		&"lookout_traveller_not_ready":
+			return "Check on the tired traveller first."
+		&"fern_wood_withdrawal_required":
+			return "Collect one Branch Wood from Fern's bin first."
+		&"lookout_bench_chunk_unavailable":
+			return "The Lookout oak is not loaded right now."
+		&"lookout_bench_out_of_reach":
+			return "Move closer to the oak bench."
+		&"recovery_delivery_used":
+			return "Fern has already made her one recovery delivery."
+		&"recovery_delivery_reserved":
+			return "Fern is already bringing the recovery wood."
+		&"branch_wood_already_available":
+			return "You already have Branch Wood to use."
+		&"required_unlock_missing":
+			return "Reach Colony Craft level 2 first."
 		&"job_not_cancellable":
 			return "This order has already reached its delivery stage."
 		&"job_not_found":

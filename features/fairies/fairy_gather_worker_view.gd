@@ -24,6 +24,8 @@ var _return_elapsed := 0.0
 var _returning_home := false
 var _has_order_record := false
 var _pending_announce_completion := false
+var _deposit_tween: Tween
+var _deposit_status_time := 0.0
 
 
 func configure(home: Vector3) -> void:
@@ -61,6 +63,8 @@ func apply_order(record: Dictionary, world_tick: int, announce_completion: bool 
 	_pending_announce_completion = announce_completion
 	_update_status()
 	_update_branch_visibility()
+	if changed and next_phase != &"delivered":
+		_cancel_deposit_cue()
 
 
 func _ready() -> void:
@@ -94,6 +98,10 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if _fairy == null:
 		return
+	if _deposit_status_time > 0.0:
+		_deposit_status_time = maxf(_deposit_status_time - delta, 0.0)
+		if _deposit_status_time <= 0.0:
+			_update_status()
 	_subtick_elapsed += delta
 	if _returning_home:
 		_return_elapsed = minf(_return_elapsed + delta, RETURN_DURATION)
@@ -168,21 +176,66 @@ func _update_branch_visibility() -> void:
 		_branch.visible = _phase == &"delivering"
 
 
+## Called only for the live accepted `delivered` phase, never for chunk restore.
+func show_accepted_deposit(target: Vector3, count: int, recovery_delivery: bool = false) -> void:
+	if _branch == null or count <= 0:
+		return
+	_cancel_deposit_cue()
+	var branch_transform := _branch.global_transform
+	_branch.top_level = true
+	_branch.global_transform = branch_transform
+	_branch.visible = true
+	_branch.scale = Vector3.ONE
+	_deposit_status_time = 2.4
+	if _status_label != null:
+		_status_label.text = "Fern\nOne-time wood deposited" if recovery_delivery \
+			else "Fern\n%d Branch Wood deposited" % count
+	_deposit_tween = create_tween()
+	_deposit_tween.tween_property(
+		_branch, "global_position", target + Vector3.UP * 0.1, 0.55
+	).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_deposit_tween.parallel().tween_property(_branch, "scale", Vector3.ONE * 0.18, 0.55)
+	_deposit_tween.tween_callback(_finish_deposit_cue)
+
+
+func _cancel_deposit_cue() -> void:
+	if is_instance_valid(_deposit_tween) and _deposit_tween.is_running():
+		_deposit_tween.kill()
+	_deposit_tween = null
+	if _branch != null and _branch.top_level:
+		_branch.top_level = false
+		_branch.position = Vector3(0.0, 0.34, -0.11)
+		_branch.scale = Vector3.ONE
+		_branch.visible = _phase == &"delivering"
+
+
+func _finish_deposit_cue() -> void:
+	if _branch == null:
+		return
+	_branch.top_level = false
+	_branch.position = Vector3(0.0, 0.34, -0.11)
+	_branch.scale = Vector3.ONE
+	_branch.visible = false
+	_deposit_tween = null
+
+
 func _update_status() -> void:
 	if _status_label == null:
+		return
+	if _deposit_status_time > 0.0:
 		return
 	var detail := "Waiting for an order"
 	match _phase:
 		&"pending":
 			detail = "Order accepted"
 		&"outbound":
-			detail = "Flying to gather"
+			detail = "One-time recovery flight" if bool(_record.get("recovery_delivery", false)) else "Flying to gather"
 		&"working":
-			detail = "Gathering branch wood"
+			detail = "Gathering recovery wood" if bool(_record.get("recovery_delivery", false)) else "Gathering branch wood"
 		&"delivering":
-			detail = "Delivering branch wood"
+			detail = "Delivering recovery wood" if bool(_record.get("recovery_delivery", false)) else "Delivering branch wood"
 		&"delivered":
-			detail = "Delivered"
+			detail = "One-time wood delivered" if bool(_record.get("recovery_delivery", false)) else "Delivered"
 		&"cancelled":
 			detail = "Order cancelled"
 		&"rejected":

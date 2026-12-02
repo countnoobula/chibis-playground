@@ -37,7 +37,7 @@ func apply(packet: Dictionary) -> bool:
 			if needs_snapshot or packet_epoch != epoch or packet.get("base_revision", -1) != revision 					or packet_revision != revision + 1:
 				needs_snapshot = true
 				return false
-			for section: String in ["tick", "cells", "player", "lookout_traveller_stage"]:
+			for section: String in ["tick", "cells", "player", "lookout_traveller_stage", "lookout_bench"]:
 				if data.has(section):
 					var value: Variant = data[section]
 					_state[section] = value.duplicate(true) if value is Dictionary else value

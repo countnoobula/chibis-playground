@@ -92,6 +92,16 @@ func submit(peer_id: int, intent: Dictionary) -> Dictionary:
 			if intent.has("target") or intent.has("traveller_id"):
 				return _rejected(&"request_invalid")
 			return _world.request_discover_lookout_traveller(session.actor_id, request_id)
+		&"withdraw_fern_wood":
+			if intent.has("target") or intent.has("item_id") or intent.has("count"):
+				return _rejected(&"request_invalid")
+			var bin_id := _read_id(intent.get("bin_id"))
+			if not bin_id.is_empty():
+				return _world.request_withdraw_fern_wood(session.actor_id, request_id, bin_id)
+		&"build_lookout_bench":
+			if intent.has("target") or intent.has("item_id") or intent.has("bin_id"):
+				return _rejected(&"request_invalid")
+			return _world.request_build_lookout_bench(session.actor_id, request_id)
 	return _rejected(&"request_invalid")
 
 
@@ -151,6 +161,7 @@ func _scoped_state(session: PeerSession) -> Dictionary:
 		"cells": world_cells,
 		"player": _world.private_player_snapshot(session.actor_id),
 		"lookout_traveller_stage": _world.lookout_traveller_stage(),
+		"lookout_bench": _world.lookout_bench_snapshot(),
 	}
 
 

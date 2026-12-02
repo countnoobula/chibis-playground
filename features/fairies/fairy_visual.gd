@@ -15,12 +15,14 @@ const CELEBRATE_KEY: StringName = &"celebrate"
 
 var _animation_player: AnimationPlayer
 var _celebrate_active := false
+var _skeleton: Skeleton3D
 
 
 func _ready() -> void:
 	if not palette_tint.is_equal_approx(Color.WHITE):
 		_apply_palette_tint(self)
 	_animation_player = _find_animation_player(self)
+	_skeleton = _find_skeleton(self)
 	if _animation_player == null:
 		push_error("FairyVisual: imported Pip rig has no AnimationPlayer")
 		return
@@ -53,6 +55,31 @@ func play_celebrate() -> void:
 		return
 	_celebrate_active = true
 	_animation_player.play(_runtime_clip(CELEBRATE_KEY))
+
+
+## Freeze the shared rig and fold its legs forward so the Lookout traveller
+## reads as seated on the authored Trail Bench after its saved rest transition.
+func set_resting_pose(resting: bool) -> void:
+	_celebrate_active = false
+	if _animation_player == null:
+		return
+	if not resting:
+		_animation_player.stop()
+		if _skeleton != null:
+			_skeleton.reset_bone_poses()
+		play_hover()
+		return
+	_animation_player.stop()
+	_animation_player.seek(0.0, true)
+	_animation_player.stop()
+	if _skeleton == null:
+		return
+	_set_bone_rotation(&"body", Vector3.RIGHT, 0.18)
+	_set_bone_rotation(&"head", Vector3.RIGHT, 0.12)
+	_set_bone_rotation(&"arm_l", Vector3.RIGHT, -0.42)
+	_set_bone_rotation(&"arm_r", Vector3.RIGHT, -0.42)
+	_set_bone_rotation(&"leg_l", Vector3.RIGHT, -1.08)
+	_set_bone_rotation(&"leg_r", Vector3.RIGHT, -1.08)
 
 
 func _install_private_animations() -> void:
@@ -102,6 +129,25 @@ func _find_animation_player(node: Node) -> AnimationPlayer:
 		if found != null:
 			return found
 	return null
+
+
+func _find_skeleton(node: Node) -> Skeleton3D:
+	if node is Skeleton3D:
+		return node as Skeleton3D
+	for child in node.get_children():
+		var found := _find_skeleton(child)
+		if found != null:
+			return found
+	return null
+
+
+func _set_bone_rotation(bone_name: StringName, axis: Vector3, angle: float) -> void:
+	if _skeleton == null:
+		return
+	var bone_index := _skeleton.find_bone(bone_name)
+	if bone_index < 0:
+		return
+	_skeleton.set_bone_pose_rotation(bone_index, Quaternion(axis, angle))
 
 
 func _apply_palette_tint(node: Node) -> void:

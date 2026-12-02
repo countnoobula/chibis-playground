@@ -1,12 +1,16 @@
 class_name FirstStepsGatherControls
 extends CanvasLayer
 
-## The local interaction prompt sends requests and displays the resulting job state.
+## Local prompts for asking Fern to gather and withdrawing accepted bin stock.
+## ColonyWorld remains authoritative for every order, withdrawal, and delivery.
 
 const CLEARING_CELL := Vector2i.ZERO
 const SUPPLY_BIN := &"colony.supply_bin"
-const RANGE_M := 3.1
+const FERN_RANGE_M := 4.0
+const WITHDRAW_RANGE_M := 3.1
 const ACTIVE_PHASES := [&"pending", &"outbound", &"working", &"delivering"]
+const CANCELLABLE_PHASES := [&"pending", &"outbound", &"working"]
+const PICK_UP_ACTION: StringName = &"pick_up"
 const JOURNAL_FONT := preload("res://ui/menu/berry_journal_font.tres")
 
 var runner: ParkourController
@@ -14,11 +18,14 @@ var world: ColonyWorld
 var actor_id: StringName
 var worker_id: StringName
 var home: Vector3
+var withdraw_request: Callable
 var _panel: PanelContainer
 var _label: Label
 var _button: Button
 var _job: Dictionary = {}
 var _bin_id := &""
+var _near_bin_id := &""
+var _button_mode: StringName = &""
 var _request_prefix := ""
 var _sequence := 0
 var _refresh_elapsed := 0.0
@@ -28,13 +35,15 @@ var _toast := ""
 var _toast_time := 0.0
 
 
-func configure(player: ParkourController, colony: ColonyWorld, player_id: StringName,
-		fairy_id: StringName, perch: Vector3) -> void:
+func configure(
+		player: ParkourController, colony: ColonyWorld, player_id: StringName,
+		fairy_id: StringName, perch: Vector3, withdraw: Callable = Callable()) -> void:
 	runner = player
 	world = colony
 	actor_id = player_id
 	worker_id = fairy_id
 	home = perch
+	withdraw_request = withdraw
 	_job = world.gather_job_for_worker(worker_id)
 	world.gather_order_updated.connect(_on_order_updated)
 	_refresh()
@@ -75,10 +84,12 @@ func _ready() -> void:
 	row.add_child(_label)
 	_button = Button.new()
 	_button.name = "FernOrderButton"
-	_button.custom_minimum_size = Vector2(126, 38)
+	_button.custom_minimum_size = Vector2(136, 42)
+	_button.focus_mode = Control.FOCUS_ALL
+	_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	_button.add_theme_font_override("font", JOURNAL_FONT)
 	_button.add_theme_font_size_override("font_size", 14)
-	for color in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+	for color in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_disabled_color"]:
 		_button.add_theme_color_override(color, Color("#4f1939"))
 	var normal := StyleBoxFlat.new()
 	normal.bg_color = Color("#d8e8bb")
@@ -88,6 +99,9 @@ func _ready() -> void:
 	_button.add_theme_stylebox_override("normal", normal)
 	_button.add_theme_stylebox_override("hover", hover)
 	_button.add_theme_stylebox_override("pressed", hover)
+	var disabled_style := normal.duplicate() as StyleBoxFlat
+	disabled_style.bg_color = Color("#e6dccd")
+	_button.add_theme_stylebox_override("disabled", disabled_style)
 	_button.pressed.connect(_send_request)
 	row.add_child(_button)
 
@@ -101,36 +115,78 @@ func _process(delta: float) -> void:
 
 
 func _refresh() -> void:
-	if _panel == null:
+	if _panel == null or not is_instance_valid(runner) or not is_instance_valid(world):
 		return
-	_panel.visible = runner != null and world != null and not _menu_open \
-		and runner.global_position.distance_to(home) <= RANGE_M
-	if not _panel.visible:
-		return
+	var fern_distance := runner.global_position.distance_to(home)
+	var fern_near := fern_distance <= FERN_RANGE_M
 	_bin_id = _closest_bin()
-	var phase := StringName(_job.get("phase", &""))
-	var has_job := phase in ACTIVE_PHASES
-	var returning := phase == &"cancelled" and world.world_clock_tick < int(_job.phase_end_tick)
-	_button.visible = not returning and ((has_job and phase != &"delivering") or (not has_job and not _bin_id.is_empty()))
+	_near_bin_id = _bin_id if _bin_id != &"" \
+		and _bin_distance_squared(_bin_id) <= WITHDRAW_RANGE_M * WITHDRAW_RANGE_M else &""
+	var near_bin := not _near_bin_id.is_empty()
+	var can_show := not _menu_open and (fern_near or near_bin)
+	_panel.visible = can_show
+	if not can_show:
+		_button.visible = false
+		_button_mode = &""
+		return
+
+	var phase := StringName(str(_job.get("phase", "")))
+	var has_active_job := phase in ACTIVE_PHASES
+	var can_cancel := fern_near and phase in CANCELLABLE_PHASES
+	var returning := phase == &"cancelled" and world.world_clock_tick < int(_job.get("phase_end_tick", 0))
+	var bin_count := world.get_bin_delivered_count(_near_bin_id) if near_bin else 0
+	var traveller_stage := world.lookout_traveller_stage()
 	var touch_controls := runner.touch_hud != null and runner.touch_hud.touch_visible
-	var target_size := Vector2(136.0, 48.0) if touch_controls else Vector2(126.0, 38.0)
-	if _button.custom_minimum_size != target_size:
-		_button.custom_minimum_size = target_size
-	_button.tooltip_text = "Cancel Fern's wood gathering order" if has_job else "Ask Fern to gather wood"
-	var controls := "" if touch_controls else " · H / LB"
-	_button.text = ("Cancel order" if has_job else "Gather wood") + controls
+	var button_size := Vector2(148.0, 48.0) if touch_controls else Vector2(136.0, 38.0)
+	_button.custom_minimum_size = button_size
+	_button.visible = false
+	_button.disabled = false
+	_button_mode = &""
+	var status := ""
+
+	if near_bin and bin_count > 0 and traveller_stage == &"discovered":
+		_button_mode = &"withdraw"
+		_button.visible = true
+		_button.text = "Withdraw · %d" % bin_count if touch_controls else "Withdraw · E"
+		_button.tooltip_text = "Take one Branch Wood from Fern’s Supply Bin."
+		status = "Supply Bin · %d Branch Wood" % bin_count
+	elif can_cancel:
+		_button_mode = &"cancel"
+		_button.visible = true
+		_button.text = "Cancel order" if touch_controls else "Cancel · H"
+		_button.tooltip_text = "Cancel Fern’s active gathering order."
+		status = _phase_caption(phase)
+	elif has_active_job or returning:
+		status = _phase_caption(phase) if has_active_job else "Fern · Returning to the perch"
+	elif fern_near and not _bin_id.is_empty():
+		var readiness := world.gather_order_readiness(actor_id, worker_id, _bin_id)
+		if bool(readiness.get("ok", false)):
+			_button_mode = &"gather"
+			_button.visible = true
+			var recovery := bool(readiness.get("recovery_delivery", false))
+			_button.text = "Recover wood" if recovery and touch_controls \
+				else ("Gather wood" if touch_controls else "Gather · H")
+			_button.tooltip_text = "Ask Fern to gather and deliver Branch Wood."
+			status = "Fern · One-time recovery delivery" if recovery else "Fern · Ready to gather"
+		else:
+			status = "Withdraw Branch Wood from a Supply Bin before gathering again" \
+				if bool(readiness.get("branch_wood_in_bin", false)) \
+				else _readiness_caption(StringName(str(readiness.get("reason", ""))))
+	elif near_bin:
+		if bin_count <= 0:
+			status = "Supply Bin · No Branch Wood to withdraw"
+		elif traveller_stage == &"undiscovered":
+			status = "Check in with the Lookout traveller first."
+		else:
+			status = "The traveller is resting · the bench project is complete"
+	else:
+		status = "Fern · Place a supply bin first" if _bin_id.is_empty() \
+			else "Fern · Approach to give an order"
+
 	if _toast_time > 0.0:
 		_label.text = _toast
-	elif has_job:
-		_label.text = _phase_caption(phase)
-	elif returning:
-		_label.text = "Fern · Returning to the perch"
-	elif _bin_id.is_empty():
-		_label.text = "Fern · Place a supply bin first"
-	elif phase == &"delivered":
-		_label.text = "Fern · Wood delivered"
 	else:
-		_label.text = "Fern · Ready to gather"
+		_label.text = status
 
 
 func _closest_bin() -> StringName:
@@ -147,30 +203,106 @@ func _closest_bin() -> StringName:
 	return object_id
 
 
+func _bin_distance_squared(object_id: StringName) -> float:
+	for placement: Dictionary in world.placements_for_cell(CLEARING_CELL):
+		if placement.get("object_id", &"") == object_id:
+			var placed: Transform3D = placement.transform
+			return runner.global_position.distance_squared_to(placed.origin)
+	return INF
+
+
 func _phase_caption(phase: StringName) -> String:
 	match phase:
 		&"pending": return "Fern · Order accepted"
 		&"outbound": return "Fern · Flying to the patch"
 		&"working": return "Fern · Gathering wood"
 		&"delivering": return "Fern · Carrying wood to the bin"
+		&"cancelled": return "Fern · Returning to the perch"
+		&"delivered": return "Fern · Wood delivered"
 	return "Fern · Ready to gather"
 
 
+func _readiness_caption(reason: StringName) -> String:
+	match reason:
+		&"patch_depleted": return "Fern · The branch patch needs time to recover"
+		&"supply_bin_stock_available": return "Withdraw the Branch Wood already in a Supply Bin"
+		&"lookout_traveller_not_ready": return "Check in with the Lookout traveller first"
+		&"recovery_delivery_used": return "Fern · Her one recovery delivery has been used"
+		&"recovery_delivery_reserved": return "Fern · Recovery wood is already on its way"
+		&"branch_wood_already_available": return "You already have Branch Wood to use"
+		&"required_unlock_missing": return "Reach Colony Craft level 2 first"
+		&"insufficient_materials": return "Collect 2 River Pebbles before recovery"
+		&"worker_busy": return "Fern is already carrying out an order"
+		&"supply_bin_unavailable": return "Build a Supply Bin before giving this order"
+		&"actor_out_of_range": return "Move closer to Fern to give this order"
+	return "Fern · Not ready for a gathering order"
+
+
 func _send_request() -> void:
-	if not _button.is_visible_in_tree():
+	if not _button.is_visible_in_tree() or _button.disabled:
+		return
+	match _button_mode:
+		&"withdraw":
+			_send_withdrawal()
+		&"cancel":
+			_send_cancel()
+		&"gather":
+			_send_gather_order()
+
+
+func _send_withdrawal() -> void:
+	if _near_bin_id.is_empty() or not withdraw_request.is_valid():
+		return
+	var result: Dictionary = withdraw_request.call(_near_bin_id)
+	if bool(result.get("ok", false)):
+		_toast = "1 Branch Wood added to your pack."
+		_toast_time = 2.3
+	else:
+		_toast = _reason_text(StringName(str(result.get("reason", ""))))
+		_toast_time = 2.3
+	_refresh()
+
+
+func _send_gather_order() -> void:
+	if _bin_id.is_empty():
 		return
 	_sequence += 1
 	var request := StringName("%s-%d" % [_request_prefix, _sequence])
-	var phase := StringName(_job.get("phase", &""))
-	var result: Dictionary
-	if phase in ACTIVE_PHASES:
-		result = world.request_cancel_job(actor_id, request, StringName(_job.job_id))
+	var result := world.request_gather_order(actor_id, request, worker_id, _bin_id)
+	if bool(result.get("ok", false)):
+		_toast = "Fern has started her one-time recovery delivery." \
+			if bool(result.get("recovery_delivery", false)) else "Fern accepted the gathering order."
+		_toast_time = 2.4
 	else:
-		result = world.request_gather_order(actor_id, request, worker_id, _bin_id)
-	if not bool(result.get("ok", false)):
-		_toast = String(result.get("reason_text", "Fern couldn't take that order."))
+		_toast = _reason_text(StringName(str(result.get("reason", ""))))
 		_toast_time = 2.2
-		_refresh()
+	_refresh()
+
+
+func _send_cancel() -> void:
+	var job_id := StringName(str(_job.get("job_id", "")))
+	if job_id.is_empty():
+		return
+	_sequence += 1
+	var request := StringName("%s-cancel-%d" % [_request_prefix, _sequence])
+	var result := world.request_cancel_job(actor_id, request, job_id)
+	if not bool(result.get("ok", false)):
+		_toast = _reason_text(StringName(str(result.get("reason", ""))))
+		_toast_time = 2.2
+	_refresh()
+
+
+func _reason_text(reason: StringName) -> String:
+	match reason:
+		&"lookout_traveller_not_ready": return "Check in with the Lookout traveller first."
+		&"supply_bin_empty": return "Fern has not delivered any wood to this bin yet."
+		&"supply_bin_out_of_reach": return "Move closer to the Supply Bin."
+		&"inventory_full": return "Make room in your pack before withdrawing wood."
+		&"patch_depleted": return "The branch patch needs time to recover."
+		&"worker_busy": return "Fern is already carrying out an order."
+		&"recovery_delivery_used": return "Fern has already made her one recovery delivery."
+		&"recovery_delivery_reserved": return "Fern is already bringing the recovery wood."
+	return "Fern couldn't complete that request."
 
 
 func _on_order_updated(record: Dictionary) -> void:
@@ -181,13 +313,18 @@ func _on_order_updated(record: Dictionary) -> void:
 
 
 func _input(event: InputEvent) -> void:
-	if _button == null or not _button.is_visible_in_tree():
+	if _button == null or not _button.is_visible_in_tree() or _button.disabled:
+		return
+	if _button_mode == &"withdraw" and event.is_action_pressed(PICK_UP_ACTION) \
+			and not (event is InputEventKey and (event as InputEventKey).echo):
+		get_viewport().set_input_as_handled()
+		_send_request()
 		return
 	var keyboard_order: bool = event is InputEventKey and event.pressed and not event.echo \
 		and event.physical_keycode == KEY_H and not (event.alt_pressed or event.ctrl_pressed or event.meta_pressed)
 	var controller_order: bool = event is InputEventJoypadButton and event.pressed \
 		and event.button_index == JOY_BUTTON_LEFT_SHOULDER
-	if keyboard_order or controller_order:
+	if _button_mode != &"withdraw" and (keyboard_order or controller_order):
 		get_viewport().set_input_as_handled()
 		_send_request()
 
@@ -197,16 +334,17 @@ func handle_touch(event: InputEvent) -> bool:
 		return event.index == _touch_index
 	if not event is InputEventScreenTouch:
 		return false
+	var touch := event as InputEventScreenTouch
 	var visible_button := _button != null and _button.is_visible_in_tree()
-	var over_button := visible_button and _button.get_global_rect().has_point(event.position)
-	if event.index == _touch_index:
-		if not event.pressed or event.canceled:
+	var over_button := visible_button and _button.get_global_rect().has_point(touch.position)
+	if touch.index == _touch_index:
+		if not touch.pressed or touch.canceled:
 			_touch_index = -1
-			if over_button and not event.canceled:
+			if over_button and not touch.canceled:
 				_send_request()
 		return true
-	if event.pressed and _touch_index < 0 and over_button:
-		_touch_index = event.index
+	if touch.pressed and _touch_index < 0 and over_button:
+		_touch_index = touch.index
 		return true
 	return false
 

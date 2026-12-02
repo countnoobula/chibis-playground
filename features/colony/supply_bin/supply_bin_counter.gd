@@ -24,6 +24,32 @@ func get_wood_count() -> int:
 	return wood_count
 
 
+## A committed Fern delivery gets one short, local deposit cue. Chunk restore
+## only updates the count and does not call this method, so reloads stay quiet.
+func show_deposit_cue(count: int, recovery_delivery: bool = false) -> void:
+	if count <= 0 or not is_inside_tree():
+		return
+	var cue := Label3D.new()
+	cue.name = "FernDepositCue"
+	cue.text = "Fern · +%d Branch Wood" % count
+	if recovery_delivery:
+		cue.text = "One-time wood · +%d" % count
+	cue.position = Vector3(0.0, 1.25, 0.0)
+	cue.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	cue.font_size = 25
+	cue.pixel_size = 0.0042
+	cue.outline_size = 6
+	cue.modulate = Color("#fff1c9")
+	cue.outline_modulate = Color("#382c3b")
+	cue.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	cue.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	add_child(cue)
+	var tween := create_tween()
+	tween.tween_property(cue, "position:y", 1.85, 1.15).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	tween.parallel().tween_property(cue, "modulate:a", 0.0, 1.15).set_delay(0.15)
+	tween.tween_callback(cue.queue_free)
+
+
 func _update_label() -> void:
 	if _count_label == null:
 		return
