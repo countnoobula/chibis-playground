@@ -8,6 +8,8 @@ const PLAYER := &"local_player"
 const SEED := &"seed.birch"
 const PEBBLE := &"material.river_pebble"
 const WOOD := &"material.branch_wood"
+const SUPPLY_BIN := &"colony.supply_bin"
+const FERN := &"fern"
 const APPROACH: Array[Vector2] = [Vector2(11, 24), Vector2(20, 18), Vector2(26, 15), Vector2(32, 15)]
 const LOWER_TRAIL: Array[Vector2] = [
 	Vector2(26, 15), Vector2(24, 10), Vector2(25, -4), Vector2(27, -20),
@@ -32,6 +34,7 @@ var _sample_route := false
 var _last_sample_usec := 0
 var _frame_ms: Array[float] = []
 var _peak_chunks := 0
+var _touch := false
 
 
 func _initialize() -> void:
@@ -41,6 +44,8 @@ func _initialize() -> void:
 func _run() -> void:
 	_save_path = "user://worlds/test-lookout-%d.save" % OS.get_process_id()
 	ProjectSettings.set_setting("chibi/colony/save_path_override", _save_path)
+	ProjectSettings.set_setting("chibi/lan/port", 25000 + OS.get_process_id() % 20000)
+	_touch = OS.get_cmdline_user_args().has("--mobile-menu")
 	for argument in OS.get_cmdline_user_args():
 		if argument.begins_with("--lookout-capture="):
 			_capture_dir = argument.trim_prefix("--lookout-capture=")
@@ -93,7 +98,7 @@ func _run() -> void:
 		and world.lookout_traveller_stage() == &"undiscovered",
 		"the tired traveller is visible before Chibi has met them")
 	await _ticks(4)
-	if OS.get_cmdline_user_args().has("--mobile-menu"):
+	if _touch:
 		var discover := level.find_child("DiscoverLookoutTraveller", true, false) as BaseButton
 		if _check(discover != null and discover.is_visible_in_tree(), "touch shows a discover action near the oak"):
 			var center := discover.get_global_transform_with_canvas() * (discover.size * 0.5)
@@ -125,8 +130,9 @@ func _run() -> void:
 		await process_frame
 		var entry := hud.find_child("LookoutTravellerEntry", true, false) as PanelContainer
 		var next_action := hud.find_child("LookoutTravellerNextAction", true, false) as Label
-		_check(entry != null and entry.is_visible_in_tree() and next_action != null and "Fern" in next_action.text,
-			"the journal entry shows the traveller and sends Chibi to Fern")
+		_check(entry != null and entry.is_visible_in_tree() and next_action != null
+			and "Gear shortcut" in next_action.text and "Supply Bin" in next_action.text,
+			"the journal explains how to make Fern's bin on a fresh save")
 	hud.set_menu_open(false)
 	await process_frame
 	await _capture(runner, "creek-lookout.png", Vector3(32, 4, -43))
@@ -196,53 +202,127 @@ func _run() -> void:
 
 func _build_traveller_project(level: FirstStepsValleyController, runner: ParkourController) -> bool:
 	var world := level.colony_session.world
-	runner.reset_for_respawn(Vector3(32.4, 4.53, 16.0))
-	await _ticks(12)
-	runner.chibi_input.trigger_touch_pickup()
-	await _ticks(6)
 	runner.reset_for_respawn(Vector3(33.65, 4.68, 17.3))
 	await _ticks(12)
 	runner.chibi_input.trigger_touch_pickup()
 	await _ticks(6)
-	if not _check(runner.inventory.get_quantity(PEBBLE) == 3 and runner.inventory.get_quantity(WOOD) == 6,
-		"gathering in the same Valley supplies the project materials"):
+	if not _check(runner.inventory.get_quantity(WOOD) == 6, "the clearing pickup supplies wood for the bin"):
 		return false
+	_check("Assign Branch Wood" in await _journal_hint(runner), "the journal updates after gathering the wood")
+	runner.hotbar.assign(0, WOOD)
 	runner.reset_for_respawn(Vector3(34.25, 4.79, 15.5))
+	runner.global_rotation.y = PI
+	runner.camera_ctrl.yaw = PI
+	runner.camera_ctrl.reset_after_teleport()
+	await _ticks(16)
+	await _project_action(level, KEY_F, "PlantButton")
 	await _ticks(12)
-	var bin := world.request_placement(PLAYER, &"lookout-project-bin", WOOD,
-		Vector3(34.25, 0.0, 18.75), runner.inventory.revision)
-	if not _check(bin.ok and world.progression_snapshot(PLAYER).xp == 24,
-		"building Fern's supply bin unlocks the existing Trail Bench for Chibi"):
+	var bin_id := &""
+	for placement: Dictionary in world.placements_for_cell(CLEARING):
+		if placement.definition_id == SUPPLY_BIN:
+			bin_id = StringName(placement.object_id)
+			break
+	if not _check(not bin_id.is_empty() and world.progression_snapshot(PLAYER).xp == 20,
+		"the normal Build input places the Supply Bin and unlocks the Trail Bench"):
 		return false
-	var bin_id := StringName(bin.record.object_id)
+	runner.hotbar.select(1)
+	_check("Ask Fern" in await _journal_hint(runner), "the journal points to Fern after the bin is built")
 	runner.reset_for_respawn(Vector3(37.1, 5.43, 17.6))
-	await _ticks(12)
-	var order := world.request_gather_order(PLAYER, &"lookout-project-order", &"fern", bin_id)
-	if not _check(order.ok and world.advance_ticks(30) == OK and world.get_bin_delivered_count(bin_id) == 3,
-		"Fern delivers her ordinary batch to the player's bin"):
+	await _ticks(14)
+	await _project_action(level, KEY_H, "FernOrderButton")
+	await _ticks(4)
+	if not _check(not world.gather_job_for_worker(FERN).is_empty(), "the normal Fern action accepts the wood order"):
 		return false
+	_check("on the job" in await _journal_hint(runner), "the journal shows that Fern is delivering the wood")
+	var delivery_deadline := Time.get_ticks_msec() + 32_000
+	while world.get_bin_delivered_count(bin_id) == 0 and Time.get_ticks_msec() < delivery_deadline:
+		await physics_frame
+	if not _check(world.get_bin_delivered_count(bin_id) == 3, "Fern's ordinary job delivers three wood into the bin"):
+		return false
+	_check("Take one Branch Wood" in await _journal_hint(runner), "the journal points to the bin after delivery")
 	runner.reset_for_respawn(Vector3(34.25, 5.0, 18.0))
-	await _ticks(12)
+	await _ticks(14)
 	var wood_before := runner.inventory.get_quantity(WOOD)
-	var collected := world.request_withdraw_fern_wood(PLAYER, &"lookout-project-withdraw", bin_id)
-	if not _check(collected.ok and runner.inventory.get_quantity(WOOD) == wood_before + 1
-		and world.get_bin_delivered_count(bin_id) == 2, "collecting Fern's wood transfers one item to Chibi"):
+	await _project_action(level, KEY_E, "FernOrderButton")
+	await _ticks(4)
+	if not _check(runner.inventory.get_quantity(WOOD) == wood_before + 1
+		and world.get_bin_delivered_count(bin_id) == 2, "the normal Take Wood input transfers one item to Chibi"):
 		return false
-	runner.reset_for_respawn(Vector3(22.0, 5.42, -50.0))
-	if not _check(await level.ensure_streamed_cell_ready(LOOKOUT), "the oak site is ready when Chibi returns"):
+	_check("2 more River Pebbles" in await _journal_hint(runner), "the journal counts the missing pebbles after withdrawal")
+	runner.reset_for_respawn(Vector3(32.4, 4.53, 16.0))
+	await _ticks(12)
+	runner.chibi_input.trigger_touch_pickup()
+	await _ticks(6)
+	if not _check(runner.inventory.get_quantity(PEBBLE) == 3, "the clearing pickup supplies the bench pebbles"):
 		return false
-	await _ticks(8)
+	_check("Return to the oak" in await _journal_hint(runner), "the journal points back to the oak when the recipe is ready")
+	if not await _follow(level, runner, LOWER_TRAIL, 0.48, "Chibi takes the lower trail back to the Lookout") \
+		or not await _follow(level, runner, WESTBOUND, 0.32, "the bridge brings Chibi back to the oak for the build"):
+		return false
+	await _ticks(14)
 	var bench := level.get_streamed_chunk(LOOKOUT).get_node_or_null("Bench") as Node3D
 	if not _check(bench != null and not bench.is_visible_in_tree(), "the authored oak bench stays hidden before building"):
 		return false
+	var traveller := level.get_streamed_chunk(LOOKOUT).get_node("LookoutTraveller") as Node3D
+	var waiting_position := traveller.global_position
 	var pebble_before := runner.inventory.get_quantity(PEBBLE)
-	var build := world.request_build_lookout_bench(PLAYER, &"lookout-project-build")
-	await _ticks(8)
-	return _check(build.ok and world.lookout_traveller_stage() == &"resting" and bench.is_visible_in_tree()
+	await _project_action(level, KEY_E, "BuildLookoutBench")
+	_check(world.lookout_traveller_stage() == &"resting" and bench.is_visible_in_tree()
 		and runner.inventory.get_quantity(WOOD) == wood_before
 		and runner.inventory.get_quantity(PEBBLE) == pebble_before - 2
 		and world.progression_snapshot(PLAYER).xp == 34,
-		"the oak bench spends its ordinary recipe once and seats the traveller")
+		"the normal Build Bench action spends the recipe once and records the resting stage")
+	_check(traveller.global_position.distance_to(waiting_position) < 0.7,
+		"the live traveller begins the ending at the waiting spot")
+	await create_timer(2.5).timeout
+	if not _check(traveller.global_position.distance_to(bench.global_position) < 0.7,
+			"the traveller finishes the ending on the bench"):
+		return false
+	await _capture(runner, "traveller-at-rest.png", bench.global_position)
+	level.retry_section()
+	await _ticks(18)
+	return _check(world.lookout_traveller_stage() == &"resting"
+		and traveller.global_position.distance_to(bench.global_position) < 0.7,
+		"Retry keeps the traveller resting without replaying the ending")
+
+
+func _journal_hint(runner: ParkourController) -> String:
+	var hud := runner.touch_hud
+	hud.set_menu_open(true)
+	await process_frame
+	var tab := hud.find_child("JournalTabButton", true, false) as Button
+	if tab != null:
+		tab.pressed.emit()
+		await process_frame
+	var next_action := hud.find_child("LookoutTravellerNextAction", true, false) as Label
+	var hint := next_action.text if next_action != null and next_action.is_visible_in_tree() else ""
+	hud.set_menu_open(false)
+	await process_frame
+	return hint
+
+
+func _project_action(level: FirstStepsValleyController, key: Key, button_name: String) -> void:
+	if _touch:
+		var control := level.find_child(button_name, true, false) as BaseButton
+		if not _check(control != null and control.is_visible_in_tree() and not control.disabled,
+				button_name + " is available on touch"):
+			return
+		var point := control.get_global_transform_with_canvas() * (control.size * 0.5)
+		for pressed in [true, false]:
+			var touch := InputEventScreenTouch.new()
+			touch.position = point
+			touch.index = 5
+			touch.pressed = pressed
+			root.push_input(touch, true)
+			await process_frame
+	else:
+		for pressed in [true, false]:
+			var event := InputEventKey.new()
+			event.keycode = key
+			event.physical_keycode = key
+			event.pressed = pressed
+			root.push_input(event, true)
+			await process_frame
 
 
 func _open_valley() -> FirstStepsValleyController:

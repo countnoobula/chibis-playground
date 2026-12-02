@@ -2,6 +2,17 @@
 
 ## In progress
 
+### First Steps fresh-save polish
+
+**Owner** Codex · **Status** Verified headlessly and approved for commit and push. Physical UI and animation review pending · [Plan and evidence](changelog/2026-12-02-first-steps-route-polish.md)
+
+- [x] Run the fresh-save First Steps route and identify where players lose the next step.
+- [x] Patch route UI and staging with Luna Max. Make Fern's deposit and the traveller's rest clear in play.
+- [x] Verify the integrated build through the normal entry, on both input layouts, across Retry and save reopen.
+- [ ] Review the rendered UI and ending on the physical device.
+
+**Player-visible check.** A new player can help the traveller without a walkthrough and recognizes the finished bench as the end of the story.
+
 ### First Steps tired traveller and local LAN
 
 **Owner** Codex · **Current checkpoint** 6 of 6 · **Status** Six checkpoints implemented under delegated review. Windows and S11 LAN verified in both host roles. Fold5 coverage and live network restoration remain open.

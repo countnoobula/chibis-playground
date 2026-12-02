@@ -12,6 +12,9 @@ const ACTIVE_PHASES := [&"pending", &"outbound", &"working", &"delivering"]
 const CANCELLABLE_PHASES := [&"pending", &"outbound", &"working"]
 const PICK_UP_ACTION: StringName = &"pick_up"
 const JOURNAL_FONT := preload("res://ui/menu/berry_journal_font.tres")
+const SAFE_AREA_SCRIPT := preload("res://ui/layout/safe_area.gd")
+const BRANCH_WOOD: StringName = &"material.branch_wood"
+const SUPPLY_BIN_DEFINITION: ColonyPlaceableDefinition = preload("res://features/colony/placeables/supply_bin.tres")
 
 var runner: ParkourController
 var world: ColonyWorld
@@ -24,6 +27,7 @@ var cancel_request: Callable
 var _panel: PanelContainer
 var _label: Label
 var _button: Button
+var _layout_viewport: Viewport
 var _job: Dictionary = {}
 var _bin_id := &""
 var _near_bin_id := &""
@@ -76,20 +80,29 @@ func _ready() -> void:
 	_panel.position.y = 18.0
 	_panel.hide()
 
-	var row := HBoxContainer.new()
-	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_theme_constant_override("separation", 10)
-	_panel.add_child(row)
+	var content := VBoxContainer.new()
+	content.name = "FernPromptContents"
+	content.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	content.add_theme_constant_override("separation", 8)
+	_panel.add_child(content)
 	_label = Label.new()
 	_label.name = "FernStatus"
 	_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_label.add_theme_font_override("font", JOURNAL_FONT)
-	_label.add_theme_font_size_override("font_size", 16)
+	_label.add_theme_font_size_override("font_size", 15)
 	_label.add_theme_color_override("font_color", Color("#4f1939"))
-	row.add_child(_label)
+	_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	content.add_child(_label)
+	var action_row := HBoxContainer.new()
+	action_row.name = "FernActionRow"
+	action_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	action_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	content.add_child(action_row)
 	_button = Button.new()
 	_button.name = "FernOrderButton"
-	_button.custom_minimum_size = Vector2(136, 42)
+	_button.custom_minimum_size = Vector2(160, 48)
 	_button.focus_mode = Control.FOCUS_ALL
 	_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	_button.add_theme_font_override("font", JOURNAL_FONT)
@@ -101,14 +114,40 @@ func _ready() -> void:
 	normal.set_corner_radius_all(9)
 	var hover := normal.duplicate() as StyleBoxFlat
 	hover.bg_color = Color("#c6df9f")
+	var focus := normal.duplicate() as StyleBoxFlat
+	focus.border_color = Color("#7b3158")
+	focus.set_border_width_all(3)
 	_button.add_theme_stylebox_override("normal", normal)
 	_button.add_theme_stylebox_override("hover", hover)
 	_button.add_theme_stylebox_override("pressed", hover)
+	_button.add_theme_stylebox_override("focus", focus)
 	var disabled_style := normal.duplicate() as StyleBoxFlat
 	disabled_style.bg_color = Color("#e6dccd")
 	_button.add_theme_stylebox_override("disabled", disabled_style)
 	_button.pressed.connect(_send_request)
-	row.add_child(_button)
+	action_row.add_child(_button)
+	_layout_viewport = get_viewport()
+	if is_instance_valid(_layout_viewport):
+		_layout_viewport.size_changed.connect(_layout)
+	SAFE_AREA_SCRIPT.watch(self, _layout)
+	_layout()
+
+
+func _exit_tree() -> void:
+	if is_instance_valid(_layout_viewport) and _layout_viewport.size_changed.is_connected(_layout):
+		_layout_viewport.size_changed.disconnect(_layout)
+	_layout_viewport = null
+
+
+func _layout() -> void:
+	if not is_inside_tree() or not is_instance_valid(_panel):
+		return
+	var viewport := get_viewport()
+	var viewport_rect := viewport.get_visible_rect()
+	var safe_bounds: Rect2 = SAFE_AREA_SCRIPT.view_bounds(viewport)
+	_panel.custom_minimum_size.x = minf(560.0, maxf(240.0, safe_bounds.size.x - 24.0))
+	_panel.position.x = safe_bounds.get_center().x - viewport_rect.size.x * 0.5
+	_panel.position.y = safe_bounds.position.y + 18.0
 
 
 func _process(delta: float) -> void:
@@ -142,7 +181,7 @@ func _refresh() -> void:
 	var bin_count := world.get_bin_delivered_count(_near_bin_id) if near_bin else 0
 	var traveller_stage := world.lookout_traveller_stage()
 	var touch_controls := runner.touch_hud != null and runner.touch_hud.touch_visible
-	var button_size := Vector2(148.0, 48.0) if touch_controls else Vector2(136.0, 38.0)
+	var button_size := Vector2(170.0, 52.0) if touch_controls else Vector2(160.0, 48.0)
 	_button.custom_minimum_size = button_size
 	_button.visible = false
 	_button.disabled = false
@@ -152,7 +191,7 @@ func _refresh() -> void:
 	if near_bin and bin_count > 0 and traveller_stage == &"discovered":
 		_button_mode = &"withdraw"
 		_button.visible = true
-		_button.text = "Withdraw · %d" % bin_count if touch_controls else "Withdraw · E"
+		_button.text = "Withdraw 1 wood" if touch_controls else "Withdraw 1 wood · E"
 		_button.tooltip_text = "Take one Branch Wood from Fern’s Supply Bin."
 		status = "Supply Bin · %d Branch Wood" % bin_count
 	elif can_cancel:
@@ -185,13 +224,27 @@ func _refresh() -> void:
 		else:
 			status = "The traveller is resting · the bench project is complete"
 	else:
-		status = "Fern · Place a supply bin first" if _bin_id.is_empty() \
-			else "Fern · Approach to give an order"
+		if _bin_id.is_empty():
+			status = _supply_bin_guidance(touch_controls)
+		else:
+			status = "Fern · Approach to give an order"
 
 	if _toast_time > 0.0:
 		_label.text = _toast
 	else:
 		_label.text = status
+
+
+func _supply_bin_guidance(touch_controls: bool) -> String:
+	var required := int(SUPPLY_BIN_DEFINITION.material_costs.get(BRANCH_WOOD, 0))
+	var have := runner.inventory.get_quantity(BRANCH_WOOD) if runner.inventory != null else 0
+	var missing := maxi(required - have, 0)
+	var collect_step := ""
+	if missing > 0:
+		collect_step = "Gather %d Branch Wood at the clearing sign, then " % missing
+	if touch_controls:
+		return "%sOpen Gear and assign Branch Wood to a shortcut. Tap its hotbar slot, aim near Fern, then tap Build to place a Supply Bin." % collect_step
+	return "%sOpen Gear and assign Branch Wood to shortcut 1–3. Select it with 1–3, aim near Fern, then press F to place a Supply Bin." % collect_step
 
 
 func _closest_bin() -> StringName:

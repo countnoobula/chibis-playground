@@ -53,7 +53,7 @@
 	  "sticker": "res://ui/menu/art/atlas/postcards/first_steps.png",
 	  "title": "First Steps Valley",
 	  "tagline": "I wonder how cold the creek is.",
-	  "description": "Follow the woodland trail down to the bend in the creek.",
+	  "description": "Follow the creek to a tired traveller and help build a place to rest.",
 	  "enabled": true,
 	  "scene": "res://levels/first_steps/first_steps_valley.tscn"
 	}

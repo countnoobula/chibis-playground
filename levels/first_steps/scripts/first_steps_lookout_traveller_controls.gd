@@ -9,6 +9,7 @@ const INTERACTION_RANGE_M := 4.0
 const ATTENTION_CUE_RANGE_M := 9.0
 const PICK_UP_ACTION: StringName = &"pick_up"
 const JOURNAL_FONT := preload("res://ui/menu/berry_journal_font.tres")
+const SAFE_AREA_SCRIPT := preload("res://ui/layout/safe_area.gd")
 const TRAIL_BENCH_DEFINITION: ColonyPlaceableDefinition = preload("res://features/colony/placeables/trail_bench.tres")
 const TRAIL_BENCH_SCENE: PackedScene = preload("res://features/colony/trail_bench/trail_bench.tscn")
 const BENCH_PREVIEW_RANGE_M := 12.0
@@ -21,6 +22,7 @@ var build_request: Callable
 var traveller: Node3D
 var bench_site: Node3D
 var stage: StringName = &"undiscovered"
+var _project_guidance := ""
 var _bench_preview: Node3D
 var _panel: PanelContainer
 var _layout_viewport: Viewport
@@ -73,7 +75,7 @@ func _ready() -> void:
 	_title.name = "LookoutTravellerTitle"
 	_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_title.add_theme_font_override("font", JOURNAL_FONT)
-	_title.add_theme_font_size_override("font_size", 16)
+	_title.add_theme_font_size_override("font_size", 19)
 	_title.add_theme_color_override("font_color", Color("#4f1939"))
 	labels.add_child(_title)
 	_message = Label.new()
@@ -81,7 +83,7 @@ func _ready() -> void:
 	_message.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_message.add_theme_font_override("font", JOURNAL_FONT)
-	_message.add_theme_font_size_override("font_size", 13)
+	_message.add_theme_font_size_override("font_size", 15)
 	_message.add_theme_color_override("font_color", Color("#523b48"))
 	labels.add_child(_message)
 
@@ -94,6 +96,7 @@ func _ready() -> void:
 	_layout_viewport = get_viewport()
 	if is_instance_valid(_layout_viewport):
 		_layout_viewport.size_changed.connect(_layout)
+	SAFE_AREA_SCRIPT.watch(self, _layout)
 	_layout()
 	_refresh()
 
@@ -129,6 +132,12 @@ func set_stage(next_stage: StringName) -> void:
 	_refresh()
 
 
+## Use session-owned inventory and project facts to replace generic bench advice.
+func set_project_guidance(text: String) -> void:
+	_project_guidance = text.strip_edges()
+	_refresh()
+
+
 func _layout() -> void:
 	if not is_inside_tree() or not is_instance_valid(_panel) \
 			or not is_instance_valid(_button) or not is_instance_valid(_build_button):
@@ -136,12 +145,15 @@ func _layout() -> void:
 	var viewport := get_viewport()
 	if not is_instance_valid(viewport):
 		return
-	var viewport_width := viewport.get_visible_rect().size.x
-	_panel.custom_minimum_size.x = minf(520.0, maxf(280.0, viewport_width - 24.0))
+	var viewport_rect := viewport.get_visible_rect()
+	var safe_bounds: Rect2 = SAFE_AREA_SCRIPT.view_bounds(viewport)
+	_panel.custom_minimum_size.x = minf(600.0, maxf(240.0, safe_bounds.size.x - 24.0))
+	_panel.position.x = safe_bounds.get_center().x - viewport_rect.size.x * 0.5
+	_panel.position.y = safe_bounds.position.y + 66.0
 	var touch_controls := is_instance_valid(runner) and runner.touch_hud != null \
 		and runner.touch_hud.touch_visible
-	_button.custom_minimum_size = Vector2(136.0, 50.0) if touch_controls else Vector2(128.0, 42.0)
-	_build_button.custom_minimum_size = Vector2(136.0, 50.0) if touch_controls else Vector2(128.0, 42.0)
+	_button.custom_minimum_size = Vector2(152.0, 54.0) if touch_controls else Vector2(144.0, 46.0)
+	_build_button.custom_minimum_size = Vector2(152.0, 54.0) if touch_controls else Vector2(144.0, 46.0)
 
 
 func _refresh() -> void:
@@ -180,13 +192,15 @@ func _refresh() -> void:
 		_message.text = _toast
 	elif stage == &"undiscovered":
 		_title.text = "A tired traveller"
-		_message.text = "They could use a little rest."
+		_message.text = "Check in to find out what would help."
 	elif stage == &"discovered":
 		_title.text = "Trail Bench · Oak site"
-		_message.text = String(readiness.get("message", _bench_cost_caption()))
+		_message.text = _project_guidance if not _project_guidance.is_empty() \
+			else String(readiness.get("message", _bench_cost_caption()))
 	else:
-		_title.text = "The traveller is resting"
-		_message.text = "The Trail Bench is ready beneath the oak."
+		_title.text = "A place to rest"
+		_message.text = _project_guidance if not _project_guidance.is_empty() \
+			else "Fern’s wood made this quiet spot beneath the oak."
 
 
 func _send_request() -> void:
@@ -214,7 +228,7 @@ func _send_build_request() -> void:
 		_toast = "Waiting for host…"
 		_toast_time = 1.0
 	elif bool(result.get("ok", false)):
-		_toast = "Trail Bench built · the traveller can rest."
+		_toast = "Thank you, Chibi. The traveller can rest now."
 		_toast_time = 2.8
 	else:
 		_toast = _build_rejection_text(StringName(str(result.get("reason", ""))))

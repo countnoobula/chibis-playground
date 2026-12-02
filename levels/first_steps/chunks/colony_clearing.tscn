@@ -191,4 +191,4 @@ transform = Transform3D(-0.62, 0, 0.38, 0, 0.78, 0, -0.38, 0, -0.62, 43, 6.04, 2
 [node name="LookoutTrailhead" parent="." instance=ExtResource("11_waymark")]
 position = Vector3(24, 3.24, 13.5)
 rotation = Vector3(0, 0.57, 0)
-legend = "Creek Lookout\nNorth trail"
+legend = "Creek Lookout\nFollow the bank"

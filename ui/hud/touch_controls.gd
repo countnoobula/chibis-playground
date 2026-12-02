@@ -38,6 +38,7 @@ var _colony_award_layer: Control
 var _colony_award: ColonyXPNotification
 var _colony_skills_snapshot: Dictionary = {}
 var _lookout_traveller_stage: StringName = &"undiscovered"
+var _lookout_traveller_guidance := ""
 var _placement_touch: Callable
 var _placement_menu_state: Callable
 var _placement_cancel_touches: Callable
@@ -264,6 +265,7 @@ func _prepare_journal() -> void:
 	_journal.bind_player_inventory(_hotbar_hud.inventory, _hotbar_hud.hotbar)
 	_journal.set_colony_skills_snapshot(_colony_skills_snapshot)
 	_journal.set_lookout_traveller_stage(_lookout_traveller_stage)
+	_journal.set_lookout_traveller_guidance(_lookout_traveller_guidance)
 	_refresh_menu_labels()
 
 
@@ -298,6 +300,13 @@ func set_lookout_traveller_stage(stage: StringName) -> void:
 	_lookout_traveller_stage = stage
 	if _journal != null:
 		_journal.set_lookout_traveller_stage(stage)
+
+
+## Cache and forward context-specific Valley guidance for the traveller entry.
+func set_lookout_traveller_guidance(text: String) -> void:
+	_lookout_traveller_guidance = text.strip_edges()
+	if _journal != null:
+		_journal.set_lookout_traveller_guidance(_lookout_traveller_guidance)
 
 
 func show_colony_award(award: Dictionary) -> void:

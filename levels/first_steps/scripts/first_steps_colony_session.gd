@@ -7,6 +7,10 @@ const LOCAL_PLAYER_ID := &"local_player"
 const PickupItem := preload("res://features/items/scripts/pickup_item.gd")
 const PIP_FOLLOWER := preload("res://features/fairies/pip_follower.tscn")
 const LanWorldBridge := preload("res://features/colony/session/colony_lan_world_bridge.gd")
+const SUPPLY_BIN: ColonyPlaceableDefinition = preload("res://features/colony/placeables/supply_bin.tres")
+const TRAIL_BENCH: ColonyPlaceableDefinition = preload("res://features/colony/placeables/trail_bench.tres")
+const BRANCH_WOOD := &"material.branch_wood"
+const RIVER_PEBBLE := &"material.river_pebble"
 const VIEW_CONTAINER := "PlayerPlacements"
 const CLEARING_CELL := Vector2i.ZERO
 const LOOKOUT_CELL := Vector2i(0, -1)
@@ -34,6 +38,9 @@ var _last_worker_record: Dictionary = {}
 var _lookout_request_prefix := ""
 var _lookout_request_sequence := 0
 var _lookout_attention_cued := false
+var _lookout_stage: StringName
+var _lookout_guidance_queued := false
+var _lookout_guidance := ""
 var _lan: Node
 var _lan_guest := false
 var _lan_replica: ColonyClientReplica
@@ -43,6 +50,8 @@ var _pose_elapsed := 0.0
 var _lan_status: Label
 var _lan_status_time := 0.0
 var _applying_lan_state := false
+var _observing_live_lan_patch := false
+var _lan_has_clearing_state := false
 var _last_hotbar: Dictionary = {}
 
 
@@ -86,6 +95,8 @@ func configure(
 	world.clock_advanced.connect(_on_clock_advanced)
 	world.source_remaining_changed.connect(_on_source_remaining_changed)
 	world.lookout_traveller_stage_changed.connect(_on_lookout_traveller_stage_changed)
+	world.lookout_bench_state_changed.connect(_on_lookout_bench_state_changed)
+	runner.inventory.changed.connect(_queue_lookout_guidance)
 	for source_id in _bind_sources(runner.get_parent()):
 		var cell := _streamer.cell_for_position(_source_views[source_id].global_position)
 		if not _resident_source_cells.has(cell):
@@ -111,7 +122,9 @@ func configure(
 		_local_hud.set_colony_skills_snapshot(world.progression_snapshot(LOCAL_PLAYER_ID))
 		_local_hud.set_lookout_traveller_stage(world.lookout_traveller_stage())
 		world.progression_awarded.connect(_on_progression_awarded)
-	_lookout_controls.set_stage(world.lookout_traveller_stage())
+	_lookout_stage = world.lookout_traveller_stage()
+	_lookout_controls.set_stage(_lookout_stage)
+	_queue_lookout_guidance()
 	_start_lan()
 	return true
 
@@ -123,6 +136,7 @@ func get_placement_view(object_id: StringName) -> ColonyPlacementView:
 func _on_progression_awarded(actor_id: StringName, award: Dictionary) -> void:
 	if actor_id == LOCAL_PLAYER_ID and is_instance_valid(_local_hud):
 		_local_hud.show_colony_award(award)
+		_queue_lookout_guidance()
 
 
 func _route_world_touch(event: InputEvent) -> bool:
@@ -261,18 +275,85 @@ func _next_lookout_request_id(action: StringName) -> StringName:
 
 
 func _on_lookout_traveller_stage_changed(stage: StringName) -> void:
-	_apply_lookout_presentation(stage)
+	var show_rest_transition := _lookout_stage == &"discovered" and stage == &"resting" \
+		and (not _lan_guest or _observing_live_lan_patch)
+	_lookout_stage = stage
+	_apply_lookout_presentation(stage, show_rest_transition)
+	_queue_lookout_guidance()
 	if is_instance_valid(_local_hud):
 		_local_hud.set_lookout_traveller_stage(stage)
 
 
-func _apply_lookout_presentation(stage: StringName) -> void:
+func _apply_lookout_presentation(stage: StringName, show_rest_transition: bool = false) -> void:
 	if is_instance_valid(_lookout_controls):
 		_lookout_controls.set_stage(stage)
 	if is_instance_valid(_lookout_bench):
 		_lookout_bench.set_built(stage == &"resting")
 	if is_instance_valid(_lookout_traveller):
-		_lookout_traveller.set_stage(stage, _lookout_bench)
+		_lookout_traveller.set_stage(stage, _lookout_bench, show_rest_transition)
+
+
+func _on_lookout_bench_state_changed(_state: Dictionary) -> void:
+	_queue_lookout_guidance()
+
+
+func _queue_lookout_guidance() -> void:
+	if _lookout_guidance_queued:
+		return
+	_lookout_guidance_queued = true
+	_refresh_lookout_guidance.call_deferred()
+
+
+func _refresh_lookout_guidance() -> void:
+	_lookout_guidance_queued = false
+	if not is_instance_valid(world) or not is_instance_valid(_local_runner):
+		return
+	var guidance := _next_lookout_step() if _lookout_stage == &"discovered" else ""
+	if guidance == _lookout_guidance:
+		return
+	_lookout_guidance = guidance
+	if is_instance_valid(_local_hud):
+		_local_hud.set_lookout_traveller_guidance(guidance)
+	if is_instance_valid(_lookout_controls):
+		_lookout_controls.set_project_guidance(guidance)
+
+
+func _next_lookout_step() -> String:
+	var inventory := _local_runner.inventory
+	if not world.lookout_bench_snapshot().get("first_withdrawal_recorded", false) \
+			or inventory.get_quantity(BRANCH_WOOD) < int(TRAIL_BENCH.material_costs[BRANCH_WOOD]):
+		return _fern_wood_guidance(inventory)
+	var missing_pebbles := int(TRAIL_BENCH.material_costs[RIVER_PEBBLE]) - inventory.get_quantity(RIVER_PEBBLE)
+	if missing_pebbles > 0:
+		var pebble := "River Pebble" if missing_pebbles == 1 else "River Pebbles"
+		return "Find %d more %s near the clearing or the higher trail sign." % [missing_pebbles, pebble]
+	var progress := world.progression_snapshot(LOCAL_PLAYER_ID)
+	if not progress.get("unlocked_ids", []).has(TRAIL_BENCH.required_unlock):
+		var needed_xp := int(progress.get("next_threshold", -1)) - int(progress.get("xp", 0))
+		if needed_xp > 0:
+			return "Earn %d more Colony Craft XP by gathering, planting, or building." % needed_xp
+		return "Open Skills to check the Trail Bench unlock."
+	return "Return to the oak at Creek Lookout to build the Trail Bench."
+
+
+func _fern_wood_guidance(inventory: PlayerInventory) -> String:
+	var has_bin := false
+	for placement: Dictionary in world.placements_for_cell(CLEARING_CELL):
+		if placement.definition_id != SUPPLY_BIN.definition_id:
+			continue
+		has_bin = true
+		if world.get_bin_delivered_count(StringName(placement.object_id)) > 0:
+			return "Take one Branch Wood from Fern’s Supply Bin in the clearing."
+	var phase: StringName = _last_worker_record.get("phase", &"")
+	if phase in [&"pending", &"outbound", &"working", &"delivering"]:
+		return "Fern is on the job. Take one Branch Wood from the Supply Bin after she delivers it."
+	if has_bin:
+		return "Ask Fern in the clearing to gather wood for the Supply Bin."
+	if _lan_guest and not _lan_has_clearing_state:
+		return "Head back to Fern in the Colony Clearing to arrange a wood delivery."
+	if inventory.get_quantity(BRANCH_WOOD) < int(SUPPLY_BIN.material_costs[BRANCH_WOOD]):
+		return "Gather Branch Wood by the clearing sign, then use a Gear shortcut to build a Supply Bin."
+	return "Assign Branch Wood to a Gear shortcut and build a Supply Bin near Fern."
 
 
 func _on_lookout_attention_cue_requested() -> void:
@@ -284,6 +365,8 @@ func _on_lookout_attention_cue_requested() -> void:
 
 
 func _on_placement_committed(record: Dictionary) -> void:
+	if record.get("definition_id") == SUPPLY_BIN.definition_id:
+		_queue_lookout_guidance()
 	var chunk := _streamer.get_chunk(record.cell)
 	if chunk != null:
 		_show_placement(record, chunk)
@@ -312,6 +395,7 @@ func _show_placement(record: Dictionary, chunk: Node3D) -> void:
 
 
 func _on_bin_supplies_changed(object_id: StringName, count: int) -> void:
+	_queue_lookout_guidance()
 	var view := get_placement_view(object_id)
 	if view == null:
 		return
@@ -338,8 +422,10 @@ func _on_gather_order_updated(record: Dictionary) -> void:
 	var phase := StringName(str(record.get("phase", "")))
 	var committed_delivery_transition := job_id == previous_job_id \
 		and previous_phase == &"delivering" and phase == &"delivered" \
-		and bool(record.get("delivery_applied", false))
+		and bool(record.get("delivery_applied", false)) \
+		and (not _lan_guest or _observing_live_lan_patch)
 	_last_worker_record = record.duplicate(true)
+	_queue_lookout_guidance()
 	if is_instance_valid(_worker_view):
 		_worker_view.apply_order(record, world.world_clock_tick)
 		if committed_delivery_transition:
@@ -469,16 +555,19 @@ func _submit_lan_cancel(request_id: StringName, job_id: StringName) -> Dictionar
 	return _submit_lan({"command": &"cancel", "job_id": job_id}, request_id)
 
 
-func _on_lan_state_packet(_packet: Dictionary) -> void:
+func _on_lan_state_packet(packet: Dictionary) -> void:
 	var state: Dictionary = _lan.call("guest_snapshot")
 	if state.is_empty() or _lan_replica == null:
 		return
 	_applying_lan_state = true
+	_observing_live_lan_patch = packet.get("kind") == &"patch"
 	var applied := _lan_replica.apply_state(state)
+	_observing_live_lan_patch = false
 	_last_hotbar = _local_runner.hotbar.snapshot()
 	_applying_lan_state = false
 	if not applied:
 		return
+	_lan_has_clearing_state = state.get("cells", {}).has(CLEARING_CELL)
 	for cell: Vector2i in state.get("cells", {}):
 		var chunk := _streamer.get_chunk(cell)
 		if chunk != null:
@@ -489,9 +578,7 @@ func _on_lan_state_packet(_packet: Dictionary) -> void:
 		var pickup := _source_views[source_id]
 		if is_instance_valid(pickup):
 			pickup.apply_world_remaining_count(world.source_remaining_count(source_id, pickup.remaining_count))
-	_apply_lookout_presentation(world.lookout_traveller_stage())
 	if is_instance_valid(_local_hud):
-		_local_hud.set_lookout_traveller_stage(world.lookout_traveller_stage())
 		_local_hud.set_colony_skills_snapshot(world.progression_snapshot(LOCAL_PLAYER_ID))
 
 

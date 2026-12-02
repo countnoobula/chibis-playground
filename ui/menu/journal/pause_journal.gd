@@ -86,11 +86,12 @@ var _journal_heading_label: Label
 var _journal_area_label: Label
 var _pip_field_note_label: Label
 var _lookout_traveller_stage: StringName = &"undiscovered"
+var _lookout_traveller_guidance := ""
 var _lookout_traveller_entry: PanelContainer
 var _lookout_traveller_portrait: SubViewportContainer
 var _lookout_traveller_portrait_viewport: SubViewport
 var _lookout_traveller_portrait_camera: Camera3D
-var _lookout_traveller_portrait_actor: Node3D
+var _lookout_traveller_portrait_actor: LookoutTravellerView
 var _lookout_traveller_title: Label
 var _lookout_traveller_body: Label
 var _lookout_traveller_next_action: Label
@@ -172,6 +173,13 @@ func set_lookout_traveller_stage(stage: StringName) -> void:
 			_lookout_traveller_stage = stage
 		_:
 			_lookout_traveller_stage = &"undiscovered"
+	_update_lookout_traveller_entry()
+
+
+## Show the active Valley player's next useful action in the traveller entry.
+## The session owns the context; this view only formats and presents it.
+func set_lookout_traveller_guidance(text: String) -> void:
+	_lookout_traveller_guidance = text.strip_edges()
 	_update_lookout_traveller_entry()
 
 
@@ -425,11 +433,10 @@ func _build_lookout_traveller_entry() -> void:
 	_lookout_traveller_body.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_lookout_traveller_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_lookout_traveller_next_action = _new_label(details, "LookoutTravellerNextAction", 18)
-	_lookout_traveller_next_action.text = "Next · Visit Fern; collect Branch Wood from her Supply Bin."
 	_lookout_traveller_next_action.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_lookout_traveller_next_action.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_lookout_traveller_next_action.add_theme_color_override("font_color", Color("#8f3c68"))
-	_set_accessibility_name(_lookout_traveller_next_action, "Next action: visit Fern and collect Branch Wood from her Supply Bin")
+	_set_accessibility_name(_lookout_traveller_next_action, "Next action")
 	_update_lookout_traveller_entry()
 
 
@@ -460,11 +467,12 @@ func _ensure_lookout_traveller_portrait_actor() -> void:
 	var traveller_scene := load(LOOKOUT_TRAVELLER_SCENE_PATH) as PackedScene
 	if traveller_scene == null:
 		return
-	_lookout_traveller_portrait_actor = traveller_scene.instantiate() as Node3D
+	_lookout_traveller_portrait_actor = traveller_scene.instantiate() as LookoutTravellerView
 	if _lookout_traveller_portrait_actor == null:
 		return
 	_lookout_traveller_portrait_actor.name = "LookoutTravellerPortraitActor"
 	_lookout_traveller_portrait_viewport.add_child(_lookout_traveller_portrait_actor)
+	_lookout_traveller_portrait_actor.set_stage(_lookout_traveller_stage, null)
 	call_deferred("_frame_lookout_traveller_portrait")
 
 
@@ -476,20 +484,27 @@ func _update_lookout_traveller_entry() -> void:
 	if not discovered:
 		return
 	_ensure_lookout_traveller_portrait_actor()
+	if is_instance_valid(_lookout_traveller_portrait_actor):
+		_lookout_traveller_portrait_actor.set_stage(_lookout_traveller_stage, null)
 	if _lookout_traveller_stage == &"resting":
-		_lookout_traveller_title.text = "Traveller at rest"
-		_lookout_traveller_title.accessibility_description = "Traveller at rest"
-		_lookout_traveller_body.text = "The traveller is resting at the Trail Bench."
+		_lookout_traveller_title.text = "A place to rest"
+		_lookout_traveller_title.accessibility_description = "A place to rest"
+		_lookout_traveller_body.text = "With Fern’s Branch Wood and two River Pebbles, you built a Trail Bench beneath the Lookout oak. The traveller can rest here."
 		_lookout_traveller_next_action.hide()
-		_lookout_traveller_entry.accessibility_description = "The traveller is resting at the Trail Bench. Fern's Branch Wood and two River Pebbles were used to build it at the Lookout oak."
-		_lookout_traveller_portrait.accessibility_description = "The traveller resting at the Trail Bench."
+		_lookout_traveller_entry.accessibility_description = "With Fern’s Branch Wood and two River Pebbles, you built a Trail Bench beneath the Lookout oak. The traveller can rest here."
+		_lookout_traveller_portrait.accessibility_description = "The traveller resting beneath the Lookout oak."
 	else:
 		_lookout_traveller_title.text = "Tired traveller"
 		_lookout_traveller_title.accessibility_description = "Tired traveller"
 		_lookout_traveller_body.text = "At the Lookout oak, build a Trail Bench with 1 Branch Wood and 2 River Pebbles."
-		_lookout_traveller_next_action.text = "Next · Visit Fern; collect Branch Wood from her Supply Bin."
-		_lookout_traveller_next_action.show()
-		_lookout_traveller_entry.accessibility_description = "Visit Fern and collect one Branch Wood from her Supply Bin. Then build a Trail Bench at the Lookout oak with the wood and two River Pebbles."
+		var guidance := _lookout_traveller_guidance
+		_lookout_traveller_next_action.visible = not guidance.is_empty()
+		if not guidance.is_empty():
+			_lookout_traveller_next_action.text = "Next · %s" % guidance
+			_lookout_traveller_next_action.accessibility_description = "Next action: %s" % guidance
+			_lookout_traveller_entry.accessibility_description = "%s Build a Trail Bench at the Lookout oak with one Branch Wood and two River Pebbles." % guidance
+		else:
+			_lookout_traveller_entry.accessibility_description = "The tired traveller is waiting at Creek Lookout. The Trail Bench needs one Branch Wood and two River Pebbles."
 		_lookout_traveller_portrait.accessibility_description = "The tired traveller waiting at Creek Lookout."
 
 
@@ -894,10 +909,10 @@ func _layout_lookout_traveller_entry() -> void:
 	if _lookout_traveller_entry == null:
 		return
 	if _mobile:
-		_lookout_traveller_entry.position = Vector2(133.0, 211.0)
-		_lookout_traveller_entry.size = Vector2(315.0, 130.0)
-		_lookout_traveller_portrait.custom_minimum_size = Vector2(66.0, 110.0)
-		_lookout_traveller_title.add_theme_font_size_override("font_size", 16)
+		_lookout_traveller_entry.position = Vector2(133.0, 200.0)
+		_lookout_traveller_entry.size = Vector2(360.0, 158.0)
+		_lookout_traveller_portrait.custom_minimum_size = Vector2(66.0, 140.0)
+		_lookout_traveller_title.add_theme_font_size_override("font_size", 17)
 		_lookout_traveller_body.add_theme_font_size_override("font_size", 14)
 		_lookout_traveller_next_action.add_theme_font_size_override("font_size", 14)
 		_lookout_traveller_entry.get_node("LookoutTravellerEntryRow").add_theme_constant_override("separation", 8)

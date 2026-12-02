@@ -8,6 +8,8 @@ const BRANCH_SCENE: PackedScene = preload("res://features/items/branch_wood/bran
 const IDLE_PHASE: StringName = &"idle"
 const RETURN_DURATION := 0.9
 const IDLE_DRIFT_AMPLITUDE := Vector3(0.035, 0.045, 0.025)
+const DEPOSIT_DURATION := 1.05
+const DEPOSIT_ARC_HEIGHT := 0.42
 
 var _home_position := Vector3(38.0, 6.22, 17.6)
 var _fairy: FairyVisual
@@ -26,6 +28,7 @@ var _has_order_record := false
 var _pending_announce_completion := false
 var _deposit_tween: Tween
 var _deposit_status_time := 0.0
+var _last_deposit_cue_job_id: StringName = &""
 
 
 func configure(home: Vector3) -> void:
@@ -180,21 +183,36 @@ func _update_branch_visibility() -> void:
 func show_accepted_deposit(target: Vector3, count: int, recovery_delivery: bool = false) -> void:
 	if _branch == null or count <= 0:
 		return
+	if not _job_id.is_empty() and _job_id == _last_deposit_cue_job_id:
+		return
+	_last_deposit_cue_job_id = _job_id
 	_cancel_deposit_cue()
 	var branch_transform := _branch.global_transform
 	_branch.top_level = true
 	_branch.global_transform = branch_transform
 	_branch.visible = true
 	_branch.scale = Vector3.ONE
-	_deposit_status_time = 2.4
+	_deposit_status_time = 3.2
 	if _status_label != null:
-		_status_label.text = "Fern\nOne-time wood deposited" if recovery_delivery \
-			else "Fern\n%d Branch Wood deposited" % count
-	_deposit_tween = create_tween()
-	_deposit_tween.tween_property(
-		_branch, "global_position", target + Vector3.UP * 0.1, 0.55
-	).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	_deposit_tween.parallel().tween_property(_branch, "scale", Vector3.ONE * 0.18, 0.55)
+		_status_label.text = "Fern\nAccepted: one-time wood\nin the Supply Bin" if recovery_delivery \
+			else "Fern\nAccepted: %d Branch Wood\nin the Supply Bin" % count
+	var start_position := _branch.global_position
+	var end_position := target + Vector3.UP * 0.12
+	var update_deposit := func(progress: float) -> void:
+		var position := start_position.lerp(end_position, progress)
+		position.y += sin(progress * PI) * DEPOSIT_ARC_HEIGHT
+		_branch.global_position = position
+	_deposit_tween = create_tween().bind_node(self)
+	_deposit_tween.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_deposit_tween.tween_method(
+		update_deposit,
+		0.0,
+		1.0,
+		DEPOSIT_DURATION
+	)
+	_deposit_tween.parallel().tween_property(
+		_branch, "scale", Vector3.ONE * 0.58, DEPOSIT_DURATION
+	)
 	_deposit_tween.tween_callback(_finish_deposit_cue)
 
 

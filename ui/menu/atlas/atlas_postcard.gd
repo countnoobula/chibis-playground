@@ -95,6 +95,7 @@ func _ready() -> void:
 	_character_button.add_theme_stylebox_override("hover", CharacterPicker.style(Color("#fff4ce"), ink, 38, 3))
 	_character_button.add_theme_stylebox_override("pressed", CharacterPicker.style(Color("#f4c9b7"), ink, 38, 3))
 	_character_button.add_theme_stylebox_override("focus", CharacterPicker.style(Color.TRANSPARENT, Color("#fff2a9"), 38, 4))
+	_add_character_edit_badge()
 	var clipping := ShaderMaterial.new()
 	clipping.shader = preload("res://ui/menu/atlas/atlas_portrait_mask.gdshader")
 	_character_art.material = clipping
@@ -178,7 +179,7 @@ func _layout_horizontal_card() -> void:
 	_set_card_rect($StoryDivider/CenterDiamond, Vector2(text_width * 0.5 - 3.5, -2.5), Vector2(7.0, 7.0))
 	_set_card_rect(_description_label, Vector2(text_left, 150.0), Vector2(text_width, 69.0))
 	_set_card_rect(_character_button, Vector2(card_size.x - 90.0, 25.0), Vector2(64.0, 64.0))
-	_set_card_rect(_join_button, Vector2(card_size.x - 196.0, card_size.y - 187.0), Vector2(176.0, 84.0))
+	_set_card_rect(_join_button, Vector2(card_size.x - 178.0, card_size.y - 153.0), Vector2(156.0, 44.0))
 	_set_card_rect(_launch_button, Vector2(card_size.x - 196.0, card_size.y - 99.0), Vector2(176.0, 78.0))
 	_title_label.add_theme_font_size_override("font_size", 24)
 	_lead_in_label.add_theme_font_size_override("normal_font_size", 16)
@@ -205,6 +206,7 @@ func refresh_character_portrait() -> void:
 	else:
 		_character_art.remove_meta(Thumbnail.REQUEST)
 	_character_button.accessibility_name = "%s, choose a Chibi" % label
+	_character_button.accessibility_description = "Choose a different Chibi to play as."
 	_character_button.tooltip_text = "Choose a Chibi"
 
 
@@ -307,26 +309,55 @@ func _add_join_button() -> void:
 	_join_button = Button.new()
 	_join_button.name = "JoinByIPButton"
 	_join_button.text = "Join by IP"
-	_join_button.position = Vector2(111.0, 550.0)
-	_join_button.size = Vector2(197.0, 52.0)
+	_join_button.position = Vector2(160.0, 554.0)
+	_join_button.size = Vector2(148.0, 44.0)
 	_join_button.focus_mode = Control.FOCUS_ALL
 	_join_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	_join_button.accessibility_name = "Join First Steps by IP"
 	_join_button.accessibility_description = "Connect to a friend’s First Steps game using their local IP address."
 	_join_button.tooltip_text = _join_button.accessibility_description
 	_join_button.add_theme_font_override("font", CARD_FONT)
-	_join_button.add_theme_font_size_override("font_size", 19)
-	_join_button.add_theme_color_override("font_color", Color("#642044"))
+	_join_button.add_theme_font_size_override("font_size", 16)
+	_join_button.add_theme_color_override("font_color", Color("#765466"))
 	_join_button.add_theme_color_override("font_hover_color", Color("#642044"))
 	_join_button.add_theme_color_override("font_pressed_color", Color("#642044"))
-	_join_button.add_theme_stylebox_override("normal", CharacterPicker.style(Color("#f6e4d3"), Color("#a25b71"), 18, 2))
+	_join_button.add_theme_stylebox_override("normal", CharacterPicker.style(Color("#faf0e6"), Color("#cfb5bc"), 16, 1))
 	_join_button.add_theme_stylebox_override("hover", CharacterPicker.style(Color("#fff4df"), Color("#a25b71"), 18, 3))
 	_join_button.add_theme_stylebox_override("pressed", CharacterPicker.style(Color("#f0c7b9"), Color("#8e4161"), 18, 3))
 	_join_button.add_theme_stylebox_override("focus", CharacterPicker.style(Color("#fff4df"), Color("#d58a3e"), 18, 4))
-	_join_button.add_theme_stylebox_override("disabled", CharacterPicker.style(Color("#eaded4"), Color("#cbb6ad"), 18, 1))
+	_join_button.add_theme_stylebox_override("disabled", CharacterPicker.style(Color("#eaded4"), Color("#d4c4bd"), 16, 1))
 	_join_button.pressed.connect(_on_join_pressed)
 	_join_button.hide()
 	add_child(_join_button)
+
+
+func _add_character_edit_badge() -> void:
+	var badge := Panel.new()
+	badge.name = "EditAffordance"
+	badge.anchor_left = 1.0
+	badge.anchor_top = 1.0
+	badge.anchor_right = 1.0
+	badge.anchor_bottom = 1.0
+	badge.offset_left = -23.0
+	badge.offset_top = -23.0
+	badge.offset_right = -2.0
+	badge.offset_bottom = -2.0
+	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	badge.add_theme_stylebox_override("panel", CharacterPicker.style(Color("#fff4df"), Color("#95506c"), 10, 1))
+	_character_button.add_child(badge)
+
+	var icon := TextureRect.new()
+	icon.name = "EditIcon"
+	icon.texture = preload("res://ui/menu/art/atlas/edit-crayon.svg")
+	icon.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	icon.offset_left = 3.0
+	icon.offset_top = 3.0
+	icon.offset_right = -3.0
+	icon.offset_bottom = -3.0
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	badge.add_child(icon)
 
 
 func _update_join_button() -> void:

@@ -151,6 +151,9 @@ func _host_builds_with_guest(level: FirstStepsValleyController, runner: ParkourC
 		and world.lookout_traveller_stage() == &"discovered" and world.get_bin_delivered_count(bin_id) == 2,
 		"the guest discovers the traveller and takes wood from the shared host bin"):
 		return false
+	if not _expect(await _until(func() -> bool: return FileAccess.file_exists(_file("guest-at-oak")), 12),
+		"the guest returns to the oak for the shared ending"):
+		return false
 	var rock_position := Vector3(48.5, 6.0, -20.5)
 	var terrain := level.get_node("CreekTerrain") as Terrain3D
 	rock_position.y = terrain.data.get_height(rock_position) + 0.08
@@ -189,9 +192,35 @@ func _guest_helps_at_lookout(level: FirstStepsValleyController, runner: ParkourC
 		"the guest can use an aliased bin ID to collect Fern's wood"):
 		return false
 	_mark("guest-helped")
-	return _expect(await _until(func() -> bool: return world.lookout_traveller_stage() == &"resting", 10)
+	var hud := runner.touch_hud
+	hud.set_menu_open(true)
+	await process_frame
+	var tab := hud.find_child("JournalTabButton", true, false) as Button
+	if tab != null:
+		tab.pressed.emit()
+		await process_frame
+	var next_step := hud.find_child("LookoutTravellerNextAction", true, false) as Label
+	_expect(next_step != null and "16 more Colony Craft XP" in next_step.text,
+		"the guest journal uses their private XP to explain the missing unlock")
+	hud.set_menu_open(false)
+	await process_frame
+	runner.reset_for_respawn(Vector3(22.0, 5.42, -50.0))
+	if not await level.ensure_streamed_cell_ready(Vector2i(0, -1)):
+		return _expect(false, "the guest streams the Lookout before the host builds")
+	var lookout := level.get_streamed_chunk(Vector2i(0, -1))
+	var traveller := lookout.get_node("LookoutTraveller") as Node3D
+	var bench := lookout.get_node("Bench") as Node3D
+	var waiting_position := traveller.global_position
+	await create_timer(3.5).timeout
+	_mark("guest-at-oak")
+	if not _expect(await _until(func() -> bool: return world.lookout_traveller_stage() == &"resting", 10)
 		and world.progression_snapshot(HOST_PLAYER).xp == 4,
-		"the guest sees the completed bench and their XP remains personal")
+		"the guest sees the completed bench and their XP remains personal"):
+		return false
+	_expect(traveller.global_position.distance_to(waiting_position) < 0.7,
+		"the connected guest sees the traveller begin at the waiting spot")
+	return _expect(await _until(func() -> bool: return traveller.global_position.distance_to(bench.global_position) < 0.7, 4),
+		"the connected guest sees the traveller finish at the bench")
 
 
 func _join() -> bool:
