@@ -4,6 +4,7 @@ extends Resource
 ## Designer-authored scene and constraints for an item Chibi can place.
 
 @export var definition_id: StringName
+@export var display_name := ""
 @export var version := 1
 @export var feature_scene: PackedScene
 @export_range(0.15, 8.0, 0.05) var footprint_radius_m := 0.6

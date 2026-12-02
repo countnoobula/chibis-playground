@@ -78,7 +78,7 @@ The event may carry stable IDs and a revision to help observers identify the upd
 - `ExpressionDirector` owns request handles, priority arbitration, and timed release for runner expressions. Level presentation can request an expression without taking over the director's state.
 - `GameSettings` is an app-lifetime Autoload for preferences and wardrobe records. Do not put per-world mutable state there just because it is globally reachable.
 
-The First Steps colony world owns the placement command, receipt, and saved clock. Villager jobs have a later checkpoint. See [actor state machines](actor-state-machines.md), [colony edits](colony-building.md#commit-player-edits), [activity progression](activity-progression.md), and [multiplayer acceptance](../../changelog/2026-12-02-colony-demo-11-multiplayer.md).
+The First Steps colony world owns the placement command, receipt, and saved clock. The same world also owns Fern’s job phase, patch stock and bin delivery. The streamed fairy visual reads the accepted record and plays semantic animation cues. See [actor state machines](actor-state-machines.md), [colony edits](colony-building.md#commit-player-edits), [activity progression](activity-progression.md), and [multiplayer acceptance](../../changelog/2026-12-02-colony-demo-11-multiplayer.md).
 
 ## Related design references
 

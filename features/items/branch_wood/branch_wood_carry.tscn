@@ -1,0 +1,67 @@
+[gd_scene load_steps=7 format=3]
+
+[sub_resource type="StandardMaterial3D" id="Bark"]
+albedo_color = Color(0.45, 0.25, 0.13, 1)
+roughness = 0.94
+
+[sub_resource type="StandardMaterial3D" id="CutWood"]
+albedo_color = Color(0.77, 0.58, 0.34, 1)
+roughness = 0.88
+
+[sub_resource type="CylinderMesh" id="LongBranchMesh"]
+top_radius = 0.022
+bottom_radius = 0.025
+height = 0.19
+radial_segments = 9
+
+[sub_resource type="CylinderMesh" id="SecondBranchMesh"]
+top_radius = 0.018
+bottom_radius = 0.022
+height = 0.18
+radial_segments = 8
+
+[sub_resource type="CylinderMesh" id="ShortTwigMesh"]
+top_radius = 0.012
+bottom_radius = 0.017
+height = 0.11
+radial_segments = 7
+
+[sub_resource type="CylinderMesh" id="CutEndMesh"]
+top_radius = 0.022
+bottom_radius = 0.022
+height = 0.004
+radial_segments = 9
+
+[node name="BranchWoodCarry" type="Node3D"]
+
+[node name="Bundle" type="Node3D" parent="."]
+
+[node name="LongBranchA" type="MeshInstance3D" parent="Bundle"]
+position = Vector3(0, 0, -0.018)
+rotation = Vector3(0.16, 0.0, 1.5708)
+mesh = SubResource("LongBranchMesh")
+surface_material_override/0 = SubResource("Bark")
+
+[node name="LongBranchB" type="MeshInstance3D" parent="Bundle"]
+position = Vector3(0.0, 0.018, 0.02)
+rotation = Vector3(-0.12, 0.0, 1.42)
+mesh = SubResource("SecondBranchMesh")
+surface_material_override/0 = SubResource("Bark")
+
+[node name="ShortTwig" type="MeshInstance3D" parent="Bundle"]
+position = Vector3(0.0, 0.043, 0.0)
+rotation = Vector3(0.0, 0.0, 0.30)
+mesh = SubResource("ShortTwigMesh")
+surface_material_override/0 = SubResource("Bark")
+
+[node name="CutEndA" type="MeshInstance3D" parent="Bundle"]
+position = Vector3(-0.096, 0.0, -0.018)
+rotation = Vector3(0.0, 0.0, 1.5708)
+mesh = SubResource("CutEndMesh")
+surface_material_override/0 = SubResource("CutWood")
+
+[node name="CutEndB" type="MeshInstance3D" parent="Bundle"]
+position = Vector3(0.096, 0.0, -0.018)
+rotation = Vector3(0.0, 0.0, 1.5708)
+mesh = SubResource("CutEndMesh")
+surface_material_override/0 = SubResource("CutWood")

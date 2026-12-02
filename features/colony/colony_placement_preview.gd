@@ -224,13 +224,13 @@ func _refresh_selection(force: bool) -> void:
 		_last_placed_tile = Vector2.INF
 	_selected_item_id = selected_id
 	var item_definition := runner.inventory.get_definition(selected_id)
-	_definition = item_definition.placeable_definition as ColonyPlaceableDefinition if item_definition != null else null
+	_definition = item_definition.get_placeable_definition() if item_definition != null else null
 	_preview_enabled = _definition != null
 	_cancelled = false
 	_preview_timer = 0.0
 	if _preview_enabled:
 		_prepare_ghost()
-		_status.text = "%s · aim at a clearing, then Plant" % _item_display_name(selected_id)
+		_status.text = "%s · aim at a spot in the clearing" % _placeable_name()
 	else:
 		_last_preview.clear()
 		_ghost_root.visible = false
@@ -240,6 +240,7 @@ func _refresh_selection(force: bool) -> void:
 func _prepare_ghost() -> void:
 	if _definition == null:
 		return
+	_ghost_mesh.transform = Transform3D.IDENTITY
 	_ghost_mesh.mesh = _definition.sapling_mesh
 	if _ghost_mesh.mesh == null and _definition.feature_scene != null:
 		var preview := _definition.feature_scene.instantiate() as Node3D
@@ -247,6 +248,7 @@ func _prepare_ghost() -> void:
 			var mesh_instance := _find_mesh_instance(preview)
 			if mesh_instance != null:
 				_ghost_mesh.mesh = mesh_instance.mesh
+				_ghost_mesh.transform = mesh_instance.transform
 			preview.free()
 	var material := StandardMaterial3D.new()
 	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -286,7 +288,7 @@ func _update_preview() -> void:
 		_last_preview.clear()
 		_ghost_root.hide()
 		if _status_lock_timer <= 0.0:
-			_status.text = "Aim at another spot to plant again"
+			_status.text = "Aim at another spot to place again"
 		_update_plant_button()
 		return
 	_last_preview = world.preview_placement(actor_id, _selected_item_id, _target)
@@ -303,7 +305,8 @@ func _update_preview() -> void:
 	if _status_lock_timer > 0.0:
 		_status.text = _status_lock_text
 	elif valid:
-		_status.text = "%s · F / Y Plant · Q / RB Cancel" % _item_display_name(_selected_item_id)
+		_status.text = "%s · %s · F / Y %s · Q / RB Cancel" % [
+			_placeable_name(), _cost_caption(), _confirm_caption()]
 	else:
 		var reason := StringName(str(_last_preview.get("reason", "placement_rejected")))
 		var supplied_text := String(_last_preview.get("reason_text", ""))
@@ -348,7 +351,7 @@ func _plant_action() -> void:
 	if _cancelled:
 		_cancelled = false
 		_preview_timer = 0.0
-		_status.text = "%s · preview resumed" % _item_display_name(_selected_item_id)
+		_status.text = "%s · preview resumed" % _placeable_name()
 		_update_plant_button()
 		return
 	if not bool(_last_preview.get("ok", false)):
@@ -368,14 +371,17 @@ func _plant_action() -> void:
 		_ghost_root.hide()
 		_last_preview.clear()
 		var remaining := runner.inventory.get_quantity(_selected_item_id)
-		_status_lock_text = "Sapling planted · %d seed%s left" % [remaining, "" if remaining == 1 else "s"]
+		if _definition.activity_id == &"planting":
+			_status_lock_text = "Sapling planted · %d seed%s left" % [remaining, "" if remaining == 1 else "s"]
+		else:
+			_status_lock_text = "%s built · %d %s left" % [_placeable_name(), remaining, _item_display_name(_selected_item_id)]
 		_status_lock_timer = 1.8
 		_status.text = _status_lock_text
 		_preview_timer = 0.0
 	else:
 		var reason := StringName(str(result.get("reason", "placement_rejected")))
 		var supplied_text := String(result.get("reason_text", ""))
-		_status.text = "Couldn't plant: %s" % (supplied_text if not supplied_text.is_empty() else _reason_text(reason))
+		_status.text = "Couldn't place: %s" % (supplied_text if not supplied_text.is_empty() else _reason_text(reason))
 		_preview_timer = 0.0
 		_update_preview()
 	_update_plant_button()
@@ -390,7 +396,7 @@ func _cancel_action() -> void:
 		return
 	_cancelled = true
 	_ghost_root.visible = false
-	_status.text = "Placement paused · tap Resume to preview this same seed"
+	_status.text = "Placement paused · Resume to preview this item"
 	_update_plant_button()
 
 
@@ -469,7 +475,7 @@ func _sync_hud_visibility() -> void:
 func _update_plant_button() -> void:
 	if _plant_button == null:
 		return
-	_plant_button.text = "Resume" if _cancelled else "Plant"
+	_plant_button.text = "Resume" if _cancelled else _confirm_caption()
 	_plant_button.disabled = not _cancelled and not bool(_last_preview.get("ok", false))
 
 
@@ -479,6 +485,23 @@ func _hud_is_visible() -> bool:
 
 func _is_modal_open() -> bool:
 	return runner == null or runner.chibi_input == null or runner.chibi_input.is_menu_open() or get_tree().paused
+
+
+func _confirm_caption() -> String:
+	return "Build" if _definition != null and _definition.activity_id == &"building" else "Plant"
+
+
+func _placeable_name() -> String:
+	if _definition != null and not _definition.display_name.is_empty():
+		return _definition.display_name
+	return _item_display_name(_selected_item_id)
+
+
+func _cost_caption() -> String:
+	var parts := PackedStringArray()
+	for item_id: StringName in _definition.material_costs:
+		parts.append("%d %s" % [_definition.material_costs[item_id], _item_display_name(item_id)])
+	return ", ".join(parts)
 
 
 func _item_display_name(item_id: StringName) -> String:

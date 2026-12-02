@@ -1,4 +1,4 @@
-[gd_scene load_steps=20 format=3]
+[gd_scene load_steps=22 format=3]
 
 [ext_resource type="PackedScene" path="res://assets/environment/woodland/valley_trees/approved/forked_birch.glb" id="1_birch"]
 [ext_resource type="PackedScene" path="res://assets/environment/woodland/valley_trees/approved/tiered_hazel.glb" id="2_hazel"]
@@ -7,6 +7,8 @@
 [ext_resource type="PackedScene" path="res://assets/environment/woodland/valley_understory/painted_mixed_blooms.glb" id="5_blooms"]
 [ext_resource type="PackedScene" path="res://assets/environment/woodland/valley_understory/painted_clover.glb" id="6_clover"]
 [ext_resource type="PackedScene" path="res://features/items/river_pebble/river_pebble_pickup.tscn" id="7_pebbles"]
+[ext_resource type="PackedScene" path="res://features/items/branch_wood/branch_wood_pickup.tscn" id="8_pickup_wood"]
+[ext_resource type="PackedScene" path="res://features/items/branch_wood/branch_wood_carry.tscn" id="9_patch_wood"]
 
 [sub_resource type="CylinderShape3D" id="CylinderShape3D_checkpoint_post"]
 height = 1.8
@@ -110,6 +112,20 @@ modulate = Color(0.2, 0.24, 0.17, 1)
 [node name="RiverPebblePickup" parent="." instance=ExtResource("7_pebbles")]
 position = Vector3(33, 4.66, 16)
 source_id = &"first_steps.clearing.river_pebble_01"
+
+[node name="BranchWoodPickup" parent="." instance=ExtResource("8_pickup_wood")]
+position = Vector3(34.2, 4.87, 17.3)
+source_id = &"first_steps.clearing.branch_wood_01"
+
+[node name="FernWoodPatch" type="Node3D" parent="."]
+position = Vector3(34, 4.97, 20.5)
+
+[node name="WoodPile" parent="FernWoodPatch" instance=ExtResource("9_patch_wood")]
+scale = Vector3(1.5, 1.5, 1.5)
+
+[node name="LooseWood" parent="FernWoodPatch" instance=ExtResource("9_patch_wood")]
+position = Vector3(0.44, -0.02, 0.16)
+rotation = Vector3(0, -0.7, 0)
 
 [node name="Trees" type="Node3D" parent="."]
 

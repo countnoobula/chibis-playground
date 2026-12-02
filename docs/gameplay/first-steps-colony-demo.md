@@ -1,6 +1,6 @@
 # First Steps colony demo
 
-**Status** The streamed clearing, gathering, Gear inventory, hotbar, carrying, and saved planting are playable. Villagers, skill feedback, and the follower have their own checkpoints. [Execution plan](../../changelog/2026-12-02-chibi-expansion-execution.md)
+**Status** The clearing, inventory, saved planting, supply bin, and Fern’s gather order are playable. Skills and Pip’s follower role have their own checkpoints. [Execution plan](../../changelog/2026-12-02-chibi-expansion-execution.md)
 
 ## Reaching the clearing
 
@@ -26,15 +26,17 @@ The world clock runs while the Valley is active. It stops in pause and when the 
 
 ## Fairy villager and animation handoff
 
-Villagers are fairies. The demo worker uses [Pip's model](../../source_art/PipFairy.blend) and hover motion. Pip follows Chibi independently. The worker accepts one gather order and can fly between a resource patch and a supply bin. Show a readable order state while the world owns resource collection and delivery. [Colony checkpoint](../../changelog/2026-12-02-colony-demo-07-colony.md) · [Pip follower checkpoint](../../changelog/2026-12-02-colony-demo-09-pip.md)
+Fairy villagers share [Pip’s rig and hover](../../features/fairies/fairy_visual.tscn). Fern is the worker in the clearing. Gather six Branch Wood from the bundle near the trail sign, put it in the hotbar, then build a Supply Bin for three Branch Wood. The placement card shows the cost. The bin's label shows how much wood it holds.
 
-| Behavior | Cue for future animation |
+Approach Fern’s perch and choose **Gather wood**. Use H on keyboard, the left shoulder button on controller, or tap the order button. Fern travels to her own wood patch, gathers a batch, and carries three wood to the bin. Repeating the request leaves the same accepted job. Cancel an order before the delivery flight begins. Delivery increments the bin’s stock and leaves Chibi’s pack unchanged. The loaded world saves work and delivery progress independently of the visible fairy. [Colony checkpoint](../../changelog/2026-12-02-colony-demo-07-colony.md)
+
+| Saved phase | Current presentation and Antigravity cue |
 | --- | --- |
-| Idle or awaiting work | Hover at the current perch. |
-| Order accepted and traveling | Turn toward the destination, fly, then settle to the work position. |
-| Working | Hold the work position. A future gather or construction clip can play here. |
-| Carrying or delivering | Use a carry cue while traveling. Show completion only when the authoritative delivery succeeds. |
-| Rejected, cancelled, or no valid route | Leave the work pose and return to idle or an available perch. |
-| Chunk unload or save reopen | Restore durable job progress, then reconstruct the corresponding pose and visible carried item. |
+| `pending` | Fern hovers at the perch. The view sends `accepted` to the shared fairy visual. |
+| `outbound` | Fern flies between the saved perch and patch positions. The view sends `traveling`. |
+| `working` | Fern holds position above her patch for three world ticks. The view sends `working`, where a gather or construction clip can be mapped. |
+| `delivering` | The wood prop is visible while Fern follows the saved patch-to-bin path. The view sends `carrying`. |
+| `delivered` | The accepted delivery plays the existing celebration once, then Fern returns to her perch. Reconstructing a saved terminal order settles her at the perch. |
+| `cancelled` | Fern follows the recorded return-to-perch segment and returns to hover. Retrying waits until this segment ends. |
 
-Antigravity will author building clips. Record the actual state IDs and animation connections as the demo lands. Keep animation cues driven by accepted state so timing a clip cannot grant materials or commit work.
+Antigravity can add building clips by mapping a new accepted behavior cue in [FairyVisual](../../features/fairies/fairy_visual.gd). The [Fern view](../../features/fairies/fairy_gather_worker_view.gd) reads the saved job phase and controls the label, prop, and movement. [ColonyWorld](../../features/colony/colony_world.gd) commits gathering and delivery. Pip’s [follower checkpoint](../../changelog/2026-12-02-colony-demo-09-pip.md) uses the same visual with its own movement.

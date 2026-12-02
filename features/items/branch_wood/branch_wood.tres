@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="ItemDefinition" load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://features/items/inventory/item_definition.gd" id="1_definition"]
+[ext_resource type="Texture2D" path="res://features/items/branch_wood/icons/branch_wood.svg" id="2_icon"]
+[ext_resource type="PackedScene" path="res://features/items/branch_wood/branch_wood_carry.tscn" id="3_carry"]
+
+[resource]
+script = ExtResource("1_definition")
+id = &"material.branch_wood"
+display_name = "Branch Wood"
+icon = ExtResource("2_icon")
+carry_scene = ExtResource("3_carry")
+max_stack = 20
+placeable_definition_path = "res://features/colony/placeables/supply_bin.tres"

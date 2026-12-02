@@ -7,12 +7,16 @@ extends Node
 signal placement_committed(record: Dictionary)
 signal clock_advanced(tick: int)
 signal source_remaining_changed(source_id: StringName, remaining_count: int)
+signal gather_order_updated(record: Dictionary)
+signal bin_supplies_changed(object_id: StringName, count: int)
 
 const ColonySaveStore := preload("res://features/colony/colony_save_store.gd")
+const GatherJobs := preload("res://features/colony/colony_gather_jobs.gd")
 const ITEM_DEFINITIONS: Array[ItemDefinition] = [
 	preload("res://features/items/inventory/strawberry.tres"),
 	preload("res://features/items/inventory/river_pebble.tres"),
 	preload("res://features/items/inventory/birch_seed.tres"),
+	preload("res://features/items/branch_wood/branch_wood.tres"),
 ]
 const SAVE_SCHEMA_VERSION := 1
 const CLOCK_TICKS_PER_SECOND := 1.0
@@ -30,6 +34,9 @@ var _configured: bool = false
 var _committing: bool = false
 var _dirty: bool = false
 var _last_periodic_save_tick: int = 0
+var _gather_workers: Dictionary[StringName, Dictionary] = {}
+var _pending_gather_job_events: Array[Dictionary] = []
+var _pending_bin_events: Array[Dictionary] = []
 
 
 func configure(save_store: ColonySaveStore, validator: Callable = Callable()) -> bool:
@@ -69,6 +76,36 @@ func register_placeable_definition(definition: ColonyPlaceableDefinition) -> boo
 
 func definition_for_id(definition_id: StringName) -> ColonyPlaceableDefinition:
 	return _placeable_definitions.get(definition_id) as ColonyPlaceableDefinition
+
+
+func configure_gather_worker(
+	worker_id: StringName,
+	home: Vector3,
+	patch: Vector3,
+	batch_count: int = 3,
+	patch_capacity: int = -1
+) -> bool:
+	if not _configured or worker_id.is_empty() or batch_count <= 0 or patch_capacity == 0:
+		return false
+	var source_id := StringName("gather.branch_patch.%s" % worker_id)
+	var source_counts: Dictionary = _snapshot.world.source_remaining_counts
+	if not source_counts.has(source_id):
+		var staged := _snapshot.duplicate(true)
+		var staged_sources: Dictionary = staged.world.source_remaining_counts.duplicate(true)
+		staged_sources[source_id] = patch_capacity if patch_capacity > 0 else batch_count
+		staged.world["source_remaining_counts"] = staged_sources
+		_snapshot = staged
+		_dirty = true
+		if save_now() != OK:
+			return false
+	_gather_workers[worker_id] = {
+		"worker_id": worker_id,
+		"home_position": home,
+		"patch_position": patch,
+		"batch_count": batch_count,
+		"source_id": source_id,
+	}
+	return true
 
 
 func register_actor(
@@ -253,6 +290,7 @@ func request_placement(
 	_committing = false
 	_dirty = false
 	placement_committed.emit(record.duplicate(true))
+	_flush_gather_notifications()
 	return result
 
 
@@ -283,10 +321,17 @@ func _evaluate_placement(actor_id: StringName, item_id: StringName, target: Vect
 	var inventory := actor_data.inventory as PlayerInventory
 	var actor_body := actor_data.actor_body as Node3D
 	var item_definition := inventory.get_definition(item_id)
-	if item_definition == null or item_definition.placeable_definition == null:
+	if item_definition == null:
 		return {"ok": false, "reason": &"item_not_placeable", "position": target}
-	var placeable_definition := item_definition.placeable_definition as ColonyPlaceableDefinition
-	if placeable_definition == null or placeable_definition.definition_id.is_empty() or placeable_definition.version <= 0:
+	var placeable_definition := item_definition.get_placeable_definition()
+	if placeable_definition == null:
+		var invalid_resource := item_definition.placeable_definition != null or not item_definition.placeable_definition_path.is_empty()
+		return {
+			"ok": false,
+			"reason": &"definition_invalid" if invalid_resource else &"item_not_placeable",
+			"position": target,
+		}
+	if placeable_definition.definition_id.is_empty() or placeable_definition.version <= 0:
 		return {"ok": false, "reason": &"definition_invalid", "position": target}
 	if not _placeable_definitions.has(placeable_definition.definition_id):
 		if not register_placeable_definition(placeable_definition):
@@ -339,9 +384,11 @@ func _evaluate_placement(actor_id: StringName, item_id: StringName, target: Vect
 func advance_ticks(tick_count: int) -> Error:
 	if not _configured or tick_count <= 0:
 		return ERR_INVALID_PARAMETER
-	world_clock_tick += tick_count
-	_snapshot.world["world_clock_tick"] = world_clock_tick
-	_dirty = true
+	for _tick in tick_count:
+		world_clock_tick += 1
+		_snapshot.world["world_clock_tick"] = world_clock_tick
+		_advance_gather_jobs_for_tick(world_clock_tick)
+		_dirty = true
 	clock_advanced.emit(world_clock_tick)
 	return save_now()
 
@@ -356,7 +403,7 @@ func save_now() -> Error:
 	if save_error == OK:
 		_dirty = false
 		_last_periodic_save_tick = world_clock_tick
-		_last_periodic_save_tick = world_clock_tick
+		_flush_gather_notifications()
 	return save_error
 
 
@@ -394,6 +441,7 @@ func record_source_remaining(actor_id: StringName, source_id: StringName, remain
 	_snapshot = staged
 	_dirty = false
 	source_remaining_changed.emit(source_id, remaining_count)
+	_flush_gather_notifications()
 	return OK
 
 
@@ -401,6 +449,168 @@ func source_remaining_count(source_id: StringName, default_count: int = -1) -> i
 	if not _configured:
 		return default_count
 	return int(_snapshot.world.source_remaining_counts.get(source_id, default_count))
+
+
+func request_gather_order(actor_id: StringName, request_id: StringName, worker_id: StringName, bin_object_id: StringName) -> Dictionary:
+	if not _configured:
+		return _rejection(&"world_unavailable")
+	if _committing:
+		return _rejection(&"transaction_in_progress")
+	if actor_id.is_empty() or not _actors.has(actor_id):
+		return _rejection(&"actor_unregistered")
+	if request_id.is_empty() or worker_id.is_empty() or bin_object_id.is_empty():
+		return _rejection(&"request_identity_missing")
+	var receipt_key := _receipt_key(actor_id, request_id)
+	var receipts: Dictionary = _snapshot.world.gather_order_receipts
+	var payload := {"worker_id": worker_id, "bin_object_id": bin_object_id}
+	if receipts.has(receipt_key):
+		var prior: Dictionary = receipts[receipt_key]
+		if prior.get("payload", {}) == payload:
+			var replay: Dictionary = prior.get("result", {}).duplicate(true)
+			replay["replayed"] = true
+			return replay
+		return _rejection(&"request_id_reused")
+	if not _gather_workers.has(worker_id):
+		return _rejection(&"worker_unavailable")
+	var worker: Dictionary = _gather_workers[worker_id]
+	if not _actor_within_worker_range(actor_id, worker):
+		return _rejection(&"actor_out_of_range")
+	var bin_record := _placement_for_object(bin_object_id)
+	if bin_record.is_empty() or bin_record.get("definition_id", &"") != &"colony.supply_bin" \
+		or _is_object_reclaimed(bin_object_id):
+		return _rejection(&"supply_bin_unavailable")
+	if not _active_gather_job_for_worker(worker_id).is_empty():
+		return _rejection(&"worker_busy")
+	var batch_count := int(worker.batch_count)
+	if source_remaining_count(worker.source_id) < batch_count:
+		return _rejection(&"patch_depleted")
+	var delivery_position := _bin_delivery_position(bin_record)
+	var job_record := GatherJobs.create_record(
+		actor_id,
+		request_id,
+		worker_id,
+		worker.source_id,
+		bin_object_id,
+		batch_count,
+		worker.home_position,
+		worker.patch_position,
+		delivery_position,
+		world_clock_tick
+	)
+	var world_data: Dictionary = _snapshot.world
+	job_record["sequence"] = int(world_data.get("next_gather_sequence", 1))
+	var job_id: StringName = job_record.job_id
+	var result := {"ok": true, "job_id": job_id, "record": job_record.duplicate(true), "replayed": false}
+	var staged := _snapshot.duplicate(true)
+	var staged_world: Dictionary = staged.world
+	var jobs: Dictionary = staged_world.gather_jobs.duplicate(true)
+	jobs[job_id] = job_record
+	staged_world["gather_jobs"] = jobs
+	var staged_receipts: Dictionary = staged_world.gather_order_receipts.duplicate(true)
+	staged_receipts[receipt_key] = {"payload": payload, "result": result}
+	staged_world["gather_order_receipts"] = staged_receipts
+	staged_world["next_gather_sequence"] = int(job_record.sequence) + 1
+	_sync_registered_actor_records(staged)
+	_committing = true
+	var save_error := _write_snapshot(staged)
+	_committing = false
+	if save_error != OK:
+		return _rejection(&"save_failed")
+	_snapshot = staged
+	_dirty = false
+	gather_order_updated.emit(job_record.duplicate(true))
+	_flush_gather_notifications()
+	return result
+
+
+func request_cancel_job(actor_id: StringName, request_id: StringName, job_id: StringName) -> Dictionary:
+	if not _configured:
+		return _rejection(&"world_unavailable")
+	if _committing:
+		return _rejection(&"transaction_in_progress")
+	if actor_id.is_empty() or not _actors.has(actor_id):
+		return _rejection(&"actor_unregistered")
+	if request_id.is_empty() or job_id.is_empty():
+		return _rejection(&"request_identity_missing")
+	var receipt_key := _receipt_key(actor_id, request_id)
+	var receipts: Dictionary = _snapshot.world.gather_cancel_receipts
+	var payload := {"job_id": job_id}
+	if receipts.has(receipt_key):
+		var prior: Dictionary = receipts[receipt_key]
+		if prior.get("payload", {}) == payload:
+			var replay: Dictionary = prior.get("result", {}).duplicate(true)
+			replay["replayed"] = true
+			return replay
+		return _rejection(&"request_id_reused")
+	var jobs: Dictionary = _snapshot.world.gather_jobs
+	if not jobs.has(job_id):
+		return _rejection(&"job_not_found")
+	var current: Dictionary = jobs[job_id]
+	if current.get("actor_id", &"") != actor_id:
+		return _rejection(&"job_not_owned")
+	var worker_id: StringName = current.get("worker_id", &"")
+	if not _gather_workers.has(worker_id):
+		return _rejection(&"worker_unavailable")
+	var worker: Dictionary = _gather_workers[worker_id]
+	if not _actor_within_worker_range(actor_id, worker):
+		return _rejection(&"actor_out_of_range")
+	if StringName(str(current.get("phase", ""))) not in [
+		GatherJobs.PHASE_PENDING, GatherJobs.PHASE_OUTBOUND, GatherJobs.PHASE_WORKING,
+	]:
+		return _rejection(&"job_not_cancellable")
+	var current_position := GatherJobs.position_at_tick(current, world_clock_tick)
+	var cancelled := GatherJobs.set_phase(
+		current,
+		GatherJobs.PHASE_CANCELLED,
+		current_position,
+		Vector3(current.home_position),
+		world_clock_tick,
+		GatherJobs.travel_ticks(current_position, current.home_position)
+	)
+	var result := {"ok": true, "job_id": job_id, "record": cancelled.duplicate(true), "replayed": false}
+	var staged := _snapshot.duplicate(true)
+	var staged_world: Dictionary = staged.world
+	var staged_jobs: Dictionary = staged_world.gather_jobs.duplicate(true)
+	staged_jobs[job_id] = cancelled
+	staged_world["gather_jobs"] = staged_jobs
+	var staged_receipts: Dictionary = staged_world.gather_cancel_receipts.duplicate(true)
+	staged_receipts[receipt_key] = {"payload": payload, "result": result}
+	staged_world["gather_cancel_receipts"] = staged_receipts
+	_sync_registered_actor_records(staged)
+	_committing = true
+	var save_error := _write_snapshot(staged)
+	_committing = false
+	if save_error != OK:
+		return _rejection(&"save_failed")
+	_snapshot = staged
+	_dirty = false
+	gather_order_updated.emit(cancelled.duplicate(true))
+	_flush_gather_notifications()
+	return result
+
+
+func gather_job_for_worker(worker_id: StringName) -> Dictionary:
+	var active := _active_gather_job_for_worker(worker_id)
+	if not active.is_empty():
+		return active
+	var latest: Dictionary = {}
+	for candidate: Dictionary in _snapshot.world.gather_jobs.values():
+		if candidate.get("worker_id", &"") == worker_id and int(candidate.get("sequence", -1)) > int(latest.get("sequence", -1)):
+			latest = candidate
+	return latest.duplicate(true)
+
+
+func gather_worker_position(worker_id: StringName, tick: int = -1) -> Vector3:
+	var job := gather_job_for_worker(worker_id)
+	if job.is_empty():
+		return Vector3(_gather_workers.get(worker_id, {}).get("home_position", Vector3.ZERO))
+	return GatherJobs.position_at_tick(job, world_clock_tick if tick < 0 else tick)
+
+
+func get_bin_delivered_count(object_id: StringName) -> int:
+	if not _configured:
+		return 0
+	return int(_snapshot.world.bin_delivered_counts.get(object_id, 0))
 
 
 func snapshot() -> Dictionary:
@@ -415,8 +625,11 @@ func _process(delta: float) -> void:
 		_clock_accumulator -= 1.0 / CLOCK_TICKS_PER_SECOND
 		world_clock_tick += 1
 		_snapshot.world["world_clock_tick"] = world_clock_tick
+		var gather_changed := _advance_gather_jobs_for_tick(world_clock_tick)
 		_dirty = true
 		clock_advanced.emit(world_clock_tick)
+		if gather_changed:
+			save_now()
 	if _dirty and world_clock_tick - _last_periodic_save_tick >= 15:
 		_last_periodic_save_tick = world_clock_tick
 		save_now()
@@ -469,6 +682,121 @@ func _on_actor_hotbar_changed(actor_id: StringName) -> void:
 	_on_actor_inventory_changed(actor_id)
 
 
+func _advance_gather_jobs_for_tick(tick: int) -> bool:
+	var world_data: Dictionary = _snapshot.world
+	var jobs: Dictionary = world_data.gather_jobs
+	var changed_jobs := false
+	for job_id: StringName in jobs.keys():
+		var current: Dictionary = jobs[job_id]
+		var phase := StringName(str(current.get("phase", "")))
+		if not GatherJobs.is_active(current) or tick < int(current.get("phase_end_tick", tick + 1)):
+			continue
+		var updated: Dictionary
+		match phase:
+			GatherJobs.PHASE_PENDING:
+				updated = GatherJobs.set_phase(
+					current, GatherJobs.PHASE_OUTBOUND,
+					current.home_position, current.patch_position, tick,
+					GatherJobs.travel_ticks(current.home_position, current.patch_position)
+				)
+			GatherJobs.PHASE_OUTBOUND:
+				updated = GatherJobs.set_phase(
+					current, GatherJobs.PHASE_WORKING,
+					current.patch_position, current.patch_position, tick,
+					GatherJobs.WORK_DURATION_TICKS
+				)
+			GatherJobs.PHASE_WORKING:
+				var source_id: StringName = current.source_id
+				var batch_count := int(current.batch_count)
+				var sources: Dictionary = world_data.source_remaining_counts.duplicate(true)
+				var available := int(sources.get(source_id, 0))
+				if available < batch_count:
+					updated = GatherJobs.set_phase(
+						current, GatherJobs.PHASE_CANCELLED,
+						current.patch_position, current.home_position, tick,
+						GatherJobs.travel_ticks(current.patch_position, current.home_position)
+					)
+					updated["cancel_reason"] = &"patch_depleted"
+				else:
+					sources[source_id] = available - batch_count
+					world_data["source_remaining_counts"] = sources
+					updated = GatherJobs.set_phase(
+						current, GatherJobs.PHASE_DELIVERING,
+						current.patch_position, current.delivery_position, tick,
+						GatherJobs.travel_ticks(current.patch_position, current.delivery_position)
+					)
+					updated["gathered_count"] = batch_count
+			GatherJobs.PHASE_DELIVERING:
+				var bin_id: StringName = current.bin_object_id
+				var delivered_counts: Dictionary = world_data.bin_delivered_counts.duplicate(true)
+				if not bool(current.get("delivery_applied", false)):
+					var new_count := int(delivered_counts.get(bin_id, 0)) + int(current.batch_count)
+					delivered_counts[bin_id] = new_count
+					world_data["bin_delivered_counts"] = delivered_counts
+					_pending_bin_events.append({"object_id": bin_id, "count": new_count})
+				updated = GatherJobs.set_phase(
+					current, GatherJobs.PHASE_DELIVERED,
+					current.delivery_position, current.delivery_position, tick, 0
+				)
+				updated["delivery_applied"] = true
+				updated["delivered_count"] = int(current.batch_count)
+				updated["delivery_completion_id"] = current.completion_id
+			_:
+				continue
+		jobs[job_id] = updated
+		_queue_gather_job_notification(updated)
+		changed_jobs = true
+	world_data["gather_jobs"] = jobs
+	return changed_jobs
+
+
+func _queue_gather_job_notification(record: Dictionary) -> void:
+	_pending_gather_job_events.append(record.duplicate(true))
+
+
+func _flush_gather_notifications() -> void:
+	for record: Dictionary in _pending_gather_job_events:
+		gather_order_updated.emit(record)
+	for event: Dictionary in _pending_bin_events:
+		bin_supplies_changed.emit(event.object_id, int(event.count))
+	_pending_gather_job_events.clear()
+	_pending_bin_events.clear()
+
+
+func _active_gather_job_for_worker(worker_id: StringName) -> Dictionary:
+	if not _configured:
+		return {}
+	for record: Dictionary in _snapshot.world.gather_jobs.values():
+		if record.get("worker_id", &"") != worker_id:
+			continue
+		if GatherJobs.is_active(record):
+			return record.duplicate(true)
+		if StringName(str(record.get("phase", ""))) == GatherJobs.PHASE_CANCELLED \
+			and world_clock_tick < int(record.get("phase_end_tick", world_clock_tick)):
+			return record.duplicate(true)
+	return {}
+
+
+func _actor_within_worker_range(actor_id: StringName, worker: Dictionary) -> bool:
+	var actor_data: Dictionary = _actors.get(actor_id, {})
+	var actor_body := actor_data.get("actor_body") as Node3D
+	return actor_body != null and actor_body.global_position.distance_to(worker.home_position) <= 4.0
+
+
+func _placement_for_object(object_id: StringName) -> Dictionary:
+	if not _configured:
+		return {}
+	for record: Dictionary in _snapshot.world.placements:
+		if StringName(str(record.get("object_id", ""))) == object_id:
+			return record.duplicate(true)
+	return {}
+
+
+func _bin_delivery_position(record: Dictionary) -> Vector3:
+	var transform: Transform3D = record.get("transform", Transform3D.IDENTITY)
+	return transform.origin + Vector3.UP * 0.8
+
+
 func _write_snapshot(snapshot_data: Dictionary) -> Error:
 	if _save_store == null:
 		return ERR_UNCONFIGURED
@@ -484,6 +812,11 @@ func _new_snapshot() -> Dictionary:
 			"placement_receipts": {},
 			"reclaimed_object_ids": [],
 			"source_remaining_counts": {},
+			"gather_jobs": {},
+			"gather_order_receipts": {},
+			"gather_cancel_receipts": {},
+			"bin_delivered_counts": {},
+			"next_gather_sequence": 1,
 		},
 		"players": {},
 	}
@@ -501,7 +834,17 @@ func _is_supported_snapshot(snapshot_data: Dictionary) -> bool:
 	if not world_data.get("reclaimed_object_ids", []) is Array:
 		return false
 	world_data.get_or_add("source_remaining_counts", {})
+	world_data.get_or_add("gather_jobs", {})
+	world_data.get_or_add("gather_order_receipts", {})
+	world_data.get_or_add("gather_cancel_receipts", {})
+	world_data.get_or_add("bin_delivered_counts", {})
+	world_data.get_or_add("next_gather_sequence", 1)
 	if not world_data.get("source_remaining_counts", {}) is Dictionary:
+		return false
+	if not world_data.get("gather_jobs", {}) is Dictionary \
+		or not world_data.get("gather_order_receipts", {}) is Dictionary \
+		or not world_data.get("gather_cancel_receipts", {}) is Dictionary \
+		or not world_data.get("bin_delivered_counts", {}) is Dictionary:
 		return false
 	if int(world_data.get("world_clock_tick", -1)) < 0:
 		return false
@@ -539,6 +882,65 @@ func _is_supported_snapshot(snapshot_data: Dictionary) -> bool:
 			return false
 		if not receipt.get("payload", {}) is Dictionary or not receipt.get("result", {}) is Dictionary:
 			return false
+	var gather_sequences: Dictionary = {}
+	var max_gather_sequence := 0
+	for job_id: Variant in world_data.gather_jobs:
+		var job: Variant = world_data.gather_jobs[job_id]
+		if not job is Dictionary or StringName(str(job_id)).is_empty():
+			return false
+		if StringName(str(job.get("job_id", ""))) != StringName(str(job_id)):
+			return false
+		for key in ["actor_id", "worker_id", "source_id", "bin_object_id", "request_id"]:
+			if StringName(str(job.get(key, ""))).is_empty():
+				return false
+		if StringName(str(job.get("work_type", ""))) != GatherJobs.WORK_TYPE \
+			or StringName(str(job.get("supply_item_id", ""))) != GatherJobs.SUPPLY_ITEM_ID:
+			return false
+		if StringName(str(job.get("phase", ""))) not in [
+			GatherJobs.PHASE_PENDING, GatherJobs.PHASE_OUTBOUND, GatherJobs.PHASE_WORKING,
+			GatherJobs.PHASE_DELIVERING, GatherJobs.PHASE_DELIVERED, GatherJobs.PHASE_CANCELLED,
+		]:
+			return false
+		if int(job.get("batch_count", 0)) <= 0 or int(job.get("sequence", 0)) <= 0:
+			return false
+		if int(job.get("phase_start_tick", -1)) < 0 \
+			or int(job.get("phase_end_tick", -1)) < int(job.get("phase_start_tick", -1)):
+			return false
+		for key in ["from_position", "to_position", "home_position", "patch_position", "delivery_position"]:
+			if not job.get(key, null) is Vector3:
+				return false
+		var worker_key := StringName(str(job.worker_id))
+		if gather_sequences.has(worker_key) and gather_sequences[worker_key] == int(job.sequence):
+			return false
+		gather_sequences[worker_key] = int(job.sequence)
+		max_gather_sequence = maxi(max_gather_sequence, int(job.sequence))
+		var job_phase := StringName(str(job.phase))
+		var gathered_count := int(job.get("gathered_count", 0))
+		var delivered_count := int(job.get("delivered_count", 0))
+		if gathered_count < 0 or delivered_count < 0 or gathered_count > int(job.batch_count) \
+			or delivered_count > gathered_count:
+			return false
+		if job_phase in [GatherJobs.PHASE_DELIVERING, GatherJobs.PHASE_DELIVERED] \
+			and gathered_count != int(job.batch_count):
+			return false
+		if StringName(str(job.phase)) == GatherJobs.PHASE_DELIVERED \
+			and (not bool(job.get("delivery_applied", false)) or int(job.get("delivered_count", 0)) != int(job.batch_count)):
+			return false
+		if StringName(str(job.phase)) != GatherJobs.PHASE_DELIVERED \
+			and (bool(job.get("delivery_applied", false)) or int(job.get("delivered_count", 0)) != 0):
+			return false
+	for receipts_key in ["gather_order_receipts", "gather_cancel_receipts"]:
+		for receipt_key: Variant in world_data[receipts_key]:
+			var receipt: Variant = world_data[receipts_key][receipt_key]
+			if StringName(str(receipt_key)).is_empty() or not receipt is Dictionary:
+				return false
+			if not receipt.get("payload", {}) is Dictionary or not receipt.get("result", {}) is Dictionary:
+				return false
+	for bin_id: Variant in world_data.bin_delivered_counts:
+		if StringName(str(bin_id)).is_empty() or int(world_data.bin_delivered_counts[bin_id]) < 0:
+			return false
+	if int(world_data.get("next_gather_sequence", 0)) <= max_gather_sequence:
+		return false
 	for player_id: Variant in players_data:
 		var player_record: Variant = players_data[player_id]
 		if StringName(str(player_id)).is_empty() or not player_record is Dictionary:
@@ -570,7 +972,7 @@ func _is_supported_snapshot(snapshot_data: Dictionary) -> bool:
 
 func _register_item_placeables() -> void:
 	for item_definition in ITEM_DEFINITIONS:
-		var placeable := item_definition.placeable_definition as ColonyPlaceableDefinition
+		var placeable := item_definition.get_placeable_definition()
 		if placeable != null:
 			register_placeable_definition(placeable)
 
@@ -646,5 +1048,27 @@ func _friendly_reason(reason: StringName) -> String:
 			return "This spot is already in use."
 		&"invalid_ground":
 			return "Choose suitable ground."
+		&"worker_unavailable":
+			return "Fern is not available right now."
+		&"worker_busy":
+			return "Fern is already carrying out an order."
+		&"patch_depleted":
+			return "The branch patch needs time to recover."
+		&"actor_out_of_range":
+			return "Move closer to Fern to give this order."
+		&"supply_bin_unavailable":
+			return "Build a supply bin before giving this order."
+		&"job_not_cancellable":
+			return "This order has already reached its delivery stage."
+		&"job_not_found":
+			return "That gather order is no longer available."
+		&"job_not_owned":
+			return "That order belongs to another player."
+		&"save_failed":
+			return "The order could not be saved. Please try again."
+		&"request_id_reused":
+			return "This order request was already used for different details."
+		&"transaction_in_progress":
+			return "Another world change is being saved. Try again shortly."
 		_:
 			return String(reason).replace("_", " ").capitalize()

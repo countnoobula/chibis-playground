@@ -9,6 +9,7 @@
 [resource]
 script = ExtResource("1_definition")
 definition_id = &"tree.forked_birch"
+display_name = "Forked Birch"
 feature_scene = ExtResource("2_scene")
 footprint_radius_m = 1.2
 max_slope_degrees = 18.0

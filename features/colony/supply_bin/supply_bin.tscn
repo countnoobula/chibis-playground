@@ -1,0 +1,144 @@
+[gd_scene load_steps=13 format=3]
+
+[ext_resource type="Script" path="res://features/colony/supply_bin/supply_bin_counter.gd" id="1_counter"]
+[ext_resource type="PackedScene" path="res://features/items/branch_wood/branch_wood_carry.tscn" id="2_wood"]
+
+[sub_resource type="StandardMaterial3D" id="BinBodyMaterial"]
+albedo_color = Color(0.34, 0.19, 0.105, 1)
+roughness = 0.96
+
+[sub_resource type="StandardMaterial3D" id="BinPlankMaterial"]
+albedo_color = Color(0.52, 0.31, 0.17, 1)
+roughness = 0.92
+
+[sub_resource type="StandardMaterial3D" id="BinRimMaterial"]
+albedo_color = Color(0.68, 0.43, 0.24, 1)
+roughness = 0.9
+
+[sub_resource type="BoxMesh" id="PlacementProxyMesh"]
+size = Vector3(1.2, 0.72, 0.84)
+
+[sub_resource type="BoxMesh" id="BinBaseMesh"]
+size = Vector3(1.14, 0.1, 0.78)
+
+[sub_resource type="BoxMesh" id="PlankMesh"]
+size = Vector3(1.1, 0.115, 0.075)
+
+[sub_resource type="BoxMesh" id="SidePlankMesh"]
+size = Vector3(0.075, 0.115, 0.77)
+
+[sub_resource type="BoxMesh" id="RailMesh"]
+size = Vector3(0.09, 0.1, 0.78)
+
+[sub_resource type="BoxMesh" id="CornerPostMesh"]
+size = Vector3(0.1, 0.68, 0.1)
+
+[sub_resource type="BoxShape3D" id="BinCollisionShape"]
+size = Vector3(1.22, 0.74, 0.86)
+
+[node name="SupplyBin" type="Node3D"]
+script = ExtResource("1_counter")
+
+[node name="PlacementProxy" type="MeshInstance3D" parent="."]
+visible = false
+position = Vector3(0, 0.36, 0)
+mesh = SubResource("PlacementProxyMesh")
+surface_material_override/0 = SubResource("BinPlankMaterial")
+
+[node name="Geometry" type="Node3D" parent="."]
+
+[node name="FloorBoard" type="MeshInstance3D" parent="Geometry"]
+position = Vector3(0, 0.105, 0)
+mesh = SubResource("BinBaseMesh")
+surface_material_override/0 = SubResource("BinPlankMaterial")
+
+[node name="FrontSlatLow" type="MeshInstance3D" parent="Geometry"]
+position = Vector3(0, 0.19, -0.395)
+mesh = SubResource("PlankMesh")
+surface_material_override/0 = SubResource("BinPlankMaterial")
+
+[node name="FrontSlatHigh" type="MeshInstance3D" parent="Geometry"]
+position = Vector3(0, 0.36, -0.395)
+mesh = SubResource("PlankMesh")
+surface_material_override/0 = SubResource("BinRimMaterial")
+
+[node name="BackSlatLow" type="MeshInstance3D" parent="Geometry"]
+position = Vector3(0, 0.19, 0.395)
+mesh = SubResource("PlankMesh")
+surface_material_override/0 = SubResource("BinPlankMaterial")
+
+[node name="BackSlatHigh" type="MeshInstance3D" parent="Geometry"]
+position = Vector3(0, 0.36, 0.395)
+mesh = SubResource("PlankMesh")
+surface_material_override/0 = SubResource("BinRimMaterial")
+
+[node name="LeftRail" type="MeshInstance3D" parent="Geometry"]
+position = Vector3(-0.54, 0.57, 0)
+mesh = SubResource("RailMesh")
+surface_material_override/0 = SubResource("BinRimMaterial")
+
+[node name="RightRail" type="MeshInstance3D" parent="Geometry"]
+position = Vector3(0.54, 0.57, 0)
+mesh = SubResource("RailMesh")
+surface_material_override/0 = SubResource("BinRimMaterial")
+
+[node name="LeftFrontPost" type="MeshInstance3D" parent="Geometry"]
+position = Vector3(-0.54, 0.35, -0.38)
+mesh = SubResource("CornerPostMesh")
+surface_material_override/0 = SubResource("BinRimMaterial")
+
+[node name="RightFrontPost" type="MeshInstance3D" parent="Geometry"]
+position = Vector3(0.54, 0.35, -0.38)
+mesh = SubResource("CornerPostMesh")
+surface_material_override/0 = SubResource("BinRimMaterial")
+
+[node name="LeftBackPost" type="MeshInstance3D" parent="Geometry"]
+position = Vector3(-0.54, 0.35, 0.38)
+mesh = SubResource("CornerPostMesh")
+surface_material_override/0 = SubResource("BinRimMaterial")
+
+[node name="RightBackPost" type="MeshInstance3D" parent="Geometry"]
+position = Vector3(0.54, 0.35, 0.38)
+mesh = SubResource("CornerPostMesh")
+surface_material_override/0 = SubResource("BinRimMaterial")
+
+[node name="LeftSideSlatLow" type="MeshInstance3D" parent="Geometry"]
+position = Vector3(-0.54, 0.19, 0)
+mesh = SubResource("SidePlankMesh")
+surface_material_override/0 = SubResource("BinPlankMaterial")
+
+[node name="LeftSideSlatHigh" type="MeshInstance3D" parent="Geometry"]
+position = Vector3(-0.54, 0.36, 0)
+mesh = SubResource("SidePlankMesh")
+surface_material_override/0 = SubResource("BinRimMaterial")
+
+[node name="RightSideSlatLow" type="MeshInstance3D" parent="Geometry"]
+position = Vector3(0.54, 0.19, 0)
+mesh = SubResource("SidePlankMesh")
+surface_material_override/0 = SubResource("BinPlankMaterial")
+
+[node name="RightSideSlatHigh" type="MeshInstance3D" parent="Geometry"]
+position = Vector3(0.54, 0.36, 0)
+mesh = SubResource("SidePlankMesh")
+surface_material_override/0 = SubResource("BinRimMaterial")
+
+[node name="WoodStack" parent="Geometry" instance=ExtResource("2_wood")]
+position = Vector3(0, 0.51, 0.03)
+scale = Vector3(1.9, 1.5, 1.9)
+
+[node name="PlacementCollider" type="StaticBody3D" parent="."]
+position = Vector3(0, 0.37, 0)
+collision_layer = 1
+collision_mask = 1
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="PlacementCollider"]
+shape = SubResource("BinCollisionShape")
+
+[node name="WoodCountLabel" type="Label3D" parent="."]
+position = Vector3(0, 0.98, 0)
+billboard = 1
+font_size = 36
+outline_size = 6
+pixel_size = 0.006
+modulate = Color(1, 0.91, 0.73, 1)
+outline_modulate = Color(0.18, 0.12, 0.09, 1)

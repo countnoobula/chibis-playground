@@ -1,6 +1,6 @@
 # Colony building
 
-First Steps accepts planting through its hotbar and preview, saves the tree and seed debit together, and restores placements by chunk. [Scene Builder](../../Data/scene_builder/README.md) remains the editor placement catalog and [Terrain3D region data](../../levels/first_steps/terrain/README.md) holds designer-authored terrain. The [loaded colony world](../../features/colony/colony_world.gd) owns the durable game edits. [Planting verification](../../changelog/2026-12-02-colony-demo-06-planting.md)
+First Steps accepts planting and supply-bin construction through its hotbar and preview. The world saves each placement and its material debit together and restores placements by chunk. [Scene Builder](../../Data/scene_builder/README.md) remains the editor placement catalog and [Terrain3D region data](../../levels/first_steps/terrain/README.md) holds designer-authored terrain. The [loaded colony world](../../features/colony/colony_world.gd) owns the durable game edits. [Planting verification](../../changelog/2026-12-02-colony-demo-06-planting.md)
 
 ## Shared definitions and eligibility
 

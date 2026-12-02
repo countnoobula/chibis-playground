@@ -6,11 +6,18 @@ extends Node
 const LOCAL_PLAYER_ID := &"local_player"
 const PickupItem := preload("res://features/items/scripts/pickup_item.gd")
 const VIEW_CONTAINER := "PlayerPlacements"
+const CLEARING_CELL := Vector2i.ZERO
+const WORKER_ID := &"fern"
+const WORKER_HOME := Vector3(38.0, 6.22, 17.6)
+const WORKER_PATCH := Vector3(34.0, 5.54, 20.5)
 
 var world: ColonyWorld
 var _streamer: WorldChunkStreamer
 var _rules: FirstStepsPlacementRules
 var _views: Dictionary[StringName, ColonyPlacementView] = {}
+var _placement_preview: ColonyPlacementPreview
+var _gather_controls: FirstStepsGatherControls
+var _worker_view: FairyGatherWorkerView
 
 
 func configure(
@@ -30,17 +37,44 @@ func configure(
 	_streamer.chunk_retiring.connect(_on_chunk_retiring)
 	world.placement_committed.connect(_on_placement_committed)
 	world.clock_advanced.connect(_on_clock_advanced)
-	var preview := ColonyPlacementPreview.new()
-	preview.name = "ColonyPlacementPreview"
-	add_child(preview)
-	preview.bind(runner, world, LOCAL_PLAYER_ID)
+	_placement_preview = ColonyPlacementPreview.new()
+	_placement_preview.name = "ColonyPlacementPreview"
+	add_child(_placement_preview)
+	_placement_preview.bind(runner, world, LOCAL_PLAYER_ID)
+	if world.configure_gather_worker(WORKER_ID, WORKER_HOME, WORKER_PATCH, 3, 6):
+		_gather_controls = FirstStepsGatherControls.new()
+		_gather_controls.name = "FernGatherControls"
+		add_child(_gather_controls)
+		_gather_controls.configure(runner, world, LOCAL_PLAYER_ID, WORKER_ID, WORKER_HOME)
+		world.gather_order_updated.connect(_on_gather_order_updated)
+		world.bin_supplies_changed.connect(_on_bin_supplies_changed)
 	if runner.touch_hud != null:
-		runner.touch_hud.bind_placement_controls(preview.handle_touch, preview.set_menu_open, preview.cancel_active_touches)
+		runner.touch_hud.bind_placement_controls(_route_world_touch, _set_world_menu_open, _cancel_world_touches)
 	return true
 
 
 func get_placement_view(object_id: StringName) -> ColonyPlacementView:
 	return _views.get(object_id)
+
+
+func _route_world_touch(event: InputEvent) -> bool:
+	if _gather_controls != null and _gather_controls.handle_touch(event):
+		return true
+	return _placement_preview != null and _placement_preview.handle_touch(event)
+
+
+func _set_world_menu_open(open: bool) -> void:
+	if _placement_preview != null:
+		_placement_preview.set_menu_open(open)
+	if _gather_controls != null:
+		_gather_controls.set_menu_open(open)
+
+
+func _cancel_world_touches() -> void:
+	if _placement_preview != null:
+		_placement_preview.cancel_active_touches()
+	if _gather_controls != null:
+		_gather_controls.cancel_active_touches()
 
 
 func _exit_tree() -> void:
@@ -52,9 +86,17 @@ func _on_chunk_activated(cell: Vector2i, chunk: Node3D) -> void:
 	_restore_sources(chunk)
 	for record: Dictionary in world.placements_for_cell(cell):
 		_show_placement(record, chunk)
+	if cell == CLEARING_CELL and _gather_controls != null:
+		_worker_view = FairyGatherWorkerView.new()
+		_worker_view.name = "Fern"
+		_worker_view.configure(WORKER_HOME)
+		chunk.add_child(_worker_view)
+		_worker_view.apply_order(world.gather_job_for_worker(WORKER_ID), world.world_clock_tick, false)
 
 
-func _on_chunk_retiring(_cell: Vector2i, chunk: Node3D) -> void:
+func _on_chunk_retiring(cell: Vector2i, chunk: Node3D) -> void:
+	if cell == CLEARING_CELL:
+		_worker_view = null
 	var container := chunk.get_node_or_null(VIEW_CONTAINER)
 	if container == null:
 		return
@@ -87,11 +129,28 @@ func _show_placement(record: Dictionary, chunk: Node3D) -> void:
 	container.add_child(view)
 	view.global_transform = record.transform
 	_views[object_id] = view
+	_on_bin_supplies_changed(object_id, world.get_bin_delivered_count(object_id))
+
+
+func _on_bin_supplies_changed(object_id: StringName, count: int) -> void:
+	var view := get_placement_view(object_id)
+	if view == null:
+		return
+	var counter := view.get_child(0) as SupplyBinCounter
+	if counter != null:
+		counter.set_wood_count(count)
+
+
+func _on_gather_order_updated(record: Dictionary) -> void:
+	if is_instance_valid(_worker_view) and record.get("worker_id", &"") == WORKER_ID:
+		_worker_view.apply_order(record, world.world_clock_tick)
 
 
 func _on_clock_advanced(tick: int) -> void:
 	for view: ColonyPlacementView in _views.values():
 		view.refresh_age(tick)
+	if is_instance_valid(_worker_view):
+		_worker_view.apply_order(world.gather_job_for_worker(WORKER_ID), tick, false)
 
 
 func _restore_sources(chunk: Node3D) -> void:
