@@ -58,18 +58,70 @@ func _run() -> void:
 	mesh.set_meta("seed", seed_value)
 	mesh.set_meta("preset_version", int(preset.get("preset_version", 1)))
 	mesh.set_meta("season_colors", preset.get("foliage", {}).get("palette", {}))
+	if preset.get("foliage", {}).has("fruit_palette"):
+		mesh.set_meta("fruit_palette", preset.foliage.fruit_palette)
 	var error := ResourceSaver.save(mesh, output)
 	if error != OK:
 		push_error("Save failed: " + error_string(error))
 		quit(1)
 		return
 	var reloaded := ResourceLoader.load(output, "ArrayMesh", ResourceLoader.CACHE_MODE_IGNORE) as ArrayMesh
-	if reloaded == null or reloaded.get_surface_count() != 2:
-		push_error("Baked mesh failed two-surface reload: " + output)
+	if not _validate_bake(reloaded, preset, stage, seed_value, height, dimensions, scale, output):
 		quit(1)
 		return
 	print("BAKED %s seed=%d stage=%s height=%.2fm surfaces=%d path=%s" % [preset.id, seed_value, stage, height, reloaded.get_surface_count(), output])
 	quit()
+
+func _validate_bake(mesh: ArrayMesh, preset: Dictionary, stage: String, seed_value: int, expected_height: float, dimensions: Dictionary, scale: float, path: String) -> bool:
+	if mesh == null or mesh.get_surface_count() != 2:
+		push_error("Baked mesh failed two-surface reload: " + path)
+		return false
+	var expected_species := String(preset.get("species", preset.id))
+	var expected_evergreen := bool(preset.get("evergreen", expected_species == "woodland_fir"))
+	var bounds := mesh.get_aabb()
+	if not is_equal_approx(float(mesh.get_meta("trunk_radius_m", -1.0)), float(dimensions.get("trunk_radius", 0.16)) * scale):
+		push_error("Baked trunk radius metadata mismatch: " + path)
+		return false
+	if not is_equal_approx(float(mesh.get_meta("trunk_height_m", -1.0)), expected_height):
+		push_error("Baked trunk height metadata mismatch: " + path)
+		return false
+	if String(mesh.get_meta("species_id", "")) != expected_species or String(mesh.get_meta("stage", "")) != stage:
+		push_error("Baked species/stage metadata mismatch: " + path)
+		return false
+	if int(mesh.get_meta("seed", -1)) != seed_value or int(mesh.get_meta("preset_version", -1)) != int(preset.get("preset_version", 1)):
+		push_error("Baked seed/version metadata mismatch: " + path)
+		return false
+	if bool(mesh.get_meta("evergreen", false)) != expected_evergreen or mesh.get_meta("season_colors", {}) != preset.get("foliage", {}).get("palette", {}):
+		push_error("Baked foliage metadata mismatch: " + path)
+		return false
+	if preset.get("foliage", {}).has("fruit_palette") and mesh.get_meta("fruit_palette", []) != preset.foliage.fruit_palette:
+		push_error("Baked fruit metadata mismatch: " + path)
+		return false
+	var root_radius := float(dimensions.get("trunk_radius", 0.16)) * scale
+	if bounds.position.y < -root_radius * 1.25 or bounds.end.y < expected_height * 0.80:
+		push_error("Baked tree is not rooted near y=0 or has implausible bounds %s: %s" % [str(bounds), path])
+		return false
+	for surface in 2:
+		var arrays := mesh.surface_get_arrays(surface)
+		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+		var uvs: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+		if vertices.is_empty() or normals.size() != vertices.size() or uvs.size() != vertices.size():
+			push_error("Baked surface lacks vertices, normals or UVs: " + path)
+			return false
+		if surface == 1:
+			var colors: PackedColorArray = arrays[Mesh.ARRAY_COLOR]
+			if colors.size() != vertices.size():
+				push_error("Baked foliage lacks vertex wind/tint attributes: " + path)
+				return false
+			for color in colors:
+				if color.a < 0.0 or color.a > 1.0:
+					push_error("Baked foliage has an invalid root wind weight: " + path)
+					return false
+	if not mesh.surface_get_material(0) is StandardMaterial3D or not mesh.surface_get_material(1) is ShaderMaterial:
+		push_error("Baked tree is missing the expected wood/foliage material pair: " + path)
+		return false
+	return true
 
 func _options(args: PackedStringArray) -> Dictionary:
 	var result := {}
@@ -106,7 +158,7 @@ func _generate(preset: Dictionary, stage: String, scale: float) -> void:
 	var radius := float(d.get("trunk_radius", 0.16)) * scale
 	var width := float(d.get("crown_width", 3.0)) * scale
 	var lean := deg_to_rad(float(trunk.get("lean_degrees", 0.0)))
-	var top := Vector3(sin(lean) * h * 0.18, h, 0.0)
+	var top := Vector3(sin(lean) * h * float(trunk.get("sweep_ratio", 0.18)), h, 0.0)
 	var bark: Array = trunk.get("bark_palette", ["#806044", "#b49a73"])
 	var bark_a := Color.html(String(bark[0]))
 	var bark_b := Color.html(String(bark[min(1, bark.size() - 1)]))
@@ -118,9 +170,182 @@ func _generate(preset: Dictionary, stage: String, scale: float) -> void:
 	elif species == "hollow_oak":
 		tips = _oak_branches(top, radius, width, count, branching, bark_a, bark_b)
 		_oak_crown(preset, tips, h, width)
+	elif species == "berry_rowan":
+		tips = _rowan_branches(top, radius, width, branching, bark_a, bark_b)
+		_rowan_crown(preset, tips, h, width)
+	elif species == "broad_elder":
+		tips = _elder_branches(top, radius, width, branching, bark_a, bark_b)
+		_elder_crown(preset, tips, h, width)
+	elif species == "leaning_creek_tree":
+		tips = _leaning_branches(top, radius, width, branching, bark_a, bark_b)
+		_leaning_crown(preset, tips, h, width, top.x)
+	elif species == "tiered_hazel":
+		_tiered_hazel(preset, top, radius, width, branching, bark_a, bark_b)
+	elif species == "weeping_willow":
+		_weeping_willow(preset, top, radius, width, branching, bark_a, bark_b)
 	else:
 		tips = _birch_branches(top, radius, width, count, branching, bark_a, bark_b)
 		_birch_crown(preset, tips, h, width, stage)
+
+func _rowan_branches(top: Vector3, radius: float, width: float, data: Dictionary, a: Color, b: Color) -> Array[Vector3]:
+	var tips: Array[Vector3] = []
+	var count := maxi(5, int(data.get("primary_count", 6)))
+	var fork := top * float(data.get("fork_height_ratio", 0.4))
+	var lo := float(data.get("min_length_ratio", 0.48))
+	var hi := float(data.get("max_length_ratio", 0.76))
+	var bias := float(data.get("vertical_bias", 0.26))
+	for i in count:
+		var angle := TAU * float(i) / count + rng.randf_range(-0.24, 0.24)
+		var start := fork * (0.72 + 0.28 * float(i % 3) / 2.0)
+		var length := width * rng.randf_range(lo, hi) * 0.34
+		var end := start + Vector3(cos(angle) * length, length * bias, sin(angle) * length)
+		var mid := start.lerp(end, 0.56)
+		_cylinder(wood, start, mid, radius * 0.27, radius * 0.12, a, b, 6)
+		var twig := end + Vector3(cos(angle) * length * 0.14, length * 0.10, sin(angle) * length * 0.14)
+		_cylinder(wood, mid, twig, radius * 0.12, radius * 0.025, b, b, 5)
+		tips.append(twig)
+	return tips
+
+func _rowan_crown(preset: Dictionary, tips: Array[Vector3], h: float, width: float) -> void:
+	var colors := _colors(preset)
+	var leaf_size := float(preset.get("foliage", {}).get("leaf_size", 0.2))
+	var r := maxf(leaf_size * 1.4, width * 0.19) * sqrt(float(preset.get("crown", {}).get("density", 1.0)))
+	var center := Vector3(0, h * 0.78, 0)
+	for tip in tips:
+		var size := r * rng.randf_range(0.65, 0.92)
+		var c := tip.lerp(center, 0.12)
+		_sphere(c, Vector3(size, size * 1.18, size), colors, 6, 8)
+		# Rowan's crown is a series of small, airy lobes instead of a solid canopy.
+		_sphere(c + Vector3(0, size * 0.34, 0), Vector3(size * 0.70, size * 0.72, size * 0.70), colors, 5, 7)
+	_sphere(center, Vector3(r * 0.8, h * 0.10, r * 0.8), colors, 6, 8)
+	var fruit_colors := _fruit_colors(preset)
+	if not fruit_colors.is_empty():
+		for tip in tips:
+			for fruit_index in 3:
+				var t := 0.45 + float(fruit_index) * 0.2
+				var fruit := tip.lerp(center, 1.0 - t)
+				fruit += Vector3(rng.randf_range(-0.07, 0.07), rng.randf_range(-0.04, 0.04), rng.randf_range(-0.07, 0.07)) * r
+				var fruit_radius := maxf(leaf_size * 0.07, 0.018)
+				_sphere(fruit, Vector3.ONE * fruit_radius, fruit_colors, 4, 5)
+
+func _elder_branches(top: Vector3, radius: float, width: float, data: Dictionary, a: Color, b: Color) -> Array[Vector3]:
+	var tips: Array[Vector3] = []
+	var count := maxi(5, int(data.get("primary_count", 2)) + 3)
+	var start_y := top.y * float(data.get("fork_height_ratio", 0.3))
+	var lo := float(data.get("min_length_ratio", 0.74))
+	var hi := float(data.get("max_length_ratio", 1.0))
+	for i in count:
+		var angle := TAU * float(i) / count + rng.randf_range(-0.16, 0.16)
+		var start := Vector3(top.x * start_y / maxf(top.y, 0.01), start_y + float(i % 2) * top.y * 0.08, 0)
+		var length := width * rng.randf_range(lo, hi) * 0.33
+		var end := start + Vector3(cos(angle) * length, length * rng.randf_range(0.04, 0.16), sin(angle) * length)
+		_cylinder(wood, start, end, radius * 0.34, radius * 0.055, a, b, 6)
+		tips.append(end)
+	return tips
+
+func _elder_crown(preset: Dictionary, tips: Array[Vector3], h: float, width: float) -> void:
+	var colors := _colors(preset)
+	var center_y := h * 0.69
+	var radial := width * 0.45
+	_sphere(Vector3(0, center_y, 0), Vector3(radial, h * 0.31, radial), colors, 8, 11)
+	for index in tips.size():
+		var tip := tips[index]
+		var size := radial * rng.randf_range(0.32, 0.43)
+		_sphere(tip + Vector3(0, h * 0.04, 0), Vector3(size, size * 0.92, size), colors, 7, 9)
+	# Extra low lobes broaden the elder canopy under its two long primary limbs.
+	for layer in 2:
+		var layer_y := center_y + (float(layer) - 0.5) * h * 0.11
+		for i in 7:
+			var angle := TAU * float(i) / 7.0 + float(layer) * 0.25
+			var p := Vector3(cos(angle) * radial * 0.48, layer_y, sin(angle) * radial * 0.48)
+			_sphere(p, Vector3(radial * 0.35, h * 0.16, radial * 0.34), colors, 7, 9)
+
+func _leaning_branches(top: Vector3, radius: float, width: float, data: Dictionary, a: Color, b: Color) -> Array[Vector3]:
+	var tips: Array[Vector3] = []
+	var count := maxi(4, int(data.get("primary_count", 4)))
+	var lo := float(data.get("min_length_ratio", 0.58))
+	var hi := float(data.get("max_length_ratio", 0.9))
+	var bias := float(data.get("vertical_bias", 0.08))
+	for i in count:
+		var t := 0.40 + 0.43 * float(i) / maxf(float(count - 1), 1.0)
+		var start := top * t
+		var angle := TAU * float(i) / count + rng.randf_range(-0.20, 0.20)
+		var length := width * rng.randf_range(lo, hi) * 0.30
+		var end := start + Vector3(cos(angle) * length, length * bias, sin(angle) * length)
+		var twig := end + Vector3(cos(angle) * length * 0.16, length * 0.08, sin(angle) * length * 0.16)
+		_cylinder(wood, start, end, radius * 0.31, radius * 0.07, a, b, 6)
+		_cylinder(wood, end, twig, radius * 0.07, radius * 0.02, b, b, 5)
+		tips.append(twig)
+	return tips
+
+func _leaning_crown(preset: Dictionary, tips: Array[Vector3], h: float, width: float, lean_x: float) -> void:
+	var colors := _colors(preset)
+	var center := Vector3(lean_x * 0.86, h * 0.79, 0)
+	var radius := width * 0.24
+	for tip in tips:
+		var size := radius * rng.randf_range(0.64, 0.90)
+		_sphere(tip.lerp(center, 0.2), Vector3(size, size * 0.76, size), colors, 6, 8)
+	_sphere(center, Vector3(radius * 0.92, h * 0.13, radius * 0.88), colors, 7, 9)
+
+func _tiered_hazel(preset: Dictionary, top: Vector3, radius: float, width: float, data: Dictionary, a: Color, b: Color) -> void:
+	var colors := _colors(preset)
+	var layers := maxi(3, int(preset.get("crown", {}).get("layers", 3)))
+	var branches_per_tier := maxi(6, int(data.get("primary_count", 3)) * 2)
+	var lo := float(data.get("min_length_ratio", 0.55))
+	var hi := float(data.get("max_length_ratio", 0.8))
+	for tier in layers:
+		var t := 0.32 + 0.48 * float(tier) / maxf(float(layers - 1), 1.0)
+		var center := top * t
+		var reach := width * rng.randf_range(lo, hi) * 0.36
+		for i in branches_per_tier:
+			var angle := TAU * float(i) / branches_per_tier + float(tier) * 0.31 + rng.randf_range(-0.08, 0.08)
+			var end := center + Vector3(cos(angle) * reach, reach * float(data.get("vertical_bias", 0.16)), sin(angle) * reach)
+			_cylinder(wood, center, end, radius * 0.17, radius * 0.027, a, b, 5)
+			var size := reach * 0.66
+			_sphere(center.lerp(end, 0.78), Vector3(size, size * 0.62, size), colors, 6, 8)
+			if i % 2 == 0:
+				_sphere(end, Vector3(size * 0.82, size * 0.7, size * 0.82), colors, 6, 8)
+
+func _weeping_willow(preset: Dictionary, top: Vector3, radius: float, width: float, data: Dictionary, a: Color, b: Color) -> void:
+	var colors := _colors(preset)
+	var count := maxi(6, int(data.get("primary_count", 6)))
+	var start_ratio := maxf(float(data.get("fork_height_ratio", 0.3)), 0.62)
+	var lo := float(data.get("min_length_ratio", 0.6))
+	var hi := float(data.get("max_length_ratio", 0.88))
+	for i in count:
+		var angle := TAU * float(i) / count + rng.randf_range(-0.12, 0.12)
+		var branch_height := start_ratio + 0.12 * float(i % 3) / 2.0
+		var start := top * branch_height
+		var reach := width * rng.randf_range(lo, hi) * 0.48
+		var horizontal := Vector3(cos(angle) * reach, 0, sin(angle) * reach)
+		var drop := minf(reach * rng.randf_range(0.52, 0.72), start.y * 0.72)
+		var p1 := start + horizontal * 0.34 + Vector3(0, reach * 0.12, 0)
+		var p2 := start + horizontal * 0.78 - Vector3(0, drop * 0.25, 0)
+		var end := start + horizontal - Vector3(0, drop, 0)
+		var points := [start, p1, p2, end]
+		for segment in 3:
+			var r0 := radius * (0.22 - float(segment) * 0.055)
+			var r1 := radius * (0.18 - float(segment) * 0.05)
+			_cylinder(wood, points[segment], points[segment + 1], r0, r1, a, b, 5)
+		for t in [0.24, 0.42, 0.60, 0.78, 0.95]:
+			var pos := start.lerp(end, t)
+			var size := reach * rng.randf_range(0.085, 0.12)
+			_sphere(pos, Vector3(size, size * 2.4, size), colors, 6, 7)
+	_sphere(Vector3(top.x * 0.72, top.y * 0.83, 0), Vector3(width * 0.28, top.y * 0.18, width * 0.28), colors, 7, 10)
+
+func _fruit_colors(preset: Dictionary) -> Array[Color]:
+	var values: Array = preset.get("foliage", {}).get("fruit_palette", [])
+	if values.is_empty():
+		return []
+	var summer := Color.html(String(preset.get("foliage", {}).get("palette", {}).get("summer", "#78934b")))
+	var result: Array[Color] = []
+	for value in values:
+		var target := Color.html(String(value))
+		result.append(Color(
+			clampf(target.r / maxf(summer.r, 0.02), 0.0, 1.0),
+			clampf(target.g / maxf(summer.g, 0.02), 0.0, 1.0),
+			clampf(target.b / maxf(summer.b, 0.02), 0.0, 1.0)))
+	return result
 
 func _birch_branches(top: Vector3, trunk_radius: float, width: float, count: int, data: Dictionary, a: Color, b: Color) -> Array[Vector3]:
 	var tips: Array[Vector3] = []

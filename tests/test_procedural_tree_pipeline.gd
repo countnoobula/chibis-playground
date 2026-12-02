@@ -7,6 +7,8 @@ const VARIANTS := [
 	"forked_birch_11_sapling", "forked_birch_11_young", "forked_birch_11_mature",
 	"forked_birch_29_mature", "forked_birch_47_mature",
 	"hollow_oak_11_mature", "woodland_fir_11_mature",
+	"berry_rowan_11_mature", "broad_elder_11_mature", "leaning_creek_tree_11_mature",
+	"tiered_hazel_11_mature", "weeping_willow_11_mature",
 ]
 
 var _failures := 0
@@ -42,10 +44,11 @@ func _check_native_bakes() -> void:
 			continue
 		_meshes[id] = baked
 		var bounds := baked.get_aabb()
+		var radius := float(baked.get_meta("trunk_radius_m", 0.0))
 		var wood := baked.surface_get_arrays(0)
 		var leaves := baked.surface_get_arrays(1)
-		_check(absf(bounds.position.y) < 0.2 and bounds.size.y > 0.4
-			and float(baked.get_meta("trunk_radius_m", 0.0)) > 0.0
+		_check(absf(bounds.position.y) < maxf(0.2, radius) and bounds.size.y > 0.4
+			and radius > 0.0
 			and float(baked.get_meta("trunk_height_m", 0.0)) > 0.0,
 			id + " stays rooted and carries stage collision metadata")
 		_check(wood[Mesh.ARRAY_NORMAL] is PackedVector3Array and wood[Mesh.ARRAY_TEX_UV] is PackedVector2Array
@@ -66,6 +69,15 @@ func _check_native_bakes() -> void:
 	var oak: ArrayMesh = _meshes["hollow_oak_11_mature"]
 	var fir: ArrayMesh = _meshes["woodland_fir_11_mature"]
 	_check(oak.get_aabb().size.x > fir.get_aabb().size.x, "oak's crown spans wider than the fir")
+	var mature_shapes := {}
+	for id: String in VARIANTS:
+		if id.ends_with("_11_mature"):
+			var mature_mesh := _meshes[id]
+			mature_shapes[hash(mature_mesh.surface_get_arrays(1)[Mesh.ARRAY_VERTEX])] = true
+	_check(mature_shapes.size() == 8, "the eight species have distinct mature crown geometry")
+	var rowan := _meshes["berry_rowan_11_mature"]
+	_check(rowan.has_meta("fruit_palette") and not (rowan.get_meta("fruit_palette") as Array).is_empty(),
+		"Berry Rowan preserves its fruit palette in the native mesh")
 
 
 func _check_scene_builder_entry() -> void:

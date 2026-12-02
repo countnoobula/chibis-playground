@@ -4,7 +4,7 @@
 
 ### First Steps colony-builder demo
 
-**Owner** Codex · **Current checkpoint** 10. Woodland roster and integrated playtest · **Status** Installing the mixed grove · **Authorized checkpoints** 11 of 11
+**Owner** Codex · **Current checkpoint** 11. Multiplayer readiness · **Status** Wiring live pickup to the shared command boundary · **Authorized checkpoints** 11 of 11
 
 - [x] Prepare the [execution plan and Antigravity handoff](changelog/2026-12-02-chibi-expansion-execution.md) for one upfront review.
 - [x] [Godot Master and architecture](changelog/2026-12-02-godot-master-chibi-architecture.md). Patch skill routing and examples, and document Chibi's state ownership and signal direction.
@@ -16,7 +16,7 @@
 - [x] [Colony building and fairy villager work](changelog/2026-12-02-colony-demo-07-colony.md). Build a supply bin, give a fairy villager an order, and document animation states for Antigravity.
 - [x] [Skills, unlocks, and HUD polish](changelog/2026-12-02-colony-demo-08-skills.md). Match the XP notification mockup, verify the HUD in motion, and unlock a second buildable object.
 - [x] [Pip follower](changelog/2026-12-02-colony-demo-09-pip.md). Bring the existing fairy into First Steps and verify camera-safe following through the route.
-- [ ] [Woodland roster and integrated playtest](changelog/2026-12-02-procedural-trees-grove.md). Produce presets for all eight approved trees, add a small streamed grove and verify the complete demo.
+- [x] [Woodland roster and integrated playtest](changelog/2026-12-02-procedural-trees-grove.md). Produce presets for all eight approved trees, add a small streamed grove and verify the complete demo.
 - [ ] [Multiplayer readiness](changelog/2026-12-02-colony-demo-11-multiplayer.md). Verify two logical clients against one authority, with retries, conflicting requests, separate chunk interest, and snapshots.
 
 **Optional after the demo** [Expand the Valley map](changelog/2026-12-02-first-steps-map-expansion.md) if quota and the measured terrain budget allow. Keep the handoff current even when this work is deferred.

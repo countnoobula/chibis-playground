@@ -4,7 +4,7 @@
 
 ## Reaching the clearing
 
-Launch First Steps Valley from the Atlas and turn east from the trailhead toward the colony sign above the dry slope. The existing course remains accessible from the trailhead. Entering the clearing sets a retry checkpoint; its position remains available during the visit when Chibi travels far enough for the clearing to unload. Retry brings the clearing back before moving Chibi there. [Clearing checkpoint](../../changelog/2026-12-02-first-steps-streaming-02-valley.md)
+Launch First Steps Valley from the Atlas and turn east from the trailhead toward the colony sign above the dry slope. The existing course remains accessible from the trailhead. A mixed grove of eight tree species grows along the dry bench east of the clearing. The grove belongs to the clearing chunk and returns with it. Entering the clearing sets a retry checkpoint; its position remains available during the visit when Chibi travels far enough for the clearing to unload. Retry brings the clearing back before moving Chibi there. [Clearing checkpoint](../../changelog/2026-12-02-first-steps-streaming-02-valley.md)
 
 ## Inventory and gameplay HUD
 

@@ -1,0 +1,267 @@
+[gd_scene format=3]
+
+[ext_resource type="ArrayMesh" path="res://features/trees/procedural/baked/forked_birch_11_mature.res" id="1_h7xfx"]
+[ext_resource type="ArrayMesh" path="res://features/trees/procedural/baked/woodland_fir_11_mature.res" id="2_8vmgl"]
+[ext_resource type="ArrayMesh" path="res://features/trees/procedural/baked/berry_rowan_11_mature.res" id="3_267j1"]
+[ext_resource type="ArrayMesh" path="res://features/trees/procedural/baked/tiered_hazel_11_mature.res" id="4_fj5t2"]
+[ext_resource type="ArrayMesh" path="res://features/trees/procedural/baked/hollow_oak_11_mature.res" id="5_aqo4h"]
+[ext_resource type="ArrayMesh" path="res://features/trees/procedural/baked/broad_elder_11_mature.res" id="6_ule1l"]
+[ext_resource type="ArrayMesh" path="res://features/trees/procedural/baked/leaning_creek_tree_11_mature.res" id="7_ymrba"]
+[ext_resource type="ArrayMesh" path="res://features/trees/procedural/baked/weeping_willow_11_mature.res" id="8_2pyjl"]
+
+[sub_resource type="MultiMesh" id="MultiMesh_shwdf"]
+transform_format = 1
+custom_aabb = AABB(45.29468, 4.692387, 21.430542, 12.728935, 9.355289, 13.60685)
+instance_count = 2
+mesh = ExtResource("1_h7xfx")
+buffer = PackedFloat32Array(0.81410307, 0, 0.09816401, 49, 0, 0.82, 0, 5.947012, -0.09816401, 0, 0.81410307, 26, -0.29962575, 0, 0.65469414, 53.8, 0, 0.72, 0, 5.6948404, -0.65469414, 0, -0.29962575, 31)
+
+[sub_resource type="MultiMesh" id="MultiMesh_hityg"]
+transform_format = 1
+custom_aabb = AABB(53.88702, 4.110562, 17.701824, 11.334377, 9.347406, 12.466324)
+instance_count = 2
+mesh = ExtResource("2_8vmgl")
+buffer = PackedFloat32Array(0.33495972, 0, 0.74846643, 58, 0, 0.82, 0, 5.226212, -0.74846643, 0, 0.33495972, 26, 0.57773495, 0, -0.39524972, 61.5, 0, 0.7, 0, 5.111701, 0.39524972, 0, 0.57773495, 21.5)
+
+[sub_resource type="MultiMesh" id="MultiMesh_gk7v1"]
+transform_format = 1
+custom_aabb = AABB(45.31209, 4.392693, 8.166547, 12.634396, 8.47916, 12.973926)
+instance_count = 2
+mesh = ExtResource("3_267j1")
+buffer = PackedFloat32Array(-0.58991504, 0, 0.5403705, 49.5, 0, 0.8, 0, 5.839372, -0.5403705, 0, -0.58991504, 17, 0.41881186, 0, 0.5856592, 54.2, 0, 0.72, 0, 5.395447, -0.5856592, 0, 0.41881186, 12)
+
+[sub_resource type="MultiMesh" id="MultiMesh_hu1ux"]
+transform_format = 1
+custom_aabb = AABB(52.899147, 4.105077, -1.8469865, 13.454437, 8.400375, 24.295862)
+instance_count = 2
+mesh = ExtResource("4_fj5t2")
+buffer = PackedFloat32Array(0.58128005, 0, 0.48960543, 58.5, 0, 0.76, 0, 5.1640615, -0.48960543, 0, 0.58128005, 17, -0.3432953, 0, 0.5869824, 61.5, 0, 0.68, 0, 5.1081257, -0.5869824, 0, -0.3432953, 3)
+
+[sub_resource type="MultiMesh" id="MultiMesh_ykmu6"]
+transform_format = 1
+custom_aabb = AABB(43.92213, 4.731925, 2.7164726, 11.287285, 7.2777033, 10.87919)
+instance_count = 1
+mesh = ExtResource("5_aqo4h")
+buffer = PackedFloat32Array(-0.58417785, 0, 0.20769268, 49.5, 0, 0.62, 0, 5.734706, -0.20769268, 0, -0.58417785, 8)
+
+[sub_resource type="MultiMesh" id="MultiMesh_x85di"]
+transform_format = 1
+custom_aabb = AABB(54.163055, 4.152837, 3.6613288, 8.635387, 6.886714, 8.542711)
+instance_count = 1
+mesh = ExtResource("6_ule1l")
+buffer = PackedFloat32Array(-0.018103719, 0, 0.61973566, 58.5, 0, 0.62, 0, 5.1591578, -0.61973566, 0, -0.018103719, 8)
+
+[sub_resource type="MultiMesh" id="MultiMesh_6a2cq"]
+transform_format = 1
+custom_aabb = AABB(46.221684, 4.5001354, -3.577944, 9.195641, 7.855034, 9.589216)
+instance_count = 1
+mesh = ExtResource("7_ymrba")
+buffer = PackedFloat32Array(0.70694906, 0, -0.21868496, 49.5, 0, 0.74, 0, 5.664854, 0.21868496, 0, 0.70694906, 1)
+
+[sub_resource type="MultiMesh" id="MultiMesh_kpmju"]
+transform_format = 1
+custom_aabb = AABB(54.195324, 4.131523, -2.8304918, 7.954876, 7.795265, 7.46247)
+instance_count = 1
+mesh = ExtResource("8_2pyjl")
+buffer = PackedFloat32Array(-0.77932537, 0, 0.032432992, 58, 0, 0.78, 0, 5.136459, -0.032432992, 0, -0.77932537, 1)
+
+[sub_resource type="CylinderShape3D" id="CylinderShape3D_vscbe"]
+height = 6.724
+radius = 0.2542
+
+[sub_resource type="CylinderShape3D" id="CylinderShape3D_ripb0"]
+height = 5.904
+radius = 0.2232
+
+[sub_resource type="CylinderShape3D" id="CylinderShape3D_wxuq0"]
+height = 6.9536
+radius = 0.3034
+
+[sub_resource type="CylinderShape3D" id="CylinderShape3D_q85ta"]
+height = 5.936
+radius = 0.259
+
+[sub_resource type="CylinderShape3D" id="CylinderShape3D_i0pkx"]
+height = 6.032
+radius = 0.232
+
+[sub_resource type="CylinderShape3D" id="CylinderShape3D_pvh2i"]
+height = 5.4288
+radius = 0.2088
+
+[sub_resource type="CylinderShape3D" id="CylinderShape3D_40x6r"]
+height = 6.2472
+radius = 0.2584
+
+[sub_resource type="CylinderShape3D" id="CylinderShape3D_30beu"]
+height = 5.5896
+radius = 0.2312
+
+[sub_resource type="CylinderShape3D" id="CylinderShape3D_i7h4j"]
+height = 4.7306
+radius = 0.4216
+
+[sub_resource type="CylinderShape3D" id="CylinderShape3D_yktpo"]
+height = 4.8794
+radius = 0.3596
+
+[sub_resource type="CylinderShape3D" id="CylinderShape3D_xhsu1"]
+height = 5.18
+radius = 0.3404
+
+[sub_resource type="CylinderShape3D" id="CylinderShape3D_lxcu1"]
+height = 5.733
+radius = 0.2808
+
+[node name="FirstStepsMixedGrove" type="Node3D" unique_id=989254840]
+metadata/grove_id = &"first_steps.mixed_grove.01"
+metadata/species_count = 8
+metadata/tree_count = 12
+
+[node name="SpeciesBatches" type="Node3D" parent="." unique_id=130573305]
+
+[node name="Forked BirchBatch" type="MultiMeshInstance3D" parent="SpeciesBatches" unique_id=1637453125]
+multimesh = SubResource("MultiMesh_shwdf")
+metadata/species_id = "forked_birch"
+metadata/bake_path = "res://features/trees/procedural/baked/forked_birch_11_mature.res"
+metadata/instance_count = 2
+
+[node name="Woodland FirBatch" type="MultiMeshInstance3D" parent="SpeciesBatches" unique_id=1480838159]
+multimesh = SubResource("MultiMesh_hityg")
+metadata/species_id = "woodland_fir"
+metadata/bake_path = "res://features/trees/procedural/baked/woodland_fir_11_mature.res"
+metadata/instance_count = 2
+
+[node name="Berry RowanBatch" type="MultiMeshInstance3D" parent="SpeciesBatches" unique_id=1782424061]
+multimesh = SubResource("MultiMesh_gk7v1")
+metadata/species_id = "berry_rowan"
+metadata/bake_path = "res://features/trees/procedural/baked/berry_rowan_11_mature.res"
+metadata/instance_count = 2
+
+[node name="Tiered HazelBatch" type="MultiMeshInstance3D" parent="SpeciesBatches" unique_id=1863560657]
+multimesh = SubResource("MultiMesh_hu1ux")
+metadata/species_id = "tiered_hazel"
+metadata/bake_path = "res://features/trees/procedural/baked/tiered_hazel_11_mature.res"
+metadata/instance_count = 2
+
+[node name="Hollow OakBatch" type="MultiMeshInstance3D" parent="SpeciesBatches" unique_id=1716027518]
+multimesh = SubResource("MultiMesh_ykmu6")
+metadata/species_id = "hollow_oak"
+metadata/bake_path = "res://features/trees/procedural/baked/hollow_oak_11_mature.res"
+metadata/instance_count = 1
+
+[node name="Broad ElderBatch" type="MultiMeshInstance3D" parent="SpeciesBatches" unique_id=1251103254]
+multimesh = SubResource("MultiMesh_x85di")
+metadata/species_id = "broad_elder"
+metadata/bake_path = "res://features/trees/procedural/baked/broad_elder_11_mature.res"
+metadata/instance_count = 1
+
+[node name="Leaning Creek TreeBatch" type="MultiMeshInstance3D" parent="SpeciesBatches" unique_id=1660156918]
+multimesh = SubResource("MultiMesh_6a2cq")
+metadata/species_id = "leaning_creek_tree"
+metadata/bake_path = "res://features/trees/procedural/baked/leaning_creek_tree_11_mature.res"
+metadata/instance_count = 1
+
+[node name="Weeping WillowBatch" type="MultiMeshInstance3D" parent="SpeciesBatches" unique_id=183736077]
+multimesh = SubResource("MultiMesh_kpmju")
+metadata/species_id = "weeping_willow"
+metadata/bake_path = "res://features/trees/procedural/baked/weeping_willow_11_mature.res"
+metadata/instance_count = 1
+
+[node name="TrunkCollisions" type="StaticBody3D" parent="." unique_id=2097536178]
+
+[node name="Trunk_forked_birch_01" type="CollisionShape3D" parent="TrunkCollisions" unique_id=1248371903]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 49, 9.309011, 26)
+shape = SubResource("CylinderShape3D_vscbe")
+metadata/species_id = &"forked_birch"
+metadata/source_trunk_radius_m = 0.31
+metadata/source_trunk_height_m = 8.2
+metadata/instance_scale = 0.82
+
+[node name="Trunk_forked_birch_02" type="CollisionShape3D" parent="TrunkCollisions" unique_id=1304523984]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 53.8, 8.64684, 31)
+shape = SubResource("CylinderShape3D_ripb0")
+metadata/species_id = &"forked_birch"
+metadata/source_trunk_radius_m = 0.31
+metadata/source_trunk_height_m = 8.2
+metadata/instance_scale = 0.72
+
+[node name="Trunk_woodland_fir_01" type="CollisionShape3D" parent="TrunkCollisions" unique_id=201271722]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 58, 8.703012, 26)
+shape = SubResource("CylinderShape3D_wxuq0")
+metadata/species_id = &"woodland_fir"
+metadata/source_trunk_radius_m = 0.37
+metadata/source_trunk_height_m = 8.48
+metadata/instance_scale = 0.82
+
+[node name="Trunk_woodland_fir_02" type="CollisionShape3D" parent="TrunkCollisions" unique_id=907639542]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 61.5, 8.0797, 21.5)
+shape = SubResource("CylinderShape3D_q85ta")
+metadata/species_id = &"woodland_fir"
+metadata/source_trunk_radius_m = 0.37
+metadata/source_trunk_height_m = 8.48
+metadata/instance_scale = 0.7
+
+[node name="Trunk_berry_rowan_01" type="CollisionShape3D" parent="TrunkCollisions" unique_id=144265550]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 49.5, 8.855372, 17)
+shape = SubResource("CylinderShape3D_i0pkx")
+metadata/species_id = &"berry_rowan"
+metadata/source_trunk_radius_m = 0.29
+metadata/source_trunk_height_m = 7.54
+metadata/instance_scale = 0.8
+
+[node name="Trunk_berry_rowan_02" type="CollisionShape3D" parent="TrunkCollisions" unique_id=1728614010]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 54.2, 8.109847, 12)
+shape = SubResource("CylinderShape3D_pvh2i")
+metadata/species_id = &"berry_rowan"
+metadata/source_trunk_radius_m = 0.29
+metadata/source_trunk_height_m = 7.54
+metadata/instance_scale = 0.72
+
+[node name="Trunk_tiered_hazel_01" type="CollisionShape3D" parent="TrunkCollisions" unique_id=50065480]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 58.5, 8.287662, 17)
+shape = SubResource("CylinderShape3D_40x6r")
+metadata/species_id = &"tiered_hazel"
+metadata/source_trunk_radius_m = 0.34
+metadata/source_trunk_height_m = 8.22
+metadata/instance_scale = 0.76
+
+[node name="Trunk_tiered_hazel_02" type="CollisionShape3D" parent="TrunkCollisions" unique_id=710457675]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 61.5, 7.9029255, 3)
+shape = SubResource("CylinderShape3D_30beu")
+metadata/species_id = &"tiered_hazel"
+metadata/source_trunk_radius_m = 0.34
+metadata/source_trunk_height_m = 8.22
+metadata/instance_scale = 0.68
+
+[node name="Trunk_hollow_oak_01" type="CollisionShape3D" parent="TrunkCollisions" unique_id=1100075255]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 49.5, 8.100006, 8)
+shape = SubResource("CylinderShape3D_i7h4j")
+metadata/species_id = &"hollow_oak"
+metadata/source_trunk_radius_m = 0.68
+metadata/source_trunk_height_m = 7.63
+metadata/instance_scale = 0.62
+
+[node name="Trunk_broad_elder_01" type="CollisionShape3D" parent="TrunkCollisions" unique_id=2064649539]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 58.5, 7.598858, 8)
+shape = SubResource("CylinderShape3D_yktpo")
+metadata/species_id = &"broad_elder"
+metadata/source_trunk_radius_m = 0.58
+metadata/source_trunk_height_m = 7.87
+metadata/instance_scale = 0.62
+
+[node name="Trunk_leaning_creek_tree_01" type="CollisionShape3D" parent="TrunkCollisions" unique_id=1232507695]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 49.5, 8.254854, 1)
+shape = SubResource("CylinderShape3D_xhsu1")
+metadata/species_id = &"leaning_creek_tree"
+metadata/source_trunk_radius_m = 0.46
+metadata/source_trunk_height_m = 7.0
+metadata/instance_scale = 0.74
+
+[node name="Trunk_weeping_willow_01" type="CollisionShape3D" parent="TrunkCollisions" unique_id=1122496508]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 58, 8.002958, 1)
+shape = SubResource("CylinderShape3D_lxcu1")
+metadata/species_id = &"weeping_willow"
+metadata/source_trunk_radius_m = 0.36
+metadata/source_trunk_height_m = 7.35
+metadata/instance_scale = 0.78

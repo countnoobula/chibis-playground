@@ -7,11 +7,16 @@ const PEBBLE := &"material.river_pebble"
 const WOOD := &"material.branch_wood"
 const SEED := &"seed.birch"
 const BENCH := &"colony.trail_bench"
+const BIN := &"colony.supply_bin"
+const FERN := &"fern"
+const CLEARING_CELL := Vector2i.ZERO
+const RETREAT: Array[Vector2] = [Vector2(20, 18), Vector2(11, 24), Vector2(0, 34), Vector2(-45, 34)]
 
 var _capture_dir := ""
 var _save_path := ""
 var _touch := false
 var _gamepad := false
+var _full_loop := false
 var _passes := 0
 var _fails := 0
 var _awards: Array[Dictionary] = []
@@ -29,6 +34,7 @@ func _run() -> void:
 			_capture_dir = argument.trim_prefix("--skills-capture=")
 		_touch = _touch or argument == "--mobile-menu"
 		_gamepad = _gamepad or argument == "--gamepad-skills"
+		_full_loop = _full_loop or argument == "--full-colony-loop"
 	var level := await _open_valley()
 	if not _expect(level != null and level.colony_session != null, "Title and Atlas open the First Steps skill route"):
 		await _finish()
@@ -50,6 +56,9 @@ func _run() -> void:
 	await _ticks(6)
 	_expect(runner.inventory.get_quantity(PEBBLE) == 3 and _award_totals() == [4],
 		"one accepted pebble gather displays exactly four XP")
+	if _full_loop:
+		var carry := runner.find_child("ChibiCarryPresenter", true, false) as ChibiCarryPresenter
+		_expect(carry != null and is_instance_valid(carry.acknowledgement_root), "the accepted pickup lifts an item over Chibi")
 	var notification := runner.touch_hud.find_child("ColonyXPNotification", true, false) as Control
 	_expect(notification != null and notification.is_visible_in_tree(), "the earned XP card appears in gameplay")
 	var xp_card := notification.find_child("ColonyXPAwardCard", true, false) as Control if notification != null else null
@@ -87,6 +96,9 @@ func _run() -> void:
 	_expect(_awards.back().leveled_up and _awards.back().unlocked,
 		"the threshold completion flags both level-up and first unlock")
 	await _capture("level-up-and-unlock.png")
+	var bin_id := _find_placement(world, BIN)
+	if _full_loop:
+		await _start_fern_order(level, runner, bin_id)
 
 	runner.touch_hud.set_menu_open(true)
 	await _ticks_while_paused(3)
@@ -114,6 +126,7 @@ func _run() -> void:
 	_expect(not paused, "Resume returns control after inspecting Skills")
 
 	runner.hotbar.assign(0, PEBBLE)
+	runner.hotbar.select(0)
 	await _position(runner, Vector3(34.0, 4.70, 14.25), 0.0)
 	_confirm(level)
 	await _ticks(12)
@@ -126,6 +139,8 @@ func _run() -> void:
 		"the unlocked bench places in the Valley for two pebbles and one wood")
 	_expect(world.progression_snapshot(ACTOR).xp == 34 and not _awards.back().unlocked, "later building earns XP without re-announcing the bench")
 	await _capture("trail-bench.png")
+	if _full_loop:
+		await _round_trip(level, runner, pip, bin_id)
 
 	level = await _open_valley()
 	if _expect(level != null and level.colony_session != null, "the save reopens through Title and Atlas"):
@@ -133,7 +148,90 @@ func _run() -> void:
 		_expect(saved.xp == 34 and saved.level == 2 and saved.unlocked, "XP, level and unlock persist without duplicate credit")
 		_expect(not is_instance_valid(pip) and level.find_children("PipFollower", "", true, false).size() == 1,
 			"reopening frees the old Pip and binds one new follower")
+		if _full_loop:
+			var reopened := level.colony_session.world
+			_expect(reopened.placements_for_cell(CLEARING_CELL).size() == 3
+				and reopened.world_clock_tick >= 120 and reopened.get_bin_delivered_count(bin_id) == 3
+				and reopened.gather_job_for_worker(FERN).phase == &"delivered",
+				"reopening retains all placements, the mature tree's clock and one Fern delivery")
 	await _finish()
+
+
+func _start_fern_order(level: FirstStepsValleyController, runner: ParkourController, bin_id: StringName) -> void:
+	runner.hotbar.select(1)
+	await _position(runner, Vector3(37.1, 5.43, 17.6), PI)
+	await create_timer(0.2).timeout
+	if _touch:
+		var button := level.find_child("FernOrderButton", true, false) as BaseButton
+		if _expect(button != null and button.is_visible_in_tree() and not button.disabled, "Fern's order is available on touch"):
+			_click(button)
+	elif _gamepad:
+		_pad(JOY_BUTTON_LEFT_SHOULDER)
+	else:
+		_key(KEY_H)
+	await _ticks(8)
+	var order := level.colony_session.world.gather_job_for_worker(FERN)
+	_expect(order.get("phase") == &"pending" and order.get("bin_object_id") == bin_id,
+		"Chibi orders Fern to supply the committed bin using the game controls")
+
+
+func _round_trip(level: FirstStepsValleyController, runner: ParkourController, pip: PipFollower, bin_id: StringName) -> void:
+	var world := level.colony_session.world
+	var planted_id := _find_placement(world, &"tree.forked_birch")
+	var original_grove := level.get_streamed_chunk(CLEARING_CELL).get_node_or_null("FirstStepsMixedGrove")
+	_expect(original_grove != null, "the mixed grove is present with the clearing")
+	runner.hotbar.select(1)
+	await _position(runner, Vector3(32.0, 4.42, 15.0), PI)
+	runner.chibi_input.set_touch_mode(true)
+	var traversed := true
+	for waypoint: Vector2 in RETREAT:
+		traversed = await _walk_to(runner, waypoint)
+		if not traversed:
+			break
+	_expect(traversed, "ordinary movement takes Chibi beyond the clearing's streaming range")
+	await _ticks(12)
+	_expect(level.get_streamed_chunk(CLEARING_CELL) == null and not is_instance_valid(original_grove)
+		and is_instance_valid(pip) and pip.global_position.distance_to(runner.global_position) < 3.0,
+		"the grove retires while the same Pip stays beside Chibi")
+	_expect(world.advance_ticks(120) == OK and world.get_bin_delivered_count(bin_id) == 3
+		and runner.inventory.get_quantity(WOOD) == 2,
+		"the unloaded world matures the tree and delivers once without adding personal wood")
+	level.retry_section()
+	for frame in range(360):
+		await physics_frame
+		if level.get_streamed_chunk(CLEARING_CELL) != null and runner.global_position.distance_to(Vector3(32, 4.42, 15)) < 0.6:
+			break
+	await _ticks(6)
+	var restored := level.get_streamed_chunk(CLEARING_CELL)
+	var tree_view := level.colony_session.get_placement_view(planted_id)
+	var tree := tree_view.get_child(0) as ProceduralTree3D if tree_view != null else null
+	_expect(restored != null and restored.get_node_or_null("FirstStepsMixedGrove") != null
+		and tree != null and tree.stage == "mature" and pip.global_position.distance_to(runner.global_position) < 2.0,
+		"retry returns Chibi and Pip to a restored grove beside the same mature planted tree")
+	await _capture("returned-grove.png")
+
+
+func _walk_to(runner: ParkourController, target: Vector2) -> bool:
+	for frame in range(1800):
+		var delta := target - Vector2(runner.global_position.x, runner.global_position.z)
+		if delta.length() < 1.0:
+			runner.chibi_input.set_touch_move(Vector2.ZERO)
+			return true
+		if runner.global_position.y < -5.0 or not runner.is_on_floor():
+			break
+		var basis := Basis(Vector3.UP, runner.camera_ctrl.yaw)
+		var world_direction := Vector3(delta.x, 0.0, delta.y).normalized()
+		runner.chibi_input.set_touch_move(Vector2(world_direction.dot(basis.x), world_direction.dot(basis.z)))
+		await physics_frame
+	runner.chibi_input.set_touch_move(Vector2.ZERO)
+	return false
+
+
+func _find_placement(world: ColonyWorld, definition: StringName) -> StringName:
+	for record: Dictionary in world.placements_for_cell(CLEARING_CELL):
+		if record.definition_id == definition:
+			return record.object_id
+	return &""
 
 
 func _open_valley() -> FirstStepsValleyController:
@@ -176,12 +274,16 @@ func _confirm(level: FirstStepsValleyController) -> void:
 	elif _gamepad:
 		_pad(JOY_BUTTON_Y)
 	else:
-		for is_pressed in [true, false]:
-			var input := InputEventKey.new()
-			input.keycode = KEY_F
-			input.physical_keycode = KEY_F
-			input.pressed = is_pressed
-			root.push_input(input, true)
+		_key(KEY_F)
+
+
+func _key(code: Key) -> void:
+	for is_pressed in [true, false]:
+		var input := InputEventKey.new()
+		input.keycode = code
+		input.physical_keycode = code
+		input.pressed = is_pressed
+		root.push_input(input, true)
 
 
 func _click(button: BaseButton) -> void:

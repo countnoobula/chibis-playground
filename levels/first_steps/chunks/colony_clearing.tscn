@@ -1,4 +1,4 @@
-[gd_scene load_steps=22 format=3]
+[gd_scene load_steps=23 format=3]
 
 [ext_resource type="PackedScene" path="res://assets/environment/woodland/valley_trees/approved/forked_birch.glb" id="1_birch"]
 [ext_resource type="PackedScene" path="res://assets/environment/woodland/valley_trees/approved/tiered_hazel.glb" id="2_hazel"]
@@ -9,6 +9,7 @@
 [ext_resource type="PackedScene" path="res://features/items/river_pebble/river_pebble_pickup.tscn" id="7_pebbles"]
 [ext_resource type="PackedScene" path="res://features/items/branch_wood/branch_wood_pickup.tscn" id="8_pickup_wood"]
 [ext_resource type="PackedScene" path="res://features/items/branch_wood/branch_wood_carry.tscn" id="9_patch_wood"]
+[ext_resource type="PackedScene" path="res://levels/first_steps/chunks/colony_clearing/first_steps_mixed_grove.tscn" id="10_grove"]
 
 [sub_resource type="CylinderShape3D" id="CylinderShape3D_checkpoint_post"]
 height = 1.8
@@ -183,3 +184,5 @@ transform = Transform3D(0.8, 0, -0.2, 0, 0.8, 0, 0.2, 0, 0.8, 37, 5.18, 8)
 
 [node name="EastFlowers" parent="Understory" instance=ExtResource("5_blooms")]
 transform = Transform3D(-0.62, 0, 0.38, 0, 0.78, 0, -0.38, 0, -0.62, 43, 6.04, 20)
+
+[node name="FirstStepsMixedGrove" parent="." instance=ExtResource("10_grove")]

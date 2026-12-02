@@ -1,0 +1,43 @@
+{
+  "preset_version": 1,
+  "id": "weeping_willow",
+  "display_name": "Weeping Willow",
+  "species": "weeping_willow",
+  "evergreen": false,
+  "reference_model": "res://assets/environment/woodland/valley_trees/approved/weeping_willow.glb",
+  "seed": 11,
+  "dimensions_m": {
+    "height": 7.35,
+    "crown_width": 9.45,
+    "trunk_radius": 0.36,
+    "root_spread": 1.7
+  },
+  "trunk": {
+    "taper": 0.66,
+    "lean_degrees": 4.0,
+    "bark_palette": ["#9F6942", "#BB8050", "#65442E"]
+  },
+  "branching": {
+    "primary_count": 6,
+    "fork_height_ratio": 0.3,
+    "spread_degrees": 55.0,
+    "min_length_ratio": 0.6,
+    "max_length_ratio": 0.88,
+    "vertical_bias": -0.4
+  },
+  "crown": {
+    "shape": "drooping_crown",
+    "layers": 4,
+    "density": 0.75,
+    "asymmetry": 0.14
+  },
+  "foliage": {
+    "palette": {
+      "summer": "#9FA64D",
+      "autumn": "#C08A42",
+      "winter": "#6A5945"
+    },
+    "leaf_size": 0.16,
+    "wind_weight": 0.9
+  }
+}
