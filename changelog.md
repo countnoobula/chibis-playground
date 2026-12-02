@@ -4,7 +4,7 @@
 
 ### First Steps tired traveller and local LAN
 
-**Owner** Codex · **Current checkpoint** 5 of 6 · **Status** The Fern-to-bench route and save reopen pass headlessly. Startup and performance are next · **Approved checkpoints** 4 of 6, advanced under delegated review
+**Owner** Codex · **Current checkpoint** 6 of 6 · **Status** Startup, warmup and exports complete on host. Paired S11 and Fold5 device repeats open. Implementing solo-first local LAN · **Approved checkpoints** 5 of 6, advanced under delegated review
 
 The player meets a tired traveller at Creek Lookout, discovers the need through Pip and the sign, and sees a persistent illustrated Journal stage. Fern supplies the Branch Wood used at the existing oak bench site. Building uses the existing unlock, recipe, and XP rules; the traveller remains seated, and only the building player receives personal XP. The existing button stays labelled **Play** and automatically starts a real thin server, even offline; LAN becomes joinable when a network becomes available, with **Join by IP** as the optional action for the joining player.
 

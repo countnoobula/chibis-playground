@@ -7,6 +7,7 @@ const Circle := preload("res://ui/hud/touch_control_circle.gd")
 const SAFE_AREA_SCRIPT := preload("res://ui/layout/safe_area.gd")
 const DEBUGGER_SCENE := preload("res://addons/godot_state_charts/utilities/state_chart_debugger.tscn")
 const TOUCH_PALETTE := preload("res://ui/hud/touch_hud_palette.gd")
+const TITLE_SCENE_PATH := "res://ui/menu/main_menu.tscn"
 
 enum Role { NONE, MOVE, LOOK, JUMP, SLIDE, PICKUP, GEAR, HOTBAR_1, HOTBAR_2, HOTBAR_3 }
 
@@ -46,6 +47,7 @@ var _prior_quit_on_back := true
 var _pause_capture_generation := 0
 var _pause_capture_pending := false
 var _pause_capture_root_was_visible := true
+var _gameplay_input_suppressed := false
 var _recapture_after_focus := false
 var _status_label: Label
 var _state_debugger: Control
@@ -381,8 +383,7 @@ func _quit_to_main_menu() -> void:
 	if not menu_open:
 		return
 	var tree := get_tree()
-	var main_scene: String = ProjectSettings.get_setting("application/run/main_scene")
-	var result := tree.change_scene_to_file(main_scene)
+	var result := tree.change_scene_to_file(TITLE_SCENE_PATH)
 	if result != OK:
 		push_error("Could not return to the main menu: %s" % error_string(result))
 		return
@@ -488,7 +489,19 @@ func _handle_menu_back() -> void:
 	set_menu_open(not menu_open)
 
 
+## The Atlas may cover a newly loaded Rooftop while rendering warmup runs.
+## Clear any active touch ownership and ignore HUD interaction until reveal ends.
+func set_gameplay_input_suppressed(suppressed: bool) -> void:
+	if _gameplay_input_suppressed == suppressed:
+		return
+	_gameplay_input_suppressed = suppressed
+	_reset_touches()
+
+
 func _input(event: InputEvent) -> void:
+	if _gameplay_input_suppressed:
+		get_viewport().set_input_as_handled()
+		return
 	if not menu_open and _hotbar_hud != null:
 		var number_key := -1
 		if event is InputEventKey:

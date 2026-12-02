@@ -1,12 +1,13 @@
 extends "res://tests/test_first_steps_dry_crossing.gd"
 
-## Continuous configured-title → First Steps → Wind Overlook → atlas → Gym flow.
+## Configured startup → interactive Title → First Steps → Wind Overlook → Gym.
 ## Gameplay uses touch-stick/jump input throughout; it never invokes a developer
 ## checkpoint, retries, resets, or writes the runner transform.
 
 const Roots := preload("res://tests/first_steps_root_ledges_driver.gd")
 const Canopy := preload("res://tests/first_steps_canopy_driver.gd")
 const Wind := preload("res://tests/first_steps_wind_driver.gd")
+const TITLE_SCENE_PATH := "res://ui/menu/main_menu.tscn"
 const FIRST_STEPS_SCENE := "res://levels/first_steps/first_steps_valley.tscn"
 const ROOFTOP_GYM_SCENE := "res://levels/rooftop_gym/rooftop_parkour_gym.tscn"
 
@@ -14,21 +15,25 @@ const ROOFTOP_GYM_SCENE := "res://levels/rooftop_gym/rooftop_parkour_gym.tscn"
 func _run() -> void:
 	Engine.physics_ticks_per_second = 60
 	_capture_dir = ""
-	var entry_path: String = str(ProjectSettings.get_setting("application/run/main_scene", ""))
-	if not await _expect(entry_path.ends_with(".tscn"), "Project config supplies a playable title scene"):
+	var startup_path: String = str(ProjectSettings.get_setting("application/run/main_scene", ""))
+	if not await _expect(startup_path.ends_with(".tscn"), "Project config supplies a startup scene"):
 		await _abort_run()
 		return
-	if not await _expect(change_scene_to_file(entry_path) == OK,
-			"The configured title scene loads through SceneTree"):
+	if not await _expect(change_scene_to_file(startup_path) == OK,
+			"The configured startup scene loads through SceneTree"):
 		await _abort_run()
 		return
 	await scene_changed
+	if not await _wait_for_scene(TITLE_SCENE_PATH, 600):
+		_check(false, "The configured startup reaches the interactive Title")
+		await _abort_run()
+		return
 	await _ticks(3)
 	var title := current_scene
 	var play_button := title.get_node_or_null("ArtworkCanvas/TitleControls/PlayButton") as BaseButton
-	if not await _expect(title.scene_file_path == entry_path and play_button != null
+	if not await _expect(title.scene_file_path == TITLE_SCENE_PATH and play_button != null
 			and play_button.has_focus(),
-			"The configured title opens with Play focused"):
+			"The configured startup opens the Title with Play focused"):
 		await _abort_run()
 		return
 
@@ -193,11 +198,11 @@ func _run() -> void:
 		await _abort_run()
 		return
 	level_select.pressed.emit()
-	if not await _wait_for_scene(entry_path, 240):
-		_check(false, "Level Select returns to the configured title scene")
+	if not await _wait_for_scene(TITLE_SCENE_PATH, 600):
+		_check(false, "Level Select returns directly to Title")
 		await _abort_run()
 		return
-	_check(true, "Level Select returns to the configured title scene")
+	_check(true, "Level Select returns directly to Title")
 	await _ticks(24)
 	title = current_scene
 	atlas = title.get_node_or_null("AtlasPreview") as Control

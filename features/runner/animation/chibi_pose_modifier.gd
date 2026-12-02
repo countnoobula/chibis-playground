@@ -1936,7 +1936,15 @@ func _apply_wade_arms(skel: Skeleton3D, delta: float) -> void:
 		var surface_y := wade_surface_y
 		var water := runner_body.get_active_water()
 		if is_instance_valid(water):
-			surface_y = water.get_surface_height_at(target)
+			var sampled_surface_y := water.get_surface_height_at(target)
+			if is_finite(sampled_surface_y):
+				surface_y = sampled_surface_y
+			elif not is_finite(surface_y):
+				# River-only bodies intentionally return NaN outside their strip and
+				# across waterfall gaps. Keep the IK target on the body's base plane.
+				surface_y = water.get_surface_height()
+		if not is_finite(surface_y):
+			surface_y = upper.origin.y - 0.17
 		target.y = clampf(surface_y + 0.018 + ripple_height, upper.origin.y - 0.30, upper.origin.y - 0.045)
 
 		var elbow := actor * Vector3(sign_side * 0.58, -0.60, 0.52)

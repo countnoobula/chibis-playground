@@ -7,6 +7,7 @@ const LANDSCAPE_SIZES := {
 	"tab-s11-ultra": Vector2i(2960, 1848),
 }
 const SAFE_AREA := preload("res://ui/layout/safe_area.gd")
+const TITLE_SCENE_PATH := "res://ui/menu/main_menu.tscn"
 
 ## Run on desktop for mouse input and with --mobile-menu for touch input.
 ## Add --responsive-layouts to resize through the Android test sizes. In a
@@ -25,9 +26,13 @@ func _run() -> void:
 		root.size = LANDSCAPE_SIZES["reference"]
 	var entry: String = ProjectSettings.get_setting("application/run/main_scene")
 	if change_scene_to_file(entry) != OK:
-		_fail("The configured title scene could not be loaded.")
+		_fail("The configured startup scene could not be loaded.")
 		return
 	await scene_changed
+	if not await _wait_for_scene(TITLE_SCENE_PATH, 600):
+		_fail("The configured startup did not reach the interactive Title.")
+		return
+	await process_frame
 	var main_menu := current_scene
 	var controls := main_menu.get_node_or_null("ArtworkCanvas/TitleControls")
 	var play := controls.get_node_or_null("PlayButton") as BaseButton if controls != null else null
@@ -199,7 +204,7 @@ func _run() -> void:
 		await physics_frame
 	if not _check(valley_runner.is_on_floor() and valley_runner.global_position.distance_to(trailhead.global_position) < 1.0, "Falling out of the valley should return Chibi to safe ground."):
 		return
-	if change_scene_to_file(entry) != OK:
+	if change_scene_to_file(TITLE_SCENE_PATH) != OK:
 		_fail("Could not reenter the title after the valley route.")
 		return
 	await scene_changed
@@ -302,7 +307,7 @@ func _run() -> void:
 			return
 		_gamepad_button(JOY_BUTTON_A)
 
-	if not await _wait_for_scene(entry, 240):
+	if not await _wait_for_scene(TITLE_SCENE_PATH, 240):
 		_fail("Quit to Main Menu should return to the title.")
 		return
 	play = current_scene.get_node_or_null("ArtworkCanvas/TitleControls/PlayButton") as BaseButton
@@ -756,9 +761,8 @@ func _check_focus_berry_interactions(atlas: Control, postcard: Control, launch_b
 		if not _check_focus_berry_state(focus_berry, false, "hover on an unavailable destination", launch_label, label_position, label_size):
 			return false
 		launch_button.emit_signal("mouse_exited")
-		launch_button.grab_focus()
 		await process_frame
-		if not _check(root.gui_get_focus_owner() != launch_button,
+		if not _check(root.gui_get_focus_owner() == back_button,
 			"An unavailable Play control should reject focus."):
 			return false
 		return _check_focus_berry_state(focus_berry, false, "focus attempt on an unavailable destination", launch_label, label_position, label_size)

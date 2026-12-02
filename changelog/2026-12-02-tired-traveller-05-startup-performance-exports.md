@@ -1,6 +1,6 @@
 # First Steps tired traveller · 5. Startup, warmup, hitches, and exports
 
-**Owner** Codex · **Checkpoint** 5 of 6 · **Status** Planned · **Approved checkpoints** 0 of 6
+**Owner** Codex · **Checkpoint** 5 of 6 · **Status** Implemented and verified headlessly. Paired S11 and physical Fold5 checks open · **Approved checkpoints** 0 of 6
 
 **Sequence approval.** The user approved the six-checkpoint sequence on 2026-12-02. Start after checkpoint 4 approval and use checkpoint 1’s reviewed measurements as the comparison baseline. Stop for checkpoint 5 review before multiplayer work.
 
@@ -49,3 +49,17 @@ This checkpoint combines prior component evidence but is not complete until the 
 **2026-12-02 · Scope correction.** Keep the Title button labelled **Play** and verify that the integrated startup/menu work adds no extra host activation step. LAN joinability is verified in checkpoint 6.
 
 **2026-12-02 · Carried device checks.** Before a full device sign-off, repeat the remaining cover landscape orientation and capture simultaneous touch on the Fold5. Compare the saved Valley and Rooftop views and repeatable movement routes from a cool start and after sustained play. Use the signed checkpoint 1 build and its measurements as the baseline. Keep any hardware-dependent checks open if physical operation or new recordings are unavailable.
+
+**2026-12-02 · Integrated baseline.** The source for the isolated baseline APK is `211e08b`. The test adds only a probe autoload and distinct app ID. The connected SM-X936B ran at 2960×1848 with Forward Mobile, Vulkan 1.3.278 and Mali-G925-Immortalis MC12. It followed Title and Atlas, waited six seconds after reveal, and queued the normal runner jump. The worst draw-to-draw interval in the first 250 ms was 144.59 ms for the first request and 16.71 ms for the repeat. Atlas Play to Rooftop available took 3.90 seconds. ADB activity launch was 303 ms. These are separate timing boundaries. The probe observed Godot post-draw intervals. [S11 baseline log](<C:/Users/count/Documents/Chibi-review-20261202-delivery/checkpoint-5/s11-baseline-run.log>)
+
+### 2026-12-02 · Startup, warmup, warnings and exports
+
+The branded startup screen loads large Title art in the background and loads the scene on the main thread once the art is ready. Forcing the entire scene through the background loader reproduced 66 generic leaked references at shutdown. Both the corrected startup and direct Title exit cleanly in a headless comparison. The retry test exercises failure and an interactive Title with focused Play. Exiting gameplay returns straight to Title.
+
+A live instance of the existing jump dust receives a hidden render frame under the Rooftop Atlas cover. The reveal removes the instance and releases the input guard, including on teardown. The first visible jump still calls the ordinary effect. The Android probe supports toggling only the dust warmup and emits timed draw/reveal marks.
+
+The wading arm solver now uses a finite fallback when a hand samples outside the river surface. The core suite passed 395 checks with no warnings or errors. The desktop and simulated-touch menu routes pass from the configured entry through both levels, Gear, Resume and direct Title return. They still report 19 generic ObjectDB exit references. Focus retention is verified without an invalid grab. The invalid Intro resource is intentional recovery coverage.
+
+Windows x86-64 release and signed ARM64 debug Android exports built from the integrated checkpoint. The Windows executable reached the exported Title headlessly and exited cleanly. Android signing schemes v2 and v3 both verify. The Android APK SHA-256 is `E4969A8DBDF8CAC4F89B77E1EB8F8C66C4DDB691C38AA06362D21122E43732E2`. [Builds and logs](<C:/Users/count/Documents/Chibi-review-20261202-delivery/checkpoint-5>) · [Exported Windows startup log](<C:/Users/count/Documents/Chibi-review-20261202-delivery/checkpoint-5/windows-headless-final.stdout.log>)
+
+The S11 accepted and ran the baseline APK, then went offline over ADB while installing the patched probe. Reconnection did not restore the ADB link. The patched probe is built under the separate test app ID and the before/after first-jump result remains open. The remaining physical Fold5 matrix, cool/sustained repeat, and native visual checks also remain open. The user delegated the sequence, so these checks remain explicitly outstanding while the LAN checkpoint proceeds.

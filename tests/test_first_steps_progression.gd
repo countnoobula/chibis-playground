@@ -1,6 +1,7 @@
 extends SceneTree
 
 const VALLEY := "res://levels/first_steps/first_steps_valley.tscn"
+const TITLE_SCENE_PATH := "res://ui/menu/main_menu.tscn"
 const OVERRIDE := "chibi/colony/save_path_override"
 const ACTOR := &"local_player"
 const PEBBLE := &"material.river_pebble"
@@ -246,8 +247,7 @@ func _find_placement(world: ColonyWorld, definition: StringName) -> StringName:
 
 
 func _open_valley() -> FirstStepsValleyController:
-	var entry: String = ProjectSettings.get_setting("application/run/main_scene")
-	if change_scene_to_file(entry) != OK:
+	if change_scene_to_file(TITLE_SCENE_PATH) != OK:
 		return null
 	await scene_changed
 	var title_controls := current_scene.get_node_or_null("ArtworkCanvas/TitleControls")

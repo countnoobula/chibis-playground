@@ -33,6 +33,8 @@ var _touch_active: bool = false
 var _menu_open: bool = false
 var _pointer_held := false
 var _held_at_resume: Array[StringName] = []
+var _guarded_movement_actions: Array[StringName] = []
+var _gameplay_input_suppressed := false
 var _camera_sensitivity: float = 1.0
 var _invert_y: bool = false
 
@@ -65,6 +67,29 @@ func set_menu_open(open: bool) -> void:
 	_menu_open = open
 	_pointer_held = false
 	_mouse_accum = Vector2.ZERO
+	_update_mouse_mode()
+
+
+## Rooftop's covered Atlas load briefly blocks all gameplay input. On release,
+## keep device actions that were held behind the cover blocked until released.
+func set_gameplay_input_suppressed(suppressed: bool) -> void:
+	if _gameplay_input_suppressed == suppressed:
+		return
+	_gameplay_input_suppressed = suppressed
+	clear_touch_input()
+	_mouse_accum = Vector2.ZERO
+	_held_at_resume.clear()
+	_guarded_movement_actions.clear()
+	if not suppressed:
+		for action: StringName in [
+			&"move_left", &"move_right", &"move_forward", &"move_back",
+			&"jump", &"slide_roll", &"pick_up",
+		]:
+			if Input.is_action_pressed(action):
+				if action in [&"move_left", &"move_right", &"move_forward", &"move_back"]:
+					_guarded_movement_actions.append(action)
+				else:
+					_held_at_resume.append(action)
 	_update_mouse_mode()
 
 
@@ -101,14 +126,20 @@ func clear_touch_input() -> void:
 
 
 func set_touch_move(vec: Vector2) -> void:
+	if _gameplay_input_suppressed:
+		return
 	_touch_move = vec
 
 
 func add_touch_look(delta_px: Vector2) -> void:
+	if _gameplay_input_suppressed:
+		return
 	_touch_look_accum += delta_px * touch_look_sensitivity
 
 
 func set_touch_jump(pressed: bool, canceled: bool = false) -> void:
+	if _gameplay_input_suppressed:
+		return
 	if canceled:
 		_touch_jump_queued = false
 	elif pressed and not _touch_jump_held:
@@ -117,6 +148,8 @@ func set_touch_jump(pressed: bool, canceled: bool = false) -> void:
 
 
 func set_touch_slide(pressed: bool, canceled: bool = false) -> void:
+	if _gameplay_input_suppressed:
+		return
 	if canceled:
 		_touch_slide_queued = false
 	if pressed and not _touch_slide_held:
@@ -127,6 +160,8 @@ func set_touch_slide(pressed: bool, canceled: bool = false) -> void:
 
 
 func trigger_touch_pickup() -> void:
+	if _gameplay_input_suppressed:
+		return
 	_touch_pickup_queued = true
 
 
@@ -142,6 +177,8 @@ func _notification(what: int) -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if _gameplay_input_suppressed:
+		return
 	if event is InputEventKey and event.keycode == KEY_ALT and not event.echo and not _menu_open:
 		_pointer_held = event.pressed
 		_mouse_accum = Vector2.ZERO
@@ -151,6 +188,8 @@ func _input(event: InputEvent) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if _gameplay_input_suppressed:
+		return
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		if not _menu_open and not _touch_active and not _pointer_held and not OS.has_feature("mobile"):
 			if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
@@ -158,7 +197,23 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func poll(delta: float) -> void:
+	if _gameplay_input_suppressed:
+		clear_touch_input()
+		_mouse_accum = Vector2.ZERO
+		_held_at_resume.clear()
+		return
+	# A direction held through the covered reveal remains ignored only until
+	# the player releases it. Keep pruning after the guard has lifted as well.
+	_guarded_movement_actions = _guarded_movement_actions.filter(Input.is_action_pressed)
 	var kb_move := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	if &"move_left" in _guarded_movement_actions:
+		kb_move.x = maxf(kb_move.x, 0.0)
+	if &"move_right" in _guarded_movement_actions:
+		kb_move.x = minf(kb_move.x, 0.0)
+	if &"move_forward" in _guarded_movement_actions:
+		kb_move.y = maxf(kb_move.y, 0.0)
+	if &"move_back" in _guarded_movement_actions:
+		kb_move.y = minf(kb_move.y, 0.0)
 	# Both movement sources use +X right and +Y down.
 	var combined := kb_move + _touch_move
 	if combined.length() > 1.0:

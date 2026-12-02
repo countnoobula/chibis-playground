@@ -3,6 +3,7 @@ extends SceneTree
 const TREE_SCENE := "res://features/trees/procedural/procedural_tree.tscn"
 const BAKES := "res://features/trees/procedural/baked/"
 const ROOFTOP := "res://levels/rooftop_gym/rooftop_parkour_gym.tscn"
+const TITLE_SCENE_PATH := "res://ui/menu/main_menu.tscn"
 const VARIANTS := [
 	"forked_birch_11_sapling", "forked_birch_11_young", "forked_birch_11_mature",
 	"forked_birch_29_mature", "forked_birch_47_mature",
@@ -92,8 +93,7 @@ func _check_scene_builder_entry() -> void:
 
 
 func _open_rooftop() -> Node3D:
-	var entry: String = ProjectSettings.get_setting("application/run/main_scene")
-	if change_scene_to_file(entry) != OK:
+	if change_scene_to_file(TITLE_SCENE_PATH) != OK:
 		return null
 	await scene_changed
 	var controls := current_scene.get_node_or_null("ArtworkCanvas/TitleControls")

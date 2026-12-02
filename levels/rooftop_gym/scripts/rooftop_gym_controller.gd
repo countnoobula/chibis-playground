@@ -29,12 +29,14 @@ var _footprint_deck_material: ShaderMaterial
 var _footprint_surface_meshes_by_rid: Dictionary = {}
 var _footprint_surface_receivers_by_mesh: Dictionary = {}
 var _footprint_surface_receivers: Array[RooftopFootprintReceiver] = []
+var _covered_load_input_suppressed := false
 
 
 func _ready() -> void:
 	_journal_progress_provider = LevelProgressProvider.new(journal_area_name)
 	_player = get_node_or_null(player_path) as ParkourController
 	if _player != null:
+		_arm_covered_load_input_guard()
 		_setup_rooftop_footprints()
 		var reactions := preload("res://levels/rooftop_gym/scripts/rooftop_reactions.gd").new()
 		reactions.name = "RooftopReactions"
@@ -57,6 +59,71 @@ func _ready() -> void:
 		_player.ground_footsteps_reset.connect(_clear_rooftop_footprints)
 		if OS.get_cmdline_user_args().has("--debug-menu"):
 			_add_sky_preview()
+
+
+## Arm before the incoming Rooftop gets its first hidden render frame.
+func _arm_covered_load_input_guard() -> void:
+	if not is_inside_tree() or not is_instance_valid(_player) or _player.chibi_input == null:
+		return
+	var transition_layer := get_tree().root.get_node_or_null("AtlasCloudTransition")
+	if transition_layer == null or not bool(transition_layer.call("is_covered")):
+		return
+	_player.chibi_input.set_gameplay_input_suppressed(true)
+	if _player.touch_hud != null:
+		_player.touch_hud.set_gameplay_input_suppressed(true)
+	_covered_load_input_suppressed = true
+
+
+## Existing jump dust is emitted in the active Rooftop viewport and returned to
+## the reveal owner so it can be hidden/freed after the first covered draw.
+func spawn_cover_jump_dust_warmup() -> Node3D:
+	if not _covered_load_input_suppressed or not is_instance_valid(_player) \
+			or _player.juice == null or get_viewport().get_camera_3d() == null:
+		return null
+	return _player.juice.spawn_dust(_jump_dust_warmup_position())
+
+
+func finish_covered_load_preparation() -> void:
+	if not _covered_load_input_suppressed:
+		return
+	_covered_load_input_suppressed = false
+	if not is_instance_valid(_player):
+		return
+	if _player.chibi_input != null:
+		_player.chibi_input.set_gameplay_input_suppressed(false)
+	if _player.touch_hud != null and _player.touch_hud.is_inside_tree():
+		_player.touch_hud.set_gameplay_input_suppressed(false)
+
+
+func _exit_tree() -> void:
+	finish_covered_load_preparation()
+
+
+func _jump_dust_warmup_position() -> Vector3:
+	var point := _player.global_position
+	var viewport := get_viewport()
+	var camera := viewport.get_camera_3d()
+	if camera == null:
+		return point
+	var side := camera.global_basis.x
+	side.y = 0.0
+	if not side.is_zero_approx():
+		point += side.normalized() * 0.9
+	var ground_query := PhysicsRayQueryParameters3D.create(
+		point + Vector3.UP * 2.0,
+		point - Vector3.UP * 3.0,
+		1,
+		[_player.get_rid()]
+	)
+	var ground_hit := get_world_3d().direct_space_state.intersect_ray(ground_query)
+	if ground_hit.is_empty():
+		point = _player.global_position
+	else:
+		point.y = Vector3(ground_hit.position).y + 0.02
+	var visible_bounds := viewport.get_visible_rect().grow(-12.0)
+	if camera.is_position_behind(point) or not visible_bounds.has_point(camera.unproject_position(point)):
+		point = _player.global_position
+	return point
 
 
 func _setup_rooftop_footprints() -> void:
@@ -179,7 +246,7 @@ func _add_sky_preview() -> void:
 
 
 func _physics_process(_delta: float) -> void:
-	if _player == null:
+	if _player == null or _covered_load_input_suppressed:
 		return
 	for i in mini(5, zone_spawns.size()):
 		if Input.is_action_just_pressed("debug_zone_%d" % (i + 1), true):

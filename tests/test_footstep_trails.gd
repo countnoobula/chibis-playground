@@ -1,5 +1,7 @@
 extends "res://tests/test_first_steps_full_journey.gd"
 
+const TITLE_SCENE_PATH := "res://ui/menu/main_menu.tscn"
+
 ## Exercises the actual planted-foot signals and level receivers. Pass a writable
 ## CHIBI_FOOTSTEP_CAPTURE_DIR to collect chase and matched low-angle screenshots.
 
@@ -30,9 +32,8 @@ func _run() -> void:
 
 
 func _launch_from_atlas(destination: StringName, path: String) -> bool:
-	var entry: String = ProjectSettings.get_setting("application/run/main_scene")
-	if change_scene_to_file(entry) != OK:
-		_check(false, "Configured title opens")
+	if change_scene_to_file(TITLE_SCENE_PATH) != OK:
+		_check(false, "Title opens")
 		return false
 	await scene_changed
 	var title := current_scene

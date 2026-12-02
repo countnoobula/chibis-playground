@@ -137,12 +137,15 @@ func play_tower_foley(key: String, world_position: Vector3, gain_db: float) -> v
 	player.play()
 
 
-func spawn_dust(world_pos: Vector3) -> void:
+func spawn_dust(world_pos: Vector3) -> Node3D:
 	if dust_puff_scene == null or get_tree() == null or get_tree().current_scene == null:
-		return
+		return null
 	var vfx := dust_puff_scene.instantiate() as Node3D
+	if vfx == null:
+		return null
 	get_tree().current_scene.add_child(vfx)
 	vfx.global_position = world_pos
+	return vfx
 
 
 func spawn_flow_sparkle(world_pos: Vector3) -> void:

@@ -1,6 +1,7 @@
 extends SceneTree
 
 const VALLEY := "res://levels/first_steps/first_steps_valley.tscn"
+const TITLE_SCENE_PATH := "res://ui/menu/main_menu.tscn"
 const ROUTE := [Vector2(-18.38, -8.0), Vector2(-20.72, -8.0),
 	Vector2(-23.22, -8.0), Vector2(-20.72, -8.0)]
 const HOLD_TICKS := [30, 37, 31, 37]
@@ -111,7 +112,7 @@ func _run() -> void:
 		and _peaks[3] > 0.14 and _peaks[4] > 0.06 and _peaks[5] > 0.012
 	var inactive_ok := _peaks.count(0.0) == _peaks.size()
 	var passed := _dry and _waypoints >= 4 and (response_ok if active else inactive_ok)
-	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
+	change_scene_to_file(TITLE_SCENE_PATH)
 	await scene_changed
 	await process_frame
 	var released: bool = not is_instance_valid(_prototype) and not grass_system.is_interactive()
@@ -235,7 +236,7 @@ func _capture(output: String) -> void:
 
 
 func _launch_from_title() -> bool:
-	change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
+	change_scene_to_file(TITLE_SCENE_PATH)
 	await scene_changed
 	var title := current_scene
 	var play := title.get_node("ArtworkCanvas/TitleControls/PlayButton") as BaseButton
