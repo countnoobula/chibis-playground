@@ -11,8 +11,8 @@ static var _pending_atlas_return_destination: StringName = &""
 
 class TransitionRevealOwner extends Node:
 	const ROOFTOP_SCENE_PATH := "res://levels/rooftop_gym/rooftop_parkour_gym.tscn"
-	const ROOFTOP_FIRST_FRAME_TIMEOUT_MSEC := 600
-	const WARMUP_FRAME_TIMEOUT_MSEC := 300
+	const ROOFTOP_FIRST_FRAME_TIMEOUT_MSEC := 2500
+	const WARMUP_FRAME_TIMEOUT_MSEC := 1000
 	const WARMUP_FRAME_COUNT := 2
 	const DUST_WARMUP_FRAME_COUNT := 1
 	const SKIP_DUST_WARMUP_SETTING := "chibi/benchmark/skip_rooftop_jump_dust_warmup"
@@ -27,6 +27,7 @@ class TransitionRevealOwner extends Node:
 	var _dust_warmup_active := false
 	var _eye_warmup_runner: ParkourController
 	var _eye_warmup_token := -1
+	var _drawn_frames := 0
 
 	func begin_after_scene_change(scene_path: String) -> void:
 		target_scene_path = scene_path
@@ -43,11 +44,15 @@ class TransitionRevealOwner extends Node:
 		if DisplayServer.get_name() == "headless":
 			await scene_tree.process_frame
 		elif _should_bound_rooftop_warmup():
+			RenderingServer.frame_post_draw.connect(_on_frame_drawn)
 			rooftop = await _wait_for_first_rooftop_draw(scene_tree)
 			if rooftop != null:
 				_rooftop_controller = rooftop
 				await _warm_rooftop_jump_dust(scene_tree, rooftop)
 				await _warm_rooftop_eye_fade(scene_tree, rooftop)
+			else:
+				_emit_timing_mark(&"rooftop_covered_first_draw_unavailable")
+			RenderingServer.frame_post_draw.disconnect(_on_frame_drawn)
 		else:
 			await RenderingServer.frame_post_draw
 		# change_scene_to_packed() installs current_scene at the end of its frame.
@@ -75,8 +80,10 @@ class TransitionRevealOwner extends Node:
 			target_scene_path == ROOFTOP_SCENE_PATH
 			and DisplayServer.get_name() != "headless"
 			and RenderingServer.get_current_rendering_method() == "mobile"
-			and RenderingServer.get_current_rendering_driver_name() == "vulkan"
 		)
+
+	func _on_frame_drawn() -> void:
+		_drawn_frames += 1
 
 	func _wait_for_first_rooftop_draw(scene_tree: SceneTree) -> RooftopGymController:
 		var deadline_msec := Time.get_ticks_msec() + ROOFTOP_FIRST_FRAME_TIMEOUT_MSEC
@@ -85,7 +92,7 @@ class TransitionRevealOwner extends Node:
 				return null
 			var rooftop := scene_tree.current_scene as RooftopGymController
 			if rooftop != null and rooftop.scene_file_path == ROOFTOP_SCENE_PATH:
-				var baseline_frames := Engine.get_frames_drawn()
+				var baseline_frames := _drawn_frames
 				if await _wait_for_drawn_frames(scene_tree, rooftop, baseline_frames, 1, deadline_msec):
 					return rooftop
 				return null
@@ -123,7 +130,7 @@ class TransitionRevealOwner extends Node:
 			return
 		_dust_warmup_active = true
 		var deadline_msec := Time.get_ticks_msec() + WARMUP_FRAME_TIMEOUT_MSEC
-		var baseline_frames := Engine.get_frames_drawn()
+		var baseline_frames := _drawn_frames
 		var drawn := await _wait_for_drawn_frames(
 			scene_tree, rooftop, baseline_frames, DUST_WARMUP_FRAME_COUNT, deadline_msec
 		)
@@ -152,7 +159,7 @@ class TransitionRevealOwner extends Node:
 		_eye_warmup_runner = runner
 		_eye_warmup_token = token
 		var deadline_msec := Time.get_ticks_msec() + WARMUP_FRAME_TIMEOUT_MSEC
-		var baseline_frames := Engine.get_frames_drawn()
+		var baseline_frames := _drawn_frames
 		await _wait_for_drawn_frames(
 			scene_tree, rooftop, baseline_frames, WARMUP_FRAME_COUNT, deadline_msec
 		)
@@ -162,10 +169,10 @@ class TransitionRevealOwner extends Node:
 		scene_tree: SceneTree, rooftop: RooftopGymController, baseline_frames: int, frame_count: int,
 		deadline_msec: int
 	) -> bool:
-		while Engine.get_frames_drawn() - baseline_frames < frame_count:
+		while _drawn_frames - baseline_frames < frame_count:
 			if not _can_continue_warmup(scene_tree, rooftop) or Time.get_ticks_msec() >= deadline_msec:
 				return false
-			# The engine draw count advances after rendering and process_frame keeps the deadline observable.
+			# Poll the render signal count so the deadline also runs while the surface is inactive.
 			await scene_tree.process_frame
 		return true
 
@@ -215,6 +222,8 @@ class TransitionRevealOwner extends Node:
 			_cancelled = true
 
 	func _exit_tree() -> void:
+		if RenderingServer.frame_post_draw.is_connected(_on_frame_drawn):
+			RenderingServer.frame_post_draw.disconnect(_on_frame_drawn)
 		_cleanup_dust_warmup()
 		_finish_rooftop_preparation()
 		_end_eye_warmup()

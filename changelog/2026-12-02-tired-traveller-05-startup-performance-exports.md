@@ -1,6 +1,6 @@
 # First Steps tired traveller · 5. Startup, warmup, hitches, and exports
 
-**Owner** Codex · **Checkpoint** 5 of 6 · **Status** Implemented and verified headlessly. Paired S11 and physical Fold5 checks open · **Approved checkpoints** 0 of 6
+**Owner** Codex · **Checkpoint** 5 of 6 · **Status** S11 first-jump comparison verified. Remaining physical Fold5 checks open · **Approved checkpoints** 0 of 6
 
 **Sequence approval.** The user approved the six-checkpoint sequence on 2026-12-02. Start after checkpoint 4 approval and use checkpoint 1’s reviewed measurements as the comparison baseline. Stop for checkpoint 5 review before multiplayer work.
 
@@ -63,3 +63,14 @@ The wading arm solver now uses a finite fallback when a hand samples outside the
 Windows x86-64 release and signed ARM64 debug Android exports built from the integrated checkpoint. The Windows executable reached the exported Title headlessly and exited cleanly. Android signing schemes v2 and v3 both verify. The Android APK SHA-256 is `E4969A8DBDF8CAC4F89B77E1EB8F8C66C4DDB691C38AA06362D21122E43732E2`. [Builds and logs](<C:/Users/count/Documents/Chibi-review-20261202-delivery/checkpoint-5>) · [Exported Windows startup log](<C:/Users/count/Documents/Chibi-review-20261202-delivery/checkpoint-5/windows-headless-final.stdout.log>)
 
 The S11 accepted and ran the baseline APK, then went offline over ADB while installing the patched probe. Reconnection did not restore the ADB link. The patched probe is built under the separate test app ID and the before/after first-jump result remains open. The remaining physical Fold5 matrix, cool/sustained repeat, and native visual checks also remain open. The user delegated the sequence, so these checks remain explicitly outstanding while the LAN checkpoint proceeds.
+
+### 2026-12-02 · S11 matched jump comparison
+
+ADB reconnected. The initial six A/B runs showed identical first-jump stalls and no warmup draw marks. The covered readiness gate was updated to count actual post-draw signals with a bounded deadline. The six-run repeat used the same signed probe APK, fresh app processes, renamed test-only Vulkan and shader caches, the 2960×1848 S11 Ultra display, and three interleaved runs per condition. The ordinary first jump was sampled after six seconds at spawn.
+
+| Dust warmup | Worst interval within 250 ms of jump request | Atlas Play to Rooftop control |
+| --- | --- | --- |
+| Active | 16.86, 16.77, 16.90 ms | 4.79, 5.08, 4.87 s |
+| Skipped | 147.71, 159.87, 162.63 ms | 4.49, 4.61, 4.79 s |
+
+All active runs logged dust draw and cleanup before cloud reveal. The median reveal cost is about 0.26 s. The first-jump maximum fell from about 160 ms to 17 ms. These are Godot draw-to-draw intervals. The capture does not attribute the separate Lookout route spike or replace manual effect review and Fold5 verification. [Six per-process probe logs](<C:/Users/count/Documents/Chibi-review-20261202-delivery/checkpoint-5>)
