@@ -80,6 +80,9 @@ func _run_guest() -> void:
 	var level := await _open_valley()
 	if not _expect(level != null and _lan.call("is_guest"), "Join by IP opens the existing host world"):
 		return
+	var snapshot: Dictionary = _lan.call("guest_snapshot")
+	_expect(snapshot.get("cells", {}).has(Vector2i(0, -1)),
+		"the guest snapshot includes the Lookout from the Valley spawn")
 	var runner := level.get_node("ChibiRunner") as ParkourController
 	_expect(await _until(func() -> bool: return not level.find_children("LanAvatar*", "", true, false).is_empty(), 8),
 		"the guest sees the host Chibi")

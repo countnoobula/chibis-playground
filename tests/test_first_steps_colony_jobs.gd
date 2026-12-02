@@ -114,7 +114,7 @@ func _run() -> void:
 	_expect(recovered.get("job_id") == launched_job_id and recovered.get("phase") in [&"outbound", &"working"],
 		"the active order keeps its identity and phase across restart")
 	_expect(await level.ensure_streamed_cell_ready(CELL), "the restored job displays its worker before the next trip")
-	var retreat := Vector3(-45.0, 0.0, 34.0)
+	var retreat := Vector3(-59.0, 0.0, 34.0)
 	var ground := level.get_node("CreekTerrain") as Terrain3D
 	retreat.y = ground.data.get_height(retreat) + 0.1
 	await _move_runner(runner, retreat)

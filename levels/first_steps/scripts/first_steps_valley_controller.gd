@@ -358,6 +358,12 @@ func _setup_chunk_streaming() -> void:
 	if config.is_empty():
 		return
 	var chunk_size := float(config.get("cell_size_m", 64.0))
+	var load_distance := float(config.get("load_distance_m", minf(44.0, chunk_size * 0.70)))
+	var unload_distance := float(config.get("unload_distance_m", minf(60.0, chunk_size * 0.95)))
+	if not is_finite(load_distance) or not is_finite(unload_distance) \
+			or load_distance <= 0.0 or unload_distance <= load_distance:
+		push_error("First Steps chunk distances must satisfy 0 < load_distance_m < unload_distance_m.")
+		return
 	_chunk_cell_size = maxf(chunk_size, 0.001)
 	var chunk_values: Variant = config.get("gameplay_chunks", {})
 	if not (chunk_values is Dictionary):
@@ -380,8 +386,8 @@ func _setup_chunk_streaming() -> void:
 	add_child(_chunk_root)
 	_chunk_streamer = WorldChunkStreamer.new()
 	_chunk_streamer.name = "WorldChunkStreamer"
-	_chunk_streamer.load_distance = minf(44.0, chunk_size * 0.70)
-	_chunk_streamer.unload_distance = minf(60.0, chunk_size * 0.95)
+	_chunk_streamer.load_distance = load_distance
+	_chunk_streamer.unload_distance = unload_distance
 	_chunk_streamer.configure(_chunk_root, _chunk_paths, chunk_size)
 	_chunk_streamer.chunk_activated.connect(_on_chunk_activated)
 	_chunk_streamer.chunk_retiring.connect(_on_chunk_retiring)

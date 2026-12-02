@@ -62,6 +62,8 @@ func _run() -> void:
 		await _finish()
 		return
 	_check(level.active_checkpoint_id == "colony_clearing", "the clearing still records its own Retry")
+	_check(level.get_streamed_chunk(LOOKOUT) != null, "Creek Lookout is ready at the clearing exit")
+	var clearing := level.get_streamed_chunk(CLEARING)
 	var world := level.colony_session.world
 	_check(world.lookout_traveller_stage() == &"undiscovered"
 		and not world.request_discover_lookout_traveller(PLAYER, &"lookout-too-far").ok,
@@ -158,6 +160,8 @@ func _run() -> void:
 	if not await _follow(level, runner, EASTBOUND, 0.33, "Chibi walks east over the same bridge after Retry"):
 		await _finish()
 		return
+	_check(is_instance_valid(clearing) and level.get_streamed_chunk(CLEARING) == clearing,
+		"the same clearing stays ready before the turn onto the high return trail")
 	if not await _follow(level, runner, HIGH_TRAIL, 0.45, "the higher bank path returns to the clearing outside Wind Overlook"):
 		await _finish()
 		return

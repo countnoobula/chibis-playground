@@ -136,6 +136,8 @@ Add each active target here with its owner, status, and a short description. Che
 
 ## Completed work
 
+- **First Steps chunk loading distance · 2026-12-02** · User-approved. Valley chunks load within 64 m and retire beyond 88 m. Creek Lookout is ready about 43 m before the first trail sign, and the clearing stays ready on the return trail. Desktop and simulated landscape touch passed in both directions with no new chunk-loading hitches. All 396 gameplay checks passed. [Plan, verification and approval](changelog/2026-12-02-first-steps-chunk-loading-distance.md)
+
 - **Shared stitched focus and UI gallery · 2026-12-02** · All three checkpoints player-approved. Shared purple stitched focus, unified Title and pause Options, and reusable Gear and HUD controls are demonstrated in the kitchen-sink gallery. Desktop and simulated touch passed. The physical Android visual check remains open. [Stitched focus and gallery](changelog/2026-12-02-stitched-menu-focus.md) · [Shared Options and dialogs](changelog/2026-12-02-shared-options-and-dialogs.md) · [Shared Gear and HUD](changelog/2026-12-02-shared-gear-and-hud-feedback.md)
 
 - **2026-12-02 · Galaxy Tab S11 Ultra pause journal polish.** Repaired the book binding, unified the five tabs and Resume, restored the illustrated Gear selectors, and verified the traveller portrait and wrapped guidance. The user approved the checkpoint after reviewing the signed build on the S11. [Plan, verification and approval](changelog/2026-12-02-s11-pause-journal.md)

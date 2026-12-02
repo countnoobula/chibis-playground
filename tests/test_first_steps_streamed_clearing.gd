@@ -11,7 +11,7 @@ const PEBBLE_ITEM := &"material.river_pebble"
 const PEBBLE_PATH := "RiverPebblePickup"
 const CHECKPOINT_CENTER := Vector3(32.0, 4.42, 15.0)
 const APPROACH := [Vector2(11.0, 24.0), Vector2(20.0, 18.0), Vector2(26.0, 15.0), Vector2(32.0, 15.0)]
-const RETREAT := [Vector2(20.0, 18.0), Vector2(11.0, 24.0), Vector2(0.0, 34.0), Vector2(-45.0, 34.0)]
+const RETREAT := [Vector2(20.0, 18.0), Vector2(11.0, 24.0), Vector2(0.0, 34.0), Vector2(-59.0, 34.0)]
 
 var _passed := 0
 var _failed := 0
@@ -81,7 +81,7 @@ func _run() -> void:
 	await _gather_pebbles(controller, runner, input, camera)
 
 	# Walk back over the authored approach and along the supported Valley terrain
-	# until the cell's 60 m unload radius is crossed.
+	# until the cell's unload radius is crossed.
 	for point in RETREAT:
 		var target := Vector3(point.x, runner.global_position.y, point.y)
 		var reached := await _drive_to_point(runner, input, camera, target, 1.1, 1800)
@@ -226,19 +226,19 @@ func _assert_single_registration(level: Node, controller: Node) -> bool:
 	var cells: Array[Vector2i] = controller.get_streamed_chunk_cells()
 	var chunk := controller.get_streamed_chunk(CLEARING_CELL) as Node3D
 	var root_chunks := level.get_node_or_null("RuntimeChunks") as Node3D
-	var matching := 0
-	for area in get_nodes_in_group(&"first_steps_section_checkpoints"):
-		if area is Area3D and String(area.get_meta("checkpoint_id", "")) == CHECKPOINT_ID:
-			matching += 1
+	var matching_chunks := 0
+	if root_chunks != null and chunk != null:
+		for child in root_chunks.get_children():
+			if child.scene_file_path == chunk.scene_file_path:
+				matching_chunks += 1
 	var bound: Dictionary = controller.get("_bound_checkpoint_areas")
 	var bound_matching := 0
 	for area in bound:
 		if is_instance_valid(area) and String(area.get_meta("checkpoint_id", "")) == CHECKPOINT_ID:
 			bound_matching += 1
-	var okay := cells.size() == 1 and cells.has(CLEARING_CELL) and chunk != null \
-		and root_chunks != null and root_chunks.get_child_count() == 1 \
-		and matching == 1 and bound_matching == 1
-	_check(okay, "streamed cell list, scene nodes, and checkpoint registration contain no duplicates")
+	var okay := cells.count(CLEARING_CELL) == 1 and matching_chunks == 1 \
+		and _count_clearing_checkpoints() == 1 and bound_matching == 1
+	_check(okay, "the clearing cell, scene instance, and checkpoint are each registered once")
 	return okay
 
 
