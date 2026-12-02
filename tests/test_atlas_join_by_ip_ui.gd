@@ -45,17 +45,21 @@ func _run() -> void:
 	)
 	join_button.pressed.emit()
 	await process_frame
-	var dialog := atlas.get_node_or_null("DesignCanvas/JoinByIPDialog") as Control
+	var dialog := atlas.get_node_or_null("JoinByIPDialog") as Control
 	if not _check(dialog != null, "Join by IP should open the accessible Atlas modal."):
 		return
-	var address_edit := dialog.get_node_or_null("JoinDialogPanel/AddressInput") as LineEdit
-	var connect_button := dialog.get_node_or_null("JoinDialogPanel/ConnectButton") as BaseButton
-	var status_label := dialog.get_node_or_null("JoinDialogPanel/JoinStatusLabel") as Label
-	var cancel_button := dialog.get_node_or_null("JoinDialogPanel/CancelButton") as BaseButton
+	var address_edit := dialog.find_child("AddressInput", true, false) as LineEdit
+	var connect_button := dialog.find_child("ConnectButton", true, false) as BaseButton
+	var status_label := dialog.find_child("JoinStatusLabel", true, false) as Label
+	var cancel_button := dialog.find_child("CancelButton", true, false) as BaseButton
 	if not _check(address_edit != null and connect_button != null and status_label != null and cancel_button != null,
 		"The Join modal should provide an address field, status, Connect and Cancel controls."):
 		return
 
+	dialog.call("_submit_address")
+	if not _check(requested_addresses.is_empty() and status_label.text.contains("valid IPv4"),
+		"An empty address should show validation without starting a join."):
+		return
 	address_edit.text = "not an address"
 	dialog.call("_submit_address")
 	if not _check(requested_addresses.is_empty() and status_label.text.contains("valid IPv4"),
@@ -68,15 +72,32 @@ func _run() -> void:
 	dialog.call("_submit_address")
 	if not _check(requested_addresses == ["192.168.1.24"], "A valid address should be forwarded to the session owner."):
 		return
+	connect_button.grab_focus()
+	atlas.call("set_join_connection_state", &"connecting", &"", false)
+	if not _check(not address_edit.editable and connect_button.disabled and cancel_button.has_focus(),
+		"Connecting should disable duplicate submits and keep Cancel focused."):
+		return
+	for pressed in [true, false]:
+		var tab := InputEventKey.new()
+		tab.keycode = KEY_TAB
+		tab.pressed = pressed
+		root.push_input(tab)
+	if not _check(address_edit.has_focus(), "Tab should cycle inside the busy dialog past the disabled action."):
+		return
 	atlas.call("set_join_connection_state", &"failed", &"version_mismatch", false)
-	if not _check(status_label.text.contains("game version does not match"), "Version mismatch should be explained in player-facing language."):
+	if not _check(status_label.text.contains("game version does not match")
+		and address_edit.editable and not connect_button.disabled and connect_button.text == "Try again",
+		"Version mismatch should explain the failure and offer a retry."):
 		return
 	if not _check(root.gui_get_focus_owner() == address_edit, "A failed connection should keep focus inside the Atlas join flow."):
 		return
 
-	cancel_button.pressed.emit()
+	var escape := InputEventAction.new()
+	escape.action = &"ui_cancel"
+	escape.pressed = true
+	root.push_input(escape)
 	await process_frame
-	if not _check(cancelled[0] and atlas.get_node_or_null("DesignCanvas/JoinByIPDialog") == null,
+	if not _check(cancelled[0] and atlas.get_node_or_null("JoinByIPDialog") == null,
 		"Cancel should close the dialog and return to the Atlas."):
 		return
 	if not _check(root.gui_get_focus_owner() == join_button, "Closing the dialog should return focus to the First Steps Join action."):

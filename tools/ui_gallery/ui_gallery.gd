@@ -3,6 +3,9 @@ extends MarginContainer
 const BUTTON_STYLE := preload("res://ui/menu/journal/journal_button_style.gd")
 const AUDIO_PATCH := preload("res://ui/menu/art/mobile_options/tab_audio_inactive.png")
 const PATCH := preload("res://ui/menu/art/buttons/patch_base.png")
+const OPTIONS_BOOK := preload("res://ui/menu/options/options.tscn")
+const OptionsBook := preload("res://ui/menu/options/options.gd")
+const JoinDialog := preload("res://ui/menu/atlas/atlas_join_dialog.gd")
 const STATES: Array[String] = ["Resting", "Hovered", "Focused", "Selected", "Selected + focus", "Pressed", "Disabled"]
 const SECTIONS := ["Audio", "Camera", "Graphics"]
 
@@ -36,11 +39,74 @@ func _ready() -> void:
 	_label(header, "Berry Journal UI Gallery", &"PageTitle")
 	_label(header, "Try the live controls by keyboard, controller, mouse, or touch.", &"Caption")
 	_build_live_controls(body)
+	_build_interactive_previews(body)
 	_build_samples(body, "Journal tabs", BUTTON_STYLE.Role.TAB)
 	_build_samples(body, "Options category patches", BUTTON_STYLE.Role.CATEGORY)
 	_build_samples(body, "Fabric actions", BUTTON_STYLE.Role.RESUME)
 	_build_samples(body, "Paper buttons", BUTTON_STYLE.Role.ACTION)
 	_live_tabs[0].grab_focus.call_deferred()
+
+
+func _build_interactive_previews(parent: Control) -> void:
+	var group := VBoxContainer.new()
+	parent.add_child(group)
+	_label(group, "Options and dialogs", &"SectionHeading")
+	var row := HFlowContainer.new()
+	row.add_theme_constant_override(&"h_separation", theme.get_constant(&"control_gap", &"MenuSpacing"))
+	group.add_child(row)
+	for compact in [false, true]:
+		var title := "Compact Options" if compact else "Desktop Options"
+		var opener := _preview_button(row, title)
+		opener.pressed.connect(_open_options_preview.bind(compact, opener))
+	var join_button := _preview_button(row, "Join by IP")
+	join_button.pressed.connect(_open_join_preview.bind(join_button))
+
+
+func _preview_button(parent: Control, caption: String) -> Button:
+	var button := Button.new()
+	button.custom_minimum_size = Vector2(164, 45)
+	button.text = caption
+	parent.add_child(button)
+	BUTTON_STYLE.apply(button, BUTTON_STYLE.Role.ACTION)
+	return button
+
+
+func _open_options_preview(compact: bool, opener: Button) -> void:
+	var book := OPTIONS_BOOK.instantiate() as OptionsBook
+	book.compact = compact
+	book.z_index = 5
+	book.back_requested.connect(_close_preview.bind(book, opener))
+	add_child(book)
+
+
+func _open_join_preview(opener: Button) -> void:
+	var dialog := JoinDialog.new()
+	dialog.name = "JoinPreview"
+	dialog.cancel_requested.connect(_close_preview.bind(dialog, opener))
+	dialog.join_requested.connect(_preview_connection.bind(dialog))
+	add_child(dialog)
+	dialog.present("", &"disconnected", &"")
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed(&"ui_cancel") and not event.is_echo():
+		var dialog := get_node_or_null("JoinPreview") as JoinDialog
+		if dialog != null and dialog.visible:
+			get_viewport().set_input_as_handled()
+			dialog.cancel_requested.emit()
+
+
+func _preview_connection(_address: String, dialog: PaperDialog) -> void:
+	dialog.call("set_connection_state", &"connecting")
+	await get_tree().create_timer(1.0).timeout
+	if is_instance_valid(dialog):
+		dialog.call("set_connection_state", &"failed", &"timeout")
+
+
+func _close_preview(preview: Control, opener: Button) -> void:
+	preview.hide()
+	preview.queue_free()
+	opener.grab_focus.call_deferred()
 
 
 func _build_live_controls(parent: Control) -> void:

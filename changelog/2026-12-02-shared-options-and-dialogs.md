@@ -1,6 +1,8 @@
 # Shared Options and dialogs · 2026-12-02
 
-**Owner** Codex · **Checkpoint** 2 of 3 · **Status** Planned after the stitched UI gallery review.
+**Owner** Codex · **Checkpoint** 2 of 3 · **Status** Player-approved for commit and push on 2026-12-02. Physical Android check open.
+
+Checkpoint 1 was committed as `3f7e91d882df8ffd1cd9e8cd9a9a251b8ce90798`, pushed, and verified on `origin/main`. [Published checkpoint](https://github.com/countnoobula/chibis-playground/commit/3f7e91d882df8ffd1cd9e8cd9a9a251b8ce90798)
 
 ## Player experience
 
@@ -8,11 +10,21 @@ Audio, Camera, and Graphics appear as the same left-hand tabs in Title Options a
 
 ## Work and acceptance
 
-- [ ] Open the existing Options entry points and capture all four layouts. Recompose the desktop book using the existing paper and illustrated trim. Put headings, tab captions, and setting labels in live controls. [Title and mobile Options](../ui/menu/options/) · [Journal settings](../ui/menu/journal/journal_settings.gd) · [Shared theme](../ui/menu/berry_journal_theme.tres)
-- [ ] Build one content scene with the three stitched tabs, labelled sliders, On/Off toggle, and four graphics choices. Bind the existing settings keys and update signals through `GameSettings`. Open on Audio. Up and Down move focus, activation selects, and Tab or Right enters the visible settings. Check that sliders retain adjustment input. Tap selects directly. [GameSettings](../settings/game_settings.gd)
-- [ ] Share the paper dialog layout, text field and action row between the controls guide and Join by IP. Retain the action-specific validation, messages, and input bindings. Keep focus inside the top dialog, close one layer per Back, and restore the opener.
-- [ ] Add compact and desktop examples for settings rows, all three pages, text input and modal states to the kitchen-sink gallery. Exercise missing or invalid connection values, busy state, retry, and safe-area wrapping.
-- [ ] Run desktop and landscape-touch menu regressions plus Join by IP. Set Audio, Camera and Graphics values from either host and confirm they persist on entering the other host and reopening the game. Capture matched desktop, Fold5 cover and inner, and S11 views on Forward Mobile. Record physical and simulated results separately.
-- [ ] Review the four layouts and close the checkpoint with an approved scoped commit and push.
+- [x] Review the old Options artwork and checkpoint 1 captures. Recompose Title and pause using the existing clean illustrated book with live headings, tab captions, and setting labels. Capture all four resulting layouts. [Title book](../ui/menu/options/options.tscn) · [Shared setting pages](../ui/menu/options/options_content.tscn)
+- [x] Implement the shared labelled sliders, On/Off toggle, four graphics choices, and stitched index. Verify independent navigation and selection and retain slider arrow adjustment. Bind both game hosts to the existing persisted values. [GameSettings](../settings/game_settings.gd)
+- [x] Apply the shared safe-area paper dialog and action row to View Controls and Join by IP, with a themed text field for Join. Verify validation, busy and retry states, focus containment, and Back to the opener.
+- [x] Add live desktop and compact Options previews and Join states to the kitchen-sink gallery. Exercise missing and invalid addresses, busy, retry, and local sample settings.
+- [x] Run desktop and landscape-touch menu regressions, the gameplay suite, and Join by IP. Confirm Title changes appear in pause and the saved pause value reloads in Title. Capture the desktop, Fold5 cover and inner, and S11 layouts on Forward Mobile.
+- [ ] Check the signed review build on physical Android when a test device is available.
+- [x] Review the four layouts and record the player's approval for a scoped commit and push.
 
 **Player-visible check.** All four Options layouts offer the same three tabs in the same order. Changing tabs, editing a setting, and closing a guide behave the same from Title and pause.
+
+## 2026-12-02 · Implementation and verification
+
+- The Title book and pause journal instantiate one [Options scene](../ui/menu/options/options_content.tscn). The compact and desktop compositions reuse the clean illustrated book spreads. Newly opened Options starts on Audio. Reopening the same pause journal resumes its last selected page. The separate desktop, touch, and in-game settings scripts were removed. Resume, Quit to Main Menu, and Title Back remain owned by their hosts. [Title desktop](C:/Users/count/.codex/visualizations/2026/12/02/01a2384c-3270-71e0-a5e3-9beb8722c6c0/shared-options/captures/title-desktop-audio.png) · [Pause desktop](C:/Users/count/.codex/visualizations/2026/12/02/01a2384c-3270-71e0-a5e3-9beb8722c6c0/shared-options/captures/pause-desktop-graphics.png) · [Title touch](C:/Users/count/.codex/visualizations/2026/12/02/01a2384c-3270-71e0-a5e3-9beb8722c6c0/shared-options/captures/title-touch-camera.png) · [Pause touch](C:/Users/count/.codex/visualizations/2026/12/02/01a2384c-3270-71e0-a5e3-9beb8722c6c0/shared-options/captures/reference-journal-options.png)
+- View Controls and Join by IP share [PaperDialog](../ui/menu/paper_dialog.gd). The [editor gallery](../tools/ui_gallery/ui_gallery.tscn) offers both Options layouts and simulated address-validation, busy, and retry states. The gallery probe confirmed its sample changes leave player preferences untouched. [Gallery](C:/Users/count/.codex/visualizations/2026/12/02/01a2384c-3270-71e0-a5e3-9beb8722c6c0/shared-options/gallery.png) · [Controls guide](C:/Users/count/.codex/visualizations/2026/12/02/01a2384c-3270-71e0-a5e3-9beb8722c6c0/shared-options/gallery-compact-guide.png) · [Join retry](C:/Users/count/.codex/visualizations/2026/12/02/01a2384c-3270-71e0-a5e3-9beb8722c6c0/shared-options/gallery-join-retry.png) · [Gallery check](C:/Users/count/.codex/visualizations/2026/12/02/01a2384c-3270-71e0-a5e3-9beb8722c6c0/shared-options/gallery.log)
+- Godot 4.7.2 passed **401 gameplay checks**, desktop and simulated-touch headless menu flows, and **26 Join by IP checks**. The normal rendered flows passed on Windows Vulkan 1.4.357 Forward Mobile with the RTX 4070 Ti SUPER at 1280 × 720. The landscape resize pass also covered 2316 × 904, 2176 × 1812, and 2960 × 1848. It caught an Options hit area blocking the journal tab row, which was corrected and retested. [Gameplay](C:/Users/count/.codex/visualizations/2026/12/02/01a2384c-3270-71e0-a5e3-9beb8722c6c0/shared-options/gameplay-final.log) · [Desktop](C:/Users/count/.codex/visualizations/2026/12/02/01a2384c-3270-71e0-a5e3-9beb8722c6c0/shared-options/desktop-rendered.log) · [Responsive touch](C:/Users/count/.codex/visualizations/2026/12/02/01a2384c-3270-71e0-a5e3-9beb8722c6c0/shared-options/touch-rendered.log) · [Join](C:/Users/count/.codex/visualizations/2026/12/02/01a2384c-3270-71e0-a5e3-9beb8722c6c0/shared-options/join-final.log)
+- The signed ARM64 APK from the current working tree verified under v2 and v3 and contains the Options scene and paper dialog. The gallery remains excluded. SHA-256 `D5A954E1C5909FB2FE169B49FC2DF230CAFC1A8A83FD070ADD9A61DBAE33FD70`. Physical Android was disconnected during the final check. [Signed review build](C:/Users/count/.codex/visualizations/2026/12/02/01a2384c-3270-71e0-a5e3-9beb8722c6c0/shared-options/Chibi-Shared-Options.apk)
+
+**Review decision.** The player approved checkpoint 2 on 2026-12-02 and authorized its commit and push, followed by checkpoint 3. The native Android visual check remains open.

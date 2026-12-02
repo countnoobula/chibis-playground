@@ -3,6 +3,9 @@ extends Control
 const DESIGN_SIZE := Vector2(1280, 720)
 const TRANSITION_DURATION := 0.30
 const ATLAS_PREVIEW_SCENE := preload("res://ui/menu/atlas/atlas_preview.tscn")
+const OPTIONS_SCENE := preload("res://ui/menu/options/options.tscn")
+const OptionsBook := preload("res://ui/menu/options/options.gd")
+const SettingsStore := preload("res://settings/game_settings.gd")
 const CLOUD_TRANSITION_SCRIPT := preload("res://ui/menu/atlas/atlas_cloud_transition.gd")
 const SafeArea := preload("res://ui/layout/safe_area.gd")
 const MOBILE_CROP_TOP_FRACTION := 0.10
@@ -312,16 +315,15 @@ func _fit_canvas() -> void:
 
 
 func _open_options() -> void:
-	if _transitioning or is_instance_valid(_atlas_preview):
+	if _transitioning or is_instance_valid(_atlas_preview) or not title_controls.visible:
 		return
-	var mobile := bool(title_controls.get("mobile_layout"))
-	var scene: PackedScene = preload("res://ui/menu/options/mobile_options.tscn") if mobile else preload("res://ui/menu/options/options.tscn")
-	var options := scene.instantiate()
-	var parent: Control = self if mobile else artwork_canvas
+	var options := OPTIONS_SCENE.instantiate() as OptionsBook
+	options.compact = bool(title_controls.get("mobile_layout"))
+	options.settings = get_node("/root/GameSettings") as SettingsStore
 	title_art.hide()
 	title_controls.hide()
 	options.back_requested.connect(_close_options.bind(options))
-	parent.add_child(options)
+	add_child(options)
 
 
 func _close_options(options: Control) -> void:

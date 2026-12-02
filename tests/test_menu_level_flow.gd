@@ -8,6 +8,7 @@ const LANDSCAPE_SIZES := {
 }
 const SAFE_AREA := preload("res://ui/layout/safe_area.gd")
 const TITLE_SCENE_PATH := "res://ui/menu/main_menu.tscn"
+const SettingsStore := preload("res://settings/game_settings.gd")
 
 ## Run on desktop for mouse input and with --mobile-menu for touch input.
 ## Add --responsive-layouts to resize through the Android test sizes. In a
@@ -27,6 +28,9 @@ func _run() -> void:
 	ProjectSettings.set_setting("chibi/lan/port", 31000 + OS.get_process_id() % 20000)
 	ProjectSettings.set_setting("chibi/colony/save_path_override",
 		"user://menu-flow-%d.json" % OS.get_process_id())
+	var settings := root.get_node("GameSettings") as SettingsStore
+	settings.settings_path_override = "user://menu-options-%d-%d.cfg" % [
+		OS.get_process_id(), Time.get_ticks_usec()]
 	var entry: String = ProjectSettings.get_setting("application/run/main_scene")
 	if change_scene_to_file(entry) != OK:
 		_fail("The configured startup scene could not be loaded.")
@@ -40,6 +44,8 @@ func _run() -> void:
 	var controls := main_menu.get_node_or_null("ArtworkCanvas/TitleControls")
 	var play := controls.get_node_or_null("PlayButton") as BaseButton if controls != null else null
 	if not _check(play != null and play.has_focus(), "Play should have focus on the title screen."):
+		return
+	if not await _verify_title_options(main_menu, touch_input):
 		return
 
 	if review_layouts and not await _review_title_layouts(main_menu, play):
@@ -308,8 +314,12 @@ func _run() -> void:
 		options_tab.grab_focus()
 		_action(&"ui_down", true)
 		_action(&"ui_down", false)
+		_gamepad_button(JOY_BUTTON_DPAD_RIGHT)
+		for step in 3:
+			_action(&"ui_focus_next", true)
+			_action(&"ui_focus_next", false)
 		await process_frame
-		if not _check(quit_button.has_focus(), "Down from Options should focus Quit to Main Menu."):
+		if not _check(quit_button.has_focus(), "Options navigation should reach Quit to Main Menu from the active page."):
 			return
 		_gamepad_button(JOY_BUTTON_A)
 
@@ -319,6 +329,9 @@ func _run() -> void:
 	play = current_scene.get_node_or_null("ArtworkCanvas/TitleControls/PlayButton") as BaseButton
 	if not _check(not paused and play != null and play.has_focus(), "The title should be unpaused with Play focused."):
 		return
+	if not await _verify_reopened_settings(current_scene, settings, touch_input):
+		return
+	play.grab_focus()
 	_click(_center(play), touch_input)
 	await create_timer(0.5).timeout
 	launch_button = current_scene.get_node_or_null("AtlasPreview/DesignCanvas/Postcard/LaunchButton") as BaseButton
@@ -342,6 +355,89 @@ func _run() -> void:
 		await process_frame
 	print("PASS: Title, four atlas pins, Intro/Lake pending, First Steps and Rooftop launches, pause/resume, Gear and hotbar, quit to title and replay")
 	quit(0)
+
+
+func _verify_title_options(menu: Node, touch_input: bool) -> bool:
+	var opener := menu.get_node("ArtworkCanvas/TitleControls/OptionsButton") as BaseButton
+	_click(_center(opener), touch_input)
+	await process_frame
+	await process_frame
+	var options := menu.get_node_or_null("Options") as Control
+	if not _check(options != null, "Title Options should open."):
+		return false
+	var audio := options.find_child("AudioSectionButton", true, false) as Button
+	var camera := options.find_child("CameraSectionButton", true, false) as Button
+	var graphics := options.find_child("GraphicsSectionButton", true, false) as Button
+	if not _check(audio.has_focus() and audio.accessibility_description == "Current section"
+			and camera.is_visible_in_tree() and graphics.is_visible_in_tree(),
+			"Title Options should open on Audio and show Camera and Graphics in its index."):
+		return false
+	_gamepad_button(JOY_BUTTON_DPAD_RIGHT)
+	var master := options.find_child("MasterVolumeSlider", true, false) as HSlider
+	if not _check(master.has_focus(), "Right from the Audio index should focus Master Volume."):
+		return false
+	master.value = 0.45
+	_key_event(KEY_LEFT, true)
+	_key_event(KEY_LEFT, false)
+	if not _check(is_equal_approx(master.value, 0.44), "Left should adjust the focused slider."):
+		return false
+	var profile := "title-" + _input_layout(touch_input)
+	if not await _capture_layout(profile, "audio"):
+		return false
+
+	_click(_center(camera), touch_input)
+	await process_frame
+	var sensitivity := options.find_child("SensitivitySlider", true, false) as HSlider
+	var invert := options.find_child("InvertYToggle", true, false) as Button
+	sensitivity.value = 1.25
+	_click(_center(invert), touch_input)
+	var guide_button := options.find_child("ViewControlsButton", true, false) as Button
+	if not await _capture_layout(profile, "camera"):
+		return false
+	_click(_center(guide_button), touch_input)
+	await process_frame
+	await process_frame
+	var guide := options.find_child("ControlsGuide", true, false) as Control
+	var close := guide.find_child("CloseControlsGuideButton", true, false) as Button
+	if not _check(close.has_focus(), "Title View Controls should focus its Back action."):
+		return false
+	if not await _capture_layout(profile, "view-controls"):
+		return false
+	_action(&"ui_cancel", true)
+	_action(&"ui_cancel", false)
+	await process_frame
+	if not _check(guide_button.has_focus() and not guide.visible and options.visible,
+			"Back should only dismiss View Controls and return focus to its opener."):
+		return false
+
+	_click(_center(graphics), touch_input)
+	await process_frame
+	var medium := options.find_child("QualityMediumButton", true, false) as Button
+	_click(_center(medium), touch_input)
+	if not await _capture_layout(profile, "graphics"):
+		return false
+	var back := options.find_child("BackButton", true, false) as Button
+	_click(_center(back), touch_input)
+	await process_frame
+	return _check(opener.has_focus() and opener.is_visible_in_tree(), "Title Back should restore Options focus.")
+
+
+func _verify_reopened_settings(menu: Node, settings: SettingsStore, touch_input: bool) -> bool:
+	settings.settings_path_override = settings.settings_path_override
+	var opener := menu.get_node("ArtworkCanvas/TitleControls/OptionsButton") as BaseButton
+	_click(_center(opener), touch_input)
+	await process_frame
+	var options := menu.get_node("Options") as Control
+	var master := options.find_child("MasterVolumeSlider", true, false) as HSlider
+	if not _check(is_equal_approx(master.value, 0.65), "The saved Pause volume should load in Title."):
+		return false
+	_click(_center(options.find_child("BackButton", true, false) as Button), touch_input)
+	await process_frame
+	return _check(opener.has_focus(), "Reopened Options should return focus to its Title opener.")
+
+
+func _input_layout(touch_input: bool) -> String:
+	return "touch" if touch_input else "desktop"
 
 
 func _verify_pause_pages(hud: TouchControlsHUD, touch_input: bool) -> bool:
@@ -413,9 +509,8 @@ func _verify_pause_pages(hud: TouchControlsHUD, touch_input: bool) -> bool:
 			var title := hud.find_child("LookoutTravellerTitle", true, false) as Label
 			if not _check(title.text == "A place to rest", "The card shows the saved resting stage."):
 				return false
-	if touch_input:
-		if not await _verify_stitched_options(hud):
-			return false
+	if not await _verify_stitched_options(hud, touch_input):
+		return false
 	var controls := hud.find_child("ViewControlsButton", true, false) as Button
 	if not _check(controls != null and controls.is_visible_in_tree(), "Options reaches View Controls."):
 		return false
@@ -433,20 +528,27 @@ func _verify_pause_pages(hud: TouchControlsHUD, touch_input: bool) -> bool:
 		"Closing View Controls returns focus to Options and keeps the game paused.")
 
 
-func _verify_stitched_options(hud: TouchControlsHUD) -> bool:
+func _verify_stitched_options(hud: TouchControlsHUD, touch_input: bool) -> bool:
 	var audio := hud.find_child("AudioSectionButton", true, false) as Button
 	var camera := hud.find_child("CameraSectionButton", true, false) as Button
 	var graphics := hud.find_child("GraphicsSectionButton", true, false) as Button
 	if not _check(audio != null and camera != null and graphics != null,
-			"The touch journal should expose all three Options categories."):
+			"The journal should expose all three Options categories."):
 		return false
-	_click(_center(audio), true)
+	_click(_center(audio), touch_input)
 	await process_frame
+	var master := hud.find_child("MasterVolumeSlider", true, false) as HSlider
+	if not _check(is_equal_approx(master.value, 0.44), "Pause Audio should display the Title value."):
+		return false
+	master.value = 0.65
+	if not await _capture_layout("pause-" + _input_layout(touch_input), "audio"):
+		return false
 	var audio_seam := audio.get_node_or_null("StitchedBorder") as StitchedBorder
 	var camera_seam := camera.get_node_or_null("StitchedBorder") as StitchedBorder
 	var graphics_seam := graphics.get_node_or_null("StitchedBorder") as StitchedBorder
 	if not _check(audio_seam != null and camera_seam != null and graphics_seam != null
-			and not audio_seam.is_highlighted() and audio.accessibility_description == "Current section",
+			and (not touch_input or not audio_seam.is_highlighted())
+			and audio.accessibility_description == "Current section",
 			"Touch should select Audio with no residual navigation outline."):
 		return false
 	var motion := InputEventMouseMotion.new()
@@ -476,10 +578,22 @@ func _verify_stitched_options(hud: TouchControlsHUD) -> bool:
 	if not _check(graphics.accessibility_description == "Current section",
 			"Activating Graphics should change the selected section."):
 		return false
-	_click(_center(camera), true)
+	var quality := hud.find_child("QualityMediumButton", true, false) as Button
+	if not _check(quality.accessibility_description == "Current quality",
+			"Pause Graphics should display the Title quality."):
+		return false
+	if not await _capture_layout("pause-" + _input_layout(touch_input), "graphics"):
+		return false
+	_click(_center(camera), touch_input)
 	await process_frame
-	return _check(camera.accessibility_description == "Current section" and not camera_seam.is_highlighted(),
-		"Tapping Camera after keyboard navigation should select it and clear the focus cue.")
+	var invert := hud.find_child("InvertYToggle", true, false) as Button
+	var sensitivity := hud.find_child("SensitivitySlider", true, false) as HSlider
+	if not _check(camera.accessibility_description == "Current section"
+			and (not touch_input or not camera_seam.is_highlighted())
+			and invert.button_pressed and is_equal_approx(sensitivity.value, 1.25),
+			"Selecting Camera should show the settings changed from Title and clear touch focus."):
+		return false
+	return await _capture_layout("pause-" + _input_layout(touch_input), "camera")
 
 
 func _verify_inventory_flow(runner: ParkourController, touch_input: bool) -> bool:
@@ -673,7 +787,8 @@ func _review_title_layouts(main_menu: Node, play: BaseButton) -> bool:
 		_click(_center(options), true)
 		await process_frame
 		var back := main_menu.find_child("BackButton", true, false) as BaseButton
-		if not _check_controls_fit([back], profile + " Title Options"):
+		var settings_page := main_menu.find_child("SettingsPage", true, false) as OptionsContent
+		if not _check_options_index_bounds(settings_page, [back], profile + " Title Options"):
 			return false
 		if not await _capture_layout(profile, "options"):
 			return false
@@ -786,7 +901,8 @@ func _review_gameplay_layouts(hud: TouchControlsHUD) -> bool:
 		_click(_center(options_tab), true)
 		await process_frame
 		var quit_button := hud.find_child("QuitToMainMenuButton", true, false) as BaseButton
-		if not _check_controls_fit([quit_button, resume], profile + " Journal Options"):
+		var settings_page := hud.find_child("SettingsPage", true, false) as OptionsContent
+		if not _check_options_index_bounds(settings_page, [quit_button, resume], profile + " Journal Options"):
 			return false
 		if not await _capture_layout(profile, "journal-options"):
 			return false
@@ -837,6 +953,12 @@ func _resize_for_review(window_size: Vector2i) -> bool:
 			break
 	await process_frame
 	return _check(root.size == window_size, "Expected window size %s, got %s." % [window_size, root.size])
+
+
+func _check_options_index_bounds(page: OptionsContent, controls: Array[Control], screen: String) -> bool:
+	for caption in OptionsContent.SECTION_NAMES:
+		controls.append(page.find_child(caption + "SectionButton", true, false) as Control)
+	return _check_controls_fit(controls, screen)
 
 
 func _check_controls_fit(controls: Array[Control], screen: String) -> bool:

@@ -14,8 +14,8 @@ const SAFE_AREA_SCRIPT := preload("res://ui/layout/safe_area.gd")
 const LOOKOUT_TRAVELLER_SCENE := preload("res://features/fairies/lookout_traveller.tscn")
 const BUTTON_STYLE := preload("res://ui/menu/journal/journal_button_style.gd")
 const SCARF_PREVIEW_SCRIPT := preload("res://ui/menu/journal/journal_scarf_preview.gd")
-const SETTINGS_SCRIPT := preload("res://ui/menu/journal/journal_settings.gd")
-const CATEGORY_TABS_SCRIPT := preload("res://ui/menu/journal/journal_category_tabs.gd")
+const SETTINGS_SCENE := preload("res://ui/menu/options/options_content.tscn")
+const SettingsStore := preload("res://settings/game_settings.gd")
 const SKILLS_PAGE_SCRIPT := preload("res://ui/menu/journal/colony_skills_page.gd")
 const LevelProgressProvider := preload("res://ui/hud/journal_level_progress_provider.gd")
 
@@ -24,14 +24,12 @@ const DESKTOP_ART_PATHS := [
 	"res://ui/menu/art/pause_journal/desktop_map.png",
 	"res://ui/menu/art/pause_journal/desktop_gear.png",
 	"res://ui/menu/art/pause_journal/desktop_journal.png",
-	"res://ui/menu/art/pause_journal/desktop_options.png",
 ]
 const MOBILE_ART_PATHS := [
 	"res://ui/menu/art/pause_journal/mobile_gear.png",
 	"res://ui/menu/art/pause_journal/mobile_map.png",
 	"res://ui/menu/art/pause_journal/mobile_gear.png",
 	"res://ui/menu/art/pause_journal/mobile_journal.png",
-	"res://ui/menu/art/pause_journal/mobile_options.png",
 ]
 const GEAR_NAMES := ["Scarf", "Snorkel", "Lantern"]
 const GEAR_ICONS: Array[Texture2D] = [
@@ -111,8 +109,7 @@ var _colony_skills_snapshot: Dictionary = {
 	"unlocked": false,
 }
 
-var _category_tabs: Control
-var _settings_control: Control
+var _settings_control: OptionsContent
 var _viewport: Viewport
 var _level_progress_provider: LevelProgressProvider
 
@@ -153,8 +150,7 @@ func configure(mobile: bool) -> void:
 	_mobile = mobile
 	if not is_node_ready():
 		return
-	if _settings_control != null and _settings_control.has_method("configure"):
-		_settings_control.call("configure", _mobile)
+	_settings_control.set_compact_layout(_mobile)
 	if _skills_page != null:
 		_skills_page.configure(_mobile)
 	_fit_canvas()
@@ -215,17 +211,15 @@ func set_colony_skills_snapshot(snapshot: Dictionary) -> void:
 func set_hud_state(touch_enabled: bool, inspector_enabled: bool) -> void:
 	_touch_enabled = touch_enabled
 	_inspector_enabled = inspector_enabled
-	if _settings_control != null and _settings_control.has_method("set_hud_state"):
-		_settings_control.call("set_hud_state", touch_enabled, inspector_enabled)
+	if _settings_control != null:
+		_settings_control.set_hud_state(touch_enabled, inspector_enabled)
 
 
 ## The HUD calls this before resuming, giving an open controls guide first chance to close.
 func close_guide() -> bool:
 	if _active_page != Page.OPTIONS or _settings_control == null:
 		return false
-	if not _settings_control.has_method("close_guide"):
-		return false
-	return bool(_settings_control.call("close_guide"))
+	return _settings_control.close_guide()
 
 
 func _build_canvas() -> void:
@@ -503,27 +497,16 @@ func _build_map_page() -> void:
 
 
 func _build_settings_page() -> void:
-	_settings_control = SETTINGS_SCRIPT.new() as Control
-	_settings_control.name = "SettingsPage"
-	_settings_control.mouse_filter = Control.MOUSE_FILTER_STOP
+	_settings_control = SETTINGS_SCENE.instantiate() as OptionsContent
+	_settings_control.host = OptionsContent.Host.PAUSE
+	_settings_control.compact = _mobile
+	_settings_control.modal_host = self
+	_settings_control.settings = get_node("/root/GameSettings") as SettingsStore
+	_settings_control.leave_requested.connect(quit_to_main_menu_requested.emit)
+	_settings_control.toggle_touch_requested.connect(_forward_touch_toggle)
+	_settings_control.toggle_inspector_requested.connect(_forward_inspector_toggle)
 	_design_canvas.add_child(_settings_control)
-	_settings_control.connect("quit_to_main_menu_requested", quit_to_main_menu_requested.emit)
-	if _settings_control.has_signal("toggle_touch_requested"):
-		_settings_control.connect("toggle_touch_requested", _forward_touch_toggle)
-	if _settings_control.has_signal("toggle_inspector_requested"):
-		_settings_control.connect("toggle_inspector_requested", _forward_inspector_toggle)
-	if _settings_control.has_method("set_modal_host"):
-		_settings_control.call("set_modal_host", self)
-	var categories := CATEGORY_TABS_SCRIPT.new() as Control
-	categories.name = "CategoryTabs"
-	_settings_control.add_child(categories)
-	_category_tabs = categories
-	if categories.has_signal("section_selected"):
-		categories.connect("section_selected", _on_category_section_selected)
-	if _settings_control.has_method("configure"):
-		_settings_control.call("configure", _mobile)
-	if _settings_control.has_method("set_hud_state"):
-		_settings_control.call("set_hud_state", _touch_enabled, _inspector_enabled)
+	_settings_control.set_hud_state(_touch_enabled, _inspector_enabled)
 
 
 func _build_navigation() -> void:
@@ -550,11 +533,16 @@ func _build_navigation() -> void:
 		button.focus_previous = button.get_path_to(previous)
 		button.focus_next = button.get_path_to(next)
 	var options_tab: Button = _tab_buttons[Page.OPTIONS]
-	var quit_button := _settings_control.get_node("QuitToMainMenuButton") as Button
-	options_tab.focus_neighbor_bottom = options_tab.get_path_to(quit_button)
-	quit_button.focus_neighbor_top = quit_button.get_path_to(options_tab)
+	_settings_control.active_index_changed.connect(_wire_options_focus)
+	_settings_control.set_outer_focus(options_tab)
 	_resume_button.focus_neighbor_top = _resume_button.get_path_to(options_tab)
 	_connect_gear_focus_routes()
+
+
+func _wire_options_focus(active_tab: Button) -> void:
+	var options_tab := _tab_buttons[Page.OPTIONS]
+	options_tab.focus_neighbor_bottom = options_tab.get_path_to(active_tab)
+	options_tab.focus_next = options_tab.get_path_to(active_tab)
 
 
 func _new_overlay(overlay_name: String) -> Control:
@@ -684,8 +672,7 @@ func _layout_controls() -> void:
 	_resume_button.add_theme_font_size_override("font_size", 23 if _mobile else 28)
 	_resume_button.position = Vector2(739, 345) if _mobile else Vector2(950, 610)
 	_resume_button.size = Vector2(174, 65) if _mobile else Vector2(292, 83)
-	_settings_control.position = Vector2(0, 64) if _mobile else Vector2(168, 145)
-	_settings_control.size = Vector2(923, 300) if _mobile else Vector2(945, 474)
+	_settings_control.size = design_size
 	_update_hotbar_slot_buttons()
 	_update_gear_details()
 
@@ -743,7 +730,7 @@ func _update_content() -> void:
 	if _background == null:
 		return
 	var art_paths: Array = MOBILE_ART_PATHS if _mobile else DESKTOP_ART_PATHS
-	_background.texture = load(art_paths[_active_page]) as Texture2D
+	_background.texture = OptionsContent.book_art(_mobile) if _active_page == Page.OPTIONS else load(art_paths[_active_page]) as Texture2D
 	_update_page_visibility()
 	if _active_page == Page.JOURNAL:
 		_update_journal_content()
@@ -762,8 +749,6 @@ func _update_page_visibility() -> void:
 		BUTTON_STYLE.apply(_tab_buttons[index], BUTTON_STYLE.Role.TAB, selected)
 		_tab_buttons[index].accessibility_description = "Current page" if selected else ""
 	_settings_control.visible = _active_page == Page.OPTIONS
-	_settings_control.mouse_filter = Control.MOUSE_FILTER_STOP if _active_page == Page.OPTIONS else Control.MOUSE_FILTER_IGNORE
-	_category_tabs.visible = _mobile and _active_page == Page.OPTIONS
 
 
 func _update_journal_content() -> void:
@@ -984,11 +969,6 @@ func _on_tab_pressed(page: int) -> void:
 func _focus_active_tab() -> void:
 	if _tab_buttons.size() > 0:
 		_tab_buttons[_active_page].grab_focus()
-
-
-func _on_category_section_selected(section: Variant) -> void:
-	if _settings_control != null and _settings_control.has_method("set_section"):
-		_settings_control.call("set_section", section)
 
 
 func _on_resume_pressed() -> void:

@@ -212,8 +212,7 @@ func _open_join_dialog() -> void:
 	_join_dialog.name = "JoinByIPDialog"
 	_join_dialog.connect("join_requested", _on_join_dialog_requested)
 	_join_dialog.connect("cancel_requested", _close_join_dialog)
-	design_canvas.add_child(_join_dialog)
-	_layout_modal(_join_dialog)
+	add_child(_join_dialog)
 	var reason := _join_connection_reason
 	if reason.is_empty() and _has_guest_session and _join_connection_state == &"disconnected":
 		reason = &"host_unavailable"
@@ -243,7 +242,7 @@ func _dispose_join_dialog() -> void:
 	var dialog := _join_dialog
 	_join_dialog = null
 	dialog.hide()
-	design_canvas.remove_child(dialog)
+	remove_child(dialog)
 	dialog.queue_free()
 
 
