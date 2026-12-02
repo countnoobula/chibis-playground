@@ -2,6 +2,17 @@
 
 ## In progress
 
+### Shared stitched focus and UI gallery
+
+**Owner** Codex · **Current checkpoint** 1 of 3 · **Status** User-approved for commit and push. Native Android visual check pending · **Approved checkpoints** 1 of 3
+
+- [x] Trace the solid Options focus outline and inventory the existing stitched controls and artwork.
+- [x] [1. Shared stitching and the UI gallery](changelog/2026-12-02-stitched-menu-focus.md). Apply the same focus treatment to stitched buttons, build the gallery, and run desktop and landscape-touch checks. Player-approved.
+- [ ] [2. Shared Options and dialogs](changelog/2026-12-02-shared-options-and-dialogs.md). Use the Audio, Camera, and Graphics tabs in Title and pause on desktop and touch.
+- [ ] [3. Shared Gear and HUD feedback](changelog/2026-12-02-shared-gear-and-hud-feedback.md). Reuse slot, prompt, progress, and status presentation and extend the gallery.
+
+**Checkpoint 1 player-visible check.** Moving focus over Camera, Audio, or Graphics in the touch journal turns the existing seam plum while the current page stays selected. The same focus treatment follows the contours of stitched buttons and tabs across menus.
+
 ### First Steps fresh-save polish
 
 **Owner** Codex · **Status** Verified headlessly and approved for commit and push. Physical UI and animation review pending · [Plan and evidence](changelog/2026-12-02-first-steps-route-polish.md)

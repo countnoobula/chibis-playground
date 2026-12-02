@@ -31,11 +31,11 @@ const CARD_FONT := preload("res://ui/menu/berry_journal_font.tres")
 @onready var _description_label: Label = $DescriptionLabel
 @onready var _launch_button: TextureButton = $LaunchButton
 @onready var _launch_label: Label = $LaunchButton/LaunchLabel
-@onready var _focus_ring: Panel = $LaunchButton/FocusRing
 @onready var _focus_berry: TextureRect = $LaunchButton/FocusBerry
 @onready var _character_button: Button = $CharacterPortrait
 @onready var _character_art: TextureRect = $CharacterPortrait/Face
 var _launch_hovered := false
+var _launch_stitching: StitchedBorder
 var _highlight_scale := TitleControls.FOCUS_SCALE
 var _launch_error_label: Label
 var _join_button: Button
@@ -77,10 +77,10 @@ func _ready() -> void:
 	_launch_button.texture_normal = BUTTON_BASE
 	_launch_button.texture_hover = BUTTON_BASE
 	_launch_button.texture_pressed = BUTTON_BASE
-	_launch_button.texture_focused = BUTTON_BASE
 	_launch_button.texture_disabled = BUTTON_BASE
 	_launch_button.ignore_texture_size = true
 	_launch_button.stretch_mode = TextureButton.STRETCH_KEEP_ASPECT_CENTERED
+	_launch_stitching = StitchedBorder.attach(_launch_button, StitchedBorder.Profile.PATCH, BUTTON_BASE)
 	_launch_button.pressed.connect(_on_launch_pressed)
 	_launch_button.focus_entered.connect(_update_launch_highlight)
 	_launch_button.focus_exited.connect(_update_launch_highlight)
@@ -448,8 +448,8 @@ func _center_launch_pivot() -> void:
 func _update_launch_highlight() -> void:
 	var highlighted := not _launch_button.disabled and (_launch_hovered or _launch_button.has_focus())
 	_launch_button.scale = _highlight_scale if highlighted else Vector2.ONE
-	_focus_ring.visible = highlighted
 	_focus_berry.visible = highlighted
+	_launch_stitching.queue_redraw()
 
 
 func _on_launch_pressed() -> void:

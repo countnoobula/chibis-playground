@@ -11,6 +11,9 @@ const PATCHES: Array[Rect2] = [
 	Rect2(125, 187, 169, 62),
 ]
 const INACTIVE_AUDIO := preload("res://ui/menu/art/mobile_options/tab_audio_inactive.png")
+const OPTIONS_ART := preload("res://ui/menu/art/pause_journal/mobile_options.png")
+# SettingsPage starts just below the journal tabs on the mobile spread.
+const PAGE_OFFSET := Vector2(0, 64)
 
 var _buttons: Array[Button] = []
 var _selected := 0
@@ -29,6 +32,15 @@ func _ready() -> void:
 		button.pressed.connect(_select.bind(index))
 		add_child(button)
 		_buttons.append(button)
+		if index == 0:
+			StitchedBorder.attach(button, StitchedBorder.Profile.AUDIO_PATCH, INACTIVE_AUDIO)
+		else:
+			var artwork := Rect2(PATCHES[index].position + PAGE_OFFSET, PATCHES[index].size)
+			StitchedBorder.attach(button, StitchedBorder.Profile.CATEGORY, OPTIONS_ART, artwork)
+	for index in _buttons.size():
+		var tab := _buttons[index]
+		tab.focus_neighbor_top = tab.get_path_to(_buttons[posmod(index - 1, _buttons.size())])
+		tab.focus_neighbor_bottom = tab.get_path_to(_buttons[(index + 1) % _buttons.size()])
 	set_selected(_selected)
 
 

@@ -88,6 +88,8 @@ func _ready() -> void:
 
 func _dress_button(button: TextureButton, action: int) -> void:
 	button.texture_normal = preload("res://ui/menu/art/buttons/patch_base.png") if mobile_layout else preload("res://ui/menu/art/buttons/ribbon_base.png")
+	var seam := StitchedBorder.Profile.PATCH if mobile_layout else StitchedBorder.Profile.RIBBON
+	StitchedBorder.attach(button, seam, button.texture_normal)
 	var caption := Label.new()
 	caption.name = "Caption"
 	caption.text = ACTION_LABELS[action]

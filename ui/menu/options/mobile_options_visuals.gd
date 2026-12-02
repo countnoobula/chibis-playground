@@ -6,24 +6,14 @@ const BERRY_DARK := Color("#98244d")
 const RAIL := Color("#f0cbb7")
 const CREAM := Color("#fff0db")
 const THUMB := preload("res://ui/menu/art/mobile_options/slider_thumb.png")
-const TAB_RECTS := [
-	Rect2(159.0, 189.0, 350.0, 129.0),
-	Rect2(159.0, 335.0, 346.0, 115.0),
-	Rect2(159.0, 473.0, 346.0, 117.0),
-]
 
 var sliders: Dictionary = {}
 var invert_button: Button
 var invert_enabled: bool = false
 var serif_font: Font
-var selected_section: int = 0
-var has_selected_tab_overlay: bool = false
 
 
 func _draw() -> void:
-	if not has_selected_tab_overlay:
-		var tab_rect: Rect2 = TAB_RECTS[clampi(selected_section, 0, TAB_RECTS.size() - 1)]
-		draw_style_box(_round_style(Color(1.0, 1.0, 1.0, 0.0), BERRY, 3, 30), tab_rect.grow(2.0))
 	for key in sliders:
 		var slider := _slider(key)
 		if not slider.is_visible_in_tree():

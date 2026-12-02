@@ -6,7 +6,7 @@ enum Role { TAB, RESUME, ACTION, SLOT, CATEGORY }
 const FONT: Font = preload("res://ui/menu/berry_journal_font.tres")
 const INK := Color("#4f1939")
 const PLUM := Color("#795c9f")
-const THREAD := Color("#fff0da")
+const THEME: Theme = preload("res://ui/menu/berry_journal_theme.tres")
 const PEACH_TAB := preload("res://ui/menu/art/pause_journal/tab_peach.png")
 const PLUM_TAB := preload("res://ui/menu/art/pause_journal/tab_plum.png")
 const PATCH := preload("res://ui/menu/art/buttons/patch_base.png")
@@ -21,16 +21,20 @@ static func apply(button: Button, role: Role, selected: bool = false) -> void:
 	var states: Dictionary = _styles[key]
 	for state: StringName in states:
 		button.add_theme_stylebox_override(state, states[state])
-	button.add_theme_font_override(&"font", FONT)
+	button.add_theme_font_override(&"font", THEME.default_font)
 	for state in [&"font_color", &"font_hover_color", &"font_pressed_color", &"font_hover_pressed_color", &"font_focus_color"]:
-		button.add_theme_color_override(state, INK)
+		button.add_theme_color_override(state, THEME.get_color(&"font_color", &"Button"))
 	button.add_theme_color_override(&"font_disabled_color", Color("#8c7381"))
+	if role == Role.TAB:
+		StitchedBorder.attach(button, StitchedBorder.Profile.BOOK_TAB)
+	elif role == Role.RESUME:
+		StitchedBorder.attach(button, StitchedBorder.Profile.PATCH, PATCH)
+	elif role == Role.ACTION:
+		StitchedBorder.attach(button, StitchedBorder.Profile.PLAIN)
 
 
 static func _build_styles(role: Role, selected: bool) -> Dictionary:
 	var radius := 10 if role == Role.SLOT else 14
-	var focus := _flat(Color.TRANSPARENT, INK, 2, radius)
-	focus.set_expand_margin_all(-4.0)
 	if role == Role.TAB:
 		var cloth: Texture2D = PLUM_TAB if selected else PEACH_TAB
 		return _states(
@@ -43,15 +47,23 @@ static func _build_styles(role: Role, selected: bool) -> Dictionary:
 			_texture(PATCH, Color.WHITE, true),
 			_texture(PATCH, Color("#fff3f8"), true),
 			_texture(PATCH, Color("#dfbcd9"), true),
-			_texture(PATCH, Color("#c7b8b5"), true), focus)
+			_texture(PATCH, Color("#c7b8b5"), true), StyleBoxEmpty.new())
 	if role == Role.CATEGORY:
+		var fill := Color("#ad78ce65") if selected else Color.TRANSPARENT
+		var cloth := _flat(fill, Color.TRANSPARENT, 0, 19)
+		cloth.set_expand_margin_all(-5.0)
+		var pressed := cloth.duplicate() as StyleBoxFlat
+		pressed.bg_color = Color("#8a53996b")
+		var disabled := cloth.duplicate() as StyleBoxFlat
+		disabled.bg_color = Color("#d2c3b477")
 		return _states(
-			_flat(Color("#d5bfe944"), PLUM, 3, radius) if selected else StyleBoxEmpty.new(),
-			_flat(Color("#fff0da44"), PLUM, 2, radius),
-			_flat(Color("#b492c988"), INK, 2, radius),
-			_flat(Color("#ded2c58e"), Color.TRANSPARENT, 0, radius), focus)
+			cloth, cloth, pressed, disabled, StyleBoxEmpty.new())
 	var edge := PLUM if selected else Color("#ba846c")
 	var fill := Color("#e8d4ed") if selected else Color("#fff0da")
+	var focus: StyleBox = StyleBoxEmpty.new()
+	if role == Role.SLOT:
+		focus = _flat(Color.TRANSPARENT, INK, 2, radius)
+		focus.set_expand_margin_all(-4.0)
 	return _states(
 		_flat(fill, edge, 3 if selected else 1, radius),
 		_flat(Color("#f8dfce") if not selected else Color("#e4caea"), PLUM, 2, radius),

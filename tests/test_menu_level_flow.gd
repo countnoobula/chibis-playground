@@ -414,8 +414,8 @@ func _verify_pause_pages(hud: TouchControlsHUD, touch_input: bool) -> bool:
 			if not _check(title.text == "A place to rest", "The card shows the saved resting stage."):
 				return false
 	if touch_input:
-		_click(_center(hud.find_child("CameraSectionButton", true, false) as Control), true)
-		await process_frame
+		if not await _verify_stitched_options(hud):
+			return false
 	var controls := hud.find_child("ViewControlsButton", true, false) as Button
 	if not _check(controls != null and controls.is_visible_in_tree(), "Options reaches View Controls."):
 		return false
@@ -431,6 +431,55 @@ func _verify_pause_pages(hud: TouchControlsHUD, touch_input: bool) -> bool:
 	await process_frame
 	return _check(not close.is_visible_in_tree() and controls.has_focus() and paused,
 		"Closing View Controls returns focus to Options and keeps the game paused.")
+
+
+func _verify_stitched_options(hud: TouchControlsHUD) -> bool:
+	var audio := hud.find_child("AudioSectionButton", true, false) as Button
+	var camera := hud.find_child("CameraSectionButton", true, false) as Button
+	var graphics := hud.find_child("GraphicsSectionButton", true, false) as Button
+	if not _check(audio != null and camera != null and graphics != null,
+			"The touch journal should expose all three Options categories."):
+		return false
+	_click(_center(audio), true)
+	await process_frame
+	var audio_seam := audio.get_node_or_null("StitchedBorder") as StitchedBorder
+	var camera_seam := camera.get_node_or_null("StitchedBorder") as StitchedBorder
+	var graphics_seam := graphics.get_node_or_null("StitchedBorder") as StitchedBorder
+	if not _check(audio_seam != null and camera_seam != null and graphics_seam != null
+			and not audio_seam.is_highlighted() and audio.accessibility_description == "Current section",
+			"Touch should select Audio with no residual navigation outline."):
+		return false
+	var motion := InputEventMouseMotion.new()
+	motion.position = _center(camera)
+	root.push_input(motion, true)
+	await process_frame
+	if not _check(camera_seam.is_highlighted() and audio.accessibility_description == "Current section",
+			"Mouse hover should highlight Camera while keeping Audio selected."):
+		return false
+	audio.grab_focus()
+	_gamepad_button(JOY_BUTTON_DPAD_DOWN)
+	await process_frame
+	if not _check(camera.has_focus() and camera_seam.is_highlighted()
+			and audio.accessibility_description == "Current section",
+			"The D-pad should move plum focus to Camera while keeping Audio selected."):
+		return false
+	_key_event(KEY_DOWN, true)
+	_key_event(KEY_DOWN, false)
+	await process_frame
+	if not _check(graphics.has_focus() and graphics_seam.is_highlighted()
+			and audio.accessibility_description == "Current section",
+			"Keyboard movement should highlight Graphics without selecting it."):
+		return false
+	_action(&"ui_accept", true)
+	_action(&"ui_accept", false)
+	await process_frame
+	if not _check(graphics.accessibility_description == "Current section",
+			"Activating Graphics should change the selected section."):
+		return false
+	_click(_center(camera), true)
+	await process_frame
+	return _check(camera.accessibility_description == "Current section" and not camera_seam.is_highlighted(),
+		"Tapping Camera after keyboard navigation should select it and clear the focus cue.")
 
 
 func _verify_inventory_flow(runner: ParkourController, touch_input: bool) -> bool:
@@ -740,6 +789,13 @@ func _review_gameplay_layouts(hud: TouchControlsHUD) -> bool:
 		if not _check_controls_fit([quit_button, resume], profile + " Journal Options"):
 			return false
 		if not await _capture_layout(profile, "journal-options"):
+			return false
+		var audio := hud.find_child("AudioSectionButton", true, false) as Button
+		_click(_center(audio), true)
+		audio.grab_focus()
+		_gamepad_button(JOY_BUTTON_DPAD_DOWN)
+		await process_frame
+		if not await _capture_layout(profile, "journal-options-camera-focus"):
 			return false
 		_click(_center(resume), true)
 		await process_frame

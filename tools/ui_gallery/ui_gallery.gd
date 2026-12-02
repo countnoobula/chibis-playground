@@ -1,0 +1,141 @@
+extends MarginContainer
+
+const BUTTON_STYLE := preload("res://ui/menu/journal/journal_button_style.gd")
+const AUDIO_PATCH := preload("res://ui/menu/art/mobile_options/tab_audio_inactive.png")
+const PATCH := preload("res://ui/menu/art/buttons/patch_base.png")
+const STATES: Array[String] = ["Resting", "Hovered", "Focused", "Selected", "Selected + focus", "Pressed", "Disabled"]
+const SECTIONS := ["Audio", "Camera", "Graphics"]
+
+class StatePreview extends StitchedBorder:
+	var highlighted := false
+
+	func is_highlighted() -> bool:
+		return highlighted
+
+var _live_tabs: Array[Button] = []
+var _feedback: Label
+
+
+func _ready() -> void:
+	var paper := ColorRect.new()
+	paper.color = Color("#fff0da")
+	paper.z_index = -1
+	paper.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(paper, false, Node.INTERNAL_MODE_BACK)
+	paper.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	add_child(scroll)
+	var body := VBoxContainer.new()
+	body.size_flags_horizontal = SIZE_EXPAND_FILL
+	body.add_theme_constant_override("separation", theme.get_constant(&"section_gap", &"MenuSpacing"))
+	scroll.add_child(body)
+
+	var header := VBoxContainer.new()
+	body.add_child(header)
+	_label(header, "Berry Journal UI Gallery", &"PageTitle")
+	_label(header, "Try the live controls by keyboard, controller, mouse, or touch.", &"Caption")
+	_build_live_controls(body)
+	_build_samples(body, "Journal tabs", BUTTON_STYLE.Role.TAB)
+	_build_samples(body, "Options category patches", BUTTON_STYLE.Role.CATEGORY)
+	_build_samples(body, "Fabric actions", BUTTON_STYLE.Role.RESUME)
+	_build_samples(body, "Paper buttons", BUTTON_STYLE.Role.ACTION)
+	_live_tabs[0].grab_focus.call_deferred()
+
+
+func _build_live_controls(parent: Control) -> void:
+	var group := VBoxContainer.new()
+	parent.add_child(group)
+	_label(group, "Try the controls", &"SectionHeading")
+	var row := HFlowContainer.new()
+	row.add_theme_constant_override("h_separation", theme.get_constant(&"control_gap", &"MenuSpacing"))
+	group.add_child(row)
+	for section in SECTIONS:
+		var tab := Button.new()
+		tab.custom_minimum_size = Vector2(146, 56)
+		tab.text = section
+		tab.pressed.connect(_select_section.bind(_live_tabs.size()))
+		row.add_child(tab)
+		_live_tabs.append(tab)
+	var resume := Button.new()
+	resume.text = "Resume"
+	resume.custom_minimum_size = Vector2(165, 61)
+	row.add_child(resume)
+	BUTTON_STYLE.apply(resume, BUTTON_STYLE.Role.RESUME)
+	resume.pressed.connect(func() -> void: _feedback.text = "Resume pressed")
+	_feedback = _label(group, "", &"Caption")
+	_select_section(0)
+
+
+func _select_section(selected: int) -> void:
+	for index in _live_tabs.size():
+		BUTTON_STYLE.apply(_live_tabs[index], BUTTON_STYLE.Role.TAB, index == selected)
+		_live_tabs[index].accessibility_description = "Current section" if index == selected else ""
+	_feedback.text = "%s selected" % SECTIONS[selected]
+
+
+func _build_samples(parent: Control, title: String, role: BUTTON_STYLE.Role) -> void:
+	var group := VBoxContainer.new()
+	parent.add_child(group)
+	_label(group, title, &"SectionHeading")
+	var row := HFlowContainer.new()
+	row.add_theme_constant_override("h_separation", theme.get_constant(&"control_gap", &"MenuSpacing"))
+	row.add_theme_constant_override("v_separation", theme.get_constant(&"control_gap", &"MenuSpacing"))
+	group.add_child(row)
+	for state in STATES:
+		var selected := state.begins_with("Selected")
+		if role == BUTTON_STYLE.Role.RESUME and selected:
+			continue
+		var specimen := VBoxContainer.new()
+		row.add_child(specimen)
+		_label(specimen, state, &"Caption").horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		var frame := Control.new()
+		frame.custom_minimum_size = Vector2(158, 58)
+		frame.mouse_filter = MOUSE_FILTER_IGNORE
+		specimen.add_child(frame)
+		var sample := Button.new()
+		sample.focus_mode = FOCUS_NONE
+		sample.mouse_filter = MOUSE_FILTER_IGNORE
+		sample.disabled = state == "Disabled"
+		match role:
+			BUTTON_STYLE.Role.TAB:
+				sample.text = "Journal"
+				_preview_seam(sample, StitchedBorder.Profile.BOOK_TAB, state)
+			BUTTON_STYLE.Role.CATEGORY:
+				var art := TextureRect.new()
+				art.texture = AUDIO_PATCH
+				art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+				art.mouse_filter = MOUSE_FILTER_IGNORE
+				frame.add_child(art)
+				art.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+				_preview_seam(sample, StitchedBorder.Profile.AUDIO_PATCH, state, AUDIO_PATCH)
+			BUTTON_STYLE.Role.RESUME:
+				sample.text = "Resume"
+				_preview_seam(sample, StitchedBorder.Profile.PATCH, state, PATCH)
+			_:
+				sample.text = "View Controls"
+				_preview_seam(sample, StitchedBorder.Profile.PLAIN, state)
+		if state == "Pressed":
+			sample.toggle_mode = true
+			sample.set_pressed_no_signal(true)
+		frame.add_child(sample)
+		sample.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+		BUTTON_STYLE.apply(sample, role, selected)
+
+
+func _preview_seam(button: Button, profile: StitchedBorder.Profile, state: String,
+		source: Texture2D = null) -> void:
+	var seam := StatePreview.new()
+	seam.name = "StitchedBorder"
+	seam.highlighted = state in ["Hovered", "Focused", "Selected + focus"]
+	seam._configure(button, profile, source, Rect2())
+	button.add_child(seam)
+	seam.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+
+
+func _label(parent: Control, value: String, variant: StringName) -> Label:
+	var label := Label.new()
+	label.text = value
+	label.theme_type_variation = variant
+	parent.add_child(label)
+	return label

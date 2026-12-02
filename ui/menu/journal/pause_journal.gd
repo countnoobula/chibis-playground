@@ -51,7 +51,6 @@ const GEAR_DESCRIPTIONS := [
 const INK := Color("#4f1939")
 
 var _mobile := false
-var _show_tab_focus := true
 var _active_page := Page.GEAR
 var _touch_enabled := false
 var _inspector_enabled := false
@@ -152,7 +151,6 @@ func _exit_tree() -> void:
 ## Set the layout before first display, and refresh the data when reopening.
 func configure(mobile: bool) -> void:
 	_mobile = mobile
-	_show_tab_focus = not mobile
 	if not is_node_ready():
 		return
 	if _settings_control != null and _settings_control.has_method("configure"):
@@ -534,11 +532,6 @@ func _build_navigation() -> void:
 		var tab := _new_button(label + "TabButton", _design_canvas, label)
 		tab.text = label
 		tab.pressed.connect(_on_tab_pressed.bind(index))
-		tab.draw.connect(_draw_tab_stitching.bind(tab))
-		tab.focus_entered.connect(tab.queue_redraw)
-		tab.focus_exited.connect(tab.queue_redraw)
-		tab.mouse_entered.connect(tab.queue_redraw)
-		tab.mouse_exited.connect(tab.queue_redraw)
 		_design_canvas.move_child(tab, _background.get_index())
 		_tab_buttons.append(tab)
 	_resume_button = _new_button("ResumeButton", _design_canvas, "Resume game")
@@ -600,16 +593,6 @@ func _new_button(button_name: String, parent: Control, accessible_name: String) 
 func _input(event: InputEvent) -> void:
 	if not is_visible_in_tree():
 		return
-	var focus_on := _show_tab_focus
-	if event is InputEventScreenTouch or event is InputEventMouseButton:
-		focus_on = false
-	elif event.is_action_pressed("ui_left") or event.is_action_pressed("ui_right") \
-			or event.is_action_pressed("ui_focus_next") or event.is_action_pressed("ui_focus_prev"):
-		focus_on = true
-	if focus_on != _show_tab_focus:
-		_show_tab_focus = focus_on
-		for tab in _tab_buttons:
-			tab.queue_redraw()
 	if event is InputEventJoypadButton \
 			and event.button_index == JOY_BUTTON_A and not event.is_action(&"ui_accept"):
 		var confirm := InputEventAction.new()
@@ -617,30 +600,6 @@ func _input(event: InputEvent) -> void:
 		confirm.pressed = event.pressed
 		get_viewport().set_input_as_handled()
 		get_viewport().push_input(confirm, true)
-
-
-func _draw_tab_stitching(button: Button) -> void:
-	var inset := 7.0
-	var radius := 11.0
-	var focused := _show_tab_focus and button.has_focus()
-	var thread := BUTTON_STYLE.INK if focused or button.is_hovered() else BUTTON_STYLE.THREAD
-	var left := Vector2(inset + radius, inset + radius)
-	var right := Vector2(button.size.x - inset - radius, left.y)
-	var seam := Curve2D.new()
-	seam.bake_interval = 2.0
-	seam.add_point(Vector2(inset, button.size.y))
-	for step in 10:
-		seam.add_point(left + Vector2.from_angle(PI + step * PI / 18.0) * radius)
-	for step in 10:
-		seam.add_point(right + Vector2.from_angle(-PI * 0.5 + step * PI / 18.0) * radius)
-	seam.add_point(Vector2(button.size.x - inset, button.size.y))
-	var length := seam.get_baked_length()
-	var count := maxi(1, roundi(length / 11.0))
-	var pitch := length / count
-	for index in count:
-		var start := pitch * (index + 0.19)
-		var end := pitch * (index + 0.80)
-		button.draw_line(seam.sample_baked(start), seam.sample_baked(end), thread, 2.0, true)
 
 
 func _highlight_style(fill: Color, border: Color, width: int, radius: int) -> StyleBoxFlat:

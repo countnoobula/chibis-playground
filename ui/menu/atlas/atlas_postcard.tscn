@@ -1,4 +1,4 @@
-[gd_scene load_steps=12 format=3]
+[gd_scene load_steps=11 format=3]
 
 [ext_resource type="Script" path="res://ui/menu/atlas/atlas_postcard.gd" id="1_script"]
 [ext_resource type="Font" path="res://ui/menu/berry_journal_font.tres" id="2_font"]
@@ -34,19 +34,6 @@ corner_radius_top_left = 20
 corner_radius_top_right = 20
 corner_radius_bottom_right = 20
 corner_radius_bottom_left = 20
-
-[sub_resource type="StyleBoxFlat" id="StyleBoxFocusRing"]
-bg_color = Color(0, 0, 0, 0)
-draw_center = false
-border_color = Color(1, 0.894118, 0.486275, 1)
-border_width_left = 3
-border_width_top = 3
-border_width_right = 3
-border_width_bottom = 3
-corner_radius_top_left = 21
-corner_radius_top_right = 21
-corner_radius_bottom_right = 21
-corner_radius_bottom_left = 21
 
 [sub_resource type="FontVariation" id="FontVariationLoraItalic"]
 base_font = ExtResource("5_lora_regular")
@@ -212,19 +199,8 @@ mouse_default_cursor_shape = 2
 texture_normal = ExtResource("4_button")
 texture_hover = ExtResource("4_button")
 texture_pressed = ExtResource("4_button")
-texture_focused = ExtResource("4_button")
 texture_disabled = ExtResource("4_button")
 ignore_texture_size = true
-
-[node name="FocusRing" type="Panel" parent="LaunchButton"]
-visible = false
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-mouse_filter = 2
-theme_override_styles/panel = SubResource("StyleBoxFocusRing")
 
 [node name="LaunchLabel" type="Label" parent="LaunchButton"]
 anchors_preset = 15

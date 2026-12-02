@@ -3,10 +3,10 @@ extends Control
 signal back_requested
 
 const DESIGN_SIZE := Vector2(1686.0, 772.0)
-const BACKGROUND_PATH := "res://ui/menu/art/mobile_options/background.png"
+const OPTIONS_ART := preload("res://ui/menu/art/mobile_options/background.png")
 const WINDOW_BACKDROP: Texture2D = preload("res://ui/menu/art/atlas/world.png")
-const SELECTED_TAB_OVERLAY_PATH := "res://ui/menu/art/mobile_options/tab_selected_overlay.png"
-const AUDIO_INACTIVE_OVERLAY_PATH := "res://ui/menu/art/mobile_options/tab_audio_inactive.png"
+const INACTIVE_AUDIO := preload("res://ui/menu/art/mobile_options/tab_audio_inactive.png")
+const BUTTON_STYLE := preload("res://ui/menu/journal/journal_button_style.gd")
 const BERRY_JOURNAL_FONT: Font = preload("res://ui/menu/berry_journal_font.tres")
 const VISUALS_SCRIPT := preload("res://ui/menu/options/mobile_options_visuals.gd")
 const HUD_CIRCLE_SCRIPT := preload("res://ui/hud/touch_control_circle.gd")
@@ -54,8 +54,8 @@ const LABEL_BOUNDS := {
 
 var _settings: Node
 var _visuals: Control
-var _selected_tab_overlay: TextureRect
-var _audio_inactive_overlay: TextureRect
+var _tabs: Array[Button] = []
+var _back_stitching: StitchedBorder
 var _active_section: int = Section.AUDIO
 var _pages: Array[Control] = []
 var _sliders: Dictionary = {}
@@ -124,24 +124,7 @@ func _notification(what: int) -> void:
 
 
 func _load_backgrounds() -> void:
-	var page_texture: Texture2D
-	if ResourceLoader.exists(BACKGROUND_PATH):
-		page_texture = load(BACKGROUND_PATH) as Texture2D
-	if page_texture == null:
-		push_warning("Mobile Options background is missing: %s" % BACKGROUND_PATH)
-	else:
-		_page_background.texture = page_texture
-	var overlay_texture: Texture2D
-	if ResourceLoader.exists(SELECTED_TAB_OVERLAY_PATH):
-		overlay_texture = load(SELECTED_TAB_OVERLAY_PATH) as Texture2D
-	if overlay_texture != null:
-		_selected_tab_overlay.texture = overlay_texture
-	var inactive_texture: Texture2D
-	if ResourceLoader.exists(AUDIO_INACTIVE_OVERLAY_PATH):
-		inactive_texture = load(AUDIO_INACTIVE_OVERLAY_PATH) as Texture2D
-	if inactive_texture != null:
-		_audio_inactive_overlay.texture = inactive_texture
-	_visuals.set("has_selected_tab_overlay", overlay_texture != null)
+	_page_background.texture = OPTIONS_ART
 
 
 func _fit_to_safe_area() -> void:
@@ -166,23 +149,15 @@ func _create_serif_font() -> void:
 
 
 func _create_visual_layer() -> void:
-	_audio_inactive_overlay = TextureRect.new()
-	_audio_inactive_overlay.name = "AudioInactiveOverlay"
-	_audio_inactive_overlay.position = Vector2(154.0, 184.0)
-	_audio_inactive_overlay.size = Vector2(360.0, 140.0)
-	_audio_inactive_overlay.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_audio_inactive_overlay.stretch_mode = TextureRect.STRETCH_SCALE
-	_audio_inactive_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_audio_inactive_overlay.visible = false
-	_design_canvas.add_child(_audio_inactive_overlay)
-	_selected_tab_overlay = TextureRect.new()
-	_selected_tab_overlay.name = "SelectedTabOverlay"
-	_selected_tab_overlay.position = TAB_RECTS[Section.AUDIO].position
-	_selected_tab_overlay.size = TAB_RECTS[Section.AUDIO].size
-	_selected_tab_overlay.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_selected_tab_overlay.stretch_mode = TextureRect.STRETCH_SCALE
-	_selected_tab_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_design_canvas.add_child(_selected_tab_overlay)
+	var audio_patch := TextureRect.new()
+	audio_patch.name = "AudioPatch"
+	audio_patch.position = TAB_RECTS[Section.AUDIO].position
+	audio_patch.size = TAB_RECTS[Section.AUDIO].size
+	audio_patch.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	audio_patch.stretch_mode = TextureRect.STRETCH_SCALE
+	audio_patch.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	audio_patch.texture = INACTIVE_AUDIO
+	_design_canvas.add_child(audio_patch)
 	_visuals = VISUALS_SCRIPT.new() as Control
 	_visuals.name = "WidgetVisuals"
 	_visuals.position = Vector2.ZERO
@@ -202,16 +177,21 @@ func _create_tabs() -> void:
 		tab.tooltip_text = SECTION_NAMES[index]
 		tab.position = TAB_RECTS[index].position
 		tab.size = TAB_RECTS[index].size
-		tab.flat = true
 		tab.text = ""
 		tab.focus_mode = Control.FOCUS_ALL
 		tab.mouse_filter = Control.MOUSE_FILTER_STOP
 		tab.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		_apply_invisible_button_theme(tab)
 		tab.pressed.connect(_on_tab_pressed.bind(index))
-		tab.focus_entered.connect(_on_widget_focus_changed)
-		tab.focus_exited.connect(_on_widget_focus_changed)
 		_design_canvas.add_child(tab)
+		_tabs.append(tab)
+		if index == Section.AUDIO:
+			StitchedBorder.attach(tab, StitchedBorder.Profile.AUDIO_PATCH, INACTIVE_AUDIO)
+		else:
+			StitchedBorder.attach(tab, StitchedBorder.Profile.CATEGORY, OPTIONS_ART, TAB_RECTS[index])
+	for index in _tabs.size():
+		var tab := _tabs[index]
+		tab.focus_neighbor_top = tab.get_path_to(_tabs[posmod(index - 1, _tabs.size())])
+		tab.focus_neighbor_bottom = tab.get_path_to(_tabs[(index + 1) % _tabs.size()])
 
 
 func _create_pages() -> void:
@@ -406,8 +386,11 @@ func _create_back_button() -> void:
 	_back_button.mouse_filter = Control.MOUSE_FILTER_STOP
 	_back_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	_apply_invisible_button_theme(_back_button)
+	_back_button.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	_back_button.pressed.connect(_handle_back)
 	_design_canvas.add_child(_back_button)
+	_back_stitching = StitchedBorder.attach(_back_button, StitchedBorder.Profile.BACK_PATCH,
+		OPTIONS_ART, Rect2(_back_button.position, _back_button.size))
 	_back_child_original_index = _back_button.get_index()
 
 
@@ -558,12 +541,9 @@ func _update_section(section: int, focus_content: bool) -> void:
 	_active_section = section
 	for index in _pages.size():
 		_pages[index].visible = index == section
-	_selected_tab_overlay.visible = section != Section.AUDIO
-	_audio_inactive_overlay.visible = section != Section.AUDIO
-	if section != Section.AUDIO:
-		_selected_tab_overlay.position = TAB_RECTS[section].position
-		_selected_tab_overlay.size = TAB_RECTS[section].size
-	_visuals.set("selected_section", section)
+	for index in _tabs.size():
+		BUTTON_STYLE.apply(_tabs[index], BUTTON_STYLE.Role.CATEGORY, index == section)
+		_tabs[index].accessibility_description = "Current section" if index == section else ""
 	_visuals.queue_redraw()
 	if section == Section.GRAPHICS:
 		_update_quality_label()
@@ -652,6 +632,7 @@ func _on_widget_focus_changed() -> void:
 
 func _open_controls_guide() -> void:
 	_controls_guide.visible = true
+	_back_stitching.hide()
 	_design_canvas.move_child(_back_button, _design_canvas.get_child_count() - 1)
 	_back_button.flat = false
 	_back_button.text = "Back to Camera"
@@ -685,6 +666,8 @@ func _close_controls_guide() -> void:
 	_back_button.accessibility_description = "Return to the title screen."
 	_back_button.tooltip_text = _back_button.accessibility_name
 	_apply_invisible_button_theme(_back_button)
+	_back_button.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	_back_stitching.show()
 	_back_button.focus_next = NodePath("")
 	_back_button.focus_previous = NodePath("")
 	_back_button.focus_neighbor_left = NodePath("")

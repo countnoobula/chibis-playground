@@ -33,7 +33,6 @@ const Wardrobe := preload("res://features/runner/appearance/runner_appearance.gd
 @onready var landscape: Sprite2D = $DesignCanvas/Landscape
 @onready var world_map: Control = $DesignCanvas/MapViewport/WorldMap
 @onready var back_button: TextureButton = $DesignCanvas/BackButton
-@onready var back_focus_ring: Panel = $DesignCanvas/BackButton/FocusRing
 @onready var drag_hint: TextureRect = $DesignCanvas/DragHint
 @onready var _settings := get_node("/root/GameSettings")
 
@@ -93,8 +92,7 @@ func _ready() -> void:
 	drag_hint.set("accessibility_name", "Drag to explore")
 	drag_hint.set("accessibility_description", "Drag or swipe across the map to explore the illustrated world.")
 	back_button.pressed.connect(_on_back_pressed)
-	back_button.focus_entered.connect(_show_back_focus_ring)
-	back_button.focus_exited.connect(_hide_back_focus_ring)
+	StitchedBorder.attach(back_button, StitchedBorder.Profile.BACK_RIBBON, back_button.texture_normal)
 	get_viewport().size_changed.connect(_fit_design_canvas)
 	resized.connect(_fit_design_canvas)
 	SafeArea.watch(self, _fit_design_canvas)
@@ -902,11 +900,3 @@ func _on_postcard_launch_requested() -> void:
 
 func _on_back_pressed() -> void:
 	back_requested.emit()
-
-
-func _show_back_focus_ring() -> void:
-	back_focus_ring.show()
-
-
-func _hide_back_focus_ring() -> void:
-	back_focus_ring.hide()

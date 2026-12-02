@@ -1,4 +1,4 @@
-[gd_scene load_steps=8 format=3]
+[gd_scene load_steps=7 format=3]
 
 [ext_resource type="Script" path="res://ui/menu/atlas/atlas_preview.gd" id="1_script"]
 [ext_resource type="Texture2D" path="res://ui/menu/art/atlas/world.png" id="2_world"]
@@ -7,19 +7,6 @@
 
 [ext_resource type="Texture2D" path="res://ui/menu/art/atlas/hint_finger.png" id="6_finger"]
 [ext_resource type="Script" path="res://ui/menu/atlas/atlas_hint_finger.gd" id="7_swipe"]
-
-[sub_resource type="StyleBoxFlat" id="StyleBoxBackFocusRing"]
-bg_color = Color(0, 0, 0, 0)
-draw_center = false
-border_color = Color(0.611765, 0.258824, 0.494118, 1)
-border_width_left = 3
-border_width_top = 3
-border_width_right = 3
-border_width_bottom = 3
-corner_radius_top_left = 16
-corner_radius_top_right = 16
-corner_radius_bottom_right = 16
-corner_radius_bottom_left = 16
 
 [node name="AtlasPreview" type="Control"]
 anchor_right = 1.0
@@ -69,17 +56,7 @@ texture_filter = 2
 texture_normal = ExtResource("4_back")
 texture_pressed = ExtResource("4_back")
 texture_hover = ExtResource("4_back")
-texture_focused = ExtResource("4_back")
 texture_disabled = ExtResource("4_back")
-
-[node name="FocusRing" type="Panel" parent="DesignCanvas/BackButton"]
-offset_left = 8.0
-offset_top = 7.0
-offset_right = 159.0
-offset_bottom = 65.0
-visible = false
-mouse_filter = 2
-theme_override_styles/panel = SubResource("StyleBoxBackFocusRing")
 
 [node name="DragHint" type="TextureRect" parent="DesignCanvas"]
 offset_left = 5.0

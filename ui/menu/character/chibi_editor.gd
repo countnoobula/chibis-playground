@@ -20,8 +20,6 @@ const CREAM := Color("#fff8eb")
 const PAPER_EDGE := Color("#d9a892")
 const CLOTH_PEACH := Color("#ffcaad")
 const CLOTH_LILAC := Color("#dfb8ec")
-const THREAD_CREAM := Color("#fff0da")
-const THREAD_FOCUS := Color("#9c427e")
 enum ButtonStyle { PAPER, FABRIC, CARD }
 
 
@@ -133,7 +131,6 @@ var _orbit_dragging := false
 var _touch_index := -1
 var _preview_refresh_queued := false
 var _cancel_action_latched := false
-var _show_keyboard_focus := false
 var _model_width := 0.64
 var _model_height := 1.2
 var _head_bounds := AABB()
@@ -212,19 +209,6 @@ func show_error(message: String) -> void:
 
 
 func _input(event: InputEvent) -> void:
-	var keyboard_focus := _show_keyboard_focus
-	if event is InputEventMouse or event is InputEventScreenTouch:
-		keyboard_focus = false
-	elif event.is_action_pressed("ui_focus_next") or event.is_action_pressed("ui_focus_prev") \
-			or event.is_action_pressed("ui_left") or event.is_action_pressed("ui_right") \
-			or event.is_action_pressed("ui_up") or event.is_action_pressed("ui_down"):
-		keyboard_focus = true
-	if keyboard_focus != _show_keyboard_focus:
-		_show_keyboard_focus = keyboard_focus
-		var viewport := get_viewport()
-		for control: Control in [viewport.gui_get_focus_owner(), viewport.gui_get_hovered_control()]:
-			if control != null and is_ancestor_of(control):
-				control.queue_redraw()
 	if event.is_action_released("ui_cancel"):
 		_cancel_action_latched = false
 		return
@@ -1107,7 +1091,8 @@ func _apply_button_style(button: Button, selected: bool, style: ButtonStyle = Bu
 	button.add_theme_stylebox_override("normal", normal)
 	button.add_theme_stylebox_override("hover", _style_box(fill.lightened(0.08), BERRY, radius, 2))
 	button.add_theme_stylebox_override("pressed", _style_box(fill.darkened(0.09), BERRY, radius, 2))
-	button.add_theme_stylebox_override("focus", _style_box(Color.TRANSPARENT, INK, radius, 3))
+	button.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	StitchedBorder.attach(button, StitchedBorder.Profile.PLAIN)
 	for state: String in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
 		button.add_theme_color_override(state, INK)
 
@@ -1126,30 +1111,13 @@ func _apply_fabric_button_style(button: Button, selected: bool) -> void:
 	button.add_theme_stylebox_override("pressed", pressed)
 	button.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 	if not button.has_meta("fabric_selected"):
-		button.draw.connect(_draw_button_stitches.bind(button))
-		button.focus_entered.connect(button.queue_redraw)
-		button.focus_exited.connect(button.queue_redraw)
-		button.mouse_entered.connect(button.queue_redraw)
-		button.mouse_exited.connect(button.queue_redraw)
+		button.draw.connect(_draw_fabric_flourishes.bind(button))
+		StitchedBorder.attach(button, StitchedBorder.Profile.FABRIC)
 	button.set_meta("fabric_selected", selected)
 	button.queue_redraw()
 
 
-func _draw_button_stitches(button: Button) -> void:
-	if button.size.x < 12.0 or button.size.y < 12.0:
-		return
-	var outlined := button.has_focus() if _show_keyboard_focus else button.is_hovered()
-	var outline := _rounded_button_outline(button.size)
-	var perimeter := outline.get_baked_length()
-	var count := maxi(1, roundi(perimeter / 11.0))
-	var pitch := perimeter / count
-	var thread_color := THREAD_FOCUS if outlined else THREAD_CREAM
-	for dash in count:
-		var points := PackedVector2Array()
-		for sample in range(4):
-			points.append(outline.sample_baked(pitch * (dash + 0.18 + 0.19 * sample)))
-		button.draw_polyline(points, Color("#8e513d66"), 3.2, true)
-		button.draw_polyline(points, thread_color, 2.0, true)
+func _draw_fabric_flourishes(button: Button) -> void:
 	var has_room := button.size.x - button.get_minimum_size().x >= 55.0
 	if button.get_meta("fabric_selected") and has_room and not button.text.is_empty():
 		var middle := button.size.y * 0.5
@@ -1158,27 +1126,6 @@ func _draw_button_stitches(button: Button) -> void:
 			for dy in [-7.0, 0.0, 7.0]:
 				button.draw_line(Vector2(x, middle + dy * 0.55),
 					Vector2(x + side * 5.0, middle + dy), Color("#b34d84"), 2.5, true)
-
-
-func _rounded_button_outline(size: Vector2) -> Curve2D:
-	var inset := 4.5
-	var rect := Rect2(Vector2.ONE * inset, size - Vector2.ONE * inset * 2.0)
-	var radius := minf(10.0, rect.size.y * 0.38)
-	var centers := [
-		rect.position + Vector2(radius, radius),
-		Vector2(rect.end.x - radius, rect.position.y + radius),
-		rect.end - Vector2(radius, radius),
-		Vector2(rect.position.x + radius, rect.end.y - radius),
-	]
-	var start_angles := [PI, -PI * 0.5, 0.0, PI * 0.5]
-	var outline := Curve2D.new()
-	outline.bake_interval = 1.0
-	for corner in centers.size():
-		for step in range(7):
-			var angle: float = start_angles[corner] + step * PI / 12.0
-			outline.add_point(centers[corner] + Vector2.from_angle(angle) * radius)
-	outline.add_point(outline.get_point_position(0))
-	return outline
 
 
 func _apply_patch_style(button: Button) -> void:
@@ -1191,7 +1138,8 @@ func _apply_patch_style(button: Button) -> void:
 	button.add_theme_stylebox_override("normal", patch)
 	button.add_theme_stylebox_override("hover", hovered)
 	button.add_theme_stylebox_override("pressed", pressed)
-	button.add_theme_stylebox_override("focus", _style_box(Color.TRANSPARENT, INK, 18, 3))
+	button.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	StitchedBorder.attach(button, StitchedBorder.Profile.PATCH, PATCH_TEXTURE)
 
 
 func _label(parent: Control, node_name: String, caption: String, rect: Rect2, font_size: int, color := INK) -> Label:
