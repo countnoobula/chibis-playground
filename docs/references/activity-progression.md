@@ -1,6 +1,6 @@
 # Activity progression
 
-These defaults describe a future Chibi progression system. The current project has no runtime activity XP, skill-level, unlock, or completion-save service. [GameSettings](../../settings/game_settings.gd) persists preferences and wardrobe records. [JournalLevelProgressProvider](../../ui/hud/journal_level_progress_provider.gd) exposes the area heading. The runner-owned inventory records accepted pickups for the current visit.
+First Steps implements the first runtime track, [Colony Craft](../player-skils/colony-demo.md), in [ColonyWorld](../../features/colony/colony_world.gd). The world stores private XP and applied completions in each saved player record. The First Steps session routes the local actor’s committed progress to the XP notification and pause journal. The design below also applies to future activities.
 
 ## Player intent
 

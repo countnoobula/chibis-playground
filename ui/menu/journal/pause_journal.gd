@@ -5,7 +5,7 @@ signal quit_to_main_menu_requested
 signal toggle_touch_requested
 signal toggle_inspector_requested
 
-enum Page { GEAR, MAP, JOURNAL, OPTIONS }
+enum Page { GEAR, MAP, JOURNAL, OPTIONS, SKILLS }
 
 const DESKTOP_SIZE := Vector2(1280.0, 720.0)
 const MOBILE_SIZE := Vector2(923.0, 426.0)
@@ -13,6 +13,7 @@ const JOURNAL_FONT: Font = preload("res://ui/menu/berry_journal_font.tres")
 const SCARF_PREVIEW_SCRIPT := preload("res://ui/menu/journal/journal_scarf_preview.gd")
 const SETTINGS_SCRIPT := preload("res://ui/menu/journal/journal_settings.gd")
 const CATEGORY_TABS_SCRIPT := preload("res://ui/menu/journal/journal_category_tabs.gd")
+const SKILLS_PAGE_SCRIPT := preload("res://ui/menu/journal/colony_skills_page.gd")
 const LevelProgressProvider := preload("res://ui/hud/journal_level_progress_provider.gd")
 
 const DESKTOP_ART_PATHS := [
@@ -82,8 +83,18 @@ var _journal_title_cover: ColorRect
 var _journal_heading_label: Label
 var _journal_area_label: Label
 var _pip_field_note_label: Label
+var _skills_page: ColonySkillsPage
+var _colony_skills_snapshot: Dictionary = {
+	"skill_name": "Colony Craft",
+	"xp": 0,
+	"level": 1,
+	"next_threshold": 20,
+	"unlock_name": "Trail Bench",
+	"unlocked": false,
+}
 
 var _category_tabs: Control
+var _skills_tab_patch: TextureRect
 var _settings_control: Control
 var _viewport: Viewport
 var _level_progress_provider: LevelProgressProvider
@@ -104,6 +115,7 @@ func _ready() -> void:
 	_build_gear_page()
 	_build_map_page()
 	_build_journal_page()
+	_build_skills_page()
 	_build_settings_page()
 	_build_navigation()
 	if not _viewport.size_changed.is_connected(_fit_canvas):
@@ -125,6 +137,8 @@ func configure(mobile: bool) -> void:
 		return
 	if _settings_control != null and _settings_control.has_method("configure"):
 		_settings_control.call("configure", _mobile)
+	if _skills_page != null:
+		_skills_page.configure(_mobile)
 	_fit_canvas()
 	_update_content()
 	_focus_active_tab.call_deferred()
@@ -152,6 +166,14 @@ func bind_player_inventory(inventory: PlayerInventory, hotbar: PlayerHotbar) -> 
 	if _hotbar != null:
 		_hotbar.changed.connect(_on_hotbar_changed)
 	_refresh_inventory()
+
+
+## Supply a player's durable Colony Craft display facts. Missing progress uses
+## the default level-one, zero-XP track on levels without colony progression.
+func set_colony_skills_snapshot(snapshot: Dictionary) -> void:
+	_colony_skills_snapshot = snapshot.duplicate(true)
+	if _skills_page != null:
+		_skills_page.apply_snapshot(_colony_skills_snapshot)
 
 
 ## Forward current HUD toggles so the Options controls guide shows live state.
@@ -291,6 +313,23 @@ func _build_journal_page() -> void:
 	_pip_field_note_label.text = "Pip Field Note"
 
 
+func _build_skills_page() -> void:
+	_skills_tab_patch = TextureRect.new()
+	_skills_tab_patch.name = "SkillsActiveTabPatch"
+	_skills_tab_patch.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_skills_tab_patch.stretch_mode = TextureRect.STRETCH_SCALE
+	_skills_tab_patch.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_skills_tab_patch.hide()
+	_design_canvas.add_child(_skills_tab_patch)
+	_skills_page = SKILLS_PAGE_SCRIPT.new() as ColonySkillsPage
+	_skills_page.name = "SkillsPage"
+	_skills_page.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_design_canvas.add_child(_skills_page)
+	_skills_page.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_skills_page.configure(_mobile)
+	_skills_page.apply_snapshot(_colony_skills_snapshot)
+
+
 func _build_map_page() -> void:
 	_map_overlay = _new_overlay("MapContent")
 	_map_title_label = _new_label(_map_overlay, "MapTitleLabel", 40)
@@ -331,10 +370,12 @@ func _build_settings_page() -> void:
 
 
 func _build_navigation() -> void:
-	var names := ["GearTabButton", "MapTabButton", "JournalTabButton", "OptionsTabButton"]
-	var accessible_names := ["Gear", "Map", "Journal", "Options"]
+	var names := ["GearTabButton", "MapTabButton", "JournalTabButton", "OptionsTabButton", "SkillsTabButton"]
+	var accessible_names := ["Gear", "Map", "Journal", "Options", "Skills"]
 	for index in Page.size():
 		var tab := _new_button(names[index], _design_canvas, accessible_names[index])
+		if index == Page.SKILLS:
+			_configure_skills_tab(tab)
 		tab.pressed.connect(_on_tab_pressed.bind(index))
 		_connect_dashed_outline(tab, true)
 		_tab_buttons.append(tab)
@@ -358,8 +399,30 @@ func _build_navigation() -> void:
 	var quit_button := _settings_control.get_node("QuitToMainMenuButton") as Button
 	options_tab.focus_neighbor_bottom = options_tab.get_path_to(quit_button)
 	quit_button.focus_neighbor_top = quit_button.get_path_to(options_tab)
-	_resume_button.focus_neighbor_left = _resume_button.get_path_to(options_tab)
+	_resume_button.focus_neighbor_left = _resume_button.get_path_to(_tab_buttons[Page.SKILLS])
 	_resume_button.focus_neighbor_right = _resume_button.get_path_to(_tab_buttons[0])
+	_tab_buttons[Page.SKILLS].focus_neighbor_bottom = _tab_buttons[Page.SKILLS].get_path_to(_resume_button)
+	_resume_button.focus_neighbor_top = _resume_button.get_path_to(_tab_buttons[Page.SKILLS])
+
+
+func _configure_skills_tab(tab: Button) -> void:
+	tab.text = "Skills"
+	tab.flat = false
+	tab.add_theme_font_override("font", JOURNAL_FONT)
+	tab.add_theme_font_size_override("font_size", 19 if not _mobile else 14)
+	for state in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		tab.add_theme_color_override(state, INK)
+	tab.add_theme_stylebox_override("pressed", _highlight_style(Color("#ebc3ce"), Color("#8f3c68"), 3, 14))
+	_set_accessibility_name(tab, "Skills · Colony Craft progress and Trail Bench unlock")
+	_set_skills_tab_active(tab, false)
+
+
+func _set_skills_tab_active(tab: Button, active: bool) -> void:
+	var fill := Color("#edc5d2") if active else Color("#f7dfc6")
+	var edge := Color("#9c427e") if active else Color("#be6c8e")
+	var width := 3 if active else 2
+	tab.add_theme_stylebox_override("normal", _highlight_style(fill, edge, width, 14))
+	tab.add_theme_stylebox_override("hover", _highlight_style(Color("#f3d6d8"), FOCUS_EDGE, 2, 14))
 
 
 func _new_overlay(overlay_name: String) -> Control:
@@ -537,6 +600,9 @@ func _layout_controls() -> void:
 	_background.size = design_size
 	for overlay in [_gear_overlay, _map_overlay, _journal_overlay]:
 		overlay.size = design_size
+		overlay.position = Vector2.ZERO
+	_skills_page.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	call_deferred("_configure_skills_page_after_layout")
 
 	if _mobile:
 		_gear_preview.position = Vector2(518.0, 60.0)
@@ -618,6 +684,17 @@ func _layout_controls() -> void:
 		var rect := _tab_rect(index)
 		_tab_buttons[index].position = rect.position
 		_tab_buttons[index].size = rect.size
+	if _skills_tab_patch != null:
+		var journal_tab_rect := _tab_rect(Page.JOURNAL)
+		var options_art_paths: Array = MOBILE_ART_PATHS if _mobile else DESKTOP_ART_PATHS
+		var art_patch := AtlasTexture.new()
+		art_patch.atlas = load(options_art_paths[Page.OPTIONS]) as Texture2D
+		art_patch.region = journal_tab_rect
+		_skills_tab_patch.texture = art_patch
+		_skills_tab_patch.position = journal_tab_rect.position
+		_skills_tab_patch.size = journal_tab_rect.size
+	if _tab_buttons.size() > Page.SKILLS:
+		_tab_buttons[Page.SKILLS].add_theme_font_size_override("font_size", 19 if not _mobile else 14)
 	var resume_rect := Rect2(950.0, 609.0, 292.0, 90.0)
 	if _mobile:
 		resume_rect = Rect2(742.0, 342.0, 169.0, 68.0)
@@ -665,6 +742,8 @@ func _layout_gear_details() -> void:
 
 func _tab_rect(index: int) -> Rect2:
 	if _mobile:
+		if index == Page.SKILLS:
+			return Rect2(824.0, 4.0, 94.0, 53.0)
 		var mobile_rects := [
 			Rect2(145.0, 4.0, 156.0, 53.0),
 			Rect2(320.0, 4.0, 151.0, 53.0),
@@ -672,6 +751,8 @@ func _tab_rect(index: int) -> Rect2:
 			Rect2(665.0, 4.0, 156.0, 53.0),
 		]
 		return mobile_rects[index]
+	if index == Page.SKILLS:
+		return Rect2(1040.0, 44.0, 166.0, 59.0)
 	var desktop_rects := [
 		Rect2(277.0, 44.0, 187.0, 59.0),
 		Rect2(470.0, 44.0, 181.0, 59.0),
@@ -713,11 +794,19 @@ func _update_content() -> void:
 	if _background == null:
 		return
 	var art_paths: Array = MOBILE_ART_PATHS if _mobile else DESKTOP_ART_PATHS
-	_background.texture = load(art_paths[_active_page]) as Texture2D
+	var art_index := Page.JOURNAL if _active_page == Page.SKILLS else _active_page
+	_background.texture = load(art_paths[art_index]) as Texture2D
 	_update_page_visibility()
 	if _active_page == Page.JOURNAL:
 		_update_journal_content()
+	elif _active_page == Page.SKILLS and _skills_page != null:
+		_skills_page.apply_snapshot(_colony_skills_snapshot)
 	_update_gear_details()
+
+
+func _configure_skills_page_after_layout() -> void:
+	if _skills_page != null:
+		_skills_page.configure(_mobile)
 
 
 func _update_page_visibility() -> void:
@@ -727,11 +816,45 @@ func _update_page_visibility() -> void:
 		_map_overlay.visible = _active_page == Page.MAP
 	if _journal_overlay != null:
 		_journal_overlay.visible = _active_page == Page.JOURNAL
+	if _skills_page != null:
+		_skills_page.visible = _active_page == Page.SKILLS
+	if _skills_tab_patch != null:
+		_skills_tab_patch.visible = _active_page == Page.SKILLS
+	if _tab_buttons.size() > Page.SKILLS:
+		_set_skills_tab_active(_tab_buttons[Page.SKILLS], _active_page == Page.SKILLS)
+	if _resume_button != null:
+		_configure_resume_button(_active_page == Page.SKILLS)
 	if _settings_control != null:
 		_settings_control.visible = _active_page == Page.OPTIONS
 		_settings_control.mouse_filter = Control.MOUSE_FILTER_STOP if _active_page == Page.OPTIONS else Control.MOUSE_FILTER_IGNORE
 	if _category_tabs != null:
 		_category_tabs.visible = _mobile and _active_page == Page.OPTIONS
+
+
+func _configure_resume_button(skills_active: bool) -> void:
+	if not skills_active:
+		_resume_button.text = ""
+		_resume_button.flat = true
+		_resume_button.add_theme_color_override("font_color", Color.TRANSPARENT)
+		_resume_button.add_theme_color_override("font_hover_color", Color.TRANSPARENT)
+		_resume_button.add_theme_color_override("font_pressed_color", Color.TRANSPARENT)
+		_resume_button.add_theme_color_override("font_focus_color", Color.TRANSPARENT)
+		_resume_button.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
+		_resume_button.add_theme_stylebox_override("hover", _highlight_style(HOVER_FILL, Color.TRANSPARENT, 0, 17))
+		_resume_button.add_theme_stylebox_override("pressed", StyleBoxEmpty.new())
+		return
+	_resume_button.text = "Resume"
+	_resume_button.flat = false
+	_resume_button.add_theme_font_override("font", JOURNAL_FONT)
+	_resume_button.add_theme_font_size_override("font_size", 21 if not _mobile else 16)
+	_resume_button.add_theme_color_override("font_color", INK)
+	_resume_button.add_theme_color_override("font_hover_color", INK)
+	_resume_button.add_theme_color_override("font_pressed_color", INK)
+	_resume_button.add_theme_color_override("font_focus_color", INK)
+	_resume_button.add_theme_stylebox_override("normal", _highlight_style(Color("#fff0d4"), Color("#d59c70"), 2, 18))
+	_resume_button.add_theme_stylebox_override("hover", _highlight_style(Color("#f5d9c7"), FOCUS_EDGE, 2, 18))
+	_resume_button.add_theme_stylebox_override("pressed", _highlight_style(Color("#ebc3ce"), Color("#8f3c68"), 3, 18))
+	_resume_button.add_theme_stylebox_override("focus", _highlight_style(Color("#fff0d4"), FOCUS_EDGE, 3, 18))
 
 
 func _update_journal_content() -> void:

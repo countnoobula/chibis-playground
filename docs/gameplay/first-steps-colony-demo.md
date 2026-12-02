@@ -1,6 +1,6 @@
 # First Steps colony demo
 
-**Status** The clearing, inventory, saved planting, supply bin, and Fern’s gather order are playable. Skills and Pip’s follower role have their own checkpoints. [Execution plan](../../changelog/2026-12-02-chibi-expansion-execution.md)
+**Status** The clearing, inventory, saved planting, supply bin, Fern’s gather order, and Colony Craft are playable. Pip’s follower role has its own checkpoint. [Execution plan](../../changelog/2026-12-02-chibi-expansion-execution.md)
 
 ## Reaching the clearing
 
@@ -14,7 +14,7 @@ Pause and open Gear. The left page shows owned items and quantities. The right p
 
 The clearing's pebbles, remaining source quantity, inventory, and assigned shortcuts return when you reopen the saved Valley.
 
-Use the [Skills mockup](../../source_art/concept_art/Menus/skills-journal-reference.png) for XP gain and level-up feedback in gameplay. Award and unlock behavior belongs in the [player skill design](../player-skils/colony-demo.md).
+Gathering, planting, and building show earned Colony Craft XP on a card below retry. Open **Skills** in the pause journal to see the level, XP, and bench reward. At 20 XP Chibi reaches level 2 and unlocks the Trail Bench. Assign River Pebble to the hotbar to preview it. A bench uses two River Pebbles and one Branch Wood. The [player skill design](../player-skils/colony-demo.md) gives each action’s award.
 
 ## Planting and growth
 

@@ -15,6 +15,7 @@ const ACTION_ROLES := [Role.JUMP, Role.SLIDE, Role.PICKUP]
 const Journal := preload("res://ui/menu/journal/pause_journal.gd")
 const LevelProgressProvider := preload("res://ui/hud/journal_level_progress_provider.gd")
 const HotbarHUD := preload("res://ui/hud/inventory_hotbar_hud.gd")
+const ColonyAward := preload("res://ui/hud/colony_xp_notification.gd")
 
 @export var chibi_input: ChibiInput
 @export var state_chart: StateChart
@@ -31,6 +32,9 @@ var _pause_backdrop: TextureRect
 var _pause_backdrop_scrim: ColorRect
 var _journal: Journal
 var _hotbar_hud: InventoryHotbarHUD
+var _colony_award_layer: Control
+var _colony_award: ColonyXPNotification
+var _colony_skills_snapshot: Dictionary = {}
 var _placement_touch: Callable
 var _placement_menu_state: Callable
 var _placement_cancel_touches: Callable
@@ -76,6 +80,10 @@ func _ready() -> void:
 	_hotbar_hud.name = "InventoryHotbarHUD"
 	_hotbar_hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(_hotbar_hud)
+	_colony_award_layer = _full_control(_root, "ColonyAwardLayer")
+	_colony_award = ColonyAward.new()
+	_colony_award.name = "ColonyXPNotification"
+	_colony_award_layer.add_child(_colony_award)
 	get_viewport().size_changed.connect(_layout)
 	_layout()
 	_root.move_child(_hotbar_hud, _root.get_child_count() - 1)
@@ -249,6 +257,7 @@ func _prepare_journal() -> void:
 		_journal.configure(_mobile)
 	_journal.bind_level_progress_provider(journal_level_progress_provider)
 	_journal.bind_player_inventory(_hotbar_hud.inventory, _hotbar_hud.hotbar)
+	_journal.set_colony_skills_snapshot(_colony_skills_snapshot)
 	_refresh_menu_labels()
 
 
@@ -272,6 +281,18 @@ func bind_placement_controls(touch_event: Callable, menu_state: Callable, cancel
 	_placement_cancel_touches = cancel_touches
 
 
+func set_colony_skills_snapshot(snapshot: Dictionary) -> void:
+	_colony_skills_snapshot = snapshot.duplicate(true)
+	if _journal != null:
+		_journal.set_colony_skills_snapshot(_colony_skills_snapshot)
+
+
+func show_colony_award(award: Dictionary) -> void:
+	set_colony_skills_snapshot(award.get("snapshot", {}))
+	if _colony_award != null:
+		_colony_award.show_award(award)
+
+
 func _layout() -> void:
 	_reset_touches()
 	_bounds = get_viewport().get_visible_rect()
@@ -286,6 +307,8 @@ func _layout() -> void:
 
 	_layout_scale = clampf(minf(_bounds.size.x / 520.0, _bounds.size.y / 450.0), 0.55, 1.0)
 	_hotbar_hud.layout_slots(_bounds)
+	_colony_award.set_safe_bounds(_bounds)
+	_colony_award.set_safe_top_offset(88.0 if _mobile else 140.0)
 	var corner := _bounds.end
 	_place_circle(_circles[Role.JUMP], corner + Vector2(-82, -82) * _layout_scale, 104.0)
 	_place_circle(_circles[Role.SLIDE], corner + Vector2(-202, -74) * _layout_scale, 90.0)
@@ -326,8 +349,6 @@ func set_menu_open(open_menu: bool) -> void:
 		return
 	_reset_touches()
 	menu_open = open_menu
-	if _placement_menu_state.is_valid():
-		_placement_menu_state.call(menu_open)
 	if chibi_input != null:
 		chibi_input.set_menu_open(menu_open)
 	_sync_visibility()
@@ -344,6 +365,8 @@ func set_menu_open(open_menu: bool) -> void:
 		_journal.close_guide()
 		get_tree().quit_on_go_back = _prior_quit_on_back
 		get_tree().paused = _previously_paused
+	if _placement_menu_state.is_valid():
+		_placement_menu_state.call(menu_open)
 
 
 func _quit_to_main_menu() -> void:
@@ -363,6 +386,7 @@ func _sync_visibility() -> void:
 	_touch_root.visible = touch_visible and not menu_open
 	_circles[Role.GEAR].visible = (_mobile or touch_visible) and not menu_open
 	_hotbar_hud.visible = not menu_open
+	_colony_award_layer.visible = not menu_open
 	_menu_root.visible = menu_open
 
 

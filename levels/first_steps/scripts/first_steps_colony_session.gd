@@ -18,6 +18,7 @@ var _views: Dictionary[StringName, ColonyPlacementView] = {}
 var _placement_preview: ColonyPlacementPreview
 var _gather_controls: FirstStepsGatherControls
 var _worker_view: FairyGatherWorkerView
+var _local_hud: TouchControlsHUD
 
 
 func configure(
@@ -48,13 +49,21 @@ func configure(
 		_gather_controls.configure(runner, world, LOCAL_PLAYER_ID, WORKER_ID, WORKER_HOME)
 		world.gather_order_updated.connect(_on_gather_order_updated)
 		world.bin_supplies_changed.connect(_on_bin_supplies_changed)
-	if runner.touch_hud != null:
-		runner.touch_hud.bind_placement_controls(_route_world_touch, _set_world_menu_open, _cancel_world_touches)
+	_local_hud = runner.touch_hud
+	if _local_hud != null:
+		_local_hud.bind_placement_controls(_route_world_touch, _set_world_menu_open, _cancel_world_touches)
+		_local_hud.set_colony_skills_snapshot(world.progression_snapshot(LOCAL_PLAYER_ID))
+		world.progression_awarded.connect(_on_progression_awarded)
 	return true
 
 
 func get_placement_view(object_id: StringName) -> ColonyPlacementView:
 	return _views.get(object_id)
+
+
+func _on_progression_awarded(actor_id: StringName, award: Dictionary) -> void:
+	if actor_id == LOCAL_PLAYER_ID and is_instance_valid(_local_hud):
+		_local_hud.show_colony_award(award)
 
 
 func _route_world_touch(event: InputEvent) -> bool:
@@ -167,6 +176,6 @@ func _restore_sources(chunk: Node3D) -> void:
 
 
 func _on_pickup_accepted(_picker: PhysicsBody3D, _item_id: StringName,
-		_accepted_count: int, source_id: StringName, pickup: PickupItem) -> void:
-	if world.record_source_remaining(LOCAL_PLAYER_ID, source_id, pickup.remaining_count) != OK:
+		accepted_count: int, source_id: StringName, pickup: PickupItem) -> void:
+	if world.record_source_remaining(LOCAL_PLAYER_ID, source_id, pickup.remaining_count, accepted_count) != OK:
 		push_warning("First Steps retained the gather in memory for the next save attempt.")

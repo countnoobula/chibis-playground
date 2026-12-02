@@ -1,12 +1,12 @@
 # First Steps colony demo skills
 
-**Status** Proposed implementation. The user selected the three first-demo progression rules below on 2026-12-02. The full execution plan is awaiting approval.
+**Status** Playable in First Steps Valley. The user approved these three progression rules on 2026-12-02.
 
 - Gathering, planting, and building earn XP when Chibi successfully completes an eligible action.
 - Skill nodes unlock automatically at XP thresholds.
-- The first unlock is a new buildable colony object. A trail bench is the proposed demo reward.
+- The first unlock is a new buildable colony object. The Trail Bench is the first reward.
 
-Use one small colony skill track for the demo. Give it stable IDs and tune the reward values so the short demo route reaches the first threshold. Keep player XP, applied completion IDs, and earned unlocks in saved player data. Villager deliveries demonstrate the colony loop independently. The recovered Bug Groomer mockup supplies the journal layout and feedback reference. [Skills mockup](../../source_art/concept_art/Menus/skills-journal-reference.png)
+Colony Craft grants 4 XP per successful gather action, 6 per planted tree, and 10 per built structure. At 20 XP, Chibi reaches level 2 and can build a Trail Bench with two River Pebbles and one Branch Wood. One gather action can add multiple items. Rejected and canceled actions, request replays, and villager deliveries grant zero XP. Player data saves XP, completed action IDs, and earned unlocks. [Colony Craft definition](../../features/colony/progression/colony_craft.tres) · [Skills mockup](../../source_art/concept_art/Menus/skills-journal-reference.png)
 
 | Existing behavior | Connection |
 | --- | --- |

@@ -1,0 +1,256 @@
+extends SceneTree
+
+const VALLEY := "res://levels/first_steps/first_steps_valley.tscn"
+const OVERRIDE := "chibi/colony/save_path_override"
+const ACTOR := &"local_player"
+const PEBBLE := &"material.river_pebble"
+const WOOD := &"material.branch_wood"
+const SEED := &"seed.birch"
+const BENCH := &"colony.trail_bench"
+
+var _capture_dir := ""
+var _save_path := ""
+var _touch := false
+var _gamepad := false
+var _passes := 0
+var _fails := 0
+var _awards: Array[Dictionary] = []
+
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+
+func _run() -> void:
+	_save_path = "user://worlds/test-craft-%d.save" % OS.get_process_id()
+	ProjectSettings.set_setting(OVERRIDE, _save_path)
+	for argument in OS.get_cmdline_user_args():
+		if argument.begins_with("--skills-capture="):
+			_capture_dir = argument.trim_prefix("--skills-capture=")
+		_touch = _touch or argument == "--mobile-menu"
+		_gamepad = _gamepad or argument == "--gamepad-skills"
+	var level := await _open_valley()
+	if not _expect(level != null and level.colony_session != null, "Title and Atlas open the First Steps skill route"):
+		await _finish()
+		return
+	var world := level.colony_session.world
+	world.set_process(false)
+	world.progression_awarded.connect(_on_award)
+	var runner := level.get_node("ChibiRunner") as ParkourController
+	_expect(await level.ensure_streamed_cell_ready(Vector2i.ZERO), "the clearing is ready before work")
+	_expect(world.progression_snapshot(ACTOR).xp == 0, "an isolated player opens at zero XP")
+
+	await _position(runner, Vector3(32.4, 4.53, 16.0), PI)
+	runner.chibi_input.trigger_touch_pickup()
+	await _ticks(6)
+	_expect(runner.inventory.get_quantity(PEBBLE) == 3 and _award_totals() == [4],
+		"one accepted pebble gather displays exactly four XP")
+	var notification := runner.touch_hud.find_child("ColonyXPNotification", true, false) as Control
+	_expect(notification != null and notification.is_visible_in_tree(), "the earned XP card appears in gameplay")
+	await _capture("gather-xp.png")
+
+	await _position(runner, Vector3(33.65, 4.68, 17.3), PI)
+	runner.chibi_input.trigger_touch_pickup()
+	await _ticks(6)
+	_expect(runner.inventory.get_quantity(WOOD) == 6 and _award_totals() == [4, 4],
+		"a later unique wood gather gives a second four XP")
+	await _position(runner, Vector3(34.0, 4.70, 14.25), 0.0)
+	var bench_target := Vector3(34.0, 0.0, 11.0)
+	var unavailable := world.request_placement(ACTOR, &"locked-bench", PEBBLE, bench_target, runner.inventory.revision)
+	_expect(not unavailable.ok and world.progression_snapshot(ACTOR).xp == 8
+		and not world.progression_snapshot(ACTOR).unlocked,
+		"supporting materials alone cannot place the still-locked bench or earn more XP")
+
+	runner.hotbar.assign(0, SEED)
+	await _position(runner, Vector3(31.5, 4.35, 15.25), PI)
+	_confirm(level)
+	await _ticks(12)
+	_expect(_award_totals() == [4, 4, 6] and world.progression_snapshot(ACTOR).xp == 14,
+		"a successful planting grants six XP")
+
+	runner.hotbar.assign(0, WOOD)
+	await _position(runner, Vector3(34.25, 4.79, 15.5), PI)
+	_confirm(level)
+	await _ticks(12)
+	var leveled := world.progression_snapshot(ACTOR)
+	if not _expect(_award_totals() == [4, 4, 6, 10] and leveled.xp == 24 and leveled.level == 2 and leveled.unlocked,
+			"building the supply bin awards ten XP and immediately unlocks the Trail Bench at level two"):
+		await _finish()
+		return
+	_expect(_awards.back().leveled_up and _awards.back().unlocked,
+		"the threshold completion flags both level-up and first unlock")
+	await _capture("level-up-and-unlock.png")
+
+	runner.touch_hud.set_menu_open(true)
+	await _ticks_while_paused(3)
+	var action_button := level.find_child("PlantButton", true, false) as BaseButton
+	_expect(action_button != null and not action_button.is_visible_in_tree(), "placement controls hide behind the paused journal")
+	var skills_tab := runner.touch_hud.find_child("SkillsTabButton", true, false) as BaseButton
+	if not _expect(skills_tab != null and skills_tab.is_visible_in_tree(), "the in-game journal exposes Skills"):
+		await _finish()
+		return
+	if _gamepad:
+		skills_tab.grab_focus()
+		_pad(JOY_BUTTON_A)
+	else:
+		_click(skills_tab)
+	await process_frame
+	await process_frame
+	var card := runner.touch_hud.find_child("SkillsBookCard", true, false) as Control
+	var badge := runner.touch_hud.find_child("LevelBadgeLabel", true, false) as Label
+	_expect(card != null and card.is_visible_in_tree() and badge != null and badge.text == "Lv. 2",
+		"the Skills page reads the saved level and shows the earned bench")
+	await _capture("skills-journal.png")
+	var resume := runner.touch_hud.find_child("ResumeButton", true, false) as BaseButton
+	_click(resume)
+	await process_frame
+	_expect(not paused, "Resume returns control after inspecting Skills")
+
+	runner.hotbar.assign(0, PEBBLE)
+	await _position(runner, Vector3(34.0, 4.70, 14.25), 0.0)
+	_confirm(level)
+	await _ticks(12)
+	var placements := world.placements_for_cell(Vector2i.ZERO)
+	var built_bench := false
+	for record: Dictionary in placements:
+		if record.definition_id == BENCH:
+			built_bench = level.colony_session.get_placement_view(record.object_id) != null
+	_expect(built_bench and runner.inventory.get_quantity(PEBBLE) == 1 and runner.inventory.get_quantity(WOOD) == 2,
+		"the unlocked bench places in the Valley for two pebbles and one wood")
+	_expect(world.progression_snapshot(ACTOR).xp == 34 and not _awards.back().unlocked, "later building earns XP without re-announcing the bench")
+	await _capture("trail-bench.png")
+
+	level = await _open_valley()
+	if _expect(level != null and level.colony_session != null, "the save reopens through Title and Atlas"):
+		var saved := level.colony_session.world.progression_snapshot(ACTOR)
+		_expect(saved.xp == 34 and saved.level == 2 and saved.unlocked, "XP, level and unlock persist without duplicate credit")
+	await _finish()
+
+
+func _open_valley() -> FirstStepsValleyController:
+	var entry: String = ProjectSettings.get_setting("application/run/main_scene")
+	if change_scene_to_file(entry) != OK:
+		return null
+	await scene_changed
+	var title_controls := current_scene.get_node_or_null("ArtworkCanvas/TitleControls")
+	if title_controls == null:
+		return null
+	title_controls.emit_signal("play_requested")
+	await create_timer(0.8).timeout
+	var launch := current_scene.get_node_or_null("AtlasPreview/DesignCanvas/Postcard/LaunchButton") as BaseButton
+	if launch == null or launch.disabled:
+		return null
+	launch.pressed.emit()
+	var deadline := Time.get_ticks_msec() + 10_000
+	while Time.get_ticks_msec() < deadline:
+		await process_frame
+		if current_scene != null and current_scene.scene_file_path == VALLEY \
+				and root.get_node_or_null("AtlasCloudTransition") == null:
+			return current_scene as FirstStepsValleyController
+	return null
+
+
+func _position(runner: ParkourController, point: Vector3, yaw: float) -> void:
+	runner.reset_for_respawn(point)
+	runner.global_rotation.y = yaw
+	runner.camera_ctrl.yaw = yaw
+	runner.camera_ctrl.pitch = -0.27
+	runner.camera_ctrl.reset_after_teleport()
+	await _ticks(15)
+
+
+func _confirm(level: FirstStepsValleyController) -> void:
+	if _touch:
+		var build := level.find_child("PlantButton", true, false) as BaseButton
+		if _expect(build != null and build.is_visible_in_tree() and not build.disabled, "placement shows an enabled touch action"):
+			_click(build)
+	elif _gamepad:
+		_pad(JOY_BUTTON_Y)
+	else:
+		for is_pressed in [true, false]:
+			var input := InputEventKey.new()
+			input.keycode = KEY_F
+			input.physical_keycode = KEY_F
+			input.pressed = is_pressed
+			root.push_input(input, true)
+
+
+func _click(button: BaseButton) -> void:
+	if button == null:
+		return
+	var point := button.get_global_transform_with_canvas() * (button.size * 0.5)
+	for is_pressed in [true, false]:
+		if _touch:
+			var finger := InputEventScreenTouch.new()
+			finger.index = 5
+			finger.position = point
+			finger.pressed = is_pressed
+			root.push_input(finger, true)
+		else:
+			var pointer := InputEventMouseButton.new()
+			pointer.button_index = MOUSE_BUTTON_LEFT
+			pointer.position = point
+			pointer.global_position = point
+			pointer.pressed = is_pressed
+			root.push_input(pointer, true)
+
+
+func _pad(button: JoyButton) -> void:
+	for is_pressed in [true, false]:
+		var gamepad := InputEventJoypadButton.new()
+		gamepad.button_index = button
+		gamepad.pressed = is_pressed
+		root.push_input(gamepad, true)
+
+
+func _ticks(count: int) -> void:
+	for frame in count:
+		await physics_frame
+
+
+func _ticks_while_paused(count: int) -> void:
+	for frame in count:
+		await process_frame
+
+
+func _on_award(actor_id: StringName, award: Dictionary) -> void:
+	if actor_id == ACTOR:
+		_awards.append(award)
+
+
+func _award_totals() -> Array[int]:
+	var totals: Array[int] = []
+	for award: Dictionary in _awards:
+		totals.append(int(award.amount))
+	return totals
+
+
+func _capture(name: String) -> void:
+	if _capture_dir.is_empty() or DisplayServer.get_name() == "headless":
+		return
+	if not _expect(DirAccess.make_dir_recursive_absolute(_capture_dir) == OK, "capture directory is ready"):
+		return
+	await RenderingServer.frame_post_draw
+	_expect(root.get_texture().get_image().save_png(_capture_dir.path_join(name)) == OK, "captured " + name)
+
+
+func _expect(condition: bool, description: String) -> bool:
+	if condition:
+		_passes += 1
+		print("PASS: ", description)
+	else:
+		_fails += 1
+		printerr("FAIL: ", description)
+	return condition
+
+
+func _finish() -> void:
+	if current_scene != null:
+		unload_current_scene()
+	await process_frame
+	await process_frame
+	for suffix in ["", ".pending", ".previous"]:
+		if FileAccess.file_exists(_save_path + suffix):
+			DirAccess.remove_absolute(_save_path + suffix)
+	print("FIRST_STEPS_PROGRESSION: %d passed, %d failed" % [_passes, _fails])
+	quit(0 if _fails == 0 else 1)

@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="ColonySkillTrackDefinition" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://features/colony/progression/colony_skill_track_definition.gd" id="1_track"]
+
+[resource]
+script = ExtResource("1_track")
+data_version = 1
+skill_id = &"colony_craft"
+skill_name = "Colony Craft"
+activity_xp = Dictionary[StringName, int]({&"gathering": 4, &"planting": 6, &"building": 10})
+activity_labels = Dictionary[StringName, String]({&"gathering": "Gathering", &"planting": "Planting", &"building": "Building"})
+level_thresholds = PackedInt32Array(0, 20)
+unlocks_by_level = Dictionary[int, StringName]({2: &"colony.trail_bench"})
+unlock_names = Dictionary[StringName, String]({&"colony.trail_bench": "Trail Bench"})

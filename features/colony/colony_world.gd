@@ -9,9 +9,11 @@ signal clock_advanced(tick: int)
 signal source_remaining_changed(source_id: StringName, remaining_count: int)
 signal gather_order_updated(record: Dictionary)
 signal bin_supplies_changed(object_id: StringName, count: int)
+signal progression_awarded(actor_id: StringName, award: Dictionary)
 
 const ColonySaveStore := preload("res://features/colony/colony_save_store.gd")
 const GatherJobs := preload("res://features/colony/colony_gather_jobs.gd")
+const ColonyCraftTrack: ColonySkillTrackDefinition = preload("res://features/colony/progression/colony_craft.tres")
 const ITEM_DEFINITIONS: Array[ItemDefinition] = [
 	preload("res://features/items/inventory/strawberry.tres"),
 	preload("res://features/items/inventory/river_pebble.tres"),
@@ -37,6 +39,7 @@ var _last_periodic_save_tick: int = 0
 var _gather_workers: Dictionary[StringName, Dictionary] = {}
 var _pending_gather_job_events: Array[Dictionary] = []
 var _pending_bin_events: Array[Dictionary] = []
+var _pending_progression_events: Array[Dictionary] = []
 
 
 func configure(save_store: ColonySaveStore, validator: Callable = Callable()) -> bool:
@@ -135,6 +138,7 @@ func register_actor(
 		quantities[SEED_ITEM_ID] = STARTER_SEED_COUNT
 		inventory_data["quantities"] = quantities
 		player_record = {"inventory": inventory_data, "hotbar": _empty_hotbar_snapshot()}
+		player_record["progression"] = {}
 		players[actor_id] = player_record
 		var staged := _snapshot.duplicate(true)
 		staged["players"] = players
@@ -271,6 +275,14 @@ func request_placement(
 	staged_inventory["quantities"] = staged_quantities
 	staged_inventory["revision"] = inventory.revision + 1
 	player_record["inventory"] = staged_inventory
+	var progression_result := _apply_progression_to_record(
+		actor_id, player_record, placeable_definition.activity_id,
+		StringName("placement:%s" % object_id)
+	)
+	if bool(progression_result.get("applied", false)):
+		result["award"] = progression_result.award
+	staged_receipts[key] = {"payload": payload, "result": result.duplicate(true)}
+	staged_world["placement_receipts"] = staged_receipts
 	staged_players[actor_id] = player_record
 	staged["players"] = staged_players
 	var previous_snapshot := _snapshot
@@ -290,6 +302,8 @@ func request_placement(
 	_committing = false
 	_dirty = false
 	placement_committed.emit(record.duplicate(true))
+	if bool(progression_result.get("applied", false)):
+		_queue_progression_notification(actor_id, progression_result.award)
 	_flush_gather_notifications()
 	return result
 
@@ -333,6 +347,10 @@ func _evaluate_placement(actor_id: StringName, item_id: StringName, target: Vect
 		}
 	if placeable_definition.definition_id.is_empty() or placeable_definition.version <= 0:
 		return {"ok": false, "reason": &"definition_invalid", "position": target}
+	if not placeable_definition.required_unlock.is_empty():
+		var earned_unlocks: Array = progression_snapshot(actor_id).get("unlocked_ids", [])
+		if not earned_unlocks.has(placeable_definition.required_unlock):
+			return {"ok": false, "reason": &"required_unlock_missing", "position": target}
 	if not _placeable_definitions.has(placeable_definition.definition_id):
 		if not register_placeable_definition(placeable_definition):
 			return {"ok": false, "reason": &"definition_not_registered", "position": target}
@@ -417,8 +435,13 @@ func placements_for_cell(cell: Vector2i) -> Array[Dictionary]:
 	return result
 
 
-func record_source_remaining(actor_id: StringName, source_id: StringName, remaining_count: int) -> Error:
-	if not _configured or source_id.is_empty() or remaining_count < 0:
+func record_source_remaining(
+	actor_id: StringName,
+	source_id: StringName,
+	remaining_count: int,
+	accepted_count: int = 0
+) -> Error:
+	if not _configured or source_id.is_empty() or remaining_count < 0 or accepted_count < 0:
 		return ERR_INVALID_PARAMETER
 	var actor_data: Dictionary = _actors.get(actor_id, {})
 	var inventory := actor_data.get("inventory") as PlayerInventory
@@ -427,20 +450,37 @@ func record_source_remaining(actor_id: StringName, source_id: StringName, remain
 	var staged := _snapshot.duplicate(true)
 	var world_data: Dictionary = staged.world
 	var source_counts: Dictionary = world_data.source_remaining_counts.duplicate(true)
-	source_counts[source_id] = remaining_count
+	var source_was_known := source_counts.has(source_id)
+	var prior_remaining := int(source_counts.get(source_id, remaining_count + accepted_count))
+	var effective_remaining := mini(prior_remaining, remaining_count) if source_was_known else remaining_count
+	var source_changed := not source_was_known or effective_remaining != prior_remaining
+	if source_changed:
+		source_counts[source_id] = effective_remaining
 	world_data["source_remaining_counts"] = source_counts
 	# Sync every loaded actor once so a failed write retains a coherent shared/private snapshot.
 	_sync_registered_actor_records(staged)
+	var player_record: Dictionary = staged.players.get(actor_id, {"inventory": inventory.snapshot(), "hotbar": _empty_hotbar_snapshot(), "progression": {}}).duplicate(true)
+	var progression_result: Dictionary = {"applied": false, "award": {}}
+	if accepted_count > 0:
+		var previous_remaining := remaining_count + accepted_count
+		var completion_id := StringName("gather:%s:%d:%d" % [source_id, previous_remaining, remaining_count])
+		progression_result = _apply_progression_to_record(actor_id, player_record, &"gathering", completion_id)
+		staged.players[actor_id] = player_record
 	var save_error := _write_snapshot(staged)
 	if save_error != OK:
 		# Keep the accepted pickup's source remainder and inventory snapshot paired
 		# in memory; periodic or close-time retry must write both together.
 		_snapshot = staged
 		_dirty = true
+		if bool(progression_result.get("applied", false)):
+			_queue_progression_notification(actor_id, progression_result.award)
 		return save_error
 	_snapshot = staged
 	_dirty = false
-	source_remaining_changed.emit(source_id, remaining_count)
+	if source_changed:
+		source_remaining_changed.emit(source_id, effective_remaining)
+	if bool(progression_result.get("applied", false)):
+		_queue_progression_notification(actor_id, progression_result.award)
 	_flush_gather_notifications()
 	return OK
 
@@ -449,6 +489,13 @@ func source_remaining_count(source_id: StringName, default_count: int = -1) -> i
 	if not _configured:
 		return default_count
 	return int(_snapshot.world.source_remaining_counts.get(source_id, default_count))
+
+
+func progression_snapshot(actor_id: StringName) -> Dictionary:
+	if not _configured or actor_id.is_empty():
+		return _progression_snapshot_for_record(actor_id, {})
+	var record: Dictionary = _snapshot.players.get(actor_id, {})
+	return _progression_snapshot_for_record(actor_id, record)
 
 
 func request_gather_order(actor_id: StringName, request_id: StringName, worker_id: StringName, bin_object_id: StringName) -> Dictionary:
@@ -663,7 +710,9 @@ func _sync_registered_actor_records(target_snapshot: Dictionary) -> void:
 		var inventory := actor_data.inventory as PlayerInventory
 		if inventory == null:
 			continue
-		var player_record: Dictionary = players.get(actor_id, {"inventory": {}, "hotbar": _empty_hotbar_snapshot()}).duplicate(true)
+		var player_record: Dictionary = players.get(actor_id, {
+			"inventory": {}, "hotbar": _empty_hotbar_snapshot(), "progression": {},
+		}).duplicate(true)
 		player_record["inventory"] = inventory.snapshot()
 		var hotbar := actor_data.hotbar as PlayerHotbar
 		if hotbar != null:
@@ -759,8 +808,20 @@ func _flush_gather_notifications() -> void:
 		gather_order_updated.emit(record)
 	for event: Dictionary in _pending_bin_events:
 		bin_supplies_changed.emit(event.object_id, int(event.count))
+	for event: Dictionary in _pending_progression_events:
+		progression_awarded.emit(event.actor_id, event.award)
 	_pending_gather_job_events.clear()
 	_pending_bin_events.clear()
+	_pending_progression_events.clear()
+
+
+func _queue_progression_notification(actor_id: StringName, award: Dictionary) -> void:
+	var completion_id := StringName(str(award.get("completion_id", "")))
+	for pending: Dictionary in _pending_progression_events:
+		if pending.get("actor_id", &"") == actor_id \
+			and pending.get("award", {}).get("completion_id", &"") == completion_id:
+			return
+	_pending_progression_events.append({"actor_id": actor_id, "award": award.duplicate(true)})
 
 
 func _active_gather_job_for_worker(worker_id: StringName) -> Dictionary:
@@ -945,6 +1006,15 @@ func _is_supported_snapshot(snapshot_data: Dictionary) -> bool:
 		var player_record: Variant = players_data[player_id]
 		if StringName(str(player_id)).is_empty() or not player_record is Dictionary:
 			return false
+		player_record.get_or_add("progression", {})
+		if not player_record.get("progression", {}) is Dictionary:
+			return false
+		for skill_id: Variant in player_record.progression:
+			var skill_progress: Variant = player_record.progression[skill_id]
+			if StringName(str(skill_id)).is_empty() or not skill_progress is Dictionary:
+				return false
+		if not _is_valid_progression_record(player_record.progression):
+			return false
 		var inventory_data: Variant = player_record.get("inventory", {})
 		if not inventory_data is Dictionary or not inventory_data.get("quantities", {}) is Dictionary:
 			return false
@@ -975,6 +1045,74 @@ func _register_item_placeables() -> void:
 		var placeable := item_definition.get_placeable_definition()
 		if placeable != null:
 			register_placeable_definition(placeable)
+
+
+func _apply_progression_to_record(
+	actor_id: StringName,
+	player_record: Dictionary,
+	activity_id: StringName,
+	completion_id: StringName
+) -> Dictionary:
+	var progression: Dictionary = player_record.get("progression", {}).duplicate(true)
+	var current_progress: Dictionary = progression.get(ColonyCraftTrack.skill_id, {}).duplicate(true)
+	var completion := ColonyCraftTrack.apply_completion(current_progress, activity_id, completion_id)
+	if not bool(completion.get("applied", false)):
+		return completion
+	progression[ColonyCraftTrack.skill_id] = completion.progress
+	player_record["progression"] = progression
+	var award: Dictionary = completion.award.duplicate(true)
+	award["activity_id"] = activity_id
+	award["completion_id"] = completion_id
+	award["snapshot"] = _progression_snapshot_for_record(actor_id, player_record)
+	completion["award"] = award
+	return completion
+
+
+func _progression_snapshot_for_record(actor_id: StringName, player_record: Dictionary) -> Dictionary:
+	var progression: Dictionary = player_record.get("progression", {})
+	var progress: Dictionary = progression.get(ColonyCraftTrack.skill_id, {})
+	var skill_snapshot := ColonyCraftTrack.display_snapshot(progress)
+	skill_snapshot["skill_id"] = ColonyCraftTrack.skill_id
+	skill_snapshot["data_version"] = ColonyCraftTrack.data_version
+	skill_snapshot["player_id"] = actor_id
+	var unlocked_ids: Array[StringName] = []
+	var raw_unlocked: Variant = progress.get(ColonySkillTrackDefinition.UNLOCKS_KEY, [])
+	if raw_unlocked is Array or raw_unlocked is PackedStringArray:
+		for raw_unlock: Variant in raw_unlocked:
+			var unlock_id := StringName(str(raw_unlock))
+			if not unlock_id.is_empty() and not unlocked_ids.has(unlock_id):
+				unlocked_ids.append(unlock_id)
+	skill_snapshot["unlocked_ids"] = unlocked_ids
+	return skill_snapshot
+
+
+func _is_valid_progression_record(progression: Dictionary) -> bool:
+	for skill_id: Variant in progression:
+		var progress: Variant = progression[skill_id]
+		if StringName(str(skill_id)).is_empty() or not progress is Dictionary:
+			return false
+		if int(progress.get("data_version", 0)) < 0 or int(progress.get("xp", 0)) < 0 \
+			or int(progress.get("level", 1)) < 1:
+			return false
+		var raw_ids: Variant = progress.get(ColonySkillTrackDefinition.COMPLETION_IDS_KEY, [])
+		var raw_results: Variant = progress.get(ColonySkillTrackDefinition.COMPLETION_RESULTS_KEY, {})
+		var raw_unlocks: Variant = progress.get(ColonySkillTrackDefinition.UNLOCKS_KEY, [])
+		if not (raw_ids is Array or raw_ids is PackedStringArray) \
+			or not raw_results is Dictionary \
+			or not (raw_unlocks is Array or raw_unlocks is PackedStringArray):
+			return false
+		var unique_ids: Dictionary = {}
+		for raw_id: Variant in raw_ids:
+			var completion_id := StringName(str(raw_id))
+			if completion_id.is_empty() or unique_ids.has(completion_id):
+				return false
+			unique_ids[completion_id] = true
+			if raw_results.has(completion_id) and not raw_results[completion_id] is Dictionary:
+				return false
+		for unlock_id: Variant in raw_unlocks:
+			if StringName(str(unlock_id)).is_empty():
+				return false
+	return true
 
 
 func _material_costs(definition: Resource, selected_item_id: StringName) -> Dictionary:

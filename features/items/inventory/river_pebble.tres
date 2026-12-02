@@ -11,3 +11,4 @@ display_name = "River Pebble"
 icon = ExtResource("2")
 carry_scene = ExtResource("3")
 max_stack = 20
+placeable_definition_path = "res://features/colony/placeables/trail_bench.tres"

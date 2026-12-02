@@ -1,0 +1,141 @@
+[gd_scene load_steps=13 format=3]
+
+[sub_resource type="StandardMaterial3D" id="Timber"]
+albedo_color = Color(0.36, 0.19, 0.1, 1)
+roughness = 0.9
+
+[sub_resource type="StandardMaterial3D" id="SeatTimber"]
+albedo_color = Color(0.56, 0.34, 0.19, 1)
+roughness = 0.86
+
+[sub_resource type="StandardMaterial3D" id="Stone"]
+albedo_color = Color(0.32, 0.37, 0.36, 1)
+roughness = 0.97
+
+[sub_resource type="BoxMesh" id="PlacementPreview"]
+size = Vector3(1.08, 0.96, 0.4)
+
+[sub_resource type="BoxMesh" id="SeatMesh"]
+size = Vector3(1.0, 0.09, 0.34)
+
+[sub_resource type="BoxMesh" id="BackrestMesh"]
+size = Vector3(1.0, 0.36, 0.075)
+
+[sub_resource type="BoxMesh" id="LegMesh"]
+size = Vector3(0.09, 0.42, 0.09)
+
+[sub_resource type="BoxMesh" id="FootMesh"]
+size = Vector3(0.16, 0.08, 0.15)
+
+[sub_resource type="BoxShape3D" id="BenchCollision"]
+size = Vector3(1.0, 0.09, 0.34)
+
+[sub_resource type="BoxShape3D" id="BackrestCollision"]
+size = Vector3(1.0, 0.36, 0.075)
+
+[sub_resource type="BoxShape3D" id="LegCollision"]
+size = Vector3(0.09, 0.42, 0.09)
+
+[sub_resource type="BoxShape3D" id="FootCollision"]
+size = Vector3(0.16, 0.08, 0.15)
+
+[node name="TrailBench" type="Node3D"]
+
+[node name="PlacementPreviewMesh" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.48, 0)
+visible = false
+mesh = SubResource("PlacementPreview")
+
+[node name="Visuals" type="Node3D" parent="."]
+
+[node name="Seat" type="MeshInstance3D" parent="Visuals"]
+position = Vector3(0, 0.51, 0.015)
+mesh = SubResource("SeatMesh")
+surface_material_override/0 = SubResource("SeatTimber")
+
+[node name="Backrest" type="MeshInstance3D" parent="Visuals"]
+position = Vector3(0, 0.78, -0.145)
+mesh = SubResource("BackrestMesh")
+surface_material_override/0 = SubResource("Timber")
+
+[node name="LeftLeg" type="MeshInstance3D" parent="Visuals"]
+position = Vector3(-0.41, 0.27, -0.105)
+mesh = SubResource("LegMesh")
+surface_material_override/0 = SubResource("Timber")
+
+[node name="RightLeg" type="MeshInstance3D" parent="Visuals"]
+position = Vector3(0.41, 0.27, -0.105)
+mesh = SubResource("LegMesh")
+surface_material_override/0 = SubResource("Timber")
+
+[node name="LeftFrontLeg" type="MeshInstance3D" parent="Visuals"]
+position = Vector3(-0.41, 0.27, 0.135)
+mesh = SubResource("LegMesh")
+surface_material_override/0 = SubResource("Timber")
+
+[node name="RightFrontLeg" type="MeshInstance3D" parent="Visuals"]
+position = Vector3(0.41, 0.27, 0.135)
+mesh = SubResource("LegMesh")
+surface_material_override/0 = SubResource("Timber")
+
+[node name="LeftStoneFoot" type="MeshInstance3D" parent="Visuals"]
+position = Vector3(-0.41, 0.04, -0.105)
+mesh = SubResource("FootMesh")
+surface_material_override/0 = SubResource("Stone")
+
+[node name="RightStoneFoot" type="MeshInstance3D" parent="Visuals"]
+position = Vector3(0.41, 0.04, -0.105)
+mesh = SubResource("FootMesh")
+surface_material_override/0 = SubResource("Stone")
+
+[node name="LeftFrontStoneFoot" type="MeshInstance3D" parent="Visuals"]
+position = Vector3(-0.41, 0.04, 0.135)
+mesh = SubResource("FootMesh")
+surface_material_override/0 = SubResource("Stone")
+
+[node name="RightFrontStoneFoot" type="MeshInstance3D" parent="Visuals"]
+position = Vector3(0.41, 0.04, 0.135)
+mesh = SubResource("FootMesh")
+surface_material_override/0 = SubResource("Stone")
+
+[node name="StaticBody3D" type="StaticBody3D" parent="."]
+
+[node name="SeatCollision" type="CollisionShape3D" parent="StaticBody3D"]
+position = Vector3(0, 0.51, 0.015)
+shape = SubResource("BenchCollision")
+
+[node name="BackrestCollision" type="CollisionShape3D" parent="StaticBody3D"]
+position = Vector3(0, 0.78, -0.145)
+shape = SubResource("BackrestCollision")
+
+[node name="LeftLegCollision" type="CollisionShape3D" parent="StaticBody3D"]
+position = Vector3(-0.41, 0.27, -0.105)
+shape = SubResource("LegCollision")
+
+[node name="RightLegCollision" type="CollisionShape3D" parent="StaticBody3D"]
+position = Vector3(0.41, 0.27, -0.105)
+shape = SubResource("LegCollision")
+
+[node name="LeftFrontLegCollision" type="CollisionShape3D" parent="StaticBody3D"]
+position = Vector3(-0.41, 0.27, 0.135)
+shape = SubResource("LegCollision")
+
+[node name="RightFrontLegCollision" type="CollisionShape3D" parent="StaticBody3D"]
+position = Vector3(0.41, 0.27, 0.135)
+shape = SubResource("LegCollision")
+
+[node name="LeftStoneFootCollision" type="CollisionShape3D" parent="StaticBody3D"]
+position = Vector3(-0.41, 0.04, -0.105)
+shape = SubResource("FootCollision")
+
+[node name="RightStoneFootCollision" type="CollisionShape3D" parent="StaticBody3D"]
+position = Vector3(0.41, 0.04, -0.105)
+shape = SubResource("FootCollision")
+
+[node name="LeftFrontStoneFootCollision" type="CollisionShape3D" parent="StaticBody3D"]
+position = Vector3(-0.41, 0.04, 0.135)
+shape = SubResource("FootCollision")
+
+[node name="RightFrontStoneFootCollision" type="CollisionShape3D" parent="StaticBody3D"]
+position = Vector3(0.41, 0.04, 0.135)
+shape = SubResource("FootCollision")
