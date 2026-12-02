@@ -1,6 +1,6 @@
 # First Steps tired traveller · 3. Lookout discovery and journal stage
 
-**Owner** Codex · **Checkpoint** 3 of 6 · **Status** Planned · **Approved checkpoints** 0 of 6
+**Owner** Codex · **Checkpoint** 3 of 6 · **Status** Implemented and checked headlessly · **Approved checkpoints** 0 of 6
 
 **Sequence approval.** The user approved the six-checkpoint sequence on 2026-12-02. Start after checkpoint 2 approval. Stop for a separate user review after this discovery stage is complete.
 
@@ -48,3 +48,15 @@ Stop after the discovery stage works through normal entry and save reopen. Apply
 **2026-12-02 · Planning.** Existing Lookout sign, oak, bench, and Retry are recorded as dependencies. No traveller stage implementation or native run is claimed here.
 
 **2026-12-02 · Scope correction.** The traveller must be present and visible on initial Lookout arrival, before the discovery interaction. Discovery updates the persistent stage; it does not create the first visible traveller.
+
+**2026-12-02 · Implementation started.** The baseline and UI checkpoints were pushed as `12756a3` and `fd74949`. Delegated implementation uses separate authority, encounter and journal owners. Headless tests are the current verification path under the user request to keep computer use off.
+
+### 2026-12-02 · Implementation and headless verification
+
+The lilac traveller is a visible reusable fairy instance beside the oak, in reach of the existing Retry waypoint. The sign points toward the oak and traveller. Pip gives an attention cue as Chibi approaches. The existing pickup binding and a mobile prompt meet the traveller and surface the Journal entry directing Chibi to Fern.
+
+The colony save stores the shared traveller stage and discovery receipts. Older saves begin undiscovered. A new request needs the loaded Lookout and a registered actor in reach. An accepted replay preserves its result, each stage advances once, and no XP is awarded.
+
+Headless Godot 4.7.2 followed the normal Title → Atlas route and passed 26 desktop and 27 simulated-touch checks. These cover the visible first arrival, the normal keyboard/touch discovery, Journal text, chunk retirement, Retry, traversal back to the clearing and save reopen. The focused authority test passed 21 checks. Colony world, two-client, source authority, progression authority and gather-jobs regression checks also passed. The route still reports the existing exit cleanup warning. [Route logs](<C:/Users/count/Documents/Chibi-review-20261202-delivery/checkpoint-3>) · [Authority fixture](../tests/test_colony_lookout_authority.gd)
+
+The user delegated review and requested background work. Native visuals and interaction captures remain for device verification.

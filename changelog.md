@@ -4,7 +4,7 @@
 
 ### First Steps tired traveller and local LAN
 
-**Owner** Codex · **Current checkpoint** 3 of 6 · **Status** UI pass implemented and headlessly verified. Lookout discovery next. Native capture and device timing remain open at checkpoint 5 · **Approved checkpoints** 2 of 6, advanced under delegated review
+**Owner** Codex · **Current checkpoint** 4 of 6 · **Status** Lookout discovery and Journal stage verified headlessly. Fern and the bench are next · **Approved checkpoints** 3 of 6, advanced under delegated review
 
 The player meets a tired traveller at Creek Lookout, discovers the need through Pip and the sign, and sees a persistent illustrated Journal stage. Fern supplies the Branch Wood used at the existing oak bench site. Building uses the existing unlock, recipe, and XP rules; the traveller remains seated, and only the building player receives personal XP. The existing button stays labelled **Play** and automatically starts a real thin server, even offline; LAN becomes joinable when a network becomes available, with **Join by IP** as the optional action for the joining player.
 
@@ -46,6 +46,7 @@ The player meets a tired traveller at Creek Lookout, discovers the need through 
 #### Checkpoint 3 tasks · Lookout discovery
 
 - [x] Create the checkpoint plan and record the existing Lookout/Pip/save dependencies.
+- [x] Verify first arrival, keyboard and touch discovery, the Journal entry, Retry, and save reopen through the normal route.
 - [ ] Ensure the tired traveller is present and visible on the first Lookout arrival; use the existing sign and Pip to guide discovery, persist the first stage in world state, and display it in the illustrated Journal.
 - [ ] Verify duplicate interaction, Retry, chunk unload/return, game save reopen, desktop, and landscape-touch behavior.
 - [ ] Update gameplay/state documentation and attach route, journal, and save evidence.

@@ -11,6 +11,7 @@ signal gather_order_updated(record: Dictionary)
 signal bin_supplies_changed(object_id: StringName, count: int)
 signal progression_awarded(actor_id: StringName, award: Dictionary)
 signal pickup_committed(actor_id: StringName, result: Dictionary)
+signal lookout_traveller_stage_changed(stage: StringName)
 
 const ColonySaveStore := preload("res://features/colony/colony_save_store.gd")
 const GatherJobs := preload("res://features/colony/colony_gather_jobs.gd")
@@ -23,6 +24,11 @@ const ITEM_DEFINITIONS: Array[ItemDefinition] = [
 ]
 const SAVE_SCHEMA_VERSION := 1
 const CLOCK_TICKS_PER_SECOND := 1.0
+const LOOKOUT_TRAVELLER_ID := &"first_steps.creek_lookout.tired_traveller"
+const LOOKOUT_TRAVELLER_STAGE_UNDISCOVERED := &"undiscovered"
+const LOOKOUT_TRAVELLER_STAGE_DISCOVERED := &"discovered"
+const LOOKOUT_TRAVELLER_STAGE_RESTING := &"resting"
+const LOOKOUT_TRAVELLER_REACH_M := 4.0
 const SEED_ITEM_ID := &"seed.birch"
 const STARTER_SEED_COUNT := 3
 
@@ -42,6 +48,7 @@ var _pending_gather_job_events: Array[Dictionary] = []
 var _pending_bin_events: Array[Dictionary] = []
 var _pending_progression_events: Array[Dictionary] = []
 var _pickup_sources: Dictionary[StringName, Dictionary] = {}
+var _lookout_traveller_registration: Dictionary = {}
 
 
 func configure(save_store: ColonySaveStore, validator: Callable = Callable()) -> bool:
@@ -377,6 +384,95 @@ func unregister_actor(actor_id: StringName) -> void:
 	if hotbar != null and hotbar.changed.is_connected(hotbar_callback):
 		hotbar.changed.disconnect(hotbar_callback)
 	_actors.erase(actor_id)
+
+
+## The registered position belongs to the active Lookout chunk view. It is
+## runtime-only; the saved visitor record contains stable world state only.
+func register_lookout_traveller(position: Vector3) -> void:
+	if not position.is_finite():
+		_lookout_traveller_registration.clear()
+		return
+	_lookout_traveller_registration = {"position": position}
+
+
+func unregister_lookout_traveller() -> void:
+	_lookout_traveller_registration.clear()
+
+
+func lookout_traveller_stage() -> StringName:
+	if not _configured:
+		return LOOKOUT_TRAVELLER_STAGE_UNDISCOVERED
+	var traveller_records: Dictionary = _snapshot.world.get("lookout_travellers", {})
+	var traveller: Dictionary = traveller_records.get(LOOKOUT_TRAVELLER_ID, {})
+	return StringName(str(traveller.get("stage", LOOKOUT_TRAVELLER_STAGE_UNDISCOVERED)))
+
+
+## Discovery is a world-scoped durable fact. The request deliberately has no
+## target input: the authority uses the one traveller registered by the live
+## Lookout chunk, and a saved receipt makes accepted retries idempotent.
+func request_discover_lookout_traveller(actor_id: StringName, request_id: StringName) -> Dictionary:
+	if not _configured:
+		return _rejection(&"world_unavailable")
+	if _committing:
+		return _rejection(&"transaction_in_progress")
+	if actor_id.is_empty() or not _actors.has(actor_id):
+		return _rejection(&"actor_unregistered")
+	if request_id.is_empty():
+		return _rejection(&"request_identity_missing")
+	var receipt_key := _receipt_key(actor_id, request_id)
+	var world_data: Dictionary = _snapshot.world
+	var traveller_records: Dictionary = world_data.get("lookout_travellers", {})
+	var traveller: Dictionary = traveller_records.get(LOOKOUT_TRAVELLER_ID, _new_lookout_traveller_record())
+	var receipts: Dictionary = traveller.get("discovery_receipts", {})
+	var payload := {"traveller_id": LOOKOUT_TRAVELLER_ID}
+	if receipts.has(receipt_key):
+		var prior: Dictionary = receipts[receipt_key]
+		if prior.get("payload", {}) == payload:
+			var replay: Dictionary = prior.get("result", {}).duplicate(true)
+			replay["replayed"] = true
+			return replay
+		return _rejection(&"request_id_reused")
+	if not _lookout_traveller_registration.get("position", null) is Vector3:
+		return _rejection(&"lookout_traveller_chunk_unavailable")
+	var actor_data: Dictionary = _actors[actor_id]
+	var actor_body := actor_data.get("actor_body") as Node3D
+	if actor_body == null or not actor_body.is_inside_tree():
+		return _rejection(&"actor_unregistered")
+	var traveller_position: Vector3 = _lookout_traveller_registration.position
+	if actor_body.global_position.distance_to(traveller_position) > LOOKOUT_TRAVELLER_REACH_M:
+		return _rejection(&"lookout_traveller_out_of_reach")
+	var previous_stage := StringName(str(traveller.get("stage", LOOKOUT_TRAVELLER_STAGE_UNDISCOVERED)))
+	var next_stage := LOOKOUT_TRAVELLER_STAGE_DISCOVERED \
+		if previous_stage == LOOKOUT_TRAVELLER_STAGE_UNDISCOVERED else previous_stage
+	var result := {
+		"ok": true,
+		"traveller_id": LOOKOUT_TRAVELLER_ID,
+		"stage": next_stage,
+		"replayed": false,
+	}
+	var staged := _snapshot.duplicate(true)
+	var staged_world: Dictionary = staged.world
+	var staged_travellers: Dictionary = staged_world.lookout_travellers.duplicate(true)
+	var staged_traveller: Dictionary = staged_travellers.get(
+		LOOKOUT_TRAVELLER_ID, _new_lookout_traveller_record()
+	).duplicate(true)
+	var staged_receipts: Dictionary = staged_traveller.get("discovery_receipts", {}).duplicate(true)
+	staged_receipts[receipt_key] = {"payload": payload, "result": result.duplicate(true)}
+	staged_traveller["stage"] = next_stage
+	staged_traveller["discovery_receipts"] = staged_receipts
+	staged_travellers[LOOKOUT_TRAVELLER_ID] = staged_traveller
+	staged_world["lookout_travellers"] = staged_travellers
+	_sync_registered_actor_records(staged)
+	_committing = true
+	var save_error := _write_snapshot(staged)
+	_committing = false
+	if save_error != OK:
+		return _rejection(&"save_failed")
+	_snapshot = staged
+	_dirty = false
+	if previous_stage != next_stage:
+		lookout_traveller_stage_changed.emit(next_stage)
+	return result
 
 
 func request_placement(
@@ -1112,6 +1208,9 @@ func _new_snapshot() -> Dictionary:
 			"gather_cancel_receipts": {},
 			"bin_delivered_counts": {},
 			"next_gather_sequence": 1,
+			"lookout_travellers": {
+				LOOKOUT_TRAVELLER_ID: _new_lookout_traveller_record(),
+			},
 		},
 		"players": {},
 	}
@@ -1135,6 +1234,7 @@ func _is_supported_snapshot(snapshot_data: Dictionary) -> bool:
 	world_data.get_or_add("gather_cancel_receipts", {})
 	world_data.get_or_add("bin_delivered_counts", {})
 	world_data.get_or_add("next_gather_sequence", 1)
+	world_data.get_or_add("lookout_travellers", {})
 	if not world_data.get("source_remaining_counts", {}) is Dictionary:
 		return false
 	if not world_data.get("pickup_sources", {}) is Dictionary:
@@ -1144,6 +1244,37 @@ func _is_supported_snapshot(snapshot_data: Dictionary) -> bool:
 		or not world_data.get("gather_cancel_receipts", {}) is Dictionary \
 		or not world_data.get("bin_delivered_counts", {}) is Dictionary:
 		return false
+	if not world_data.get("lookout_travellers", {}) is Dictionary:
+		return false
+	var traveller_records: Dictionary = world_data.lookout_travellers
+	if not traveller_records.has(LOOKOUT_TRAVELLER_ID):
+		traveller_records[LOOKOUT_TRAVELLER_ID] = _new_lookout_traveller_record()
+	for raw_traveller_id: Variant in traveller_records:
+		var traveller_id := StringName(str(raw_traveller_id))
+		var traveller_value: Variant = traveller_records[raw_traveller_id]
+		if traveller_id.is_empty() or not traveller_value is Dictionary:
+			return false
+		var traveller: Dictionary = traveller_value
+		traveller.get_or_add("version", 1)
+		traveller.get_or_add("stage", LOOKOUT_TRAVELLER_STAGE_UNDISCOVERED)
+		traveller.get_or_add("discovery_receipts", {})
+		if int(traveller.get("version", 0)) != 1 \
+			or not _is_valid_lookout_traveller_stage(traveller.get("stage")) \
+			or not traveller.get("discovery_receipts", {}) is Dictionary:
+			return false
+		var traveller_receipts: Dictionary = traveller.discovery_receipts
+		for receipt_key: Variant in traveller_receipts:
+			var receipt: Variant = traveller_receipts[receipt_key]
+			if StringName(str(receipt_key)).is_empty() or not receipt is Dictionary \
+				or not receipt.get("payload", {}) is Dictionary \
+				or not receipt.get("result", {}) is Dictionary:
+				return false
+			var receipt_payload: Dictionary = receipt.payload
+			var receipt_result: Dictionary = receipt.result
+			if StringName(str(receipt_payload.get("traveller_id", ""))) != traveller_id \
+				or not bool(receipt_result.get("ok", false)) \
+				or not _is_valid_lookout_traveller_stage(receipt_result.get("stage")):
+				return false
 	if int(world_data.get("world_clock_tick", -1)) < 0:
 		return false
 	for source_id: Variant in world_data.source_remaining_counts:
@@ -1385,6 +1516,24 @@ func _material_costs(definition: Resource, selected_item_id: StringName) -> Dict
 
 func _empty_hotbar_snapshot() -> Dictionary:
 	return {"version": 1, "slots": [&"", &"", &""], "selected_slot": 0}
+
+
+func _new_lookout_traveller_record() -> Dictionary:
+	return {
+		"version": 1,
+		"stage": LOOKOUT_TRAVELLER_STAGE_UNDISCOVERED,
+		"discovery_receipts": {},
+	}
+
+
+func _is_valid_lookout_traveller_stage(stage: Variant) -> bool:
+	if typeof(stage) not in [TYPE_STRING, TYPE_STRING_NAME]:
+		return false
+	return StringName(str(stage)) in [
+		LOOKOUT_TRAVELLER_STAGE_UNDISCOVERED,
+		LOOKOUT_TRAVELLER_STAGE_DISCOVERED,
+		LOOKOUT_TRAVELLER_STAGE_RESTING,
+	]
 
 
 func _receipt_key(actor_id: StringName, request_id: StringName) -> StringName:

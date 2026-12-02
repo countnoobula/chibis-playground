@@ -88,6 +88,10 @@ func submit(peer_id: int, intent: Dictionary) -> Dictionary:
 			var job_id := _read_id(intent.get("job_id"))
 			if not job_id.is_empty():
 				return _world.request_cancel_job(session.actor_id, request_id, job_id)
+		&"discover_lookout_traveller":
+			if intent.has("target") or intent.has("traveller_id"):
+				return _rejected(&"request_invalid")
+			return _world.request_discover_lookout_traveller(session.actor_id, request_id)
 	return _rejected(&"request_invalid")
 
 
@@ -146,6 +150,7 @@ func _scoped_state(session: PeerSession) -> Dictionary:
 		"tick": _world.world_clock_tick,
 		"cells": world_cells,
 		"player": _world.private_player_snapshot(session.actor_id),
+		"lookout_traveller_stage": _world.lookout_traveller_stage(),
 	}
 
 

@@ -1,0 +1,9 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="PackedScene" path="res://features/fairies/fairy_visual.tscn" id="1_fairy_visual"]
+
+[node name="LookoutTraveller" type="Node3D"]
+
+[node name="FairyVisual" parent="." instance=ExtResource("1_fairy_visual")]
+scale = Vector3(0.72, 0.72, 0.72)
+palette_tint = Color(0.82, 0.75, 1, 1)

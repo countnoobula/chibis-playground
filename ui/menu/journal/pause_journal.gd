@@ -11,6 +11,7 @@ const DESKTOP_SIZE := Vector2(1280.0, 720.0)
 const MOBILE_SIZE := Vector2(923.0, 426.0)
 const JOURNAL_FONT: Font = preload("res://ui/menu/berry_journal_font.tres")
 const SAFE_AREA_SCRIPT := preload("res://ui/layout/safe_area.gd")
+const LOOKOUT_TRAVELLER_SCENE_PATH := "res://features/fairies/lookout_traveller.tscn"
 const SCARF_PREVIEW_SCRIPT := preload("res://ui/menu/journal/journal_scarf_preview.gd")
 const SETTINGS_SCRIPT := preload("res://ui/menu/journal/journal_settings.gd")
 const CATEGORY_TABS_SCRIPT := preload("res://ui/menu/journal/journal_category_tabs.gd")
@@ -84,6 +85,15 @@ var _journal_title_cover: ColorRect
 var _journal_heading_label: Label
 var _journal_area_label: Label
 var _pip_field_note_label: Label
+var _lookout_traveller_stage: StringName = &"undiscovered"
+var _lookout_traveller_entry: PanelContainer
+var _lookout_traveller_portrait: SubViewportContainer
+var _lookout_traveller_portrait_viewport: SubViewport
+var _lookout_traveller_portrait_camera: Camera3D
+var _lookout_traveller_portrait_actor: Node3D
+var _lookout_traveller_title: Label
+var _lookout_traveller_body: Label
+var _lookout_traveller_next_action: Label
 var _skills_page: ColonySkillsPage
 var _colony_skills_snapshot: Dictionary = {
 	"skill_name": "Colony Craft",
@@ -153,6 +163,16 @@ func bind_level_progress_provider(provider: LevelProgressProvider) -> void:
 	_level_progress_provider = provider
 	if _journal_overlay != null:
 		_update_content()
+
+
+## Show the saved Lookout visitor stage without making the journal authoritative.
+func set_lookout_traveller_stage(stage: StringName) -> void:
+	match stage:
+		&"discovered", &"resting":
+			_lookout_traveller_stage = stage
+		_:
+			_lookout_traveller_stage = &"undiscovered"
+	_update_lookout_traveller_entry()
 
 
 ## Gear and the gameplay hotbar share the runner-owned inventory and shortcuts.
@@ -313,6 +333,164 @@ func _build_journal_page() -> void:
 	_journal_area_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_pip_field_note_label = _new_label(_journal_overlay, "PipFieldNoteLabel", 27)
 	_pip_field_note_label.text = "Pip Field Note"
+	_build_lookout_traveller_entry()
+
+
+func _build_lookout_traveller_entry() -> void:
+	_lookout_traveller_entry = PanelContainer.new()
+	_lookout_traveller_entry.name = "LookoutTravellerEntry"
+	_lookout_traveller_entry.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_lookout_traveller_entry.hide()
+	_set_accessibility_name(_lookout_traveller_entry, "Creek Lookout visitor journal entry")
+	_lookout_traveller_entry.accessibility_description = "A visitor at Creek Lookout needs a place to rest."
+	var entry_style := _highlight_style(Color("#fff0db"), Color("#d895a3"), 1, 12)
+	entry_style.content_margin_left = 9
+	entry_style.content_margin_right = 9
+	entry_style.content_margin_top = 7
+	entry_style.content_margin_bottom = 7
+	_lookout_traveller_entry.add_theme_stylebox_override("panel", entry_style)
+	_journal_overlay.add_child(_lookout_traveller_entry)
+
+	var entry_row := HBoxContainer.new()
+	entry_row.name = "LookoutTravellerEntryRow"
+	entry_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_lookout_traveller_entry.add_child(entry_row)
+
+	var portrait_frame := PanelContainer.new()
+	portrait_frame.name = "LookoutTravellerPortraitFrame"
+	portrait_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var frame_style := _highlight_style(Color("#f4dfd8"), Color("#d895a3"), 1, 10)
+	frame_style.content_margin_left = 2
+	frame_style.content_margin_right = 2
+	frame_style.content_margin_top = 2
+	frame_style.content_margin_bottom = 2
+	portrait_frame.add_theme_stylebox_override("panel", frame_style)
+	entry_row.add_child(portrait_frame)
+
+	_lookout_traveller_portrait = SubViewportContainer.new()
+	_lookout_traveller_portrait.name = "LookoutTravellerPortrait"
+	_lookout_traveller_portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_lookout_traveller_portrait.stretch = true
+	_lookout_traveller_portrait.stretch_shrink = 2
+	_set_accessibility_name(_lookout_traveller_portrait, "Tired traveller illustration")
+	_lookout_traveller_portrait.accessibility_description = "The traveller waiting at Creek Lookout."
+	portrait_frame.add_child(_lookout_traveller_portrait)
+
+	_lookout_traveller_portrait_viewport = SubViewport.new()
+	_lookout_traveller_portrait_viewport.name = "LookoutTravellerPortraitViewport"
+	_lookout_traveller_portrait_viewport.size = Vector2i(192, 256)
+	_lookout_traveller_portrait_viewport.transparent_bg = true
+	_lookout_traveller_portrait_viewport.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
+	_lookout_traveller_portrait.add_child(_lookout_traveller_portrait_viewport)
+
+	var environment := Environment.new()
+	environment.background_mode = Environment.BG_COLOR
+	environment.background_color = Color(0.0, 0.0, 0.0, 0.0)
+	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	environment.ambient_light_color = Color("#fff0db")
+	environment.ambient_light_energy = 0.8
+	var world_environment := WorldEnvironment.new()
+	world_environment.environment = environment
+	_lookout_traveller_portrait_viewport.add_child(world_environment)
+
+	var key_light := DirectionalLight3D.new()
+	key_light.name = "LookoutTravellerPortraitLight"
+	key_light.position = Vector3(0.55, 0.9, 1.15)
+	key_light.light_color = Color("#fff1df")
+	key_light.light_energy = 1.0
+	key_light.shadow_enabled = false
+	_lookout_traveller_portrait_viewport.add_child(key_light)
+	key_light.look_at(Vector3(0.0, 0.35, 0.0), Vector3.UP)
+
+	_lookout_traveller_portrait_camera = Camera3D.new()
+	_lookout_traveller_portrait_camera.name = "LookoutTravellerPortraitCamera"
+	_lookout_traveller_portrait_camera.fov = 38.0
+	_lookout_traveller_portrait_camera.near = 0.01
+	_lookout_traveller_portrait_camera.far = 20.0
+	_lookout_traveller_portrait_camera.current = true
+	_lookout_traveller_portrait_viewport.add_child(_lookout_traveller_portrait_camera)
+
+	var details := VBoxContainer.new()
+	details.name = "LookoutTravellerDetails"
+	details.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	details.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	entry_row.add_child(details)
+
+	_lookout_traveller_title = _new_label(details, "LookoutTravellerTitle", 24)
+	_lookout_traveller_title.text = "Tired traveller"
+	_lookout_traveller_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_set_accessibility_name(_lookout_traveller_title, "Tired traveller")
+	_lookout_traveller_body = _new_label(details, "LookoutTravellerBody", 18)
+	_lookout_traveller_body.text = "Needs a place to rest."
+	_lookout_traveller_body.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_lookout_traveller_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_lookout_traveller_next_action = _new_label(details, "LookoutTravellerNextAction", 18)
+	_lookout_traveller_next_action.text = "Next · Visit Fern in the clearing."
+	_lookout_traveller_next_action.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_lookout_traveller_next_action.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_lookout_traveller_next_action.add_theme_color_override("font_color", Color("#8f3c68"))
+	_set_accessibility_name(_lookout_traveller_next_action, "Next action: Visit Fern in the clearing")
+	_update_lookout_traveller_entry()
+
+
+func _frame_lookout_traveller_portrait() -> void:
+	if not is_instance_valid(_lookout_traveller_portrait_actor) or not is_instance_valid(_lookout_traveller_portrait_camera):
+		return
+	var bounds := AABB()
+	var has_mesh := false
+	for child in _lookout_traveller_portrait_actor.find_children("*", "MeshInstance3D", true, false):
+		var mesh_instance := child as MeshInstance3D
+		if mesh_instance.mesh == null:
+			continue
+		var mesh_bounds := mesh_instance.global_transform * mesh_instance.get_aabb()
+		bounds = mesh_bounds if not has_mesh else bounds.merge(mesh_bounds)
+		has_mesh = true
+	if not has_mesh:
+		bounds = AABB(Vector3(-0.24, 0.0, -0.1), Vector3(0.48, 0.8, 0.2))
+	var target := bounds.get_center() + Vector3(0.0, bounds.size.y * 0.03, 0.0)
+	var half_height := maxf(bounds.size.y * 0.5, 0.28)
+	var distance := half_height / tan(deg_to_rad(_lookout_traveller_portrait_camera.fov * 0.5)) * 1.16
+	_lookout_traveller_portrait_camera.position = target + Vector3(0.0, 0.0, distance)
+	_lookout_traveller_portrait_camera.look_at(target, Vector3.UP)
+
+
+func _ensure_lookout_traveller_portrait_actor() -> void:
+	if is_instance_valid(_lookout_traveller_portrait_actor) or not ResourceLoader.exists(LOOKOUT_TRAVELLER_SCENE_PATH):
+		return
+	var traveller_scene := load(LOOKOUT_TRAVELLER_SCENE_PATH) as PackedScene
+	if traveller_scene == null:
+		return
+	_lookout_traveller_portrait_actor = traveller_scene.instantiate() as Node3D
+	if _lookout_traveller_portrait_actor == null:
+		return
+	_lookout_traveller_portrait_actor.name = "LookoutTravellerPortraitActor"
+	_lookout_traveller_portrait_viewport.add_child(_lookout_traveller_portrait_actor)
+	call_deferred("_frame_lookout_traveller_portrait")
+
+
+func _update_lookout_traveller_entry() -> void:
+	if _lookout_traveller_entry == null:
+		return
+	var discovered := _lookout_traveller_stage == &"discovered" or _lookout_traveller_stage == &"resting"
+	_lookout_traveller_entry.visible = discovered
+	if not discovered:
+		return
+	_ensure_lookout_traveller_portrait_actor()
+	if _lookout_traveller_stage == &"resting":
+		_lookout_traveller_title.text = "Traveller at rest"
+		_lookout_traveller_title.accessibility_description = "Traveller at rest"
+		_lookout_traveller_body.text = "The traveller is resting at the Trail Bench."
+		_lookout_traveller_next_action.hide()
+		_lookout_traveller_entry.accessibility_description = "The traveller is resting at the Trail Bench."
+		_lookout_traveller_portrait.accessibility_description = "The traveller resting at the Trail Bench."
+	else:
+		_lookout_traveller_title.text = "Tired traveller"
+		_lookout_traveller_title.accessibility_description = "Tired traveller"
+		_lookout_traveller_body.text = "Needs a place to rest."
+		_lookout_traveller_next_action.text = "Next · Visit Fern in the clearing."
+		_lookout_traveller_next_action.show()
+		_lookout_traveller_entry.accessibility_description = "A tired traveller needs a place to rest. Next action: visit Fern in the clearing."
+		_lookout_traveller_portrait.accessibility_description = "The tired traveller waiting at Creek Lookout."
 
 
 func _build_skills_page() -> void:
@@ -643,6 +821,7 @@ func _layout_controls() -> void:
 		_map_title_label.size = Vector2(391.0, 70.0)
 		_map_title_label.add_theme_font_size_override("font_size", 34)
 
+	_layout_lookout_traveller_entry()
 	_map_route_label.visible = not _mobile
 	_map_start_label.visible = not _mobile
 	var equipment_rects := [
@@ -709,6 +888,29 @@ func _layout_controls() -> void:
 		_category_tabs.visible = _mobile and _active_page == Page.OPTIONS
 	_update_hotbar_slot_buttons()
 	_update_gear_details()
+
+
+func _layout_lookout_traveller_entry() -> void:
+	if _lookout_traveller_entry == null:
+		return
+	if _mobile:
+		_lookout_traveller_entry.position = Vector2(133.0, 220.0)
+		_lookout_traveller_entry.size = Vector2(315.0, 116.0)
+		_lookout_traveller_portrait.custom_minimum_size = Vector2(66.0, 88.0)
+		_lookout_traveller_title.add_theme_font_size_override("font_size", 16)
+		_lookout_traveller_body.add_theme_font_size_override("font_size", 15)
+		_lookout_traveller_next_action.add_theme_font_size_override("font_size", 15)
+		_lookout_traveller_entry.get_node("LookoutTravellerEntryRow").add_theme_constant_override("separation", 8)
+		_lookout_traveller_entry.get_node("LookoutTravellerEntryRow/LookoutTravellerDetails").add_theme_constant_override("separation", 2)
+	else:
+		_lookout_traveller_entry.position = Vector2(160.0, 350.0)
+		_lookout_traveller_entry.size = Vector2(440.0, 190.0)
+		_lookout_traveller_portrait.custom_minimum_size = Vector2(112.0, 150.0)
+		_lookout_traveller_title.add_theme_font_size_override("font_size", 24)
+		_lookout_traveller_body.add_theme_font_size_override("font_size", 18)
+		_lookout_traveller_next_action.add_theme_font_size_override("font_size", 18)
+		_lookout_traveller_entry.get_node("LookoutTravellerEntryRow").add_theme_constant_override("separation", 14)
+		_lookout_traveller_entry.get_node("LookoutTravellerEntryRow/LookoutTravellerDetails").add_theme_constant_override("separation", 6)
 
 
 func _layout_gear_details() -> void:

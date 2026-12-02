@@ -10,6 +10,8 @@ Launch First Steps Valley from the Atlas and turn east from the trailhead toward
 
 From the west entrance of the clearing, follow the Creek Lookout signs north along the lower bank. Walk across the timber footbridge to the oak and bench. Reaching the oak sets the Creek Lookout Retry point. Cross back and take the signed higher bank trail south to the colony. Pip follows through both areas, and planting and building remain in the clearing. [Lookout route and verification](../../changelog/2026-12-02-first-steps-map-expansion.md)
 
+A tired fairy traveller is already waiting near the oak when you arrive. Approach and use **E**, the controller’s west face button, or the touch prompt to meet them. Open **Journal** to see who you met and find Fern’s next step in the clearing. The discovery belongs to the Valley save and is restored after Retry, leaving the Lookout, or reopening the Valley. [Traveller discovery](../../changelog/2026-12-02-tired-traveller-03-lookout-discovery.md)
+
 ## Inventory and gameplay HUD
 
 Gather the river pebbles just past the clearing checkpoint. A successful gather lifts the item overhead briefly and adds it to Chibi's inventory. Strawberries are ordinary items. The journal shows the area name, and finishing the course still uses its original route.

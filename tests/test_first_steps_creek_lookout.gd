@@ -55,6 +55,9 @@ func _run() -> void:
 		return
 	_check(level.active_checkpoint_id == "colony_clearing", "the clearing still records its own Retry")
 	var world := level.colony_session.world
+	_check(world.lookout_traveller_stage() == &"undiscovered"
+		and not world.request_discover_lookout_traveller(PLAYER, &"lookout-too-far").ok,
+		"Chibi cannot discover the traveller remotely from the clearing")
 	var plant := world.request_placement(PLAYER, &"lookout-fixture-seed", SEED, Vector3(31.5, 0, 18.5),
 		runner.inventory.revision)
 	if not _check(plant.ok, "the clearing still accepts and saves a plant"):
@@ -82,6 +85,47 @@ func _run() -> void:
 		return
 	_check(level.active_checkpoint_id == "creek_lookout" and level.active_checkpoint_cell == LOOKOUT,
 		"the oak lookout registers its own streamed Retry checkpoint")
+	var traveller := chunk.get_node_or_null("LookoutTraveller") as Node3D
+	_check(traveller != null and traveller.is_visible_in_tree()
+		and world.lookout_traveller_stage() == &"undiscovered",
+		"the tired traveller is visible before Chibi has met them")
+	await _ticks(4)
+	if OS.get_cmdline_user_args().has("--mobile-menu"):
+		var discover := level.find_child("DiscoverLookoutTraveller", true, false) as BaseButton
+		if _check(discover != null and discover.is_visible_in_tree(), "touch shows a discover action near the oak"):
+			var center := discover.get_global_transform_with_canvas() * (discover.size * 0.5)
+			for pressed in [true, false]:
+				var touch := InputEventScreenTouch.new()
+				touch.index = 5
+				touch.position = center
+				touch.pressed = pressed
+				root.push_input(touch, true)
+				await process_frame
+	else:
+		for pressed in [true, false]:
+			var interact := InputEventKey.new()
+			interact.physical_keycode = KEY_E
+			interact.pressed = pressed
+			root.push_input(interact, true)
+			await process_frame
+	_check(world.lookout_traveller_stage() == &"discovered", "the normal interaction discovers the traveller at the oak")
+	var repeated := world.request_discover_lookout_traveller(PLAYER, &"lookout-repeat")
+	_check(repeated.ok and world.lookout_traveller_stage() == &"discovered"
+		and world.progression_snapshot(PLAYER).xp == 6,
+		"repeated discovery preserves the single stage and grants no XP")
+	var hud := runner.touch_hud
+	hud.set_menu_open(true)
+	await process_frame
+	var journal_tab := hud.find_child("JournalTabButton", true, false) as Button
+	if _check(journal_tab != null, "the pause journal tab is available after discovery"):
+		journal_tab.pressed.emit()
+		await process_frame
+		var entry := hud.find_child("LookoutTravellerEntry", true, false) as PanelContainer
+		var next_action := hud.find_child("LookoutTravellerNextAction", true, false) as Label
+		_check(entry != null and entry.is_visible_in_tree() and next_action != null and "Fern" in next_action.text,
+			"the journal entry shows the traveller and sends Chibi to Fern")
+	hud.set_menu_open(false)
+	await process_frame
 	await _capture(runner, "creek-lookout.png", Vector3(32, 4, -43))
 
 	# Force the route out of interest separately from the continuous bridge walks.
@@ -100,6 +144,8 @@ func _run() -> void:
 	_check(level.get_streamed_chunk(LOOKOUT) != null and runner.is_on_floor()
 		and runner.global_position.distance_to(Vector3(22, 5.34, -50)) < 0.6,
 		"Retry restores the lookout chunk and returns Chibi to grounded footing")
+	_check(world.lookout_traveller_stage() == &"discovered",
+		"the discovery survives retiring and restoring the Lookout")
 	if not await _follow(level, runner, EASTBOUND, 0.33, "Chibi walks east over the same bridge after Retry"):
 		await _finish()
 		return
@@ -123,6 +169,8 @@ func _run() -> void:
 		_check(records.size() == 1 and records[0].object_id == planted_id
 			and reopened.progression_snapshot(PLAYER).xp == 6,
 			"the planted ID and credit survive the lookout route and save reopen")
+		_check(reopened.lookout_traveller_stage() == &"discovered",
+			"the traveller discovery survives save reopen")
 	await _finish()
 
 

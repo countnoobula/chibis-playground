@@ -9,11 +9,17 @@ const RUNTIME_LIBRARY: StringName = &"fairy_runtime"
 const HOVER_KEY: StringName = &"hover"
 const CELEBRATE_KEY: StringName = &"celebrate"
 
+## Optional per-character color treatment. Materials are made private before
+## tinting so one fairy scene cannot alter Pip or another visitor.
+@export var palette_tint := Color.WHITE
+
 var _animation_player: AnimationPlayer
 var _celebrate_active := false
 
 
 func _ready() -> void:
+	if not palette_tint.is_equal_approx(Color.WHITE):
+		_apply_palette_tint(self)
 	_animation_player = _find_animation_player(self)
 	if _animation_player == null:
 		push_error("FairyVisual: imported Pip rig has no AnimationPlayer")
@@ -96,3 +102,18 @@ func _find_animation_player(node: Node) -> AnimationPlayer:
 		if found != null:
 			return found
 	return null
+
+
+func _apply_palette_tint(node: Node) -> void:
+	if node is MeshInstance3D:
+		var mesh_instance := node as MeshInstance3D
+		if mesh_instance.mesh != null:
+			for surface in mesh_instance.mesh.get_surface_count():
+				var source_material := mesh_instance.get_active_material(surface) as BaseMaterial3D
+				if source_material == null:
+					continue
+				var private_material := source_material.duplicate() as BaseMaterial3D
+				private_material.albedo_color *= palette_tint
+				mesh_instance.set_surface_override_material(surface, private_material)
+	for child in node.get_children():
+		_apply_palette_tint(child)

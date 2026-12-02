@@ -8,6 +8,7 @@ const PickupItem := preload("res://features/items/scripts/pickup_item.gd")
 const PIP_FOLLOWER := preload("res://features/fairies/pip_follower.tscn")
 const VIEW_CONTAINER := "PlayerPlacements"
 const CLEARING_CELL := Vector2i.ZERO
+const LOOKOUT_CELL := Vector2i(0, -1)
 const WORKER_ID := &"fern"
 const WORKER_HOME := Vector3(38.0, 6.22, 17.6)
 const WORKER_PATCH := Vector3(34.0, 5.54, 20.5)
@@ -18,11 +19,17 @@ var _rules: FirstStepsPlacementRules
 var _views: Dictionary[StringName, ColonyPlacementView] = {}
 var _placement_preview: ColonyPlacementPreview
 var _gather_controls: FirstStepsGatherControls
+var _lookout_controls: FirstStepsLookoutTravellerControls
 var _worker_view: FairyGatherWorkerView
+var _pip_follower: PipFollower
+var _lookout_traveller: Node3D
 var _local_hud: TouchControlsHUD
 var _local_runner: ParkourController
 var _source_views: Dictionary[StringName, PickupItem] = {}
 var _chunk_source_ids: Dictionary[Vector2i, Array] = {}
+var _lookout_request_prefix := ""
+var _lookout_request_sequence := 0
+var _lookout_attention_cued := false
 
 
 func configure(
@@ -39,14 +46,22 @@ func configure(
 		world.queue_free()
 		world = null
 		return false
+	_lookout_request_prefix = Crypto.new().generate_random_bytes(8).hex_encode()
 	var pip := PIP_FOLLOWER.instantiate() as PipFollower
+	_pip_follower = pip
 	add_child(pip)
 	pip.bind(runner)
+	_lookout_controls = FirstStepsLookoutTravellerControls.new()
+	_lookout_controls.name = "LookoutTravellerControls"
+	add_child(_lookout_controls)
+	_lookout_controls.configure(runner, _request_lookout_discovery)
+	_lookout_controls.attention_cue_requested.connect(_on_lookout_attention_cue_requested)
 	_streamer.chunk_activated.connect(_on_chunk_activated)
 	_streamer.chunk_retiring.connect(_on_chunk_retiring)
 	world.placement_committed.connect(_on_placement_committed)
 	world.clock_advanced.connect(_on_clock_advanced)
 	world.source_remaining_changed.connect(_on_source_remaining_changed)
+	world.lookout_traveller_stage_changed.connect(_on_lookout_traveller_stage_changed)
 	_bind_sources(runner.get_parent())
 	_placement_preview = ColonyPlacementPreview.new()
 	_placement_preview.name = "ColonyPlacementPreview"
@@ -63,7 +78,9 @@ func configure(
 	if _local_hud != null:
 		_local_hud.bind_placement_controls(_route_world_touch, _set_world_menu_open, _cancel_world_touches)
 		_local_hud.set_colony_skills_snapshot(world.progression_snapshot(LOCAL_PLAYER_ID))
+		_local_hud.set_lookout_traveller_stage(world.lookout_traveller_stage())
 		world.progression_awarded.connect(_on_progression_awarded)
+	_lookout_controls.set_stage(world.lookout_traveller_stage())
 	return true
 
 
@@ -77,6 +94,8 @@ func _on_progression_awarded(actor_id: StringName, award: Dictionary) -> void:
 
 
 func _route_world_touch(event: InputEvent) -> bool:
+	if _lookout_controls != null and _lookout_controls.handle_touch(event):
+		return true
 	if _gather_controls != null and _gather_controls.handle_touch(event):
 		return true
 	return _placement_preview != null and _placement_preview.handle_touch(event)
@@ -87,6 +106,8 @@ func _set_world_menu_open(open: bool) -> void:
 		_placement_preview.set_menu_open(open)
 	if _gather_controls != null:
 		_gather_controls.set_menu_open(open)
+	if _lookout_controls != null:
+		_lookout_controls.set_menu_open(open)
 
 
 func _cancel_world_touches() -> void:
@@ -94,6 +115,8 @@ func _cancel_world_touches() -> void:
 		_placement_preview.cancel_active_touches()
 	if _gather_controls != null:
 		_gather_controls.cancel_active_touches()
+	if _lookout_controls != null:
+		_lookout_controls.cancel_active_touches()
 
 
 func _exit_tree() -> void:
@@ -103,6 +126,13 @@ func _exit_tree() -> void:
 
 func _on_chunk_activated(cell: Vector2i, chunk: Node3D) -> void:
 	_chunk_source_ids[cell] = _bind_sources(chunk)
+	if cell == LOOKOUT_CELL:
+		_lookout_traveller = chunk.get_node_or_null("LookoutTraveller") as Node3D
+		if is_instance_valid(_lookout_traveller):
+			world.register_lookout_traveller(_lookout_traveller.global_position)
+			_lookout_controls.bind_traveller(_lookout_traveller)
+		else:
+			push_warning("First Steps Lookout chunk has no LookoutTraveller view.")
 	for record: Dictionary in world.placements_for_cell(cell):
 		_show_placement(record, chunk)
 	if cell == CLEARING_CELL and _gather_controls != null:
@@ -114,6 +144,10 @@ func _on_chunk_activated(cell: Vector2i, chunk: Node3D) -> void:
 
 
 func _on_chunk_retiring(cell: Vector2i, chunk: Node3D) -> void:
+	if cell == LOOKOUT_CELL:
+		world.unregister_lookout_traveller()
+		_lookout_controls.bind_traveller(null)
+		_lookout_traveller = null
 	for source_id: StringName in _chunk_source_ids.get(cell, []):
 		world.unregister_pickup_source(source_id)
 		_source_views.erase(source_id)
@@ -125,6 +159,34 @@ func _on_chunk_retiring(cell: Vector2i, chunk: Node3D) -> void:
 		return
 	for view: ColonyPlacementView in container.get_children():
 		_views.erase(view.object_id)
+
+
+## Shared by the local prompt and headless route fixtures. ColonyWorld validates
+## the registered actor, active Lookout view, reach, and durable receipt.
+func discover_lookout_traveller() -> Dictionary:
+	return _request_lookout_discovery()
+
+
+func _request_lookout_discovery() -> Dictionary:
+	if not is_instance_valid(world):
+		return {"ok": false, "reason": &"world_unavailable"}
+	_lookout_request_sequence += 1
+	var request_id := StringName("%s-%d" % [_lookout_request_prefix, _lookout_request_sequence])
+	return world.request_discover_lookout_traveller(LOCAL_PLAYER_ID, request_id)
+
+
+func _on_lookout_traveller_stage_changed(stage: StringName) -> void:
+	_lookout_controls.set_stage(stage)
+	if is_instance_valid(_local_hud):
+		_local_hud.set_lookout_traveller_stage(stage)
+
+
+func _on_lookout_attention_cue_requested() -> void:
+	if _lookout_attention_cued or world.lookout_traveller_stage() != &"undiscovered":
+		return
+	_lookout_attention_cued = true
+	if is_instance_valid(_pip_follower) and is_instance_valid(_pip_follower.fairy):
+		_pip_follower.fairy.play_behavior_cue(&"celebrate")
 
 
 func _on_placement_committed(record: Dictionary) -> void:

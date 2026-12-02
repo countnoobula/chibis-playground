@@ -1,4 +1,4 @@
-[gd_scene load_steps=9 format=3]
+[gd_scene load_steps=10 format=3]
 
 [ext_resource type="PackedScene" path="res://features/scenery/woodland_footbridge/woodland_footbridge.tscn" id="1_bridge"]
 [ext_resource type="PackedScene" path="res://features/scenery/woodland_waymark/woodland_waymark.tscn" id="2_waymark"]
@@ -6,6 +6,7 @@
 [ext_resource type="PackedScene" path="res://features/colony/trail_bench/trail_bench.tscn" id="4_bench"]
 [ext_resource type="PackedScene" path="res://assets/environment/woodland/valley_flora/mixed_bellflower_cluster.glb" id="5_blooms"]
 [ext_resource type="PackedScene" path="res://assets/environment/woodland/boulder_variants/olive_cushion.glb" id="6_boulder"]
+[ext_resource type="PackedScene" path="res://features/fairies/lookout_traveller.tscn" id="7_traveller"]
 
 [sub_resource type="SphereShape3D" id="LookoutCheckpoint"]
 radius = 1.1
@@ -31,6 +32,9 @@ shape = SubResource("OakTrunk")
 [node name="Crown" parent="Oak" instance=ExtResource("3_oak")]
 rotation = Vector3(0, 0.40, 0)
 scale = Vector3(1.45, 1.45, 1.45)
+
+[node name="LookoutTraveller" parent="." instance=ExtResource("7_traveller")]
+position = Vector3(25, 5.52, 14)
 
 [node name="CheckpointArea" type="Area3D" parent="." groups=["first_steps_section_checkpoints"]]
 position = Vector3(22, 5.34, 14)
@@ -58,7 +62,7 @@ legend = "Creek Lookout\nFollow the bank"
 [node name="BridgeMarker" parent="." instance=ExtResource("2_waymark")]
 position = Vector3(38, 5.92, 30)
 rotation = Vector3(0, -0.48, 0)
-legend = "Creek Lookout\nAcross the bridge"
+legend = "Creek Lookout\nOak + traveller"
 
 [node name="HighTrailMarker" parent="." instance=ExtResource("2_waymark")]
 position = Vector3(44, 6.58, 30)

@@ -36,6 +36,7 @@ var _hotbar_hud: InventoryHotbarHUD
 var _colony_award_layer: Control
 var _colony_award: ColonyXPNotification
 var _colony_skills_snapshot: Dictionary = {}
+var _lookout_traveller_stage: StringName = &"undiscovered"
 var _placement_touch: Callable
 var _placement_menu_state: Callable
 var _placement_cancel_touches: Callable
@@ -260,6 +261,7 @@ func _prepare_journal() -> void:
 	_journal.bind_level_progress_provider(journal_level_progress_provider)
 	_journal.bind_player_inventory(_hotbar_hud.inventory, _hotbar_hud.hotbar)
 	_journal.set_colony_skills_snapshot(_colony_skills_snapshot)
+	_journal.set_lookout_traveller_stage(_lookout_traveller_stage)
 	_refresh_menu_labels()
 
 
@@ -287,6 +289,13 @@ func set_colony_skills_snapshot(snapshot: Dictionary) -> void:
 	_colony_skills_snapshot = snapshot.duplicate(true)
 	if _journal != null:
 		_journal.set_colony_skills_snapshot(_colony_skills_snapshot)
+
+
+## The active world supplies the saved Lookout visitor stage.
+func set_lookout_traveller_stage(stage: StringName) -> void:
+	_lookout_traveller_stage = stage
+	if _journal != null:
+		_journal.set_lookout_traveller_stage(stage)
 
 
 func show_colony_award(award: Dictionary) -> void:
