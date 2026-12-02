@@ -1,0 +1,231 @@
+extends SceneTree
+
+const VALLEY := "res://levels/first_steps/first_steps_valley.tscn"
+const CLEARING := Vector2i.ZERO
+const LOOKOUT := Vector2i(0, -1)
+const PLAYER := &"local_player"
+const SEED := &"seed.birch"
+const APPROACH: Array[Vector2] = [Vector2(11, 24), Vector2(20, 18), Vector2(26, 15), Vector2(32, 15)]
+const LOWER_TRAIL: Array[Vector2] = [
+	Vector2(26, 15), Vector2(24, 10), Vector2(25, -4), Vector2(27, -20),
+	Vector2(28, -28), Vector2(32, -32), Vector2(37, -35), Vector2(38.9, -36.8),
+]
+const WESTBOUND: Array[Vector2] = [
+	Vector2(37, -38), Vector2(34.4, -39.6), Vector2(30.5, -42), Vector2(26.6, -44.4),
+	Vector2(24, -46), Vector2(22.5, -47.2), Vector2(22, -50),
+]
+const EASTBOUND: Array[Vector2] = [
+	Vector2(22.5, -47.2), Vector2(24, -46), Vector2(26.6, -44.4), Vector2(30.5, -42),
+	Vector2(34.4, -39.6), Vector2(37, -38), Vector2(38.9, -36.8),
+]
+const HIGH_TRAIL: Array[Vector2] = [Vector2(42, -35), Vector2(44, -28), Vector2(44, -20),
+	Vector2(44, -10), Vector2(44, 0), Vector2(44, 10), Vector2(40, 13)]
+
+var _save_path := ""
+var _capture_dir := ""
+var _passed := 0
+var _failed := 0
+var _sample_route := false
+var _last_sample_usec := 0
+var _frame_ms: Array[float] = []
+var _peak_chunks := 0
+
+
+func _initialize() -> void:
+	call_deferred("_run")
+
+
+func _run() -> void:
+	_save_path = "user://worlds/test-lookout-%d.save" % OS.get_process_id()
+	ProjectSettings.set_setting("chibi/colony/save_path_override", _save_path)
+	for argument in OS.get_cmdline_user_args():
+		if argument.begins_with("--lookout-capture="):
+			_capture_dir = argument.trim_prefix("--lookout-capture=")
+	process_frame.connect(_sample_frame)
+	var level := await _open_valley()
+	if not _check(level != null and level.colony_session != null, "Title and Atlas launch the playable Valley"):
+		await _finish()
+		return
+	var runner := level.get_node("ChibiRunner") as ParkourController
+	var terrain := level.get_node("CreekTerrain") as Terrain3D
+	_check(terrain.data.get_regions_active().size() == 4, "the Valley loads the original four resident terrain regions")
+	runner.chibi_input.set_touch_mode(true)
+	if not await _follow(level, runner, APPROACH, 0.8, "the normal trail reaches the clearing"):
+		await _finish()
+		return
+	_check(level.active_checkpoint_id == "colony_clearing", "the clearing still records its own Retry")
+	var world := level.colony_session.world
+	var plant := world.request_placement(PLAYER, &"lookout-fixture-seed", SEED, Vector3(31.5, 0, 18.5),
+		runner.inventory.revision)
+	if not _check(plant.ok, "the clearing still accepts and saves a plant"):
+		await _finish()
+		return
+	var planted_id := StringName(plant.record.object_id)
+
+	if not await _follow(level, runner, LOWER_TRAIL, 0.48, "the lower trail reaches the east bridge approach"):
+		await _finish()
+		return
+	var chunk := level.get_streamed_chunk(LOOKOUT)
+	if not _check(chunk != null and chunk.has_node("Footbridge"), "the neighbor chunk loads before reaching bridge collision"):
+		await _finish()
+		return
+	var bridge := chunk.get_node("Footbridge") as Node3D
+	var query := PhysicsRayQueryParameters3D.create(Vector3(30.5, 8.0, -42), Vector3(30.5, -2.0, -42), 1)
+	var deck := bridge.get_world_3d().direct_space_state.intersect_ray(query)
+	var collider := deck.get("collider") as Node
+	_check(collider != null and (collider == bridge or bridge.is_ancestor_of(collider))
+		and absf((deck.position as Vector3).y - 5.225) < 0.08,
+		"the bridge has a continuous walkable deck at the center above the creek")
+	await _capture(runner, "bridge-approach.png", Vector3(26, 7.2, -55))
+	if not await _follow(level, runner, WESTBOUND, 0.32, "Chibi walks west over the creek and reaches the oak"):
+		await _finish()
+		return
+	_check(level.active_checkpoint_id == "creek_lookout" and level.active_checkpoint_cell == LOOKOUT,
+		"the oak lookout registers its own streamed Retry checkpoint")
+	await _capture(runner, "creek-lookout.png", Vector3(32, 4, -43))
+
+	# Force the route out of interest separately from the continuous bridge walks.
+	var outside := Vector3(-45.0, 0.0, 34.0)
+	outside.y = terrain.data.get_height(outside) + 0.08
+	runner.reset_for_respawn(outside)
+	await _ticks(20)
+	_check(level.get_streamed_chunk(LOOKOUT) == null and not is_instance_valid(chunk)
+		and level.active_checkpoint_id == "creek_lookout", "the lookout releases its scene and retains the Retry record")
+	level.retry_section()
+	for frame in range(360):
+		await physics_frame
+		if level.get_streamed_chunk(LOOKOUT) != null and runner.global_position.distance_to(Vector3(22, 5.34, -50)) < 0.6:
+			break
+	await _ticks(6)
+	_check(level.get_streamed_chunk(LOOKOUT) != null and runner.is_on_floor()
+		and runner.global_position.distance_to(Vector3(22, 5.34, -50)) < 0.6,
+		"Retry restores the lookout chunk and returns Chibi to grounded footing")
+	if not await _follow(level, runner, EASTBOUND, 0.33, "Chibi walks east over the same bridge after Retry"):
+		await _finish()
+		return
+	if not await _follow(level, runner, HIGH_TRAIL, 0.45, "the higher bank path returns to the clearing outside Wind Overlook"):
+		await _finish()
+		return
+	_check(level.get_streamed_chunk(CLEARING) != null and level.colony_session.get_placement_view(planted_id) != null
+		and world.progression_snapshot(PLAYER).xp == 6, "returning keeps the same planted tree and Colony Craft credit")
+	_check(_peak_chunks == 2, "the route visits both chunks while terrain residency stays at four regions")
+	if not _frame_ms.is_empty():
+		_frame_ms.sort()
+		print("LOOKOUT_FRAMES samples=%d p95_ms=%.2f p99_ms=%.2f max_ms=%.2f" % [
+			_frame_ms.size(), _frame_ms[int(_frame_ms.size() * 0.95)], _frame_ms[int(_frame_ms.size() * 0.99)],
+			_frame_ms.back(),
+		])
+
+	level = await _open_valley()
+	if _check(level != null and level.colony_session != null, "the saved Valley reopens through Title and Atlas"):
+		var reopened := level.colony_session.world
+		var records := reopened.placements_for_cell(CLEARING)
+		_check(records.size() == 1 and records[0].object_id == planted_id
+			and reopened.progression_snapshot(PLAYER).xp == 6,
+			"the planted ID and credit survive the lookout route and save reopen")
+	await _finish()
+
+
+func _open_valley() -> FirstStepsValleyController:
+	var entry: String = ProjectSettings.get_setting("application/run/main_scene")
+	if change_scene_to_file(entry) != OK:
+		return null
+	await scene_changed
+	var controls := current_scene.get_node_or_null("ArtworkCanvas/TitleControls")
+	if controls == null:
+		return null
+	controls.emit_signal("play_requested")
+	await create_timer(0.8).timeout
+	var launch := current_scene.get_node_or_null("AtlasPreview/DesignCanvas/Postcard/LaunchButton") as BaseButton
+	if launch == null or launch.disabled:
+		return null
+	launch.pressed.emit()
+	var deadline := Time.get_ticks_msec() + 15_000
+	while Time.get_ticks_msec() < deadline:
+		await process_frame
+		if current_scene != null and current_scene.scene_file_path == VALLEY \
+				and root.get_node_or_null("AtlasCloudTransition") == null:
+			return current_scene as FirstStepsValleyController
+	return null
+
+
+func _follow(level: FirstStepsValleyController, runner: ParkourController, route: Array[Vector2],
+		tolerance: float, description: String) -> bool:
+	_sample_route = true
+	_last_sample_usec = 0
+	for target: Vector2 in route:
+		if not await _walk_to(level, runner, target, tolerance):
+			_sample_route = false
+			return _check(false, "%s (target %s, actual %s)" % [description, target, runner.global_position])
+	_sample_route = false
+	return _check(true, description)
+
+
+func _walk_to(level: FirstStepsValleyController, runner: ParkourController, target: Vector2, tolerance: float) -> bool:
+	var airborne := 0
+	for frame in range(1300):
+		var delta := target - Vector2(runner.global_position.x, runner.global_position.z)
+		_peak_chunks = maxi(_peak_chunks, level.get_streamed_chunk_cells().size())
+		if delta.length() < tolerance:
+			runner.chibi_input.set_touch_move(Vector2.ZERO)
+			await _ticks(4)
+			return runner.is_on_floor() and runner.get_active_water() == null
+		airborne = 0 if runner.is_on_floor() else airborne + 1
+		if airborne > 12 or runner.get_active_water() != null or paused:
+			break
+		var direction := Vector3(delta.x, 0.0, delta.y).normalized()
+		var facing := atan2(-direction.x, -direction.z)
+		runner.camera_ctrl.yaw = lerp_angle(runner.camera_ctrl.yaw, facing, 0.08)
+		var basis := Basis(Vector3.UP, runner.camera_ctrl.yaw)
+		var speed := 1.0 if delta.length() > 1.2 else 0.62
+		runner.chibi_input.set_touch_move(Vector2(direction.dot(basis.x), direction.dot(basis.z)) * speed)
+		await physics_frame
+	runner.chibi_input.set_touch_move(Vector2.ZERO)
+	return false
+
+
+func _ticks(count: int) -> void:
+	for frame in range(count):
+		await physics_frame
+
+
+func _sample_frame() -> void:
+	if not _sample_route:
+		return
+	var now := Time.get_ticks_usec()
+	if _last_sample_usec > 0:
+		_frame_ms.append(float(now - _last_sample_usec) / 1000.0)
+	_last_sample_usec = now
+
+
+func _capture(runner: ParkourController, filename: String, target: Vector3) -> void:
+	if _capture_dir.is_empty() or DisplayServer.get_name() == "headless":
+		return
+	var delta := target - runner.global_position
+	runner.camera_ctrl.yaw = atan2(-delta.x, -delta.z)
+	runner.camera_ctrl.pitch = -0.22
+	await _ticks(20)
+	DirAccess.make_dir_recursive_absolute(_capture_dir)
+	_check(root.get_texture().get_image().save_png(_capture_dir.path_join(filename)) == OK, "captured " + filename)
+
+
+func _check(condition: bool, description: String) -> bool:
+	if condition:
+		_passed += 1
+		print("PASS: ", description)
+	else:
+		_failed += 1
+		printerr("FAIL: ", description)
+	return condition
+
+
+func _finish() -> void:
+	if current_scene != null:
+		unload_current_scene()
+	await process_frame
+	await process_frame
+	for suffix in ["", ".pending", ".previous"]:
+		if FileAccess.file_exists(_save_path + suffix):
+			DirAccess.remove_absolute(_save_path + suffix)
+	print("FIRST_STEPS_LOOKOUT: %d passed, %d failed" % [_passed, _failed])
+	quit(0 if _failed == 0 else 1)

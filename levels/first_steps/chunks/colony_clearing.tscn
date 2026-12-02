@@ -1,4 +1,4 @@
-[gd_scene load_steps=23 format=3]
+[gd_scene load_steps=24 format=3]
 
 [ext_resource type="PackedScene" path="res://assets/environment/woodland/valley_trees/approved/forked_birch.glb" id="1_birch"]
 [ext_resource type="PackedScene" path="res://assets/environment/woodland/valley_trees/approved/tiered_hazel.glb" id="2_hazel"]
@@ -10,6 +10,7 @@
 [ext_resource type="PackedScene" path="res://features/items/branch_wood/branch_wood_pickup.tscn" id="8_pickup_wood"]
 [ext_resource type="PackedScene" path="res://features/items/branch_wood/branch_wood_carry.tscn" id="9_patch_wood"]
 [ext_resource type="PackedScene" path="res://levels/first_steps/chunks/colony_clearing/first_steps_mixed_grove.tscn" id="10_grove"]
+[ext_resource type="PackedScene" path="res://features/scenery/woodland_waymark/woodland_waymark.tscn" id="11_waymark"]
 
 [sub_resource type="CylinderShape3D" id="CylinderShape3D_checkpoint_post"]
 height = 1.8
@@ -186,3 +187,8 @@ transform = Transform3D(0.8, 0, -0.2, 0, 0.8, 0, 0.2, 0, 0.8, 37, 5.18, 8)
 transform = Transform3D(-0.62, 0, 0.38, 0, 0.78, 0, -0.38, 0, -0.62, 43, 6.04, 20)
 
 [node name="FirstStepsMixedGrove" parent="." instance=ExtResource("10_grove")]
+
+[node name="LookoutTrailhead" parent="." instance=ExtResource("11_waymark")]
+position = Vector3(24, 3.24, 13.5)
+rotation = Vector3(0, 0.57, 0)
+legend = "Creek Lookout\nNorth trail"

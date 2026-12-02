@@ -6,6 +6,10 @@
 
 Launch First Steps Valley from the Atlas and turn east from the trailhead toward the colony sign above the dry slope. The existing course remains accessible from the trailhead. A mixed grove of eight tree species grows along the dry bench east of the clearing. The grove belongs to the clearing chunk and returns with it. Entering the clearing sets a retry checkpoint; its position remains available during the visit when Chibi travels far enough for the clearing to unload. Retry brings the clearing back before moving Chibi there. [Clearing checkpoint](../../changelog/2026-12-02-first-steps-streaming-02-valley.md)
 
+## Creek Lookout
+
+From the west entrance of the clearing, follow the Creek Lookout signs north along the lower bank. Walk across the timber footbridge to the oak and bench. Reaching the oak sets the Creek Lookout Retry point. Cross back and take the signed higher bank trail south to the colony. Pip follows through both areas, and planting and building remain in the clearing. [Lookout route and verification](../../changelog/2026-12-02-first-steps-map-expansion.md)
+
 ## Inventory and gameplay HUD
 
 Gather the river pebbles just past the clearing checkpoint. A successful gather lifts the item overhead briefly and adds it to Chibi's inventory. Strawberries are ordinary items. The journal shows the area name, and finishing the course still uses its original route.
