@@ -10,6 +10,7 @@ enum Page { GEAR, MAP, JOURNAL, OPTIONS, SKILLS }
 const DESKTOP_SIZE := Vector2(1280.0, 720.0)
 const MOBILE_SIZE := Vector2(923.0, 426.0)
 const JOURNAL_FONT: Font = preload("res://ui/menu/berry_journal_font.tres")
+const SAFE_AREA_SCRIPT := preload("res://ui/layout/safe_area.gd")
 const SCARF_PREVIEW_SCRIPT := preload("res://ui/menu/journal/journal_scarf_preview.gd")
 const SETTINGS_SCRIPT := preload("res://ui/menu/journal/journal_settings.gd")
 const CATEGORY_TABS_SCRIPT := preload("res://ui/menu/journal/journal_category_tabs.gd")
@@ -120,6 +121,7 @@ func _ready() -> void:
 	_build_navigation()
 	if not _viewport.size_changed.is_connected(_fit_canvas):
 		_viewport.size_changed.connect(_fit_canvas)
+	SAFE_AREA_SCRIPT.watch(self, _fit_canvas)
 	_update_content()
 	_fit_canvas()
 	call_deferred("_focus_active_tab")
@@ -418,8 +420,8 @@ func _configure_skills_tab(tab: Button) -> void:
 
 
 func _set_skills_tab_active(tab: Button, active: bool) -> void:
-	var fill := Color("#edc5d2") if active else Color("#f7dfc6")
-	var edge := Color("#9c427e") if active else Color("#be6c8e")
+	var fill := Color("#d8c9ec") if active else Color("#fff0db")
+	var edge := Color("#795c9f") if active else Color("#be6c8e")
 	var width := 3 if active else 2
 	tab.add_theme_stylebox_override("normal", _highlight_style(fill, edge, width, 14))
 	tab.add_theme_stylebox_override("hover", _highlight_style(Color("#f3d6d8"), FOCUS_EDGE, 2, 14))
@@ -609,7 +611,7 @@ func _layout_controls() -> void:
 		_gear_preview.size = Vector2(274.0, 246.0)
 		_journal_area_label.position = Vector2(133.0, 180.0)
 		_journal_area_label.size = Vector2(315.0, 25.0)
-		_journal_area_label.add_theme_font_size_override("font_size", 14)
+		_journal_area_label.add_theme_font_size_override("font_size", 16)
 		_journal_heading_label.position = Vector2(168.0, 73.0)
 		_journal_heading_label.size = Vector2(242.0, 62.0)
 		_journal_heading_label.add_theme_font_size_override("font_size", 29)
@@ -621,7 +623,7 @@ func _layout_controls() -> void:
 		_map_title_label.text = "Woodland Field Guide · Lantern Cottage"
 		_map_title_label.position = Vector2(146.0, 344.0)
 		_map_title_label.size = Vector2(586.0, 38.0)
-		_map_title_label.add_theme_font_size_override("font_size", 16)
+		_map_title_label.add_theme_font_size_override("font_size", 20)
 	else:
 		_gear_preview.position = Vector2(671.0, 107.0)
 		_gear_preview.size = Vector2(404.0, 350.0)
@@ -653,8 +655,8 @@ func _layout_controls() -> void:
 	for index in _gear_buttons.size():
 		_gear_buttons[index].position = equipment_rects[index].position
 		_gear_buttons[index].size = equipment_rects[index].size
-	_inventory_grid.position = Vector2(142, 82) if _mobile else Vector2(170, 251)
-	_inventory_grid.size = Vector2(310, 240) if _mobile else Vector2(425, 240)
+	_inventory_grid.position = Vector2(142, 114) if _mobile else Vector2(170, 251)
+	_inventory_grid.size = Vector2(310, 204) if _mobile else Vector2(425, 240)
 	_inventory_backing.texture = load(MOBILE_PAPER_TILE if _mobile else DESKTOP_PAPER_TILE) as Texture2D
 	_inventory_backing.position = Vector2(132, 72) if _mobile else Vector2(150, 236)
 	_inventory_backing.size = Vector2(327, 326) if _mobile else Vector2(458, 344)
@@ -662,18 +664,18 @@ func _layout_controls() -> void:
 		var cell := _inventory_grid.size / Vector2(6.0, 4.0)
 		_inventory_item_buttons[slot_index].position = Vector2(slot_index % 6, slot_index / 6) * cell
 		_inventory_item_buttons[slot_index].size = cell - Vector2(2.0, 2.0)
-	_inventory_title_cover.position = Vector2(145, 57) if _mobile else Vector2(209, 126)
-	_inventory_title_cover.size = Vector2(300, 24) if _mobile else Vector2(390, 82)
+	_inventory_title_cover.position = Vector2(145, 76) if _mobile else Vector2(209, 126)
+	_inventory_title_cover.size = Vector2(300, 34) if _mobile else Vector2(390, 82)
 	_inventory_title_label.position = _inventory_title_cover.position
 	_inventory_title_label.size = _inventory_title_cover.size
-	_inventory_title_label.add_theme_font_size_override("font_size", 18 if _mobile else 42)
+	_inventory_title_label.add_theme_font_size_override("font_size", 20 if _mobile else 42)
 	_inventory_hint.position = Vector2(139, 324) if _mobile else Vector2(167, 490)
 	_inventory_hint.size = Vector2(310, 22) if _mobile else Vector2(428, 24)
-	_inventory_hint.add_theme_font_size_override("font_size", 13 if _mobile else 17)
+	_inventory_hint.add_theme_font_size_override("font_size", 15 if _mobile else 17)
 	for slot in 3:
 		_hotbar_slot_buttons[slot].position = Vector2(143 + slot * 103, 348) if _mobile else Vector2(154 + slot * 140, 518)
-		_hotbar_slot_buttons[slot].size = Vector2(95, 42) if _mobile else Vector2(130, 49)
-		_hotbar_slot_buttons[slot].add_theme_font_size_override("font_size", 11 if _mobile else 15)
+		_hotbar_slot_buttons[slot].size = Vector2(95, 44) if _mobile else Vector2(130, 49)
+		_hotbar_slot_buttons[slot].add_theme_font_size_override("font_size", 12 if _mobile else 15)
 		_hotbar_slot_buttons[slot].expand_icon = true
 		_hotbar_slot_buttons[slot].add_theme_constant_override("icon_max_width", 22 if _mobile else 30)
 	var selection_style := _highlight_style(Color.TRANSPARENT, Color("#ad529d"), 3, _gear_corner_radius())
@@ -745,10 +747,10 @@ func _tab_rect(index: int) -> Rect2:
 		if index == Page.SKILLS:
 			return Rect2(824.0, 4.0, 94.0, 53.0)
 		var mobile_rects := [
-			Rect2(145.0, 4.0, 156.0, 53.0),
-			Rect2(320.0, 4.0, 151.0, 53.0),
-			Rect2(491.0, 4.0, 153.0, 53.0),
-			Rect2(665.0, 4.0, 156.0, 53.0),
+			Rect2(145.0, 0.0, 156.0, 72.0),
+			Rect2(320.0, 0.0, 151.0, 72.0),
+			Rect2(491.0, 0.0, 153.0, 72.0),
+			Rect2(665.0, 0.0, 156.0, 72.0),
 		]
 		return mobile_rects[index]
 	if index == Page.SKILLS:
@@ -765,29 +767,12 @@ func _tab_rect(index: int) -> Rect2:
 func _fit_canvas() -> void:
 	if _design_canvas == null or _viewport == null:
 		return
-	var bounds := _viewport.get_visible_rect()
-	var safe_bounds := _safe_view_bounds(bounds)
+	var safe_bounds: Rect2 = SAFE_AREA_SCRIPT.view_bounds(_viewport)
 	var design_size := MOBILE_SIZE if _mobile else DESKTOP_SIZE
 	var fit_scale := minf(safe_bounds.size.x / design_size.x, safe_bounds.size.y / design_size.y)
 	_design_canvas.scale = Vector2.ONE * fit_scale
 	_design_canvas.position = safe_bounds.position + (safe_bounds.size - design_size * fit_scale) * 0.5
 	_layout_controls()
-
-
-func _safe_view_bounds(viewport_bounds: Rect2) -> Rect2:
-	if not OS.has_feature("mobile"):
-		return viewport_bounds
-	var safe_screen_rect := Rect2(DisplayServer.get_display_safe_area())
-	if not safe_screen_rect.has_area():
-		return viewport_bounds
-	var screen_to_viewport := _viewport.get_screen_transform().affine_inverse()
-	var window_origin := Vector2(DisplayServer.window_get_position())
-	var safe_view_rect := Rect2(
-		screen_to_viewport * (safe_screen_rect.position - window_origin),
-		screen_to_viewport.basis_xform(safe_screen_rect.size)
-	)
-	var clipped := viewport_bounds.intersection(safe_view_rect)
-	return clipped if clipped.has_area() else viewport_bounds
 
 
 func _update_content() -> void:

@@ -1,11 +1,28 @@
 extends SceneTree
 
+const LANDSCAPE_SIZES := {
+	"reference": Vector2i(1280, 720),
+	"fold5-cover": Vector2i(2316, 904),
+	"fold5-inner": Vector2i(2176, 1812),
+	"tab-s11-ultra": Vector2i(2960, 1848),
+}
+const SAFE_AREA := preload("res://ui/layout/safe_area.gd")
+
 ## Run on desktop for mouse input and with --mobile-menu for touch input.
+## Add --responsive-layouts to resize through the Android test sizes. In a
+## graphical run, CHIBI_LAYOUT_CAPTURE_DIR saves the same views as PNGs.
 func _initialize() -> void:
 	call_deferred("_run")
 
 
 func _run() -> void:
+	var args := OS.get_cmdline_user_args()
+	var touch_input := args.has("--mobile-menu")
+	var review_layouts := args.has("--responsive-layouts")
+	if review_layouts and not _check(touch_input, "Run --responsive-layouts with --mobile-menu."):
+		return
+	if DisplayServer.get_name() == "headless" or review_layouts:
+		root.size = LANDSCAPE_SIZES["reference"]
 	var entry: String = ProjectSettings.get_setting("application/run/main_scene")
 	if change_scene_to_file(entry) != OK:
 		_fail("The configured title scene could not be loaded.")
@@ -17,7 +34,8 @@ func _run() -> void:
 	if not _check(play != null and play.has_focus(), "Play should have focus on the title screen."):
 		return
 
-	var touch_input := OS.get_cmdline_user_args().has("--mobile-menu")
+	if review_layouts and not await _review_title_layouts(main_menu, play):
+		return
 	var play_position := _center(play)
 	_click(play_position, touch_input)
 	_click(play_position, touch_input)
@@ -41,6 +59,8 @@ func _run() -> void:
 	if not _check(StringName(atlas.get("selected_destination_id")) == &"first_steps", "First Steps Valley should be selected when the atlas opens."):
 		return
 	if not _check(StringName(postcard.get("current_destination")) == &"first_steps" and not launch_button.disabled, "First Steps should open with a playable postcard."):
+		return
+	if review_layouts and not await _review_atlas_layouts(atlas, map_viewport, postcard, launch_button):
 		return
 
 	# Confirming a pin selects it. Only its postcard launches the level.
@@ -248,6 +268,8 @@ func _run() -> void:
 		return
 	if not await _verify_inventory_flow(runner, touch_input):
 		return
+	if review_layouts and not await _review_gameplay_layouts(runner.touch_hud):
+		return
 	_action(&"ui_cancel", true)
 	await process_frame
 	_action(&"ui_cancel", false)
@@ -291,6 +313,11 @@ func _run() -> void:
 	launch_button = current_scene.get_node_or_null("AtlasPreview/DesignCanvas/Postcard/LaunchButton") as BaseButton
 	if not _check(launch_button != null and launch_button.is_visible_in_tree(), "Play should reopen the Atlas after quitting a level."):
 		return
+	if review_layouts:
+		if not await _resize_for_review(LANDSCAPE_SIZES["fold5-inner"]):
+			return
+		if not _check_controls_fit([launch_button], "Fold5 inner Atlas replay"):
+			return
 	_click(_center(launch_button), touch_input)
 	if not await _wait_for_scene("res://levels/first_steps/first_steps_valley.tscn", 240):
 		_fail("A level should be playable after quitting to the title.")
@@ -459,6 +486,199 @@ func _capture_inventory(view: String, touch_input: bool) -> void:
 		var layout := "touch" if touch_input else "desktop"
 		if image.save_png(directory.path_join("%s-%s.png" % [view, layout])) != OK:
 			_fail("Could not save the %s inventory capture." % view)
+
+
+func _review_title_layouts(main_menu: Node, play: BaseButton) -> bool:
+	var options := main_menu.get_node("ArtworkCanvas/TitleControls/OptionsButton") as BaseButton
+	for profile: String in LANDSCAPE_SIZES:
+		if not await _resize_for_review(LANDSCAPE_SIZES[profile]):
+			return false
+		if not _check_controls_fit([play, options], profile + " Title"):
+			return false
+		if not await _capture_layout(profile, "title"):
+			return false
+		_click(_center(options), true)
+		await process_frame
+		var back := main_menu.find_child("BackButton", true, false) as BaseButton
+		if not _check_controls_fit([back], profile + " Title Options"):
+			return false
+		if not await _capture_layout(profile, "options"):
+			return false
+		_click(_center(back), true)
+		await process_frame
+		if not _check(play.is_visible_in_tree(), profile + " Options Back should return to Title."):
+			return false
+	play.grab_focus()
+	return await _resize_for_review(LANDSCAPE_SIZES["reference"])
+
+
+func _review_atlas_layouts(atlas: Control, map: Control, postcard: Control, launch: BaseButton) -> bool:
+	var back := atlas.get_node("DesignCanvas/BackButton") as BaseButton
+	launch.grab_focus()
+	for profile: String in LANDSCAPE_SIZES:
+		if not await _resize_for_review(LANDSCAPE_SIZES[profile]):
+			return false
+		if not _check_controls_fit([back, launch], profile + " Atlas"):
+			return false
+		var map_rect := _viewport_rect(map)
+		var card_rect := _viewport_rect(postcard)
+		if profile == "fold5-inner":
+			if not _check(card_rect.get_center().y > map_rect.get_center().y and card_rect.size.x > card_rect.size.y,
+				"The Fold5 inner display should put a wide postcard below the map."):
+				return false
+		elif not _check(card_rect.get_center().x > map_rect.get_center().x and card_rect.size.y > card_rect.size.x,
+			profile + " should keep the Atlas postcard beside the map."):
+			return false
+		if not _check(StringName(atlas.get("selected_destination_id")) == &"first_steps" and launch.has_focus(),
+			profile + " Atlas resize should preserve the selected pin and Play focus."):
+			return false
+		if not _check(map_rect.has_point(_pin_center(atlas, &"first_steps")),
+			profile + " Atlas resize should keep the selected and previously visible pin in view."):
+			return false
+		if not await _capture_layout(profile, "atlas"):
+			return false
+	if not await _resize_for_review(LANDSCAPE_SIZES["fold5-inner"]):
+		return false
+	var original_scroll := float(atlas.get("map_scroll_x"))
+	var map_midpoint := float(atlas.get("map_scroll_max_x")) * 0.5
+	await _drag_map(map, 1.0 if original_scroll > map_midpoint else -1.0, true)
+	if not _check(not is_equal_approx(float(atlas.get("map_scroll_x")), original_scroll)
+			and StringName(atlas.get("selected_destination_id")) == &"first_steps",
+		"The inner Fold5 map should pan without changing the selected destination."):
+		return false
+	if not await _resize_for_review(LANDSCAPE_SIZES["reference"]):
+		return false
+	await _drag_map(map, -1.0, true)
+	back.grab_focus()
+	return true
+
+
+func _review_gameplay_layouts(hud: TouchControlsHUD) -> bool:
+	var gear := hud.find_child("PauseGear", true, false) as Control
+	var jump := hud.find_child("Jump", true, false) as Control
+	var slide := hud.find_child("Slide", true, false) as Control
+	var expression_picker := current_scene.find_child("ExpressionsButton", true, false) as Control
+	for profile: String in LANDSCAPE_SIZES:
+		if not await _resize_for_review(LANDSCAPE_SIZES[profile]):
+			return false
+		if not _check_controls_fit([gear, jump, slide, expression_picker], profile + " HUD"):
+			return false
+		var safe_bounds := SAFE_AREA.view_bounds(root)
+		var gear_rect := _viewport_rect(gear)
+		if not _check(gear_rect.get_center().y <= safe_bounds.position.y + gear_rect.size.y
+				and gear_rect.get_center().x >= safe_bounds.end.x - gear_rect.size.x,
+			profile + " Gear should stay anchored in the top-right safe area."):
+			return false
+		if not _check(not gear_rect.intersects(_viewport_rect(expression_picker)),
+			profile + " Gear and Expressions should have separate targets."):
+			return false
+		if not await _capture_layout(profile, "hud"):
+			return false
+		_click(_center(gear), true)
+		await process_frame
+		var resume := hud.find_child("ResumeButton", true, false) as BaseButton
+		if not _check(paused, profile + " HUD Pause should open the journal."):
+			return false
+		for _frame in range(60):
+			if resume != null and resume.is_visible_in_tree():
+				break
+			await process_frame
+		if not _check_controls_fit([resume], profile + " Pause Journal"):
+			return false
+		var gear_tab := hud.find_child("GearTabButton", true, false) as BaseButton
+		if not _check_controls_fit([gear_tab], profile + " Journal tabs"):
+			return false
+		_click(_center(gear_tab), true)
+		await process_frame
+		var inventory_heading := hud.find_child("InventoryTitleLabel", true, false) as Control
+		var inventory_grid := hud.find_child("InventoryGrid", true, false) as Control
+		if not _check_controls_fit([inventory_heading, inventory_grid], profile + " Gear inventory"):
+			return false
+		if not _check(_viewport_rect(inventory_heading).end.y <= _viewport_rect(inventory_grid).position.y,
+			profile + " Inventory heading should have its own space above the slots."):
+			return false
+		if not await _capture_layout(profile, "journal"):
+			return false
+		var options_tab := hud.find_child("OptionsTabButton", true, false) as BaseButton
+		if not _check_controls_fit([options_tab], profile + " Journal tabs"):
+			return false
+		_click(_center(options_tab), true)
+		await process_frame
+		var quit_button := hud.find_child("QuitToMainMenuButton", true, false) as BaseButton
+		if not _check_controls_fit([quit_button, resume], profile + " Journal Options"):
+			return false
+		if not await _capture_layout(profile, "journal-options"):
+			return false
+		_click(_center(resume), true)
+		await process_frame
+		if not _check(not paused and not hud.menu_open, profile + " Resume should restore gameplay."):
+			return false
+
+	var bounds := SAFE_AREA.view_bounds(root)
+	var start := bounds.position + bounds.size * Vector2(0.22, 0.78)
+	var press := InputEventScreenTouch.new()
+	press.index = 1
+	press.position = start
+	press.pressed = true
+	root.push_input(press, true)
+	var drag := InputEventScreenDrag.new()
+	drag.index = 1
+	drag.position = start + Vector2(-35.0, 0.0)
+	drag.relative = Vector2(-35.0, 0.0)
+	root.push_input(drag, true)
+	var jump_press := InputEventScreenTouch.new()
+	jump_press.index = 2
+	jump_press.position = _center(jump)
+	jump_press.pressed = true
+	root.push_input(jump_press, true)
+	var input := hud.chibi_input
+	if not _check(input.get("_touch_move") != Vector2.ZERO and input.get("_touch_jump_held"),
+		"Movement and Jump should work together before resizing."):
+		return false
+	if not await _resize_for_review(LANDSCAPE_SIZES["reference"]):
+		return false
+	return _check(input.get("_touch_move") == Vector2.ZERO and not input.get("_touch_jump_held"),
+		"Changing the window should release held movement and jump.")
+
+
+func _resize_for_review(window_size: Vector2i) -> bool:
+	root.size = window_size
+	for _frame in range(10):
+		await process_frame
+		if root.size == window_size:
+			break
+	await process_frame
+	return _check(root.size == window_size, "Expected window size %s, got %s." % [window_size, root.size])
+
+
+func _check_controls_fit(controls: Array[Control], screen: String) -> bool:
+	var bounds := SAFE_AREA.view_bounds(root).grow(2.0)
+	for control in controls:
+		if not _check(control != null and control.is_visible_in_tree(), screen + " should show all controls."):
+			return false
+		var rect := _viewport_rect(control)
+		if not _check(rect.has_area() and bounds.encloses(rect),
+			"%s %s should fit inside %s, got %s." % [screen, control.name, bounds, rect]):
+			return false
+	return true
+
+
+func _viewport_rect(control: Control) -> Rect2:
+	return control.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, control.size)
+
+
+func _capture_layout(profile: String, screen: String) -> bool:
+	var folder := OS.get_environment("CHIBI_LAYOUT_CAPTURE_DIR")
+	if folder.is_empty():
+		return true
+	if not _check(DisplayServer.get_name() != "headless", "Captures need a graphical run."):
+		return false
+	for _frame in range(3):
+		await RenderingServer.frame_post_draw
+	var path := folder.path_join("%s-%s.png" % [profile, screen])
+	var image := root.get_texture().get_image()
+	return _check(image != null and image.get_size() == root.size and image.save_png(path) == OK,
+		"Could not save %s at window size %s." % [path, root.size])
 
 
 func _select_pin(atlas: Control, map_viewport: Control, postcard: Control, launch_button: BaseButton, destination: StringName, pin: BaseButton, main_menu: Node, touch_input: bool) -> bool:

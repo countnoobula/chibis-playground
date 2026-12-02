@@ -1,6 +1,6 @@
 # First Steps tired traveller · 2. Illustrated journal and Gear/HUD review
 
-**Owner** Codex · **Checkpoint** 2 of 6 · **Status** Planned · **Approved checkpoints** 0 of 6
+**Owner** Codex · **Checkpoint** 2 of 6 · **Status** Implemented and checked headlessly. Native visual repeat carried to checkpoint 5 · **Approved checkpoints** 0 of 6
 
 **Sequence approval.** The user approved the full sequence on 2026-12-02. Start only after the checkpoint 1 baseline has been reviewed and approved. This checkpoint also has an independent review gate.
 
@@ -52,3 +52,10 @@ Stop for user review after the complete page set and initial Gear/HUD review are
 **2026-12-02 · Scope correction.** This pass includes Title, Atlas, character selection/editor, launch states, every journal page, and gameplay HUD contexts. Accessibility checks and a complete contact sheet with ranked findings are part of the checkpoint review gate; keep the action label **Play**.
 
 **2026-12-02 · Fold5 player finding.** Keep the Gear control in the top-right safe area on both panels. Remove the aspect-ratio move down the right edge. Give Expressions a clear adjacent position and verify taps on both controls after folding, unfolding, and rotating. Capture both levels in the native test. [Baseline review](2026-12-02-tired-traveller-01-device-baseline.md#2026-12-02--player-fold5-review)
+
+### 2026-12-02 · Implementation and headless verification
+
+- Gear stays in the top-right safe area at the surveyed Fold5 sizes. Expressions has a separate labelled touch target. Gear inventory now reserves space for its heading. The Skills spread and tabs use the journal’s paper and colors with more legible mobile labels.
+- Retry and Colony Craft XP use the same colors and occupy separate rows. Fern’s order button is 48 px tall in the touch layout. The entry pass preserves the responsive Title and Atlas layouts and improves accessible labels and touch targets for Options, the character picker, and the editor.
+- Godot 4.7.2 headless checks pass for the desktop menu, responsive simulated touch through Title, Atlas, Valley and Rooftop, the Gear and Expressions positions, inventory heading geometry, desktop and touch progression, Retry, and wardrobe. Dry crossing still reports its known log-to-DryExit failure. The menu and wading/cleanup diagnostics remain tracked for checkpoint 5.
+- The user delegated implementation and asked for no computer use while playing. The baseline screenshots remain the visual comparison. Repeat the changed screens on the physical Fold5 when available. [Headless verification logs](<C:/Users/count/Documents/Chibi-review-20261202-delivery/checkpoint-2>)

@@ -4,6 +4,7 @@ extends CanvasLayer
 ## Routes each finger to its starting control for the lifetime of that touch.
 
 const Circle := preload("res://ui/hud/touch_control_circle.gd")
+const SAFE_AREA_SCRIPT := preload("res://ui/layout/safe_area.gd")
 const DEBUGGER_SCENE := preload("res://addons/godot_state_charts/utilities/state_chart_debugger.tscn")
 const TOUCH_PALETTE := preload("res://ui/hud/touch_hud_palette.gd")
 
@@ -73,7 +74,7 @@ func _ready() -> void:
 	_circles[Role.PICKUP] = _make_circle(_touch_root, "Pickup", "Pick Up", "pickup", TOUCH_PALETTE.PEACH)
 	set_pickup_available(false)
 	_circles[Role.GEAR] = _make_circle(_root, "PauseGear", "", "gear", TOUCH_PALETTE.LAVENDER)
-	_circles[Role.GEAR].hit_padding = 10.0
+	_circles[Role.GEAR].hit_padding = 14.0
 	_build_debugger()
 	_build_menu()
 	_hotbar_hud = HotbarHUD.new()
@@ -85,6 +86,7 @@ func _ready() -> void:
 	_colony_award.name = "ColonyXPNotification"
 	_colony_award_layer.add_child(_colony_award)
 	get_viewport().size_changed.connect(_layout)
+	SAFE_AREA_SCRIPT.watch(self, _layout)
 	_layout()
 	_root.move_child(_hotbar_hud, _root.get_child_count() - 1)
 	set_touch_visible(_mobile)
@@ -294,26 +296,23 @@ func show_colony_award(award: Dictionary) -> void:
 
 
 func _layout() -> void:
-	_reset_touches()
-	_bounds = get_viewport().get_visible_rect()
-	var safe_px := Rect2(DisplayServer.get_display_safe_area()) if _mobile else Rect2()
-	if safe_px.has_area():
-		var to_viewport := get_viewport().get_screen_transform().affine_inverse()
-		var window_origin := Vector2(DisplayServer.window_get_position())
-		var safe_local := Rect2(to_viewport * (safe_px.position - window_origin), to_viewport.basis_xform(safe_px.size))
-		var clipped := _bounds.intersection(safe_local)
-		if clipped.has_area():
-			_bounds = clipped
+	var layout_bounds: Rect2 = SAFE_AREA_SCRIPT.view_bounds(get_viewport())
+	if layout_bounds != _bounds:
+		_reset_touches()
+		_bounds = layout_bounds
 
 	_layout_scale = clampf(minf(_bounds.size.x / 520.0, _bounds.size.y / 450.0), 0.55, 1.0)
 	_hotbar_hud.layout_slots(_bounds)
 	_colony_award.set_safe_bounds(_bounds)
-	_colony_award.set_safe_top_offset(88.0 if _mobile else 140.0)
+	# Keep the transient award below the persistent checkpoint card on both layouts.
+	_colony_award.set_safe_top_offset(144.0)
 	var corner := _bounds.end
-	_place_circle(_circles[Role.JUMP], corner + Vector2(-82, -82) * _layout_scale, 104.0)
-	_place_circle(_circles[Role.SLIDE], corner + Vector2(-202, -74) * _layout_scale, 90.0)
-	_place_circle(_circles[Role.PICKUP], corner + Vector2(-76, -200) * _layout_scale, 82.0)
-	_place_circle(_circles[Role.GEAR], Vector2(corner.x, _bounds.position.y) + Vector2(-55, 52) * _layout_scale, 62.0)
+	_place_circle(_circles[Role.JUMP], corner + Vector2(-85, -85) * _layout_scale, 110.0)
+	_place_circle(_circles[Role.SLIDE], corner + Vector2(-214, -79) * _layout_scale, 92.0)
+	_circles[Role.PICKUP].hit_padding = 7.0
+	_place_circle(_circles[Role.PICKUP], corner + Vector2(-78, -206) * _layout_scale, 90.0)
+	var gear_center := Vector2(corner.x, _bounds.position.y) + Vector2(-56.0, 52.0) * _layout_scale
+	_place_circle(_circles[Role.GEAR], gear_center, 72.0)
 	_status_label.position = _bounds.position + Vector2(16, 16)
 	var inspector_width := minf(350.0, _bounds.size.x * 0.46)
 	var inspector_height := minf(298.0, _bounds.size.y * 0.43)

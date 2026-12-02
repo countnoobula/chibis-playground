@@ -112,7 +112,12 @@ func _refresh() -> void:
 	var has_job := phase in ACTIVE_PHASES
 	var returning := phase == &"cancelled" and world.world_clock_tick < int(_job.phase_end_tick)
 	_button.visible = not returning and ((has_job and phase != &"delivering") or (not has_job and not _bin_id.is_empty()))
-	var controls := "" if runner.touch_hud != null and runner.touch_hud.touch_visible else " · H / LB"
+	var touch_controls := runner.touch_hud != null and runner.touch_hud.touch_visible
+	var target_size := Vector2(136.0, 48.0) if touch_controls else Vector2(126.0, 38.0)
+	if _button.custom_minimum_size != target_size:
+		_button.custom_minimum_size = target_size
+	_button.tooltip_text = "Cancel Fern's wood gathering order" if has_job else "Ask Fern to gather wood"
+	var controls := "" if touch_controls else " · H / LB"
 	_button.text = ("Cancel order" if has_job else "Gather wood") + controls
 	if _toast_time > 0.0:
 		_label.text = _toast

@@ -206,6 +206,8 @@ func show_error(message: String) -> void:
 	if not is_instance_valid(_error_label):
 		return
 	_error_label.text = message
+	_error_label.accessibility_name = "Character editor message"
+	_error_label.accessibility_description = message
 	_error_label.visible = not message.is_empty()
 
 
@@ -259,7 +261,7 @@ func _create_ui() -> void:
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.name = "Title"
 
-	var close := _button(panel, "CloseButton", "×", Rect2(1044, 15, 46, 46), 28, true)
+	var close := _button(panel, "CloseButton", "×", Rect2(1042, 14, 48, 48), 28, true)
 	close.accessibility_name = "Close Chibi editor"
 	close.tooltip_text = "Close editor"
 	close.pressed.connect(cancelled.emit)
@@ -269,6 +271,8 @@ func _create_ui() -> void:
 	_name_edit.name = "NameEdit"
 	_name_edit.position = Vector2(40, 97)
 	_name_edit.size = Vector2(310, 44)
+	_name_edit.accessibility_name = "Chibi name"
+	_name_edit.accessibility_description = "Enter a name for this saved character."
 	_name_edit.placeholder_text = "Name your Chibi"
 	_name_edit.text = String(_record.get("name", ""))
 	_name_edit.max_length = 32
@@ -293,10 +297,14 @@ func _create_ui() -> void:
 	for preset: String in ["chibi", "jade", "shaun"]:
 		var caption := preset.capitalize()
 		var button := _button(panel, "Base" + caption + "Button", caption, Rect2(base_x, 69, 93, 40), 19)
+		button.accessibility_name = "Starting look: %s" % caption
+		button.accessibility_description = "Use %s as this Chibi's starting look." % caption
 		button.pressed.connect(_set_base.bind(preset))
 		_base_buttons[preset] = button
 		base_x += 101.0
 	var restore_base := _button(panel, "RestoreBaseButton", "Restore base", Rect2(831, 69, 142, 40), 16)
+	restore_base.accessibility_name = "Restore starting look"
+	restore_base.accessibility_description = "Restore this character's appearance to its selected starting look."
 	restore_base.tooltip_text = "Restore this look to its starting Chibi"
 	restore_base.pressed.connect(_restore_base)
 	_update_base_buttons()
@@ -349,6 +357,8 @@ func _create_preview_panel(panel: Panel) -> void:
 
 	var orbit_surface := Control.new()
 	orbit_surface.name = "OrbitSurface"
+	orbit_surface.accessibility_name = "Character preview"
+	orbit_surface.accessibility_description = "Drag to rotate the character. Use the left and right buttons to rotate with keyboard or controller."
 	orbit_surface.position = Vector2(10, 10)
 	orbit_surface.size = Vector2(324, 320)
 	orbit_surface.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -356,23 +366,27 @@ func _create_preview_panel(panel: Panel) -> void:
 	orbit_surface.gui_input.connect(_on_orbit_input)
 	frame.add_child(orbit_surface)
 
-	var left := _button(frame, "RotateLeftButton", "", Rect2(12, 151, 46, 46), 25)
+	var left := _button(frame, "RotateLeftButton", "", Rect2(12, 150, 48, 48), 25)
 	left.accessibility_name = "Turn Chibi left"
+	left.accessibility_description = "Turn the character preview 45 degrees left."
 	left.tooltip_text = "Turn Chibi left"
 	_add_preview_icon(left, "rotate_left")
 	left.pressed.connect(_rotate_model.bind(-45.0))
-	var right := _button(frame, "RotateRightButton", "", Rect2(286, 151, 46, 46), 25)
+	var right := _button(frame, "RotateRightButton", "", Rect2(284, 150, 48, 48), 25)
 	right.accessibility_name = "Turn Chibi right"
+	right.accessibility_description = "Turn the character preview 45 degrees right."
 	right.tooltip_text = "Turn Chibi right"
 	_add_preview_icon(right, "rotate_right")
 	right.pressed.connect(_rotate_model.bind(45.0))
 
-	var full_body := _button(frame, "FullBodyButton", "", Rect2(113, 340, 56, 40), 18)
+	var full_body := _button(frame, "FullBodyButton", "", Rect2(113, 338, 56, 44), 18)
 	full_body.accessibility_name = "Full-body preview"
+	full_body.accessibility_description = "Show the character's full outfit."
 	full_body.tooltip_text = "Full-body view"
 	_add_preview_icon(full_body, "full_body")
-	var face := _button(frame, "FaceViewButton", "", Rect2(175, 340, 56, 40), 18)
+	var face := _button(frame, "FaceViewButton", "", Rect2(175, 338, 56, 44), 18)
 	face.accessibility_name = "Face preview"
+	face.accessibility_description = "Show a close-up of the character's face."
 	face.tooltip_text = "Face close-up"
 	_add_preview_icon(face, "face")
 	full_body.pressed.connect(_set_face_view.bind(false))
@@ -416,6 +430,8 @@ func _create_options_panel(panel: Panel) -> void:
 		var tab := Button.new()
 		tab.name = category + "Tab"
 		tab.text = category
+		tab.accessibility_name = category
+		tab.accessibility_description = "Choose the %s appearance category." % category.to_lower()
 		tab.custom_minimum_size = Vector2(0, 38)
 		tab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tab.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
@@ -477,6 +493,8 @@ func _create_options_panel(panel: Panel) -> void:
 		_swatches.append(swatch)
 
 	_custom_color_button = _button(color_section, "CustomColorButton", "Custom", Rect2(478, 28, 98, 42), 16)
+	_custom_color_button.accessibility_name = "Choose a custom color"
+	_custom_color_button.accessibility_description = "Open the color picker for %s." % _color_channel_label(_color_channel).to_lower()
 	_custom_color_button.pressed.connect(_open_color_popup)
 	_reset_color_button = _button(color_section, "ResetColorButton", "↺", Rect2(585, 28, 42, 42), 23)
 	_reset_color_button.accessibility_name = "Reset color"
@@ -493,6 +511,8 @@ func _create_color_popup() -> void:
 	_color_popup.add_theme_stylebox_override("panel", _style_box(PAPER, Color("#a55c75"), 20, 2))
 	_color_picker = ColorPicker.new()
 	_color_picker.name = "ColorPicker"
+	_color_picker.accessibility_name = "Custom color picker"
+	_color_picker.accessibility_description = "Choose a custom color for the selected appearance channel."
 	_color_picker.position = Vector2(12, 12)
 	_color_picker.size = Vector2(300, 368)
 	_color_picker.color_changed.connect(_on_custom_color_changed)
@@ -763,7 +783,11 @@ func _set_base(preset: String) -> void:
 func _update_base_buttons() -> void:
 	for preset in _base_buttons:
 		var button: Button = _base_buttons[preset]
-		_apply_button_style(button, String(preset) == _base, ButtonStyle.FABRIC)
+		var selected := String(preset) == _base
+		button.accessibility_description = (
+			"Current starting look." if selected else "Use %s as this Chibi's starting look." % String(preset).capitalize()
+		)
+		_apply_button_style(button, selected, ButtonStyle.FABRIC)
 
 
 func _set_style(style_name: String) -> void:
@@ -849,6 +873,9 @@ func _current_channel_color() -> Color:
 func _refresh_color_selection() -> void:
 	if not is_instance_valid(_custom_color_button):
 		return
+	var channel_label := _color_channel_label(_color_channel).to_lower()
+	var custom_color := _current_channel_color().to_html(false).to_upper()
+	_custom_color_button.accessibility_description = "Current %s color %s. Open the custom color picker." % [channel_label, custom_color]
 	var raw: Variant = _colors.get(_color_channel)
 	for index in _swatches.size():
 		var item: Dictionary = PALETTE[index]
@@ -864,6 +891,10 @@ func _refresh_color_selection() -> void:
 		swatch.add_theme_stylebox_override("hover", _style_box(color.lightened(0.08), BERRY, 24, 3))
 		swatch.add_theme_stylebox_override("pressed", _style_box(color.darkened(0.08), BERRY, 24, 3))
 		swatch.add_theme_stylebox_override("focus", _style_box(Color.TRANSPARENT, INK, 24, 3))
+		swatch.accessibility_description = (
+			"Selected %s for %s." % [item["name"], _color_channel_label(_color_channel).to_lower()]
+			if selected else "Choose %s for %s." % [item["name"], _color_channel_label(_color_channel).to_lower()]
+		)
 	_custom_color_button.tooltip_text = _current_channel_color().to_html(false).to_upper()
 
 
@@ -874,7 +905,14 @@ func _refresh_style_selection() -> void:
 	var selected_style := String(resolved.get(_slot, "chibi"))
 	for child in _style_cards.get_children():
 		var style_name := String(child.get_meta("wardrobe_style", ""))
-		_apply_button_style(child as Button, style_name == selected_style, ButtonStyle.CARD)
+		var selected := style_name == selected_style
+		var style_button := child as Button
+		var slot_label := String(SLOT_LABELS.get(_slot, _slot)).to_lower()
+		style_button.accessibility_description = (
+			"Current %s style." % slot_label
+			if selected else "Choose this %s style." % slot_label
+		)
+		_apply_button_style(style_button, selected, ButtonStyle.CARD)
 	_apply_button_style(_reset_style_button, not _styles.has(_slot))
 
 
@@ -957,8 +995,10 @@ func _update_preview_mode_buttons() -> void:
 	var face := frame.get_node_or_null("FaceViewButton") as Button
 	if full_body != null:
 		_apply_button_style(full_body, not _is_face_view, ButtonStyle.FABRIC)
+		full_body.accessibility_description = "Current preview: full body." if not _is_face_view else "Show the character's full outfit."
 	if face != null:
 		_apply_button_style(face, _is_face_view, ButtonStyle.FABRIC)
+		face.accessibility_description = "Current preview: face close-up." if _is_face_view else "Show a close-up of the character's face."
 
 
 func _add_preview_icon(button: Button, icon_kind: String) -> void:

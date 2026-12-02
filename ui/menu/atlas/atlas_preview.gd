@@ -4,10 +4,14 @@ signal back_requested
 signal launch_requested(scene_path: String)
 
 const DESIGN_SIZE := Vector2(1280.0, 720.0)
-const MAP_VIEW_SIZE := Vector2(950.0, 720.0)
+const MAP_DESIGN_SIZE := Vector2(1550.0, 720.0)
 const WORLD_SIZE := Vector2(1550.0, 720.0)
 const MAP_SCROLL_MIN_X := 0.0
-const MAP_SCROLL_MAX_X := 600.0
+const SIDE_POSTCARD_WIDTH := 330.0
+const SIDE_LAYOUT_MIN_WIDTH := 1100.0
+const BOTTOM_POSTCARD_GAP := 10.0
+const BOTTOM_POSTCARD_HEIGHT_FRACTION := 0.39
+const SafeArea := preload("res://ui/layout/safe_area.gd")
 const INITIAL_MAP_SCROLL_X := 600.0
 const MAP_PAN_STEP := 160.0
 const DRAG_THRESHOLD := 12.0
@@ -36,12 +40,23 @@ var map_scroll_min_x: float:
 		return MAP_SCROLL_MIN_X
 var map_scroll_max_x: float:
 	get:
-		return MAP_SCROLL_MAX_X
+		return _map_scroll_max_x
 var map_scroll_x: float:
 	get:
 		return _map_scroll_x
 
 var _map_scroll_x := INITIAL_MAP_SCROLL_X
+var _map_scroll_max_x := 600.0
+var _map_scale := 1.0
+var _layout_scale := 1.0
+var _safe_bounds := Rect2()
+var _map_bounds := Rect2()
+var _last_safe_layout_bounds := Rect2()
+var _layout_initialized := false
+var _postcard_home_position := Vector2.ZERO
+var _postcard_offscreen_position := Vector2.ZERO
+var _postcard_sliding_out := false
+var _bottom_postcard := false
 var catalog := CATALOG.new()
 var _postcard: Control
 var _pin_nodes: Dictionary = {}
@@ -56,6 +71,10 @@ var _character_picker: CharacterPicker
 var _character_editor: CharacterEditor
 var _portrait_button: BaseButton
 
+var is_bottom_postcard: bool:
+	get:
+		return _bottom_postcard
+
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
@@ -69,6 +88,7 @@ func _ready() -> void:
 	back_button.focus_exited.connect(_hide_back_focus_ring)
 	get_viewport().size_changed.connect(_fit_design_canvas)
 	resized.connect(_fit_design_canvas)
+	SafeArea.watch(self, _fit_design_canvas)
 	catalog.read_catalog(catalog_path)
 	_setup_postcard()
 	_setup_pins()
@@ -93,8 +113,6 @@ func _setup_postcard() -> void:
 		return
 	_postcard = packed_scene.instantiate() as Control
 	_postcard.name = "Postcard"
-	_postcard.position = Vector2(MAP_VIEW_SIZE.x, 0.0)
-	_postcard.size = DESIGN_SIZE - Vector2(MAP_VIEW_SIZE.x, 0.0)
 	design_canvas.add_child(_postcard)
 	if _postcard.has_signal("launch_requested"):
 		_postcard.connect("launch_requested", _on_postcard_launch_requested)
@@ -120,6 +138,7 @@ func _show_character_picker(focus_id: String) -> void:
 	_character_picker.new_character_requested.connect(_open_character_editor.bind(""))
 	_character_picker.edit_character_requested.connect(_open_character_editor)
 	design_canvas.add_child(_character_picker)
+	_layout_modal(_character_picker)
 	_character_picker.focus_character(focus_id)
 
 
@@ -153,6 +172,7 @@ func _open_character_editor(id: String) -> void:
 	_character_editor.applied.connect(_apply_character_draft)
 	_character_editor.cancelled.connect(_return_to_character_picker.bind(id))
 	design_canvas.add_child(_character_editor)
+	_layout_modal(_character_editor)
 	_character_editor.focus_initial()
 
 
@@ -201,12 +221,136 @@ func _setup_pins() -> void:
 
 
 func _fit_design_canvas() -> void:
-	if not is_node_ready() or size.x <= 0.0 or size.y <= 0.0:
+	if not is_node_ready():
 		return
-	var fit_scale := minf(size.x / DESIGN_SIZE.x, size.y / DESIGN_SIZE.y)
-	design_canvas.size = DESIGN_SIZE
-	design_canvas.scale = Vector2.ONE * fit_scale
-	design_canvas.position = (size - DESIGN_SIZE * fit_scale) * 0.5
+	var viewport_bounds := get_viewport().get_visible_rect()
+	if viewport_bounds.size.x <= 0.0 or viewport_bounds.size.y <= 0.0:
+		return
+	_safe_bounds = SafeArea.view_bounds(get_viewport())
+	_layout_scale = viewport_bounds.size.y / DESIGN_SIZE.y
+	var safe_local := Rect2(
+		(_safe_bounds.position - viewport_bounds.position) / _layout_scale,
+		_safe_bounds.size / _layout_scale
+	)
+	var geometry_changed := not _layout_initialized or safe_local != _last_safe_layout_bounds
+	if not geometry_changed:
+		design_canvas.position = viewport_bounds.position
+		design_canvas.size = viewport_bounds.size / _layout_scale
+		design_canvas.scale = Vector2.ONE * _layout_scale
+		return
+	if _pointer_down:
+		_cancel_pressed_pins()
+		_pointer_down = false
+		_pointer_dragging = false
+	if is_instance_valid(_postcard_motion) and _postcard_motion.is_running():
+		_postcard_motion.kill()
+	var previous_map_bounds := _map_bounds
+	var previous_map_scale := _map_scale
+	var previous_map_center := _map_scroll_x
+	var selected_pin_was_visible := _selected_pin_intersects_map()
+	var selected_pin_was_focused := _selected_pin_has_focus()
+	design_canvas.position = viewport_bounds.position
+	design_canvas.size = viewport_bounds.size / _layout_scale
+	design_canvas.scale = Vector2.ONE * _layout_scale
+
+	var postcard_scale := minf(1.0, safe_local.size.y / DESIGN_SIZE.y)
+	var postcard_width := SIDE_POSTCARD_WIDTH * postcard_scale
+	_bottom_postcard = safe_local.size.x < SIDE_LAYOUT_MIN_WIDTH or safe_local.size.x - postcard_width < 760.0
+	if _bottom_postcard:
+		_layout_bottom_postcard(safe_local)
+	else:
+		_layout_side_postcard(safe_local, postcard_scale)
+	_map_scale = minf(1.0, _map_bounds.size.y / MAP_DESIGN_SIZE.y)
+	var map_geometry_changed := not _layout_initialized or previous_map_bounds != _map_bounds \
+		or not is_equal_approx(previous_map_scale, _map_scale)
+	_map_scroll_max_x = maxf(MAP_SCROLL_MIN_X, WORLD_SIZE.x - _map_bounds.size.x / maxf(_map_scale, 0.001))
+	if _layout_initialized and map_geometry_changed:
+		previous_map_center += previous_map_bounds.size.x / maxf(previous_map_scale, 0.001) * 0.5
+		_map_scroll_x = previous_map_center - _map_bounds.size.x / maxf(_map_scale, 0.001) * 0.5
+	_map_scroll_x = clampf(_map_scroll_x, MAP_SCROLL_MIN_X, _map_scroll_max_x)
+	_apply_map_layout()
+	_apply_map_scroll()
+	if map_geometry_changed and (selected_pin_was_visible or selected_pin_was_focused):
+		_reveal_focused_pin(selected_destination_id)
+	_layout_modal(_character_picker)
+	_layout_modal(_character_editor)
+	_update_focus_links()
+	_last_safe_layout_bounds = safe_local
+	_layout_initialized = true
+
+
+func _layout_side_postcard(safe_local: Rect2, postcard_scale: float) -> void:
+	_postcard.call("set_bottom_layout", false)
+	var displayed_width := SIDE_POSTCARD_WIDTH * postcard_scale
+	_map_bounds = Rect2(safe_local.position, Vector2(safe_local.size.x - displayed_width, safe_local.size.y))
+	map_viewport.position = _map_bounds.position
+	map_viewport.size = _map_bounds.size
+	_postcard.scale = Vector2.ONE * postcard_scale
+	_postcard.size = Vector2(SIDE_POSTCARD_WIDTH, DESIGN_SIZE.y)
+	_postcard_home_position = Vector2(_map_bounds.end.x, safe_local.position.y + (safe_local.size.y - DESIGN_SIZE.y * postcard_scale) * 0.5)
+	_postcard_offscreen_position = _postcard_home_position + Vector2(displayed_width + 24.0, 0.0)
+	_postcard.position = _postcard_offscreen_position if _postcard_sliding_out else _postcard_home_position
+	_map_scale = minf(1.0, _map_bounds.size.y / MAP_DESIGN_SIZE.y)
+	back_button.scale = Vector2.ONE * minf(1.0, safe_local.size.y / DESIGN_SIZE.y)
+	back_button.position = safe_local.position + Vector2(0.0, 10.0)
+	drag_hint.scale = Vector2.ONE * _map_scale
+	drag_hint.position = _map_bounds.position + Vector2(5.0, _map_bounds.size.y - 77.0 * _map_scale)
+
+
+func _layout_bottom_postcard(safe_local: Rect2) -> void:
+	var postcard_height := clampf(safe_local.size.y * BOTTOM_POSTCARD_HEIGHT_FRACTION, 240.0, 300.0)
+	var map_height := maxf(280.0, safe_local.size.y - postcard_height - BOTTOM_POSTCARD_GAP)
+	_map_bounds = Rect2(safe_local.position, Vector2(safe_local.size.x, map_height))
+	map_viewport.position = _map_bounds.position
+	map_viewport.size = _map_bounds.size
+	_postcard.scale = Vector2.ONE
+	_postcard_home_position = Vector2(safe_local.position.x, _map_bounds.end.y + BOTTOM_POSTCARD_GAP)
+	_postcard_offscreen_position = _postcard_home_position + Vector2(0.0, postcard_height + 24.0)
+	_postcard.call("set_bottom_layout", true, Vector2(safe_local.size.x, postcard_height))
+	_postcard.position = _postcard_offscreen_position if _postcard_sliding_out else _postcard_home_position
+	_map_scale = minf(1.0, _map_bounds.size.y / MAP_DESIGN_SIZE.y)
+	back_button.scale = Vector2.ONE * minf(1.0, safe_local.size.y / DESIGN_SIZE.y)
+	back_button.position = safe_local.position + Vector2(0.0, 10.0)
+	drag_hint.scale = Vector2.ONE * _map_scale
+	drag_hint.position = _map_bounds.position + Vector2(5.0, _map_bounds.size.y - 77.0 * _map_scale)
+
+
+func _apply_map_layout() -> void:
+	var vertical_offset := maxf(0.0, (_map_bounds.size.y - MAP_DESIGN_SIZE.y * _map_scale) * 0.5)
+	world_map.scale = Vector2.ONE * _map_scale
+	world_map.position.y = vertical_offset
+	landscape.scale = Vector2(0.8423913, 0.84210526) * _map_scale
+	landscape.position = _map_bounds.position + Vector2(0.0, vertical_offset)
+
+
+func _layout_modal(modal: Control) -> void:
+	if not is_instance_valid(modal):
+		return
+	var viewport_bounds := get_viewport().get_visible_rect()
+	var bounds := SafeArea.view_bounds(get_viewport())
+	var local_bounds := Rect2(
+		(bounds.position - viewport_bounds.position) / _layout_scale,
+		bounds.size / _layout_scale
+	)
+	var scale_factor := minf(1.0, minf(local_bounds.size.x / DESIGN_SIZE.x, local_bounds.size.y / DESIGN_SIZE.y))
+	modal.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	modal.size = DESIGN_SIZE
+	modal.scale = Vector2.ONE * scale_factor
+	modal.position = local_bounds.get_center() - DESIGN_SIZE * scale_factor * 0.5
+
+
+func _selected_pin_intersects_map() -> bool:
+	var pin := _pin_nodes.get(selected_destination_id) as Control
+	if pin == null or not _map_bounds.has_area():
+		return false
+	var map_rect := map_viewport.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, map_viewport.size)
+	var pin_rect := pin.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, pin.size)
+	return map_rect.intersects(pin_rect)
+
+
+func _selected_pin_has_focus() -> bool:
+	var pin := _pin_nodes.get(selected_destination_id) as Control
+	return pin != null and get_viewport().gui_get_focus_owner() == pin
 
 
 func fit_to_visible_area() -> void:
@@ -230,9 +374,10 @@ func slide_postcard_right(duration: float = 0.3) -> Tween:
 	if not is_instance_valid(_postcard):
 		return null
 	_kill_postcard_motion()
+	_postcard_sliding_out = true
 	_postcard_motion = create_tween()
 	_postcard_motion.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
-	_postcard_motion.tween_property(_postcard, "position:x", DESIGN_SIZE.x + 24.0, duration)
+	_postcard_motion.tween_property(_postcard, "position", _postcard_offscreen_position, duration)
 	return _postcard_motion
 
 
@@ -240,10 +385,11 @@ func restore_postcard(duration: float = 0.2) -> Tween:
 	if not is_instance_valid(_postcard):
 		return null
 	_kill_postcard_motion()
+	_postcard_sliding_out = false
 	_postcard.show()
 	_postcard_motion = create_tween()
 	_postcard_motion.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	_postcard_motion.tween_property(_postcard, "position:x", MAP_VIEW_SIZE.x, duration)
+	_postcard_motion.tween_property(_postcard, "position", _postcard_home_position, duration)
 	return _postcard_motion
 
 
@@ -336,8 +482,8 @@ func _reveal_focused_pin(destination_id: StringName) -> void:
 	var margin := 22.0
 	if pin_left < margin:
 		_set_map_scroll(pin.position.x - margin)
-	elif pin_right > MAP_VIEW_SIZE.x - margin:
-		_set_map_scroll(pin.position.x + pin.size.x - MAP_VIEW_SIZE.x + margin)
+	elif pin_right > _map_bounds.size.x / maxf(_map_scale, 0.001) - margin:
+		_set_map_scroll(pin.position.x + pin.size.x - _map_bounds.size.x / maxf(_map_scale, 0.001) + margin)
 
 
 func _update_focus_links() -> void:
@@ -459,7 +605,7 @@ func _handle_map_mouse_button(event: InputEventMouseButton) -> bool:
 	if event.button_index != MOUSE_BUTTON_LEFT:
 		return false
 	var map_point := _screen_to_map_viewport(event.position)
-	var inside_map := Rect2(Vector2.ZERO, MAP_VIEW_SIZE).has_point(map_point)
+	var inside_map := Rect2(Vector2.ZERO, map_viewport.size).has_point(map_point)
 	if event.pressed:
 		if event.canceled or not inside_map:
 			return false
@@ -490,7 +636,7 @@ func _handle_map_mouse_motion(event: InputEventMouseMotion) -> bool:
 		map_viewport.grab_focus()
 	if not _pointer_dragging:
 		return false
-	_set_map_scroll(_scroll_at_pointer_press - delta.x)
+	_set_map_scroll(_scroll_at_pointer_press - delta.x / maxf(_map_scale, 0.001))
 	get_viewport().set_input_as_handled()
 	return true
 
@@ -587,14 +733,14 @@ func _pan_from_direction(action: StringName) -> void:
 
 
 func _set_map_scroll(value: float) -> void:
-	_map_scroll_x = clampf(value, MAP_SCROLL_MIN_X, MAP_SCROLL_MAX_X)
+	_map_scroll_x = clampf(value, MAP_SCROLL_MIN_X, _map_scroll_max_x)
 	_apply_map_scroll()
 
 
 func _apply_map_scroll() -> void:
 	if is_instance_valid(world_map):
-		world_map.position.x = -_map_scroll_x
-		landscape.position.x = -_map_scroll_x
+		world_map.position.x = -_map_scroll_x * _map_scale
+		landscape.position.x = _map_bounds.position.x - _map_scroll_x * _map_scale
 
 
 func _launch_is_enabled() -> bool:

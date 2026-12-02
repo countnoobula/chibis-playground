@@ -15,6 +15,14 @@ const SLIDER_NODE_NAMES := {
 	&"sensitivity": "SensitivitySlider",
 	&"quality": "QualitySlider",
 }
+const SETTING_ACCESSIBILITY_NAMES := {
+	&"master_volume": "Master volume",
+	&"music_volume": "Music volume",
+	&"sfx_volume": "Sound effects volume",
+	&"sensitivity": "Camera sensitivity",
+	&"quality": "Graphics quality",
+}
+const QUALITY_LABELS := ["Low", "Medium", "High", "Ultra"]
 
 const FOCUS_COLOR := Color("#d72e63")
 const FOCUS_FILL := Color(0.84, 0.18, 0.39, 0.075)
@@ -121,6 +129,8 @@ func _add_slider(
 	slider.max_value = maximum
 	slider.step = step_size
 	slider.value = clampf(float(_read_setting(key)), minimum, maximum)
+	slider.accessibility_name = SETTING_ACCESSIBILITY_NAMES[key]
+	slider.accessibility_description = _slider_accessibility_description(key, slider.value)
 	slider.focus_mode = Control.FOCUS_ALL
 	slider.mouse_filter = Control.MOUSE_FILTER_STOP
 	slider.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
@@ -146,6 +156,8 @@ func _create_invert_toggle() -> void:
 	_invert_button.size = Vector2(113.0, 42.0)
 	_invert_button.toggle_mode = true
 	_invert_button.button_pressed = bool(_read_setting(&"invert_y"))
+	_invert_button.accessibility_name = "Invert vertical camera controls"
+	_update_invert_accessibility(_invert_button.button_pressed)
 	_invert_button.focus_mode = Control.FOCUS_ALL
 	_invert_button.mouse_filter = Control.MOUSE_FILTER_STOP
 	_invert_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
@@ -164,6 +176,9 @@ func _create_quality_label_buttons() -> void:
 	for index in stop_xs.size():
 		var hit_target := Button.new()
 		hit_target.name = "QualityLabel%d" % index
+		hit_target.accessibility_name = "%s graphics quality" % QUALITY_LABELS[index]
+		hit_target.accessibility_description = "Set graphics quality to %s." % QUALITY_LABELS[index]
+		hit_target.tooltip_text = hit_target.accessibility_name
 		hit_target.position = Vector2(stop_xs[index] - 53.0, 310.0)
 		hit_target.size = Vector2(106.0, 42.0)
 		hit_target.flat = true
@@ -181,6 +196,9 @@ func _create_navigation_buttons() -> void:
 	)
 	_view_controls_button.pressed.connect(_open_controls)
 	_back_button = _new_invisible_button("BackButton", Rect2(968.0, 616.0, 280.0, 76.0))
+	_back_button.accessibility_name = "Back to title"
+	_back_button.accessibility_description = "Return to the title screen."
+	_back_button.tooltip_text = _back_button.accessibility_description
 	_back_button.pressed.connect(_request_back)
 
 
@@ -190,6 +208,10 @@ func _new_invisible_button(button_name: String, control_rect: Rect2) -> Button:
 	button.position = control_rect.position
 	button.size = control_rect.size
 	button.text = ""
+	if button_name == "ViewControlsButton":
+		button.accessibility_name = "View controls"
+		button.accessibility_description = "Open the keyboard and controller controls guide."
+		button.tooltip_text = button.accessibility_name
 	button.flat = true
 	button.focus_mode = Control.FOCUS_ALL
 	button.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -316,6 +338,8 @@ func _create_controls_modal() -> void:
 	_controls_close_button.position = Vector2(216.0, 424.0)
 	_controls_close_button.size = Vector2(280.0, 58.0)
 	_controls_close_button.text = "Back to Options"
+	_controls_close_button.accessibility_name = "Back to Options"
+	_controls_close_button.accessibility_description = "Close the controls guide and return to Options."
 	_controls_close_button.focus_mode = Control.FOCUS_ALL
 	_controls_close_button.pressed.connect(_close_controls)
 	_controls_close_button.add_theme_font_size_override("font_size", 22)
@@ -400,6 +424,9 @@ func _focus_initial_control() -> void:
 
 func _on_slider_value_changed(value: float, key: StringName) -> void:
 	_save_setting(key, value)
+	var slider := _sliders.get(key) as HSlider
+	if slider != null:
+		slider.accessibility_description = _slider_accessibility_description(key, value)
 	_visuals.queue_redraw()
 	if key == &"sfx_volume":
 		_sfx_preview_timer.start()
@@ -408,7 +435,24 @@ func _on_slider_value_changed(value: float, key: StringName) -> void:
 func _on_invert_toggled(enabled: bool) -> void:
 	_visuals.set("invert_enabled", enabled)
 	_visuals.queue_redraw()
+	_update_invert_accessibility(enabled)
 	_save_setting(&"invert_y", enabled)
+
+
+func _update_invert_accessibility(enabled: bool) -> void:
+	if not is_instance_valid(_invert_button):
+		return
+	_invert_button.accessibility_description = "Vertical camera controls are %s." % ("inverted" if enabled else "normal")
+	_invert_button.tooltip_text = _invert_button.accessibility_description
+
+
+func _slider_accessibility_description(key: StringName, value: float) -> String:
+	if key == &"quality":
+		var index := clampi(roundi(value), 0, QUALITY_LABELS.size() - 1)
+		return "Current graphics quality: %s." % QUALITY_LABELS[index]
+	if key == &"sensitivity":
+		return "Camera sensitivity: %.2f times default." % value
+	return "%s: %d percent." % [SETTING_ACCESSIBILITY_NAMES[key], roundi(value * 100.0)]
 
 
 func _on_quality_label_pressed(index: int) -> void:

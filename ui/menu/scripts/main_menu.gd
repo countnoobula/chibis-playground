@@ -1,10 +1,11 @@
 extends Control
 
 const DESIGN_SIZE := Vector2(1280, 720)
-const MOBILE_CROP_TOP_FRACTION := 0.10
 const TRANSITION_DURATION := 0.30
 const ATLAS_PREVIEW_SCENE := preload("res://ui/menu/atlas/atlas_preview.tscn")
 const CLOUD_TRANSITION_SCRIPT := preload("res://ui/menu/atlas/atlas_cloud_transition.gd")
+const SafeArea := preload("res://ui/layout/safe_area.gd")
+const MOBILE_CROP_TOP_FRACTION := 0.10
 static var _pending_atlas_return_destination: StringName = &""
 
 
@@ -136,6 +137,7 @@ var _transitioning := false
 @onready var artwork_canvas: Control = $ArtworkCanvas
 @onready var title_art: Control = $ArtworkCanvas/TitleArt
 @onready var title_controls: Control = $ArtworkCanvas/TitleControls
+@onready var backdrop: TextureRect = $Backdrop
 
 
 func _ready() -> void:
@@ -143,6 +145,8 @@ func _ready() -> void:
 	if OS.get_cmdline_user_args().has("--mobile-menu"):
 		get_window().title = "Strawberry Hollow · Mobile preview"
 	resized.connect(_fit_canvas)
+	get_viewport().size_changed.connect(_fit_canvas)
+	SafeArea.watch(self, _fit_canvas)
 	_fit_canvas()
 	title_controls.connect("play_requested", _open_atlas)
 	title_controls.connect("options_requested", _open_options)
@@ -161,22 +165,41 @@ static func cancel_atlas_return() -> void:
 
 
 func _fit_canvas() -> void:
-	if size.x <= 0.0 or size.y <= 0.0:
+	var bounds := get_viewport().get_visible_rect()
+	if bounds.size.x <= 0.0 or bounds.size.y <= 0.0:
 		return
-	var is_mobile_layout := OS.has_feature("mobile") or OS.get_cmdline_user_args().has("--mobile-menu")
-	var is_wide_landscape := size.x / size.y > DESIGN_SIZE.x / DESIGN_SIZE.y
-	var fit_scale: float
-	if is_mobile_layout and is_wide_landscape:
-		fit_scale = maxf(size.x / DESIGN_SIZE.x, size.y / DESIGN_SIZE.y)
-		var vertical_crop := maxf(0.0, DESIGN_SIZE.y * fit_scale - size.y)
-		artwork_canvas.position = Vector2(
-			(size.x - DESIGN_SIZE.x * fit_scale) * 0.5,
-			-vertical_crop * MOBILE_CROP_TOP_FRACTION
-		)
+	var mobile_layout := OS.has_feature("mobile") or OS.get_cmdline_user_args().has("--mobile-menu")
+	title_art.size = DESIGN_SIZE
+	var aspect_ratio := bounds.size.x / bounds.size.y
+	var wide_mobile := mobile_layout and aspect_ratio > DESIGN_SIZE.x / DESIGN_SIZE.y
+	var fit_scale := maxf(bounds.size.x / DESIGN_SIZE.x, bounds.size.y / DESIGN_SIZE.y) if wide_mobile else minf(bounds.size.x / DESIGN_SIZE.x, bounds.size.y / DESIGN_SIZE.y)
+	title_art.scale = Vector2.ONE * fit_scale
+	title_art.position = bounds.get_center() - DESIGN_SIZE * fit_scale * 0.5
+	backdrop.stretch_mode = TextureRect.STRETCH_SCALE
+	if wide_mobile:
+		var vertical_crop := maxf(0.0, DESIGN_SIZE.y * fit_scale - bounds.size.y)
+		title_art.position.y = bounds.position.y - vertical_crop * MOBILE_CROP_TOP_FRACTION
+		backdrop.hide()
+		title_controls.call("set_wide_cover_layout", true)
+		title_controls.call("set_lower_decoration_band", Rect2())
 	else:
-		fit_scale = minf(size.x / DESIGN_SIZE.x, size.y / DESIGN_SIZE.y)
-		artwork_canvas.position = (size - DESIGN_SIZE * fit_scale) * 0.5
-	artwork_canvas.scale = Vector2.ONE * fit_scale
+		backdrop.show()
+		title_controls.call("set_wide_cover_layout", false)
+		var frame_rect := Vector4(
+			(title_art.position.x - bounds.position.x) / bounds.size.x,
+			(title_art.position.y - bounds.position.y) / bounds.size.y,
+			DESIGN_SIZE.x * fit_scale / bounds.size.x,
+			DESIGN_SIZE.y * fit_scale / bounds.size.y
+		)
+		var backdrop_material := backdrop.material as ShaderMaterial
+		backdrop_material.set_shader_parameter("fitted_art_rect", frame_rect)
+		backdrop_material.set_shader_parameter("viewport_size", bounds.size)
+		var art_bottom := title_art.position.y + DESIGN_SIZE.y * fit_scale
+		var band_top := clampf(art_bottom, bounds.position.y, bounds.end.y)
+		title_controls.call(
+			"set_lower_decoration_band",
+			Rect2(Vector2(bounds.position.x, band_top), Vector2(bounds.size.x, bounds.end.y - band_top))
+		)
 	title_controls.call("fit_to_visible_area")
 	if is_instance_valid(_atlas_preview):
 		_atlas_preview.call("fit_to_visible_area")

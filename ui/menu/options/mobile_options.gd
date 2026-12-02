@@ -4,16 +4,26 @@ signal back_requested
 
 const DESIGN_SIZE := Vector2(1686.0, 772.0)
 const BACKGROUND_PATH := "res://ui/menu/art/mobile_options/background.png"
+const WINDOW_BACKDROP: Texture2D = preload("res://ui/menu/art/atlas/world.png")
 const SELECTED_TAB_OVERLAY_PATH := "res://ui/menu/art/mobile_options/tab_selected_overlay.png"
 const AUDIO_INACTIVE_OVERLAY_PATH := "res://ui/menu/art/mobile_options/tab_audio_inactive.png"
 const BERRY_JOURNAL_FONT: Font = preload("res://ui/menu/berry_journal_font.tres")
 const VISUALS_SCRIPT := preload("res://ui/menu/options/mobile_options_visuals.gd")
 const HUD_CIRCLE_SCRIPT := preload("res://ui/hud/touch_control_circle.gd")
+const SAFE_AREA_SCRIPT := preload("res://ui/layout/safe_area.gd")
 const SFX_PREVIEW_STREAM := preload("res://assets/audio/SFX_Jump.wav")
 
 enum Section { AUDIO, CAMERA, GRAPHICS }
 
 const QUALITY_NAMES := ["Low", "Medium", "High", "Ultra"]
+const SETTING_ACCESSIBILITY_NAMES := {
+	&"master_volume": "Master volume",
+	&"music_volume": "Music volume",
+	&"sfx_volume": "Sound effects volume",
+	&"sensitivity": "Camera sensitivity",
+	&"quality": "Graphics quality",
+}
+const SECTION_NAMES := ["Audio", "Camera", "Graphics"]
 const TAB_RECTS := [
 	Rect2(159.0, 189.0, 350.0, 129.0),
 	Rect2(159.0, 335.0, 346.0, 115.0),
@@ -39,6 +49,7 @@ const LABEL_BOUNDS := {
 }
 
 @onready var _design_canvas: Control = $DesignCanvas
+@onready var _window_backdrop: TextureRect = $WindowBackdrop
 @onready var _page_background: TextureRect = $DesignCanvas/Background
 
 var _settings: Node
@@ -68,6 +79,7 @@ func _ready() -> void:
 	_settings = get_node_or_null("/root/GameSettings")
 	if _settings == null:
 		push_error("Mobile Options requires the GameSettings autoload.")
+	_window_backdrop.texture = WINDOW_BACKDROP
 	_create_serif_font()
 	_window = get_window()
 	_previous_quit_on_go_back = get_tree().quit_on_go_back
@@ -76,6 +88,7 @@ func _ready() -> void:
 		_window.go_back_requested.connect(_on_platform_back)
 	if not get_viewport().size_changed.is_connected(_fit_to_safe_area):
 		get_viewport().size_changed.connect(_fit_to_safe_area)
+	SAFE_AREA_SCRIPT.watch(self, _fit_to_safe_area)
 	_create_transparent_texture()
 	_create_visual_layer()
 	_load_backgrounds()
@@ -134,27 +147,10 @@ func _load_backgrounds() -> void:
 func _fit_to_safe_area() -> void:
 	if _design_canvas == null:
 		return
-	var visible_bounds := get_viewport().get_visible_rect()
-	var fit_bounds := _safe_view_bounds(visible_bounds)
+	var fit_bounds: Rect2 = SAFE_AREA_SCRIPT.view_bounds(get_viewport())
 	var fit_scale := minf(fit_bounds.size.x / DESIGN_SIZE.x, fit_bounds.size.y / DESIGN_SIZE.y)
 	_design_canvas.scale = Vector2.ONE * fit_scale
 	_design_canvas.position = fit_bounds.position + (fit_bounds.size - DESIGN_SIZE * fit_scale) * 0.5
-
-
-func _safe_view_bounds(viewport_bounds: Rect2) -> Rect2:
-	if not OS.has_feature("mobile"):
-		return viewport_bounds
-	var safe_screen_rect := Rect2(DisplayServer.get_display_safe_area())
-	if not safe_screen_rect.has_area():
-		return viewport_bounds
-	var screen_to_viewport := get_viewport().get_screen_transform().affine_inverse()
-	var window_origin := Vector2(DisplayServer.window_get_position())
-	var safe_view_rect := Rect2(
-		screen_to_viewport * (safe_screen_rect.position - window_origin),
-		screen_to_viewport.basis_xform(safe_screen_rect.size)
-	)
-	var clipped := viewport_bounds.intersection(safe_view_rect)
-	return clipped if clipped.has_area() else viewport_bounds
 
 
 func _create_transparent_texture() -> void:
@@ -201,6 +197,9 @@ func _create_tabs() -> void:
 	for index in TAB_RECTS.size():
 		var tab := Button.new()
 		tab.name = tab_names[index]
+		tab.accessibility_name = SECTION_NAMES[index] + " options"
+		tab.accessibility_description = "Show %s settings." % SECTION_NAMES[index].to_lower()
+		tab.tooltip_text = SECTION_NAMES[index]
 		tab.position = TAB_RECTS[index].position
 		tab.size = TAB_RECTS[index].size
 		tab.flat = true
@@ -256,6 +255,8 @@ func _create_camera_page(page: Control) -> void:
 	_invert_button.size = Vector2(528.0, 108.0)
 	_invert_button.toggle_mode = true
 	_invert_button.button_pressed = bool(_read_setting(&"invert_y"))
+	_invert_button.accessibility_name = "Invert vertical camera controls"
+	_update_invert_accessibility(_invert_button.button_pressed)
 	_invert_button.focus_mode = Control.FOCUS_ALL
 	_invert_button.mouse_filter = Control.MOUSE_FILTER_STOP
 	_invert_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
@@ -285,6 +286,8 @@ func _create_graphics_page(page: Control) -> void:
 	for index in QUALITY_NAMES.size():
 		var quality_button := Button.new()
 		quality_button.name = "Quality%sButton" % QUALITY_NAMES[index]
+		quality_button.accessibility_name = "%s graphics quality" % QUALITY_NAMES[index]
+		quality_button.accessibility_description = "Set graphics quality to %s." % QUALITY_NAMES[index]
 		quality_button.position = Vector2(stop_centers[index] - 75.0, 366.0)
 		quality_button.size = Vector2(150.0, 108.0)
 		quality_button.text = QUALITY_NAMES[index]
@@ -317,6 +320,8 @@ func _add_slider(parent: Control, key: StringName, minimum: float, maximum: floa
 	slider.max_value = maximum
 	slider.step = step_size
 	slider.value = clampf(float(_read_setting(key)), minimum, maximum)
+	slider.accessibility_name = SETTING_ACCESSIBILITY_NAMES[key]
+	slider.accessibility_description = _slider_accessibility_description(key, slider.value)
 	slider.focus_mode = Control.FOCUS_ALL
 	slider.mouse_filter = Control.MOUSE_FILTER_STOP
 	slider.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
@@ -393,6 +398,9 @@ func _create_back_button() -> void:
 	_back_button.position = Vector2(1297.0, 597.0)
 	_back_button.size = Vector2(300.0, 112.0)
 	_back_button.text = ""
+	_back_button.accessibility_name = "Back to title"
+	_back_button.accessibility_description = "Return to the title screen."
+	_back_button.tooltip_text = _back_button.accessibility_name
 	_back_button.flat = true
 	_back_button.focus_mode = Control.FOCUS_ALL
 	_back_button.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -570,6 +578,9 @@ func _update_section(section: int, focus_content: bool) -> void:
 
 func _on_slider_value_changed(value: float, key: StringName) -> void:
 	_save_setting(key, value)
+	var slider := _sliders.get(key) as HSlider
+	if slider != null:
+		slider.accessibility_description = _slider_accessibility_description(key, value)
 	_visuals.queue_redraw()
 	if key == &"quality":
 		_update_quality_label()
@@ -581,7 +592,24 @@ func _on_slider_value_changed(value: float, key: StringName) -> void:
 func _on_invert_toggled(enabled: bool) -> void:
 	_visuals.set("invert_enabled", enabled)
 	_visuals.queue_redraw()
+	_update_invert_accessibility(enabled)
 	_save_setting(&"invert_y", enabled)
+
+
+func _update_invert_accessibility(enabled: bool) -> void:
+	if not is_instance_valid(_invert_button):
+		return
+	_invert_button.accessibility_description = "Vertical camera controls are %s." % ("inverted" if enabled else "normal")
+	_invert_button.tooltip_text = _invert_button.accessibility_description
+
+
+func _slider_accessibility_description(key: StringName, value: float) -> String:
+	if key == &"quality":
+		var index := clampi(roundi(value), 0, QUALITY_NAMES.size() - 1)
+		return "Current graphics quality: %s." % QUALITY_NAMES[index]
+	if key == &"sensitivity":
+		return "Camera sensitivity: %.2f times default." % value
+	return "%s: %d percent." % [SETTING_ACCESSIBILITY_NAMES[key], roundi(value * 100.0)]
 
 
 func _on_quality_stop_pressed(index: int) -> void:
@@ -605,6 +633,10 @@ func _update_quality_label() -> void:
 			"focus",
 			_focus_box(24)
 		)
+		_quality_buttons[index].accessibility_description = (
+			"Current graphics quality: %s." % QUALITY_NAMES[index]
+			if selected else "Set graphics quality to %s." % QUALITY_NAMES[index]
+		)
 
 
 func _quality_name(index: int) -> String:
@@ -623,6 +655,9 @@ func _open_controls_guide() -> void:
 	_design_canvas.move_child(_back_button, _design_canvas.get_child_count() - 1)
 	_back_button.flat = false
 	_back_button.text = "Back to Camera"
+	_back_button.accessibility_name = "Back to Camera Options"
+	_back_button.accessibility_description = "Close the touch controls guide and return to Camera options."
+	_back_button.tooltip_text = _back_button.accessibility_name
 	_back_button.z_index = 101
 	_back_button.add_theme_stylebox_override("normal", _button_box(BUTTON_FILL, BERRY_DARK, 28))
 	_back_button.add_theme_stylebox_override("hover", _button_box(Color("#ffe5d2"), BERRY, 28))
@@ -646,6 +681,9 @@ func _close_controls_guide() -> void:
 	_back_button.z_index = 0
 	_back_button.flat = true
 	_back_button.text = ""
+	_back_button.accessibility_name = "Back to title"
+	_back_button.accessibility_description = "Return to the title screen."
+	_back_button.tooltip_text = _back_button.accessibility_name
 	_apply_invisible_button_theme(_back_button)
 	_back_button.focus_next = NodePath("")
 	_back_button.focus_previous = NodePath("")

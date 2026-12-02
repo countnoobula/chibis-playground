@@ -4,7 +4,7 @@
 
 ### First Steps tired traveller and local LAN
 
-**Owner** Codex · **Current checkpoint** 2 of 6 · **Status** Baseline recorded and hands-on result received. Implementing the UI pass headlessly. Remaining native verification carried to checkpoint 5 · **Approved checkpoints** 1 of 6, advanced under delegated review
+**Owner** Codex · **Current checkpoint** 3 of 6 · **Status** UI pass implemented and headlessly verified. Lookout discovery next. Native capture and device timing remain open at checkpoint 5 · **Approved checkpoints** 2 of 6, advanced under delegated review
 
 The player meets a tired traveller at Creek Lookout, discovers the need through Pip and the sign, and sees a persistent illustrated Journal stage. Fern supplies the Branch Wood used at the existing oak bench site. Building uses the existing unlock, recipe, and XP rules; the traveller remains seated, and only the building player receives personal XP. The existing button stays labelled **Play** and automatically starts a real thin server, even offline; LAN becomes joinable when a network becomes available, with **Join by IP** as the optional action for the joining player.
 
@@ -35,6 +35,7 @@ The player meets a tired traveller at Creek Lookout, discovers the need through 
 #### Checkpoint 2 tasks · Illustrated journal
 
 - [x] Create the checkpoint plan and record the current journal/art owners.
+- [x] Anchor Gear to the top right, clear the inventory heading and Retry/XP overlaps, and apply the illustrated UI and accessibility pass. Menu, touch geometry, progression, Retry and wardrobe passed headlessly.
 - [ ] Review Title, Atlas, character selection/editor, launch/loading, every journal page, pause/resume, and HUD/Gear contexts on desktop and Fold5; apply the illustrated presentation while retaining the **Play** label.
 - [ ] Check contrast, readable text/labels, safe areas, keyboard/controller focus, touch size/reach, live inventory and shortcuts, Skills values, Options persistence, page navigation, Resume, and touch operation.
 - [ ] Present a complete screen contact sheet and ranked accessibility/usability findings with the Gear/HUD review; resolve each item with the user and repeat affected checks.

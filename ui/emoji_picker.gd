@@ -5,6 +5,7 @@ const PRIORITY := 100
 const EXPRESSION_SECONDS := 2.5
 const GRID_COLUMNS := 5
 const GRID_BUTTON_SIZE := Vector2(48.0, 54.0)
+const SafeArea := preload("res://ui/layout/safe_area.gd")
 const PREVIEW_PATHS := [
 	"res://features/runner/expressions/cloud/cloud00.png",
 	"res://features/runner/expressions/cloud/cloud01.png",
@@ -75,6 +76,7 @@ func _ready() -> void:
 	var viewport := get_viewport()
 	if viewport != null and not viewport.size_changed.is_connected(_layout):
 		viewport.size_changed.connect(_layout)
+	SafeArea.watch(self, _layout)
 	_layout()
 
 
@@ -259,6 +261,7 @@ func _build_ui() -> void:
 	_trigger.name = "ExpressionsButton"
 	_trigger.text = "F"
 	_trigger.tooltip_text = "Open the expression picker (F)"
+	_set_accessibility_label(_trigger, "Open Expressions")
 	_trigger.focus_mode = Control.FOCUS_ALL
 	_trigger.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	_trigger.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -269,6 +272,7 @@ func _build_ui() -> void:
 	_trigger.add_theme_stylebox_override("normal", _flat_style(PAPER, BORDER, 15, 1))
 	_trigger.add_theme_stylebox_override("hover", _flat_style(SOFT_PINK, BORDER, 15, 1))
 	_trigger.add_theme_stylebox_override("pressed", _flat_style(Color("ead3dc"), BORDER, 15, 1))
+	_trigger.add_theme_stylebox_override("focus", _flat_style(PAPER, INK, 15, 2))
 	_trigger.pressed.connect(_toggle_picker)
 	_root.add_child(_trigger)
 
@@ -549,12 +553,17 @@ func _on_backdrop_gui_input(event: InputEvent) -> void:
 func _layout() -> void:
 	if _root == null or _trigger == null or _popup == null:
 		return
-	var bounds := get_viewport().get_visible_rect()
+	var bounds := SafeArea.view_bounds(get_viewport())
 	if not bounds.has_area():
-		bounds = Rect2(Vector2.ZERO, get_viewport().get_visible_rect().size)
-	var trigger_size := Vector2(76.0, 50.0)
+		return
+	var mobile_layout := OS.has_feature("mobile") or OS.get_cmdline_user_args().has("--mobile-menu")
+	var trigger_size := Vector2(136.0, 50.0) if mobile_layout else Vector2(76.0, 50.0)
+	var trigger_top := 104.0 if mobile_layout else 94.0
 	_trigger.size = trigger_size
-	_trigger.position = Vector2(bounds.end.x - trigger_size.x - 16.0, bounds.position.y + 94.0)
+	_trigger.position = Vector2(bounds.end.x - trigger_size.x - 16.0, bounds.position.y + trigger_top)
+	_trigger.text = "Expressions" if mobile_layout else "F"
+	_trigger.tooltip_text = "Open Expressions" if mobile_layout else "Open the expression picker (F)"
+	_trigger.add_theme_font_size_override("font_size", 12 if mobile_layout else 10)
 	_trigger.icon = _preview_textures[0] if not _preview_textures.is_empty() else null
 
 	var popup_width := minf(356.0, bounds.size.x - 24.0)

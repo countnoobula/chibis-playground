@@ -99,6 +99,7 @@ func _ready() -> void:
 	_error_label.add_theme_font_override("font", FONT)
 	_error_label.add_theme_font_size_override("font_size", 17)
 	_error_label.add_theme_color_override("font_color", Color("#9c354f"))
+	_error_label.accessibility_name = "Character picker message"
 	_error_label.accessibility_description = "Character picker message"
 	panel.add_child(_error_label)
 
@@ -106,14 +107,15 @@ func _ready() -> void:
 	_close.text = "×"
 	_close.accessibility_name = "Close character picker"
 	_close.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	_close.position = Vector2(876, 18)
-	_close.size = Vector2(44, 44)
+	_close.position = Vector2(872, 16)
+	_close.size = Vector2(48, 48)
 	_close.add_theme_font_size_override("font_size", 30)
 	_close.add_theme_color_override("font_color", INK)
 	_close.add_theme_color_override("font_hover_color", INK)
 	_close.add_theme_stylebox_override("normal", style(Color("#f8dfce"), Color("#deab9d"), 22, 1))
 	_close.add_theme_stylebox_override("hover", style(Color("#fff8eb"), Color("#a25b71"), 22, 2))
 	_close.add_theme_stylebox_override("focus", style(Color.TRANSPARENT, INK, 22, 3))
+	_close.tooltip_text = "Close character picker"
 	_close.pressed.connect(dismissed.emit)
 	panel.add_child(_close)
 
@@ -163,6 +165,7 @@ func focus_character(id: String) -> void:
 
 func show_error(message: String) -> void:
 	_error_label.text = message
+	_error_label.accessibility_description = message
 	_error_label.visible = not message.strip_edges().is_empty()
 
 
@@ -247,8 +250,8 @@ func _make_edit_button(id: String, caption: String) -> Button:
 	edit.tooltip_text = edit.accessibility_name
 	edit.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	var name_rect := _custom_name_rect(caption)
-	edit.position = Vector2(name_rect.end.x + 3, 253)
-	edit.size = Vector2(42, 42)
+	edit.position = Vector2(name_rect.end.x + 3, 250)
+	edit.size = Vector2(48, 48)
 	edit.z_index = 1
 	edit.add_theme_constant_override("icon_max_width", 26)
 	edit.add_theme_stylebox_override("normal", style(Color.TRANSPARENT, Color.TRANSPARENT, 14, 0))

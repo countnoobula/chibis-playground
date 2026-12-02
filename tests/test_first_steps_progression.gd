@@ -63,6 +63,17 @@ func _run() -> void:
 	_expect(notification != null and notification.is_visible_in_tree(), "the earned XP card appears in gameplay")
 	var xp_card := notification.find_child("ColonyXPAwardCard", true, false) as Control if notification != null else null
 	_expect(xp_card != null and xp_card.size.y < 130.0, "the initial gather card stays in its compact HUD bounds")
+	if _touch:
+		var retry_prompt := runner.touch_hud.find_child("SectionRetryPrompt", true, false) as Control
+		var retry_panel := retry_prompt.find_child("CheckpointPanel", true, false) as Control if retry_prompt != null else null
+		if retry_prompt != null:
+			retry_prompt.call("show_checkpoint", "Dry Crossing")
+			await process_frame
+			await process_frame
+		var xp_rect := xp_card.get_global_rect() if xp_card != null else Rect2()
+		var retry_rect := retry_panel.get_global_rect() if retry_panel != null else Rect2()
+		_expect(xp_card != null and retry_panel != null and xp_rect.position.y >= retry_rect.end.y,
+			"the touch checkpoint card stays above the transient XP award without overlap")
 	await _capture("gather-xp.png")
 
 	await _position(runner, Vector3(33.65, 4.68, 17.3), PI)

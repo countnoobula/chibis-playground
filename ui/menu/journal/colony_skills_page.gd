@@ -67,13 +67,17 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 	var unlock_name := String(_snapshot.get("unlock_name", "Trail Bench"))
 	var unlocked := bool(_snapshot.get("unlocked", false))
 	_track_title.text = skill_name
+	_track_title.accessibility_description = skill_name
 	_skill_card_name.text = skill_name
 	_skill_card_level.text = "Level %d" % level
+	_skill_card_level.accessibility_description = "Colony Craft level %d" % level
 	_level_title.text = "Current level · %d" % level
 	_level_badge.text = "Lv. %d" % level
 	_xp_label.text = "%d XP total" % xp if at_max_level else "%d / %d XP" % [xp, next_threshold]
+	_xp_label.accessibility_description = "%d experience points total" % xp if at_max_level else "%d of %d experience points" % [xp, next_threshold]
 	_progress.max_value = maxf(1.0, float(next_threshold))
 	_progress.value = float(next_threshold) if at_max_level else minf(float(xp), float(next_threshold))
+	_progress.accessibility_description = _xp_label.accessibility_description
 	_unlock_title.text = unlock_name
 	_unlock_status.text = "%s unlocked" % unlock_name if unlocked else "Next unlock · %d XP" % next_threshold
 	_unlock_status.add_theme_color_override("font_color", Color("#618354") if unlocked else INK)
@@ -233,17 +237,17 @@ func _build_page() -> void:
 func _layout() -> void:
 	if _card == null:
 		return
-	var vertical_pad := 14.0 if _mobile else 19.0
-	var horizontal_pad := 18.0 if _mobile else 27.0
+	var vertical_pad := 10.0 if _mobile else 19.0
+	var horizontal_pad := 16.0 if _mobile else 27.0
 	var left_margin := maxf(42.0, size.x * 0.055)
 	var right_margin := left_margin
-	var top_margin := maxf(64.0, size.y * 0.145)
+	var top_margin := maxf(84.0, size.y * 0.20) if _mobile else maxf(64.0, size.y * 0.145)
 	# Keep the journal's Resume control clear of the Skills card on both canvases.
-	var bottom_margin := maxf(90.0, size.y * 0.16)
+	var bottom_margin := maxf(94.0, size.y * 0.22) if _mobile else maxf(90.0, size.y * 0.16)
 	_card.add_theme_stylebox_override("panel", _card_style(horizontal_pad, vertical_pad))
 	if _mobile:
-		_track_title.add_theme_font_size_override("font_size", 23)
-		_activities.add_theme_font_size_override("font_size", 13)
+		_track_title.add_theme_font_size_override("font_size", 25)
+		_activities.add_theme_font_size_override("font_size", 15)
 		body_compact(true)
 	else:
 		_track_title.add_theme_font_size_override("font_size", 31)
@@ -264,21 +268,27 @@ func body_compact(compact: bool) -> void:
 	if body == null:
 		return
 	body.add_theme_constant_override("separation", 12 if compact else 24)
+	var left := body.get_node_or_null("SkillList") as VBoxContainer
+	if left != null:
+		left.add_theme_constant_override("separation", 8 if compact else 14)
+	var right := body.get_node_or_null("CurrentSkillDetails") as VBoxContainer
+	if right != null:
+		right.add_theme_constant_override("separation", 7 if compact else 9)
 	var heading := _card.get_node_or_null("SkillsBookColumns/SkillList/SkillsHeading") as Label
 	if heading != null:
-		heading.add_theme_font_size_override("font_size", 22 if compact else 30)
+		heading.add_theme_font_size_override("font_size", 24 if compact else 30)
 	if _level_title != null:
-		_level_title.add_theme_font_size_override("font_size", 13 if compact else 16)
+		_level_title.add_theme_font_size_override("font_size", 14 if compact else 16)
 	if _xp_label != null:
-		_xp_label.add_theme_font_size_override("font_size", 12 if compact else 14)
+		_xp_label.add_theme_font_size_override("font_size", 14 if compact else 14)
 	if _skill_card_name != null:
-		_skill_card_name.add_theme_font_size_override("font_size", 15 if compact else 19)
+		_skill_card_name.add_theme_font_size_override("font_size", 17 if compact else 19)
 	if _skill_card_level != null:
-		_skill_card_level.add_theme_font_size_override("font_size", 12 if compact else 14)
+		_skill_card_level.add_theme_font_size_override("font_size", 14 if compact else 14)
 	if _unlock_title != null:
-		_unlock_title.add_theme_font_size_override("font_size", 14 if compact else 17)
+		_unlock_title.add_theme_font_size_override("font_size", 16 if compact else 17)
 	if _unlock_status != null:
-		_unlock_status.add_theme_font_size_override("font_size", 12 if compact else 14)
+		_unlock_status.add_theme_font_size_override("font_size", 14 if compact else 14)
 
 
 func _label(text: String, font_size: int, color: Color) -> Label:
@@ -323,11 +333,11 @@ func _make_unlock_icon() -> Control:
 func _card_style(horizontal_pad: float = 24.0, vertical_pad: float = 18.0) -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
 	style.bg_color = CREAM
-	style.border_color = ROSE
-	style.set_border_width_all(3)
-	style.set_corner_radius_all(19)
-	style.shadow_color = Color("#55254266")
-	style.shadow_size = 7
+	style.border_color = Color("#d895a3")
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(12)
+	style.shadow_color = Color("#33254266")
+	style.shadow_size = 3
 	style.content_margin_left = horizontal_pad
 	style.content_margin_right = horizontal_pad
 	style.content_margin_top = vertical_pad

@@ -10,6 +10,7 @@ enum MenuAction {
 }
 
 const JOURNAL_FONT := preload("res://ui/menu/berry_journal_font.tres")
+const SafeArea := preload("res://ui/layout/safe_area.gd")
 const ACTION_LABELS: Array[String] = ["Play", "Options", "Quit"]
 const ENABLED_ACTIONS: Array[int] = [MenuAction.PLAY, MenuAction.OPTIONS, MenuAction.QUIT]
 const MOBILE_LAYOUT_ARGUMENT := "--mobile-menu"
@@ -34,11 +35,19 @@ const MOBILE_FOCUS_SCALE := Vector2(1.08, 1.08)
 const MOBILE_FOCUS_LIFT := 8.0
 const MOBILE_BOTTOM_MARGIN := 28.0
 const MOBILE_SAFE_MARGIN := Vector2(24.0, MOBILE_BOTTOM_MARGIN)
+const DESKTOP_SAFE_MARGIN := Vector2(28.0, 26.0)
+const MOBILE_ROW_GAP := 18.0
+const MOBILE_ROW_MIN_SCALE := 0.70
+const MOBILE_COVER_SCALE := 0.78
+const MOBILE_COVER_GAP := 16.0
+const MOBILE_COVER_CENTER_FRACTION := 0.522
 
 var _buttons: Array[TextureButton] = []
 var _idle_material := ShaderMaterial.new()
 var _base_positions: Array[Vector2] = []
-var _mobile_offset := Vector2.ZERO
+var _lower_decoration_band := Rect2()
+var _lower_band_row_active := false
+var _wide_cover_layout := false
 var mobile_layout := false
 
 
@@ -109,63 +118,123 @@ func _dress_button(button: TextureButton, action: int) -> void:
 
 
 func _layout_buttons() -> void:
-	_mobile_offset = _mobile_buttons_offset()
+	var safe_bounds := SafeArea.view_bounds(get_viewport())
+	var previous_row_layout := _lower_band_row_active
+	_lower_band_row_active = false
+	if mobile_layout and _wide_cover_layout:
+		var stack_height := MOBILE_BUTTON_SIZE.y * MenuAction.size() + MOBILE_COVER_GAP * (MenuAction.size() - 1)
+		var scale_limit_x := (safe_bounds.size.x - MOBILE_SAFE_MARGIN.x * 2.0) / MOBILE_BUTTON_SIZE.x
+		var scale_limit_y := (safe_bounds.size.y - MOBILE_SAFE_MARGIN.y - MOBILE_BOTTOM_MARGIN) / stack_height
+		var cover_scale := clampf(minf(MOBILE_COVER_SCALE, minf(scale_limit_x, scale_limit_y)), 0.58, MOBILE_COVER_SCALE)
+		var center_x := safe_bounds.position.x + safe_bounds.size.x * MOBILE_COVER_CENTER_FRACTION
+		var left := center_x - MOBILE_BUTTON_SIZE.x * cover_scale * 0.5
+		var total_height := stack_height * cover_scale
+		var top := safe_bounds.end.y - MOBILE_BOTTOM_MARGIN - total_height
+		for action in MenuAction.size():
+			var button := _buttons[action]
+			button.position = Vector2(
+				left,
+				top + action * (MOBILE_BUTTON_SIZE.y + MOBILE_COVER_GAP) * cover_scale
+			)
+			button.size = MOBILE_BUTTON_SIZE * cover_scale
+			button.pivot_offset = button.size * 0.5
+			_base_positions[action] = button.position
+		if previous_row_layout and _buttons.size() == MenuAction.size():
+			_configure_focus_neighbors()
+		return
+	if mobile_layout and _lower_decoration_band.has_area():
+		var row_width := MOBILE_BUTTON_SIZE.x * MenuAction.size() + MOBILE_ROW_GAP * (MenuAction.size() - 1)
+		var band_top := maxf(
+			_lower_decoration_band.position.y + 12.0,
+			safe_bounds.position.y + MOBILE_SAFE_MARGIN.y
+		)
+		var band_bottom := minf(
+			_lower_decoration_band.end.y,
+			safe_bounds.end.y - MOBILE_BOTTOM_MARGIN
+		)
+		var band_height := band_bottom - band_top
+		var row_scale := minf(
+			1.0,
+			minf(
+				(safe_bounds.size.x - MOBILE_SAFE_MARGIN.x * 2.0) / row_width,
+				band_height / MOBILE_BUTTON_SIZE.y
+			)
+		)
+		if band_height >= MOBILE_BUTTON_SIZE.y * MOBILE_ROW_MIN_SCALE and row_scale >= MOBILE_ROW_MIN_SCALE:
+			_lower_band_row_active = true
+			var total_width := row_width * row_scale
+			var row_left := safe_bounds.get_center().x - total_width * 0.5
+			var row_top := band_bottom - MOBILE_BUTTON_SIZE.y * row_scale
+			for action in MenuAction.size():
+				var button := _buttons[action]
+				button.position = Vector2(
+					row_left + action * (MOBILE_BUTTON_SIZE.x + MOBILE_ROW_GAP) * row_scale,
+					row_top
+				)
+				button.size = MOBILE_BUTTON_SIZE * row_scale
+				button.pivot_offset = button.size * 0.5
+				_base_positions[action] = button.position
+			if previous_row_layout != _lower_band_row_active and _buttons.size() == MenuAction.size():
+				_configure_focus_neighbors()
+			return
+
+	var first_position: Vector2 = MOBILE_POSITIONS[0] if mobile_layout else DESKTOP_POSITIONS[0]
+	var first_size := MOBILE_BUTTON_SIZE if mobile_layout else DESKTOP_BUTTON_SIZE
+	var group_left := first_position.x
+	var group_right := first_position.x + first_size.x
+	var group_top := first_position.y
+	var group_bottom := first_position.y + first_size.y
+	for action in range(1, MenuAction.size()):
+		var base_position: Vector2 = MOBILE_POSITIONS[action] if mobile_layout else DESKTOP_POSITIONS[action]
+		var base_size := MOBILE_BUTTON_SIZE if mobile_layout else DESKTOP_BUTTON_SIZE
+		group_left = minf(group_left, base_position.x)
+		group_right = maxf(group_right, base_position.x + base_size.x)
+		group_top = minf(group_top, base_position.y)
+		group_bottom = maxf(group_bottom, base_position.y + base_size.y)
+
+	var group_size := Vector2(group_right - group_left, group_bottom - group_top)
+	var margin := MOBILE_SAFE_MARGIN if mobile_layout else DESKTOP_SAFE_MARGIN
+	var layout_scale := 1.0
+	if mobile_layout:
+		layout_scale = clampf(
+			minf(
+				(safe_bounds.size.x - margin.x * 2.0) / group_size.x,
+				(safe_bounds.size.y - margin.y * 2.0) / group_size.y
+			),
+			0.58,
+			1.0
+		)
+	var layout_offset := Vector2(safe_bounds.position.x, safe_bounds.end.y - margin.y - group_bottom)
+	if mobile_layout:
+		var layout_origin := Vector2(
+			safe_bounds.get_center().x - group_size.x * layout_scale * 0.5,
+			safe_bounds.end.y - margin.y - group_size.y * layout_scale
+		)
+		layout_offset = layout_origin - Vector2(group_left, group_top) * layout_scale
 	for action in MenuAction.size():
 		var button := _buttons[action]
 		var target_position := MOBILE_POSITIONS[action] if mobile_layout else DESKTOP_POSITIONS[action]
 		var target_size := MOBILE_BUTTON_SIZE if mobile_layout else DESKTOP_BUTTON_SIZE
-		if mobile_layout:
-			target_position += _mobile_offset
+		target_position = target_position * layout_scale + layout_offset
 		button.position = target_position
-		button.size = target_size
-		button.pivot_offset = target_size * 0.5
+		button.size = target_size * layout_scale
+		button.pivot_offset = button.size * 0.5
 		_base_positions[action] = target_position
+	if previous_row_layout != _lower_band_row_active and _buttons.size() == MenuAction.size():
+		_configure_focus_neighbors()
 
 
-func _mobile_buttons_offset() -> Vector2:
-	if not mobile_layout:
-		return Vector2.ZERO
-	var canvas := get_parent_control()
-	if canvas == null or is_zero_approx(canvas.scale.y):
-		return Vector2.ZERO
-	var viewport_bounds := _safe_view_bounds(get_viewport().get_visible_rect())
-	var local_safe_bounds := Rect2(
-		(viewport_bounds.position - canvas.position) / canvas.scale,
-		viewport_bounds.size / canvas.scale
-	)
-	var button_left := MOBILE_POSITIONS[0].x
-	var button_right := MOBILE_POSITIONS[0].x + MOBILE_BUTTON_SIZE.x
-	var button_top := MOBILE_POSITIONS[0].y
-	var button_bottom := MOBILE_POSITIONS[0].y + MOBILE_BUTTON_SIZE.y
-	for action in range(1, MOBILE_POSITIONS.size()):
-		var button_position: Vector2 = MOBILE_POSITIONS[action]
-		button_left = minf(button_left, button_position.x)
-		button_right = maxf(button_right, button_position.x + MOBILE_BUTTON_SIZE.x)
-		button_top = minf(button_top, button_position.y)
-		button_bottom = maxf(button_bottom, button_position.y + MOBILE_BUTTON_SIZE.y)
-	var min_x_shift := local_safe_bounds.position.x + MOBILE_SAFE_MARGIN.x - button_left
-	var max_x_shift := local_safe_bounds.end.x - MOBILE_SAFE_MARGIN.x - button_right
-	var min_y_shift := local_safe_bounds.position.y + MOBILE_SAFE_MARGIN.y - button_top
-	var max_y_shift := local_safe_bounds.end.y - MOBILE_SAFE_MARGIN.y - button_bottom
-	var x_shift := clampf(0.0, min_x_shift, max_x_shift) if min_x_shift <= max_x_shift else local_safe_bounds.get_center().x - (button_left + button_right) * 0.5
-	var y_shift := clampf(0.0, min_y_shift, max_y_shift) if min_y_shift <= max_y_shift else local_safe_bounds.get_center().y - (button_top + button_bottom) * 0.5
-	return Vector2(x_shift, y_shift)
+func set_lower_decoration_band(band: Rect2) -> void:
+	_lower_decoration_band = band
+	fit_to_visible_area()
 
 
-func _safe_view_bounds(viewport_bounds: Rect2) -> Rect2:
-	if not OS.has_feature("mobile"):
-		return viewport_bounds
-	var safe_screen_rect := Rect2(DisplayServer.get_display_safe_area())
-	if not safe_screen_rect.has_area():
-		return viewport_bounds
-	var screen_to_viewport := get_viewport().get_screen_transform().affine_inverse()
-	var window_origin := Vector2(DisplayServer.window_get_position())
-	var safe_view_rect := Rect2(
-		screen_to_viewport * (safe_screen_rect.position - window_origin),
-		screen_to_viewport.basis_xform(safe_screen_rect.size)
-	)
-	var clipped := viewport_bounds.intersection(safe_view_rect)
-	return clipped if clipped.has_area() else viewport_bounds
+func set_wide_cover_layout(enabled: bool) -> void:
+	if _wide_cover_layout == enabled:
+		return
+	_wide_cover_layout = enabled
+	fit_to_visible_area()
+	_configure_focus_neighbors()
 
 
 func fit_to_visible_area() -> void:
@@ -185,6 +254,34 @@ func _configure_focus_neighbors() -> void:
 		button.focus_next = button.get_path_to(_buttons[next_action])
 
 	if not mobile_layout:
+		return
+	if _lower_band_row_active:
+		_buttons[MenuAction.PLAY].focus_neighbor_left = _buttons[MenuAction.PLAY].get_path_to(_buttons[MenuAction.QUIT])
+		_buttons[MenuAction.PLAY].focus_neighbor_right = _buttons[MenuAction.PLAY].get_path_to(_buttons[MenuAction.OPTIONS])
+		_buttons[MenuAction.PLAY].focus_neighbor_top = _buttons[MenuAction.PLAY].get_path_to(_buttons[MenuAction.PLAY])
+		_buttons[MenuAction.PLAY].focus_neighbor_bottom = _buttons[MenuAction.PLAY].get_path_to(_buttons[MenuAction.PLAY])
+		_buttons[MenuAction.OPTIONS].focus_neighbor_left = _buttons[MenuAction.OPTIONS].get_path_to(_buttons[MenuAction.PLAY])
+		_buttons[MenuAction.OPTIONS].focus_neighbor_right = _buttons[MenuAction.OPTIONS].get_path_to(_buttons[MenuAction.QUIT])
+		_buttons[MenuAction.OPTIONS].focus_neighbor_top = _buttons[MenuAction.OPTIONS].get_path_to(_buttons[MenuAction.OPTIONS])
+		_buttons[MenuAction.OPTIONS].focus_neighbor_bottom = _buttons[MenuAction.OPTIONS].get_path_to(_buttons[MenuAction.OPTIONS])
+		_buttons[MenuAction.QUIT].focus_neighbor_left = _buttons[MenuAction.QUIT].get_path_to(_buttons[MenuAction.OPTIONS])
+		_buttons[MenuAction.QUIT].focus_neighbor_right = _buttons[MenuAction.QUIT].get_path_to(_buttons[MenuAction.PLAY])
+		_buttons[MenuAction.QUIT].focus_neighbor_top = _buttons[MenuAction.QUIT].get_path_to(_buttons[MenuAction.QUIT])
+		_buttons[MenuAction.QUIT].focus_neighbor_bottom = _buttons[MenuAction.QUIT].get_path_to(_buttons[MenuAction.QUIT])
+		return
+	if _wide_cover_layout:
+		_buttons[MenuAction.PLAY].focus_neighbor_left = _buttons[MenuAction.PLAY].get_path_to(_buttons[MenuAction.PLAY])
+		_buttons[MenuAction.PLAY].focus_neighbor_right = _buttons[MenuAction.PLAY].get_path_to(_buttons[MenuAction.PLAY])
+		_buttons[MenuAction.PLAY].focus_neighbor_top = _buttons[MenuAction.PLAY].get_path_to(_buttons[MenuAction.PLAY])
+		_buttons[MenuAction.PLAY].focus_neighbor_bottom = _buttons[MenuAction.PLAY].get_path_to(_buttons[MenuAction.OPTIONS])
+		_buttons[MenuAction.OPTIONS].focus_neighbor_left = _buttons[MenuAction.OPTIONS].get_path_to(_buttons[MenuAction.OPTIONS])
+		_buttons[MenuAction.OPTIONS].focus_neighbor_right = _buttons[MenuAction.OPTIONS].get_path_to(_buttons[MenuAction.OPTIONS])
+		_buttons[MenuAction.OPTIONS].focus_neighbor_top = _buttons[MenuAction.OPTIONS].get_path_to(_buttons[MenuAction.PLAY])
+		_buttons[MenuAction.OPTIONS].focus_neighbor_bottom = _buttons[MenuAction.OPTIONS].get_path_to(_buttons[MenuAction.QUIT])
+		_buttons[MenuAction.QUIT].focus_neighbor_left = _buttons[MenuAction.QUIT].get_path_to(_buttons[MenuAction.QUIT])
+		_buttons[MenuAction.QUIT].focus_neighbor_right = _buttons[MenuAction.QUIT].get_path_to(_buttons[MenuAction.QUIT])
+		_buttons[MenuAction.QUIT].focus_neighbor_top = _buttons[MenuAction.QUIT].get_path_to(_buttons[MenuAction.OPTIONS])
+		_buttons[MenuAction.QUIT].focus_neighbor_bottom = _buttons[MenuAction.QUIT].get_path_to(_buttons[MenuAction.QUIT])
 		return
 
 	_buttons[MenuAction.PLAY].focus_neighbor_left = _buttons[MenuAction.PLAY].get_path_to(_buttons[MenuAction.PLAY])

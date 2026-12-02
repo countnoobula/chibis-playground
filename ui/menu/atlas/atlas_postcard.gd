@@ -43,6 +43,8 @@ var _availability_text := ""
 var _lead_in_text := ""
 var _launch_is_available := false
 var _launch_scene := ""
+var _side_layout_geometry: Dictionary = {}
+var _bottom_layout_active := false
 
 var current_destination: StringName:
 	get:
@@ -91,6 +93,96 @@ func _ready() -> void:
 	_character_art.material = clipping
 	_character_button.pressed.connect(character_picker_requested.emit)
 	refresh_character_portrait()
+	_capture_side_layout()
+
+
+func _capture_side_layout() -> void:
+	for control_path in [
+		"CardRim", "Paper", "PaperTexture", "HeroFrame", "TitleLabel", "LeadInLabel",
+		"StoryDivider", "StoryDivider/CenterDiamond", "DescriptionLabel", "CharacterPortrait",
+		"LaunchButton", "LaunchErrorLabel",
+	]:
+		var control := get_node_or_null(control_path) as Control
+		if control == null:
+			continue
+		_side_layout_geometry[control_path] = {
+			"anchors": PackedFloat32Array([
+				control.anchor_left, control.anchor_top, control.anchor_right, control.anchor_bottom,
+			]),
+			"offsets": PackedFloat32Array([
+				control.offset_left, control.offset_top, control.offset_right, control.offset_bottom,
+			]),
+		"pivot_offset": control.pivot_offset,
+		"minimum_size": control.custom_minimum_size,
+		}
+
+
+func set_bottom_layout(bottom: bool, card_size: Vector2 = Vector2.ZERO) -> void:
+	if bottom:
+		_bottom_layout_active = true
+		custom_minimum_size = Vector2.ZERO
+		if card_size.x > 0.0 and card_size.y > 0.0:
+			size = card_size
+		_layout_horizontal_card()
+		return
+	if not _bottom_layout_active:
+		return
+	_bottom_layout_active = false
+	custom_minimum_size = Vector2(330.0, 720.0)
+	for control_path in _side_layout_geometry:
+		var control := get_node_or_null(control_path) as Control
+		if control == null:
+			continue
+		var geometry: Dictionary = _side_layout_geometry[control_path]
+		var anchors: PackedFloat32Array = geometry["anchors"]
+		var offsets: PackedFloat32Array = geometry["offsets"]
+		control.anchor_left = anchors[0]
+		control.anchor_top = anchors[1]
+		control.anchor_right = anchors[2]
+		control.anchor_bottom = anchors[3]
+		control.offset_left = offsets[0]
+		control.offset_top = offsets[1]
+		control.offset_right = offsets[2]
+		control.offset_bottom = offsets[3]
+		control.pivot_offset = geometry["pivot_offset"]
+		control.custom_minimum_size = geometry["minimum_size"]
+	_title_label.remove_theme_font_size_override("font_size")
+	_lead_in_label.remove_theme_font_size_override("normal_font_size")
+	_lead_in_label.remove_theme_font_size_override("italics_font_size")
+	_description_label.remove_theme_font_size_override("font_size")
+
+
+func _layout_horizontal_card() -> void:
+	var card_size := size
+	_set_card_rect($CardRim, Vector2.ZERO, card_size)
+	_set_card_rect($Paper, Vector2(10.0, 10.0), card_size - Vector2(20.0, 20.0))
+	_set_card_rect($PaperTexture, Vector2(18.0, 18.0), card_size - Vector2(36.0, 36.0))
+
+	var action_column_width := 198.0
+	var text_left := 274.0
+	var text_right := card_size.x - action_column_width - 22.0
+	var text_width := maxf(120.0, text_right - text_left)
+	_set_card_rect($HeroFrame, Vector2(24.0, 27.0), Vector2(228.0, card_size.y - 54.0))
+	($HeroFrame as Control).pivot_offset = ($HeroFrame as Control).size * 0.5
+	_set_card_rect(_title_label, Vector2(text_left, 15.0), Vector2(text_width, 56.0))
+	_set_card_rect(_lead_in_label, Vector2(text_left, 72.0), Vector2(text_width, 59.0))
+	_set_card_rect($StoryDivider, Vector2(text_left + 4.0, 137.0), Vector2(maxf(80.0, text_width - 8.0), 2.0))
+	_set_card_rect($StoryDivider/CenterDiamond, Vector2(text_width * 0.5 - 3.5, -2.5), Vector2(7.0, 7.0))
+	_set_card_rect(_description_label, Vector2(text_left, 150.0), Vector2(text_width, 69.0))
+	_set_card_rect(_character_button, Vector2(card_size.x - 90.0, 25.0), Vector2(64.0, 64.0))
+	_set_card_rect(_launch_button, Vector2(card_size.x - 196.0, card_size.y - 99.0), Vector2(176.0, 78.0))
+	_title_label.add_theme_font_size_override("font_size", 24)
+	_lead_in_label.add_theme_font_size_override("normal_font_size", 16)
+	_lead_in_label.add_theme_font_size_override("italics_font_size", 16)
+	_description_label.add_theme_font_size_override("font_size", 14)
+	if is_instance_valid(_launch_error_label):
+		_set_card_rect(_launch_error_label, Vector2(text_left, card_size.y - 62.0), Vector2(text_width, 44.0))
+
+
+func _set_card_rect(control: Control, rect_position: Vector2, rect_size: Vector2) -> void:
+	control.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	control.position = rect_position
+	control.size = rect_size
 
 
 func refresh_character_portrait() -> void:
