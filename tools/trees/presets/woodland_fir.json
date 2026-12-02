@@ -1,0 +1,43 @@
+{
+  "preset_version": 1,
+  "id": "woodland_fir",
+  "display_name": "Woodland Fir",
+  "species": "woodland_fir",
+  "evergreen": true,
+  "reference_model": "res://assets/environment/woodland/valley_trees/approved/woodland_fir.glb",
+  "seed": 161803,
+  "dimensions_m": {
+    "height": 8.48,
+    "crown_width": 7.42,
+    "trunk_radius": 0.37,
+    "root_spread": 1.85
+  },
+  "trunk": {
+    "taper": 0.67,
+    "lean_degrees": -1.0,
+    "bark_palette": ["#71503A", "#98704C", "#4E3A2F"]
+  },
+  "branching": {
+    "primary_count": 5,
+    "fork_height_ratio": 0.12,
+    "spread_degrees": 37.0,
+    "min_length_ratio": 0.44,
+    "max_length_ratio": 0.72,
+    "vertical_bias": -0.2
+  },
+  "crown": {
+    "shape": "layered_conical_swept_skirts",
+    "layers": 5,
+    "density": 0.81,
+    "asymmetry": 0.12
+  },
+  "foliage": {
+    "palette": {
+      "summer": "#586F32",
+      "autumn": "#536341",
+      "winter": "#46583A"
+    },
+    "leaf_size": 0.13,
+    "wind_weight": 0.48
+  }
+}

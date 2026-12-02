@@ -6,6 +6,8 @@ uniform float roughness : hint_range(0.0, 1.0) = 0.7;
 uniform float shininess : hint_range(0.0, 1.0) = 0.4;
 uniform float plant_height = 0.5;
 uniform float wind_amplitude = 0.0;
+uniform bool foliage_visible = true;
+uniform bool use_vertex_wind_weight = false;
 uniform float vertex_tint : hint_range(0.0, 1.0) = 0.0;
 uniform float transmission : hint_range(0.0, 1.0) = 0.12;
 uniform vec4 backlight_color : source_color = vec4(0.84, 0.87, 0.56, 1.0);
@@ -23,7 +25,8 @@ uniform bool use_surface_map = false;
 instance uniform vec3 creek_contact_bend = vec3(0.0);
 
 void vertex() {
-	float anchor = clamp(VERTEX.y / plant_height, 0.0, 1.0);
+	float vertex_weight = use_vertex_wind_weight ? COLOR.a : 1.0;
+	float anchor = clamp(VERTEX.y / plant_height, 0.0, 1.0) * vertex_weight;
 	vec2 base_world = MODEL_MATRIX[3].xz;
 	float phase = TIME * 1.122 + dot(base_world, vec2(1.2, 0.74));
 	vec3 wind = vec3(sin(phase), 0.0, 0.62 * sin(phase + 1.1));
@@ -31,6 +34,9 @@ void vertex() {
 }
 
 void fragment() {
+	if (!foliage_visible) {
+		discard;
+	}
 	vec3 color = base_color.rgb;
 	if (use_color_map) {
 		color *= texture(color_map, UV).rgb;

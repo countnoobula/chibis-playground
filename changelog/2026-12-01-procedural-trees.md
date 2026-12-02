@@ -1,6 +1,6 @@
 # Procedural woodland trees
 
-**Owner** Codex · **Status** Queued after Valley streaming · **Checkpoint** 4 of 11
+**Owner** Codex · **Status** Verified under upfront approval · **Checkpoint** 4 of 11
 
 ## Player intent
 
@@ -15,10 +15,10 @@ From Chibi's eye level, birch, oak and fir should read as distinct species with 
 
 ## Shared tree pipeline
 
-- [ ] In a disposable Godot project, try pinned gdTree3D or a small Chibi-owned generator if it cannot fit Chibi's profiles and mesh output. Start with three Forked Birch seeds. Validate the same preset and bake contract with a broad Hollow Oak and a layered Woodland Fir. Expose trunk, branching, crown, bark and leaf parameters with species-specific bounds. Save preset version, seed and authored overrides independently of generated meshes. Reopen and repeat seeds and compare geometry and silhouettes.
-- [ ] Preview one seed as a sapling, young tree and mature tree, varying branch proportions and crown development with age. Preview summer foliage, autumn color and a winter bare crown in the same lighting. Reuse Chibi’s rooted foliage motion where it fits and capture calm and gust settings from a fixed view. Provide simple trunk collision for the placed tree, sized to each tested stage. Use a shared reusable scene in a small Rooftop Gym fixture and register it in Scene Builder when added. Check contact with the trunk and clearance around it.
-- [ ] Bake representative trees and the demo birch growth stages into native meshes with the root at the origin, separate wood and foliage surfaces, and correct normals, UVs and wind attributes. Test a clean import that loads only those native resources. Keep the editor's generator outside the runtime dependency path.
-- [ ] Launch the fixture through Title → Play → Atlas in Godot 4.7.2 Forward Mobile. Capture matched close, gameplay, age, season and wind views at a recorded landscape resolution. Run the applicable Scene Builder and gameplay checks. Record the generator choice, results and resource paths, then commit and continue under the [execution plan](2026-12-02-chibi-expansion-execution.md). Grove batching and the remaining species are covered by the [roster checkpoint](2026-12-02-procedural-trees-grove.md).
+- [x] In a disposable Godot project, try pinned gdTree3D or a small Chibi-owned generator if it cannot fit Chibi's profiles and mesh output. Start with three Forked Birch seeds. Validate the same preset and bake contract with a broad Hollow Oak and a layered Woodland Fir. Expose trunk, branching, crown, bark and leaf parameters with species-specific bounds. Save preset version, seed and authored overrides independently of generated meshes. Reopen and repeat seeds and compare geometry and silhouettes.
+- [x] Preview one seed as a sapling, young tree and mature tree, varying branch proportions and crown development with age. Preview summer foliage, autumn color and a winter bare crown in the same lighting. Reuse Chibi’s rooted foliage motion where it fits and capture calm and gust settings from a fixed view. Provide simple trunk collision for the placed tree, sized to each tested stage. Use a shared reusable scene in a small Rooftop Gym fixture and register it in Scene Builder when added. Check contact with the trunk and clearance around it.
+- [x] Bake representative trees and the demo birch growth stages into native meshes with the root at the origin, separate wood and foliage surfaces, and correct normals, UVs and wind attributes. Test a clean import that loads only those native resources. Keep the editor's generator outside the runtime dependency path.
+- [x] Launch the fixture through Title → Play → Atlas in Godot 4.7.2 Forward Mobile. Capture matched close, gameplay, age, season and wind views at a recorded landscape resolution. Run the applicable Scene Builder and gameplay checks. Record the generator choice, results and resource paths, then commit and continue under the [execution plan](2026-12-02-chibi-expansion-execution.md). Grove batching and the remaining species are covered by the [roster checkpoint](2026-12-02-procedural-trees-grove.md).
 
 **Player-visible acceptance.** Three birches have recognizable forks and distinct silhouettes. Oak and fir remain recognizable using the same pipeline. The birch reads as a plausible sapling, young tree and mature tree. Its canopy sways, changes color and opens in winter while roots stay grounded. Chibi can move around the placed trunk and meets solid collision when walking into it.
 
@@ -37,3 +37,21 @@ Pull `main` and open a disposable Godot 4.7.2 project to try the [pinned gdTree3
 **2026-12-01** The user chose to continue on macOS and requested publication of the plan and context. The handoff includes the reviewed starting points and the first Mac editor check. Prototype implementation and verification are pending.
 
 **2026-12-02** The user queued procedural trees after streaming, requested a pipeline that can cover every approved tree, and added player planting. The prototype now proves three distinct species and supplies planting bakes. Full roster and batching verification move to the later checkpoint.
+
+**2026-12-02 · Implementation.** Resumed at `82caa53`, the verified streamed clearing on `origin/main`, after the user's pause. Three Luna High agents own the generator and native bakes, authored reference presets, and the shared runtime scene and palette. The lead owns the Rooftop route fixture, integrated verification, and this handoff.
+
+The isolated gdTree3D 1.1.0 editor project reported a missing library for `macos.arm64` under Godot 4.7.2 on Apple M1, and its demo could not load the `Tree3D` class. The pinned source contains binaries but its manifest has no arm64-specific entry. The release also has an open mesh-bake enhancement. Use the Chibi-owned generator for native assets and avoid a runtime extension dependency. The first [authored presets](../tools/trees/presets/) use dimensions and silhouettes from the approved birch, oak, and fir imports.
+
+**2026-12-02 · Verification.** The [authoring CLI](../tools/trees/bake_trees.gd) generates three Forked Birch seeds (11, 29, 47), the three growth stages for seed 11, and one mature Hollow Oak and Woodland Fir each. The [native meshes](../features/trees/procedural/baked/) store the stage, seed, version, trunk dimensions, seasonal palette, and evergreen flag. The CLI reopens its output and checks both surfaces. A same-path rerun of the mature birch seed 11 produced SHA-256 `4a2e3bbf0557cbd3da33b5291790636c355370553784802059ae1af5603c7542`. Different output paths have different serialized resource identifiers. Geometry arrays and metadata were equal.
+
+The reusable [placed tree](../features/trees/procedural/procedural_tree.tscn) is available in Scene Builder under **Gameplay → Procedural Tree - Forked Birch**. Each instance owns its trunk shape and wind/season material settings. The [Rooftop test](../tests/test_procedural_tree_pipeline.gd) launches from Title and Atlas and adds the fixture on the deck. Chibi's capsule hit the trunk and passed beside it. The deciduous birch lost its foliage in winter while the fir kept its needles. Three birch silhouettes, all three ages, all three species, and the authored comparison are visible in the rendered captures. The prototype uses rounded foliage clusters. Tune closer canopy detail and measure the full roster at the grove checkpoint.
+
+Godot 4.7.2 on Mac Apple M1 logged 34/34 tree checks headless and 42/42 at 1280 × 720, Metal Forward Mobile. The eight captures are in `/tmp/chibi-c4-captures/`. Repeat the fixture with `-- --capture-dir=/tmp/chibi-c4-captures`. The gameplay suite passed 397/397, Scene Builder collection passed 246 checks, and Scene Builder terrain placement passed 18. The Windows data pack reopened on the Mac and loaded the shared runtime scene and seven meshes. The Android data export contained the same runtime resources. Both exports exclude the authoring script. Native Windows and on-device Android verification remain open. The focused Rooftop script logged ObjectDB cleanup diagnostics at exit after all checks passed.
+
+Rebake seed 11 from the Godot project root with:
+
+```sh
+godot --headless --path . --script res://tools/trees/bake_trees.gd --   --preset res://tools/trees/presets/forked_birch.json --stage mature --seed 11   --output res://features/trees/procedural/baked/forked_birch_11_mature.res
+```
+
+The user's upfront approval covers this checkpoint. Next is [gathering, inventory, hotbar, and carrying](2026-12-02-colony-demo-05-hotbar.md). Planting can use the three seed 11 bakes from this checkpoint.

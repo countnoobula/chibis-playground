@@ -10,6 +10,7 @@ The checked-in Scene Builder palette lists First Steps scenery in these collecti
 - **Strawberries** contains four decorative strawberry models. These are scenery items, separate from the collectible strawberry.
 - **Trees** contains the eight approved First Steps valley tree models. The palette entries do not change the tree placements authored in the valley.
 - **Gameplay** contains the balance-beam preview item, which instantiates the shared [balance-beam scene](../../features/stations/balance_beam/parkour_balance_beam.tscn) at runtime.
+- **Gameplay** also contains a collidable [procedural Forked Birch](../../features/trees/procedural/procedural_tree.tscn) backed by a native mesh bake. The placed tree uses trunk dimensions stored on its mesh and does not load the editor generator.
 
 ## Water palette
 
