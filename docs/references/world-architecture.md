@@ -72,7 +72,8 @@ The event may carry stable IDs and a revision to help observers identify the upd
 
 ## Existing Chibi seams
 
-- `FirstStepsValleyController` creates a level-owned `JournalLevelProgressProvider` and passes it to `TouchControlsHUD.bind_journal_level_progress()`. The provider exposes `get_area_name()` and `get_berry_progress()` and emits `progress_changed` only after its own counters or area value changes. This is a useful snapshot-plus-notification pattern for session UI; it is not durable player progression or world authority.
+- `FirstStepsValleyController` passes a level-owned area heading through `TouchControlsHUD.bind_journal_level_progress()`. Its streamed source ledger restores the number of remaining items for each authored source ID when a chunk returns.
+- `ParkourController` owns a per-actor inventory and three shortcuts. Gear, the gameplay hotbar, and carry visuals read those records. A world pickup offers its items to the actor inventory, subtracts the accepted count, and reports the accepted pickup. Session state will move through the shared save boundary during the planting checkpoint.
 - `ParkourController` owns motion and exposes typed request methods such as `request_jump()`. Keep movement state transitions and physics inside that controller.
 - `ExpressionDirector` owns request handles, priority arbitration, and timed release for runner expressions. Level presentation can request an expression without taking over the director's state.
 - `GameSettings` is an app-lifetime Autoload for preferences and wardrobe records. Do not put per-world mutable state there just because it is globally reachable.

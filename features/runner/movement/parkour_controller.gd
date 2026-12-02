@@ -24,6 +24,9 @@ const WallClimbMotion := preload("res://features/runner/climbing/wall_climb_moti
 const WallClimbGeometry := preload("res://features/runner/climbing/wall_climb_geometry.gd")
 const RunnerWindField3D := preload("res://features/runner/movement/wind_field_3d.gd")
 const PickupItem := preload("res://features/items/scripts/pickup_item.gd")
+const PlayerInventory := preload("res://features/items/inventory/player_inventory.gd")
+const PlayerHotbar := preload("res://features/items/inventory/player_hotbar.gd")
+const ItemDefinition := preload("res://features/items/inventory/item_definition.gd")
 const BALANCE_WALK_SPEED := 1.70
 const BALANCE_TURN_SPEED := 10.5
 const WIND_MAX_BACKSTEP_SPEED := 0.8
@@ -215,6 +218,9 @@ var _visual_rest_transform: Transform3D = Transform3D.IDENTITY
 
 
 var expression_director: ExpressionDirector
+## Quantities live on this actor; presentation and shortcut state read this owner.
+var inventory: PlayerInventory = PlayerInventory.new()
+var hotbar: PlayerHotbar = PlayerHotbar.new()
 
 
 func _ready() -> void:
@@ -237,6 +243,13 @@ func _ready() -> void:
 		anim_ctrl.ground_foot_contact.connect(juice.play_ground_footstep)
 	if touch_hud != null and state_chart != null:
 		touch_hud.bind_state_chart(state_chart)
+	hotbar.bind_inventory(inventory)
+	if touch_hud != null:
+		touch_hud.bind_player_inventory(inventory, hotbar)
+
+
+func accept_pickup(definition: ItemDefinition, count: int) -> int:
+	return inventory.try_add(definition, count)
 
 
 func get_capsule_center() -> Vector3:
@@ -552,7 +565,11 @@ func _physics_process(delta: float) -> void:
 			current_state, flow_level, planar_speed, is_wall_climbing(), can_deploy_scarf(),
 			scarf_glide_phase in [&"deploy", &"glide"]
 		)
-		touch_hud.set_pickup_available(_nearest_pickup() != null)
+		var nearest_pickup := _nearest_pickup()
+		touch_hud.set_pickup_available(
+			nearest_pickup != null,
+			nearest_pickup.item_definition.icon if nearest_pickup != null and nearest_pickup.item_definition != null else null
+		)
 
 
 func _tick_cooldowns(delta: float) -> void:
@@ -713,7 +730,7 @@ func _handle_global_actions() -> void:
 	if chibi_input.pickup_just_pressed:
 		var pickup := _nearest_pickup()
 		if pickup != null:
-			pickup.take(self)
+			pickup.take(self, get_capsule_center())
 	if chibi_input.jump_just_pressed:
 		request_jump()
 	if chibi_input.slide_just_pressed:

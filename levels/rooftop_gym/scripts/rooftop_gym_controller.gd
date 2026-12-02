@@ -6,7 +6,7 @@ const FootprintTrail := preload("res://features/runner/vfx/footprint_trail.gd")
 const RooftopFootprintReceiver := preload("res://levels/rooftop_gym/scripts/rooftop_footprint_receiver.gd")
 const FOOTPRINT_SHADER_PATH := "res://levels/rooftop_gym/shaders/gym_grid.gdshader"
 
-## Handles quick zone teleports (keys 1-5) and fall-out-of-world safety respawn in the gym.
+## Handles quick zone teleports (Shift+1 through Shift+5) and fall-out-of-world safety respawn in the gym.
 
 const LevelProgressProvider := preload("res://ui/hud/journal_level_progress_provider.gd")
 
@@ -19,13 +19,6 @@ const LevelProgressProvider := preload("res://ui/hud/journal_level_progress_prov
 	Vector3(0.0, 0.1, -22.0),   # Zone 4: Aerial Apparatus Circuit
 	Vector3(24.0, 0.35, -16.0), # Zone 5: Dry approach to the basin
 ]
-
-var strawberries_collected: int:
-	get:
-		return _journal_progress_provider.get_berry_progress().x if _journal_progress_provider != null else 0
-var strawberries_total: int:
-	get:
-		return _journal_progress_provider.get_berry_progress().y if _journal_progress_provider != null else 0
 
 var _player: ParkourController
 var _pending_zone := -1
@@ -40,9 +33,6 @@ var _footprint_surface_receivers: Array[RooftopFootprintReceiver] = []
 
 func _ready() -> void:
 	_journal_progress_provider = LevelProgressProvider.new(journal_area_name)
-	for pickup in get_tree().get_nodes_in_group(&"parkour_pickups"):
-		_register_strawberry(pickup)
-	get_tree().node_added.connect(_register_strawberry)
 	_player = get_node_or_null(player_path) as ParkourController
 	if _player != null:
 		_setup_rooftop_footprints()
@@ -188,23 +178,11 @@ func _add_sky_preview() -> void:
 	add_child(preview)
 
 
-func _register_strawberry(node: Node) -> void:
-	if node.scene_file_path != "res://features/items/strawberry/strawberry_pickup.tscn" or not is_ancestor_of(node):
-		return
-	if not node.is_connected(&"picked_up", _on_strawberry_picked_up):
-		_journal_progress_provider.register_strawberry()
-		node.connect(&"picked_up", _on_strawberry_picked_up, CONNECT_ONE_SHOT)
-
-
-func _on_strawberry_picked_up(_picker: PhysicsBody3D) -> void:
-	_journal_progress_provider.collect_strawberry()
-
-
 func _physics_process(_delta: float) -> void:
 	if _player == null:
 		return
 	for i in mini(5, zone_spawns.size()):
-		if Input.is_action_just_pressed("debug_zone_%d" % (i + 1)):
+		if Input.is_action_just_pressed("debug_zone_%d" % (i + 1), true):
 			_pending_zone = i
 	if _pending_zone < 0 and _player.global_position.y < -10.0 and not zone_spawns.is_empty():
 		_pending_zone = 0

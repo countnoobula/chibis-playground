@@ -1,0 +1,89 @@
+class_name PlayerHotbar
+extends RefCounted
+
+## Three ID-only shortcuts into a player's inventory. Slots never contain item counts.
+
+const SLOT_COUNT := 3
+
+signal changed
+signal selection_changed(slot: int, item_id: StringName)
+
+var slots: Array[StringName] = [&"", &"", &""]
+var selected_slot: int = 0
+var _inventory: PlayerInventory
+
+var selected_item_id: StringName:
+	get:
+		return slots[selected_slot] if selected_slot >= 0 and selected_slot < slots.size() else &""
+
+
+func bind_inventory(inventory: PlayerInventory) -> void:
+	if _inventory == inventory:
+		return
+	if _inventory != null and _inventory.changed.is_connected(_on_inventory_changed):
+		_inventory.changed.disconnect(_on_inventory_changed)
+	_inventory = inventory
+	if _inventory != null:
+		_inventory.changed.connect(_on_inventory_changed)
+	_reconcile()
+
+
+func assign(slot: int, item_id: StringName, inventory: PlayerInventory = null) -> bool:
+	if inventory != null and inventory != _inventory:
+		bind_inventory(inventory)
+	if slot < 0 or slot >= SLOT_COUNT or _inventory == null:
+		return false
+	if item_id.is_empty() or _inventory.get_quantity(item_id) <= 0 or _inventory.get_definition(item_id) == null:
+		return false
+	if slots[slot] == item_id:
+		return true
+	slots[slot] = item_id
+	changed.emit()
+	if slot == selected_slot:
+		selection_changed.emit(selected_slot, selected_item_id)
+	return true
+
+
+func clear(slot: int) -> bool:
+	if slot < 0 or slot >= SLOT_COUNT:
+		return false
+	if slots[slot].is_empty():
+		return true
+	slots[slot] = &""
+	changed.emit()
+	if slot == selected_slot:
+		selection_changed.emit(selected_slot, &"")
+	return true
+
+
+func select(slot: int) -> bool:
+	if slot < 0 or slot >= SLOT_COUNT:
+		return false
+	if selected_slot == slot:
+		return true
+	selected_slot = slot
+	selection_changed.emit(selected_slot, selected_item_id)
+	return true
+
+
+func cycle(delta: int) -> void:
+	if delta == 0:
+		return
+	select(posmod(selected_slot + delta, SLOT_COUNT))
+
+
+func _on_inventory_changed() -> void:
+	_reconcile()
+
+
+func _reconcile() -> void:
+	var previous_selected_item := selected_item_id
+	var slots_changed := false
+	for slot in SLOT_COUNT:
+		if not slots[slot].is_empty() and (_inventory == null or _inventory.get_definition(slots[slot]) == null):
+			slots[slot] = &""
+			slots_changed = true
+	if slots_changed:
+		changed.emit()
+	if previous_selected_item != selected_item_id:
+		selection_changed.emit(selected_slot, selected_item_id)

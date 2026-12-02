@@ -1,4 +1,4 @@
-[gd_scene load_steps=19 format=3]
+[gd_scene load_steps=20 format=3]
 
 [ext_resource type="PackedScene" path="res://assets/environment/woodland/valley_trees/approved/forked_birch.glb" id="1_birch"]
 [ext_resource type="PackedScene" path="res://assets/environment/woodland/valley_trees/approved/tiered_hazel.glb" id="2_hazel"]
@@ -6,6 +6,7 @@
 [ext_resource type="PackedScene" path="res://assets/environment/woodland/valley_trees/approved/woodland_fir.glb" id="4_fir"]
 [ext_resource type="PackedScene" path="res://assets/environment/woodland/valley_understory/painted_mixed_blooms.glb" id="5_blooms"]
 [ext_resource type="PackedScene" path="res://assets/environment/woodland/valley_understory/painted_clover.glb" id="6_clover"]
+[ext_resource type="PackedScene" path="res://features/items/river_pebble/river_pebble_pickup.tscn" id="7_pebbles"]
 
 [sub_resource type="CylinderShape3D" id="CylinderShape3D_checkpoint_post"]
 height = 1.8
@@ -105,6 +106,10 @@ text = "COLONY\nCLEARING"
 horizontal_alignment = 1
 vertical_alignment = 1
 modulate = Color(0.2, 0.24, 0.17, 1)
+
+[node name="RiverPebblePickup" parent="." instance=ExtResource("7_pebbles")]
+position = Vector3(33, 4.66, 16)
+source_id = &"first_steps.clearing.river_pebble_01"
 
 [node name="Trees" type="Node3D" parent="."]
 

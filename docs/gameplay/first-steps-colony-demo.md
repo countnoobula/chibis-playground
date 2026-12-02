@@ -1,6 +1,6 @@
 # First Steps colony demo
 
-**Status** The streamed clearing and retry are implemented. The inventory, planting, villagers, skill feedback, and follower remain separate demo checkpoints. [Execution plan](../../changelog/2026-12-02-chibi-expansion-execution.md)
+**Status** The streamed clearing, gathering, Gear inventory, hotbar, and carry preview are implemented. Planting, villagers, skill feedback, and the follower have their own checkpoints. [Execution plan](../../changelog/2026-12-02-chibi-expansion-execution.md)
 
 ## Reaching the clearing
 
@@ -8,7 +8,11 @@ Launch First Steps Valley from the Atlas and turn east from the trailhead toward
 
 ## Inventory and gameplay HUD
 
-Pause and open Gear. The left page is a grid of owned items and quantities. The right page shows Chibi with equipment slots beside the relevant parts of the body. Keep current gear inspection available from those slots. Assign inventory items to the gameplay hotbar, where they can be selected for carrying or placement. The UI reads one inventory record, so a shortcut never creates another item.
+Gather the river pebbles just past the clearing checkpoint. A successful gather lifts the item overhead briefly and adds it to Chibi's inventory. Strawberries are ordinary items. The journal shows the area name, and finishing the course still uses its original route.
+
+Pause and open Gear. The left page shows owned items and quantities. The right page shows Chibi with her equipment at the corresponding body positions. Choose an item and assign it to one of the three shortcuts. The gameplay hotbar shares the same inventory quantities. Select with 1–3 on keyboard, hold Alt and click a slot, cycle with the controller directional pad, or tap a slot on touch. Chibi carries the selected item overhead on compatible ground and puts it away while climbing, swimming, or gliding. Shift+number remains available for developer section starts.
+
+The clearing's pebble source remains gathered when you walk away and return within a visit. Saving the player inventory and gathered sources across visits is part of the [planting checkpoint](../../changelog/2026-12-02-colony-demo-06-planting.md).
 
 Use the [Skills mockup](../../source_art/concept_art/Menus/skills-journal-reference.png) for XP gain and level-up feedback in gameplay. Award and unlock behavior belongs in the [player skill design](../player-skils/colony-demo.md).
 

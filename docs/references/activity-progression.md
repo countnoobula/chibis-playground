@@ -1,6 +1,6 @@
 # Activity progression
 
-These defaults describe a future Chibi progression system. The current project has no runtime activity XP, skill-level, unlock, or completion-save service. [GameSettings](../../settings/game_settings.gd) persists preferences and wardrobe records. [JournalLevelProgressProvider](../../ui/hud/journal_level_progress_provider.gd) exposes area and strawberry counts for the active level session.
+These defaults describe a future Chibi progression system. The current project has no runtime activity XP, skill-level, unlock, or completion-save service. [GameSettings](../../settings/game_settings.gd) persists preferences and wardrobe records. [JournalLevelProgressProvider](../../ui/hud/journal_level_progress_provider.gd) exposes the area heading. The runner-owned inventory records accepted pickups for the current visit.
 
 ## Player intent
 

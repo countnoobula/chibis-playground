@@ -55,10 +55,10 @@ func _run() -> void:
 		_check(InputMap.has_action(action)
 			and StringName(area.get_meta("developer_action", "")) == action
 			and String(area.get_meta("section_name", "Dry Crossing")) == String(section["name"]),
-			"Key %d is bound to the %s checkpoint contract" % [keycode - KEY_0, section["name"]])
+			"Shift+%d is bound to the %s checkpoint contract" % [keycode - KEY_0, section["name"]])
 
 		input.call("clear_touch_input")
-		await _tap_key(keycode, 4)
+		await _tap_key(keycode, 4, true)
 		await _ticks(4)
 		var expected_transform := developer_start.global_transform
 		var position_error := runner.global_position.distance_to(developer_start.global_position)
@@ -72,7 +72,7 @@ func _run() -> void:
 			and runner_yaw_error < 0.035 and camera_yaw_error < 0.035
 			and absf(camera.pitch - expected_pitch) < 0.035
 			and String(runner.current_state) == "Locomotion" and runner.is_on_floor(),
-			"Physical key %d starts %s at its authored marker with grounded locomotion and camera (Δ %.3f m, yaw %.3f/%.3f, pitch %.3f/%.3f)"
+			"Shift+%d starts %s at its authored marker with grounded locomotion and camera (Δ %.3f m, yaw %.3f/%.3f, pitch %.3f/%.3f)"
 			% [keycode - KEY_0, section["name"], position_error, runner_yaw_error,
 				camera_yaw_error, camera.pitch, expected_pitch])
 
@@ -140,10 +140,10 @@ func _test_touch_retry(runner: ParkourController) -> void:
 	hud.set_touch_visible(false)
 
 
-func _tap_key(keycode: int, hold_ticks: int = 1) -> void:
-	_push_key(keycode, true)
+func _tap_key(keycode: int, hold_ticks: int = 1, shifted: bool = false) -> void:
+	_push_key(keycode, true, shifted)
 	await _ticks(maxi(1, hold_ticks))
-	_push_key(keycode, false)
+	_push_key(keycode, false, shifted)
 	await _ticks(1)
 
 
@@ -154,10 +154,11 @@ func _hold_key(keycode: int, ticks: int) -> void:
 	await _ticks(2)
 
 
-func _push_key(keycode: int, pressed: bool) -> void:
+func _push_key(keycode: int, pressed: bool, shifted: bool = false) -> void:
 	var event := InputEventKey.new()
 	event.keycode = keycode
 	event.physical_keycode = keycode
+	event.shift_pressed = shifted
 	event.pressed = pressed
 	Input.parse_input_event(event)
 	Input.flush_buffered_events()

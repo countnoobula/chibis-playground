@@ -262,9 +262,29 @@ func _create_shadow() -> void:
 
 
 func _draw() -> void:
-	if _shadow == null or _preview_camera == null:
+	if _shadow == null or _preview_camera == null or not _preview_camera.is_inside_tree() \
+			or _preview_viewport == null or _preview_viewport.size.x <= 0 or _preview_viewport.size.y <= 0 \
+			or size.x <= 0.0 or size.y <= 0.0:
 		return
-	var foot := _preview_camera.unproject_position(Vector3.ZERO) / _preview_render_scale
+	if _preview_render_scale.x <= 0.0 or _preview_render_scale.y <= 0.0:
+		return
+	# Project Chibi's feet into the transparent viewport without Camera3D's
+	# projection helper, which can divide by zero during the first frame before
+	# the SubViewport's camera projection has been established.
+	var camera_space_foot := _preview_camera.to_local(Vector3.ZERO)
+	if camera_space_foot.z >= -_preview_camera.near:
+		return
+	var depth := -camera_space_foot.z
+	var half_height := depth * tan(deg_to_rad(_preview_camera.fov * 0.5))
+	var half_width := half_height * (float(_preview_viewport.size.x) / float(_preview_viewport.size.y))
+	if half_height <= 0.0 or half_width <= 0.0:
+		return
+	var foot := Vector2(
+		(0.5 + camera_space_foot.x / (2.0 * half_width)) * _preview_viewport.size.x,
+		(0.5 - camera_space_foot.y / (2.0 * half_height)) * _preview_viewport.size.y
+	) / _preview_render_scale
+	if not is_finite(foot.x) or not is_finite(foot.y):
+		return
 	var shadow_shape := Vector2(0.31, 0.06)
 	var shadow_strength := 1.0
 	if _selected_item == 1:

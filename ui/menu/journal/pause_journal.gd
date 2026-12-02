@@ -11,7 +11,6 @@ const DESKTOP_SIZE := Vector2(1280.0, 720.0)
 const MOBILE_SIZE := Vector2(923.0, 426.0)
 const JOURNAL_FONT: Font = preload("res://ui/menu/berry_journal_font.tres")
 const SCARF_PREVIEW_SCRIPT := preload("res://ui/menu/journal/journal_scarf_preview.gd")
-const SCARF_ICON_PREVIEW_SCRIPT := preload("res://ui/menu/journal/journal_scarf_icon_preview.gd")
 const SETTINGS_SCRIPT := preload("res://ui/menu/journal/journal_settings.gd")
 const CATEGORY_TABS_SCRIPT := preload("res://ui/menu/journal/journal_category_tabs.gd")
 const LevelProgressProvider := preload("res://ui/hud/journal_level_progress_provider.gd")
@@ -28,27 +27,13 @@ const MOBILE_ART_PATHS := [
 	"res://ui/menu/art/pause_journal/mobile_journal.png",
 	"res://ui/menu/art/pause_journal/mobile_options.png",
 ]
-const DESKTOP_STAMP_FILLED := "res://ui/menu/art/pause_journal/journal_stamp_filled_desktop.png"
-const DESKTOP_STAMP_EMPTY := "res://ui/menu/art/pause_journal/journal_stamp_empty_desktop.png"
-const MOBILE_STAMP_FILLED := "res://ui/menu/art/pause_journal/journal_stamp_filled_mobile.png"
-const MOBILE_STAMP_EMPTY := "res://ui/menu/art/pause_journal/journal_stamp_empty_mobile.png"
+const DESKTOP_PAPER_TILE := "res://ui/menu/art/pause_journal/desktop_paper_tile.png"
+const MOBILE_PAPER_TILE := "res://ui/menu/art/pause_journal/mobile_paper_tile.png"
 const GEAR_TITLES := ["Peach Scarf", "Underwater Snorkel", "Lantern"]
 const GEAR_DESCRIPTIONS := [
 	"Glide while falling.",
 	"Breathe underwater while swimming.",
 	"Bring the lantern to Pip.",
-]
-
-# Centers of the painted rims, in spread artwork coordinates.
-const DESKTOP_GEAR_RIMS: Array[Rect2] = [
-	Rect2(192, 257, 187, 162),
-	Rect2(393, 260, 185, 158),
-	Rect2(191, 431, 187, 147),
-]
-const MOBILE_GEAR_RIMS: Array[Rect2] = [
-	Rect2(148, 88, 137, 134),
-	Rect2(303, 90, 132, 133),
-	Rect2(148, 242, 136, 133),
 ]
 
 const INK := Color("#4f1939")
@@ -67,12 +52,22 @@ var _resume_button: Button
 
 var _gear_overlay: Control
 var _gear_preview: Control
-var _scarf_icon_preview: Control
 var _gear_details_title: Label
 var _gear_details_body: Label
 var _selected_gear := 0
 var _show_glide_preview := false
 var _gear_buttons: Array[Button] = []
+var _inventory_grid: Control
+var _inventory_backing: TextureRect
+var _inventory_title_cover: ColorRect
+var _inventory_title_label: Label
+var _inventory_hint: Label
+var _hotbar_slot_buttons: Array[Button] = []
+var _inventory_item_buttons: Array[Button] = []
+var _selected_inventory_id: StringName = &""
+var _restore_focus_item_id: StringName = &""
+var _inventory: PlayerInventory
+var _hotbar: PlayerHotbar
 var _gear_selection: Panel
 var _show_keyboard_focus := false
 
@@ -83,11 +78,10 @@ var _map_route_label: Label
 var _map_start_label: Label
 
 var _journal_overlay: Control
-var _berry_count_label: Label
+var _journal_title_cover: ColorRect
+var _journal_heading_label: Label
 var _journal_area_label: Label
 var _pip_field_note_label: Label
-var _stamp_container: Control
-var _stamp_textures: Array[Texture2D] = []
 
 var _category_tabs: Control
 var _settings_control: Control
@@ -122,8 +116,6 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	if _viewport != null and _viewport.size_changed.is_connected(_fit_canvas):
 		_viewport.size_changed.disconnect(_fit_canvas)
-	if _level_progress_provider != null and _level_progress_provider.progress_changed.is_connected(_on_level_progress_changed):
-		_level_progress_provider.progress_changed.disconnect(_on_level_progress_changed)
 
 
 ## Set the layout before first display, and refresh the data when reopening.
@@ -142,13 +134,24 @@ func configure(mobile: bool) -> void:
 func bind_level_progress_provider(provider: LevelProgressProvider) -> void:
 	if _level_progress_provider == provider:
 		return
-	if _level_progress_provider != null and _level_progress_provider.progress_changed.is_connected(_on_level_progress_changed):
-		_level_progress_provider.progress_changed.disconnect(_on_level_progress_changed)
 	_level_progress_provider = provider
-	if _level_progress_provider != null and not _level_progress_provider.progress_changed.is_connected(_on_level_progress_changed):
-		_level_progress_provider.progress_changed.connect(_on_level_progress_changed)
 	if _journal_overlay != null:
 		_update_content()
+
+
+## Gear and the gameplay hotbar share the runner-owned inventory and shortcuts.
+func bind_player_inventory(inventory: PlayerInventory, hotbar: PlayerHotbar) -> void:
+	if _inventory != null and _inventory.changed.is_connected(_on_inventory_changed):
+		_inventory.changed.disconnect(_on_inventory_changed)
+	if _hotbar != null and _hotbar.changed.is_connected(_on_hotbar_changed):
+		_hotbar.changed.disconnect(_on_hotbar_changed)
+	_inventory = inventory
+	_hotbar = hotbar
+	if _inventory != null:
+		_inventory.changed.connect(_on_inventory_changed)
+	if _hotbar != null:
+		_hotbar.changed.connect(_on_hotbar_changed)
+	_refresh_inventory()
 
 
 ## Forward current HUD toggles so the Options controls guide shows live state.
@@ -192,27 +195,79 @@ func _build_gear_page() -> void:
 	_gear_preview.name = "ScarfPreview"
 	_gear_overlay.add_child(_gear_preview)
 
-	_scarf_icon_preview = SCARF_ICON_PREVIEW_SCRIPT.new() as Control
-	_scarf_icon_preview.name = "ScarfIconPreview"
-	_scarf_icon_preview.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_gear_overlay.add_child(_scarf_icon_preview)
+	_inventory_title_cover = ColorRect.new()
+	_inventory_title_cover.name = "InventoryTitleCover"
+	_inventory_title_cover.color = Color("#fff0df")
+	_inventory_title_cover.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_gear_overlay.add_child(_inventory_title_cover)
+	_inventory_title_label = _new_label(_gear_overlay, "InventoryTitleLabel", 42)
+	_inventory_title_label.text = "Inventory"
 
 	_gear_details_title = _new_label(_gear_overlay, "GearDetailsTitle", 27)
 	_gear_details_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_gear_details_body = _new_label(_gear_overlay, "GearDetailsBody", 20)
 	_gear_details_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 
-	var scarf_button := _new_button("ScarfItemButton", _gear_overlay, "Preview Peach Scarf")
-	scarf_button.pressed.connect(_select_gear.bind(0))
-	_gear_buttons.append(scarf_button)
-	var dive_button := _new_button("DiveGearItemButton", _gear_overlay, "Preview underwater snorkel")
-	dive_button.pressed.connect(_select_gear.bind(1))
-	_gear_buttons.append(dive_button)
-	var lantern_button := _new_button("LanternItemButton", _gear_overlay, "Preview petal lantern")
-	lantern_button.pressed.connect(_select_gear.bind(2))
-	_gear_buttons.append(lantern_button)
-	for button in _gear_buttons:
-		_connect_dashed_outline(button, false)
+	for index in 3:
+		var equipment_button := _new_button("EquipmentSlot%d" % index, _gear_overlay, "Inspect " + GEAR_TITLES[index])
+		equipment_button.text = ["Scarf", "Snorkel", "Lantern"][index]
+		equipment_button.flat = false
+		equipment_button.add_theme_color_override("font_color", INK)
+		equipment_button.add_theme_color_override("font_hover_color", INK)
+		equipment_button.add_theme_color_override("font_focus_color", INK)
+		equipment_button.add_theme_font_size_override("font_size", 13 if not _mobile else 10)
+		equipment_button.add_theme_stylebox_override("normal", _highlight_style(Color("#fff2df"), Color("#d59c70"), 1, 11))
+		equipment_button.add_theme_stylebox_override("pressed", _highlight_style(Color("#f1d5c6"), FOCUS_EDGE, 2, 11))
+		equipment_button.pressed.connect(_select_gear.bind(index))
+		_gear_buttons.append(equipment_button)
+		_connect_dashed_outline(equipment_button, false)
+
+	_inventory_grid = Control.new()
+	_inventory_grid.name = "InventoryGrid"
+	_inventory_grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_inventory_backing = TextureRect.new()
+	_inventory_backing.name = "InventoryBacking"
+	_inventory_backing.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_inventory_backing.stretch_mode = TextureRect.STRETCH_SCALE
+	_inventory_backing.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_gear_overlay.add_child(_inventory_backing)
+	_gear_overlay.move_child(_inventory_backing, _inventory_title_cover.get_index())
+	_gear_overlay.add_child(_inventory_grid)
+	for slot_index in 24:
+		var item_button := Button.new()
+		item_button.name = "InventorySlot%02d" % (slot_index + 1)
+		item_button.focus_mode = Control.FOCUS_ALL
+		item_button.mouse_filter = Control.MOUSE_FILTER_STOP
+		item_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		item_button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		item_button.add_theme_constant_override("icon_max_width", 36 if not _mobile else 26)
+		item_button.expand_icon = true
+		item_button.custom_minimum_size = Vector2.ZERO
+		item_button.add_theme_font_size_override("font_size", 13)
+		item_button.add_theme_color_override("font_color", INK)
+		item_button.add_theme_stylebox_override("normal", _highlight_style(Color("#fff5e866"), Color("#d6aa8a66"), 1, 8))
+		item_button.add_theme_stylebox_override("hover", _highlight_style(Color("#ffefd0"), FOCUS_EDGE, 2, 8))
+		item_button.add_theme_stylebox_override("focus", _highlight_style(Color("#ffefd0"), FOCUS_EDGE, 2, 8))
+		item_button.pressed.connect(_select_inventory_slot.bind(slot_index))
+		item_button.focus_entered.connect(_remember_inventory_focus.bind(slot_index), CONNECT_DEFERRED)
+		_inventory_grid.add_child(item_button)
+		_inventory_item_buttons.append(item_button)
+	_inventory_hint = _new_label(_gear_overlay, "InventoryHint", 17)
+	_inventory_hint.text = "Choose an item, then assign it to a shortcut"
+	_inventory_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	for slot in 3:
+		var slot_button := _new_button("GearHotbarSlot%d" % (slot + 1), _gear_overlay, "Hotbar slot %d" % (slot + 1))
+		slot_button.flat = false
+		slot_button.add_theme_color_override("font_color", INK)
+		slot_button.add_theme_color_override("font_hover_color", INK)
+		slot_button.add_theme_color_override("font_pressed_color", INK)
+		slot_button.add_theme_color_override("font_focus_color", INK)
+		slot_button.add_theme_stylebox_override("normal", _highlight_style(Color("#fff3e3"), Color("#d59c70"), 1, 10))
+		slot_button.add_theme_stylebox_override("hover", _highlight_style(Color("#ffefd0"), FOCUS_EDGE, 2, 10))
+		slot_button.add_theme_stylebox_override("pressed", _highlight_style(Color("#f1d5c6"), FOCUS_EDGE, 2, 10))
+		slot_button.add_theme_stylebox_override("focus", _highlight_style(Color("#fff3e3"), FOCUS_EDGE, 2, 10))
+		slot_button.pressed.connect(_assign_selected_to_slot.bind(slot))
+		_hotbar_slot_buttons.append(slot_button)
 
 	_gear_selection = Panel.new()
 	_gear_selection.name = "GearSelection"
@@ -222,18 +277,18 @@ func _build_gear_page() -> void:
 
 func _build_journal_page() -> void:
 	_journal_overlay = _new_overlay("JournalContent")
-	_berry_count_label = _new_label(_journal_overlay, "BerryCountLabel", 27)
-	_berry_count_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_berry_count_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_journal_title_cover = ColorRect.new()
+	_journal_title_cover.name = "JournalTitleCover"
+	_journal_title_cover.color = Color("#fff0df")
+	_journal_title_cover.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_journal_overlay.add_child(_journal_title_cover)
+	_journal_heading_label = _new_label(_journal_overlay, "JournalHeadingLabel", 42)
+	_journal_heading_label.text = "Field Notes"
 	_journal_area_label = _new_label(_journal_overlay, "JournalAreaLabel", 18)
 	_journal_area_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_journal_area_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_pip_field_note_label = _new_label(_journal_overlay, "PipFieldNoteLabel", 27)
 	_pip_field_note_label.text = "Pip Field Note"
-	_stamp_container = Control.new()
-	_stamp_container.name = "BerryStamps"
-	_stamp_container.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_journal_overlay.add_child(_stamp_container)
 
 
 func _build_map_page() -> void:
@@ -486,19 +541,17 @@ func _layout_controls() -> void:
 	if _mobile:
 		_gear_preview.position = Vector2(518.0, 60.0)
 		_gear_preview.size = Vector2(274.0, 246.0)
-		_scarf_icon_preview.position = Vector2(151.0, 94.0)
-		_scarf_icon_preview.size = Vector2(130.0, 126.0)
-		_berry_count_label.position = Vector2(130.0, 124.0)
-		_berry_count_label.size = Vector2(321.0, 35.0)
-		_berry_count_label.add_theme_font_size_override("font_size", 19)
-		_journal_area_label.position = Vector2(133.0, 157.0)
+		_journal_area_label.position = Vector2(133.0, 180.0)
 		_journal_area_label.size = Vector2(315.0, 25.0)
 		_journal_area_label.add_theme_font_size_override("font_size", 14)
+		_journal_heading_label.position = Vector2(168.0, 73.0)
+		_journal_heading_label.size = Vector2(242.0, 62.0)
+		_journal_heading_label.add_theme_font_size_override("font_size", 29)
+		_journal_title_cover.position = Vector2(158.0, 65.0)
+		_journal_title_cover.size = Vector2(274.0, 79.0)
 		_pip_field_note_label.position = Vector2(505.0, 297.0)
 		_pip_field_note_label.size = Vector2(326.0, 34.0)
 		_pip_field_note_label.add_theme_font_size_override("font_size", 19)
-		_stamp_container.position = Vector2(130.0, 184.0)
-		_stamp_container.size = Vector2(320.0, 145.0)
 		_map_title_label.text = "Woodland Field Guide · Lantern Cottage"
 		_map_title_label.position = Vector2(146.0, 344.0)
 		_map_title_label.size = Vector2(586.0, 38.0)
@@ -506,19 +559,17 @@ func _layout_controls() -> void:
 	else:
 		_gear_preview.position = Vector2(671.0, 107.0)
 		_gear_preview.size = Vector2(404.0, 350.0)
-		_scarf_icon_preview.position = Vector2(201.0, 263.0)
-		_scarf_icon_preview.size = Vector2(180.0, 152.0)
-		_berry_count_label.position = Vector2(164.0, 260.0)
-		_berry_count_label.size = Vector2(434.0, 43.0)
-		_berry_count_label.add_theme_font_size_override("font_size", 28)
-		_journal_area_label.position = Vector2(164.0, 302.0)
-		_journal_area_label.size = Vector2(434.0, 28.0)
+		_journal_area_label.position = Vector2(164.0, 288.0)
+		_journal_area_label.size = Vector2(434.0, 42.0)
 		_journal_area_label.add_theme_font_size_override("font_size", 18)
+		_journal_heading_label.position = Vector2(219.0, 132.0)
+		_journal_heading_label.size = Vector2(424.0, 88.0)
+		_journal_heading_label.add_theme_font_size_override("font_size", 42)
+		_journal_title_cover.position = Vector2(180.0, 119.0)
+		_journal_title_cover.size = Vector2(520.0, 115.0)
 		_pip_field_note_label.position = Vector2(654.0, 479.0)
 		_pip_field_note_label.size = Vector2(431.0, 48.0)
 		_pip_field_note_label.add_theme_font_size_override("font_size", 27)
-		_stamp_container.position = Vector2(163.0, 331.0)
-		_stamp_container.size = Vector2(435.0, 236.0)
 		_map_title_label.text = "Woodland Field Guide"
 		_map_title_label.position = Vector2(214.0, 130.0)
 		_map_title_label.size = Vector2(391.0, 70.0)
@@ -526,11 +577,39 @@ func _layout_controls() -> void:
 
 	_map_route_label.visible = not _mobile
 	_map_start_label.visible = not _mobile
-	var gear_rims := MOBILE_GEAR_RIMS if _mobile else DESKTOP_GEAR_RIMS
+	var equipment_rects := [
+		Rect2(Vector2(713, 325), Vector2(112, 38)),
+		Rect2(Vector2(868, 232), Vector2(126, 38)),
+		Rect2(Vector2(883, 383), Vector2(120, 38)),
+	]
+	if _mobile:
+		equipment_rects = [Rect2(Vector2(516, 230), Vector2(83, 30)), Rect2(Vector2(692, 143), Vector2(97, 30)), Rect2(Vector2(696, 255), Vector2(92, 30))]
 	for index in _gear_buttons.size():
-		var button := _gear_buttons[index]
-		button.position = gear_rims[index].position
-		button.size = gear_rims[index].size
+		_gear_buttons[index].position = equipment_rects[index].position
+		_gear_buttons[index].size = equipment_rects[index].size
+	_inventory_grid.position = Vector2(142, 82) if _mobile else Vector2(170, 251)
+	_inventory_grid.size = Vector2(310, 240) if _mobile else Vector2(425, 240)
+	_inventory_backing.texture = load(MOBILE_PAPER_TILE if _mobile else DESKTOP_PAPER_TILE) as Texture2D
+	_inventory_backing.position = Vector2(132, 72) if _mobile else Vector2(150, 236)
+	_inventory_backing.size = Vector2(327, 326) if _mobile else Vector2(458, 344)
+	for slot_index in _inventory_item_buttons.size():
+		var cell := _inventory_grid.size / Vector2(6.0, 4.0)
+		_inventory_item_buttons[slot_index].position = Vector2(slot_index % 6, slot_index / 6) * cell
+		_inventory_item_buttons[slot_index].size = cell - Vector2(2.0, 2.0)
+	_inventory_title_cover.position = Vector2(145, 57) if _mobile else Vector2(209, 126)
+	_inventory_title_cover.size = Vector2(300, 24) if _mobile else Vector2(390, 82)
+	_inventory_title_label.position = _inventory_title_cover.position
+	_inventory_title_label.size = _inventory_title_cover.size
+	_inventory_title_label.add_theme_font_size_override("font_size", 18 if _mobile else 42)
+	_inventory_hint.position = Vector2(139, 324) if _mobile else Vector2(167, 490)
+	_inventory_hint.size = Vector2(310, 22) if _mobile else Vector2(428, 24)
+	_inventory_hint.add_theme_font_size_override("font_size", 13 if _mobile else 17)
+	for slot in 3:
+		_hotbar_slot_buttons[slot].position = Vector2(143 + slot * 103, 348) if _mobile else Vector2(154 + slot * 140, 518)
+		_hotbar_slot_buttons[slot].size = Vector2(95, 42) if _mobile else Vector2(130, 49)
+		_hotbar_slot_buttons[slot].add_theme_font_size_override("font_size", 11 if _mobile else 15)
+		_hotbar_slot_buttons[slot].expand_icon = true
+		_hotbar_slot_buttons[slot].add_theme_constant_override("icon_max_width", 22 if _mobile else 30)
 	var selection_style := _highlight_style(Color.TRANSPARENT, Color("#ad529d"), 3, _gear_corner_radius())
 	selection_style.set_expand_margin_all(1.0)
 	_gear_selection.add_theme_stylebox_override("panel", selection_style)
@@ -549,6 +628,7 @@ func _layout_controls() -> void:
 		_settings_control.size = Vector2(923.0, 300.0) if _mobile else Vector2(945.0, 474.0)
 	if _category_tabs != null:
 		_category_tabs.visible = _mobile and _active_page == Page.OPTIONS
+	_update_hotbar_slot_buttons()
 	_update_gear_details()
 
 
@@ -637,8 +717,6 @@ func _update_content() -> void:
 	_update_page_visibility()
 	if _active_page == Page.JOURNAL:
 		_update_journal_content()
-	else:
-		_clear_stamps()
 	_update_gear_details()
 
 
@@ -657,57 +735,187 @@ func _update_page_visibility() -> void:
 
 
 func _update_journal_content() -> void:
-	var progress := Vector2i.ZERO
 	var area_name := LevelProgressProvider.EMPTY_AREA_NAME
 	if _level_progress_provider != null:
-		progress = _level_progress_provider.get_berry_progress()
 		area_name = _level_progress_provider.get_area_name()
-	_berry_count_label.text = "%d / %d collected" % [progress.x, progress.y]
 	_journal_area_label.text = area_name
-	_clear_stamps()
-	if progress.y <= 0:
+
+
+func _refresh_inventory() -> void:
+	if _inventory_grid == null:
 		return
-	var filled_path := MOBILE_STAMP_FILLED if _mobile else DESKTOP_STAMP_FILLED
-	var empty_path := MOBILE_STAMP_EMPTY if _mobile else DESKTOP_STAMP_EMPTY
-	var filled_stamp := load(filled_path) as Texture2D
-	var empty_stamp := load(empty_path) as Texture2D
-	if filled_stamp == null or empty_stamp == null:
+	var stacks: Array[Dictionary] = []
+	if _inventory != null:
+		stacks = _inventory.get_stacks()
+	for slot_index in _inventory_item_buttons.size():
+		var button := _inventory_item_buttons[slot_index]
+		button.icon = null
+		button.text = ""
+		button.tooltip_text = "Empty inventory slot %d" % (slot_index + 1)
+		button.set_meta("item_id", &"")
+		button.set_meta("stack_index", -1)
+		button.disabled = true
+		button.focus_mode = Control.FOCUS_NONE
+		button.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		button.add_theme_stylebox_override("disabled", _highlight_style(Color("#fff5e866"), Color("#d6aa8a66"), 1, 8))
+	if stacks.is_empty():
+		_inventory_hint.text = "No supplies yet · Pick up items in the world"
+		_update_hotbar_slot_buttons()
 		return
-	_stamp_textures = [filled_stamp, empty_stamp]
-	var visible_total := mini(progress.y, 8)
-	var icon_size := Vector2(82.0, 94.0) if _mobile else Vector2(122.0, 138.0)
-	if visible_total > 1:
-		icon_size *= 0.65
-	var gap := 8.0
-	@warning_ignore("integer_division")
-	var row_count := (visible_total + 3) / 4
-	var top := (_stamp_container.size.y - row_count * icon_size.y - (row_count - 1) * gap) * 0.5
-	for index in visible_total:
-		@warning_ignore("integer_division")
-		var row := index / 4
-		var columns := mini(4, visible_total - row * 4)
-		var left := (_stamp_container.size.x - columns * icon_size.x - (columns - 1) * gap) * 0.5
-		var stamp := TextureRect.new()
-		stamp.name = "BerryStamp%d" % (index + 1)
-		stamp.texture = filled_stamp if index < progress.x else empty_stamp
-		stamp.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		stamp.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		stamp.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		stamp.position = Vector2(left + (index % 4) * (icon_size.x + gap), top + row * (icon_size.y + gap))
-		stamp.size = icon_size
-		_stamp_container.add_child(stamp)
+	_inventory_hint.text = "Choose an item, then assign it to shortcut 1, 2 or 3"
+	for index in mini(stacks.size(), _inventory_item_buttons.size()):
+		var stack: Dictionary = stacks[index]
+		var item_id := StringName(stack.get("item_id", &""))
+		var definition: ItemDefinition = _inventory.get_definition(item_id)
+		var quantity := int(stack.get("count", 0))
+		var title := definition.display_name if definition != null else String(item_id)
+		var button := _inventory_item_buttons[index]
+		button.disabled = false
+		button.focus_mode = Control.FOCUS_ALL
+		button.mouse_filter = Control.MOUSE_FILTER_STOP
+		button.icon = definition.icon if definition != null else null
+		button.add_theme_constant_override("icon_max_width", 36 if not _mobile else 26)
+		button.expand_icon = true
+		button.text = "×%d" % quantity if button.icon != null else "%s\n×%d" % [title.left(6), quantity]
+		button.tooltip_text = "%s · %d in this stack" % [title, quantity]
+		_set_accessibility_name(button, "%s, stack %d, quantity %d" % [title, int(stack.get("stack_index", 0)) + 1, quantity])
+		button.set_meta("item_id", item_id)
+		button.set_meta("stack_index", int(stack.get("stack_index", 0)))
+		button.set_meta("quantity", quantity)
+		button.add_theme_stylebox_override("normal", _highlight_style(Color("#fff2dc"), Color("#d59c70"), 1, 8))
+	for index in _inventory_item_buttons.size():
+		var button := _inventory_item_buttons[index]
+		button.focus_neighbor_left = _focus_neighbor_for_slot(index, Vector2i.LEFT)
+		button.focus_neighbor_right = _focus_neighbor_for_slot(index, Vector2i.RIGHT)
+		button.focus_neighbor_top = _focus_neighbor_for_slot(index, Vector2i.UP)
+		button.focus_neighbor_bottom = _focus_neighbor_for_slot(index, Vector2i.DOWN)
+	_connect_gear_focus_routes()
+	_update_hotbar_slot_buttons()
+	if _restore_focus_item_id != &"":
+		call_deferred("_restore_inventory_focus", _restore_focus_item_id)
+		_restore_focus_item_id = &""
 
 
-func _on_level_progress_changed() -> void:
-	if _active_page == Page.JOURNAL and _journal_overlay != null and _journal_overlay.is_visible_in_tree():
-		_update_journal_content()
+func _on_inventory_changed() -> void:
+	var focus_owner := get_viewport().gui_get_focus_owner()
+	if focus_owner != null and focus_owner.has_meta("item_id"):
+		_restore_focus_item_id = StringName(focus_owner.get_meta("item_id"))
+	_refresh_inventory()
 
 
-func _clear_stamps() -> void:
-	if _stamp_container != null:
-		for child in _stamp_container.get_children():
-			child.queue_free()
-	_stamp_textures.clear()
+func _on_hotbar_changed() -> void:
+	_update_hotbar_slot_buttons()
+
+
+func _remember_inventory_focus(slot_index: int) -> void:
+	if slot_index >= 0 and slot_index < _inventory_item_buttons.size():
+		_restore_focus_item_id = StringName(_inventory_item_buttons[slot_index].get_meta("item_id", &""))
+
+
+func _restore_inventory_focus(item_id: StringName) -> void:
+	for button in _inventory_item_buttons:
+		if not button.disabled and StringName(button.get_meta("item_id", &"")) == item_id:
+			button.grab_focus()
+			return
+	if not _inventory_item_buttons.is_empty() and not _inventory_item_buttons[0].disabled:
+		_inventory_item_buttons[0].grab_focus()
+
+
+func _select_inventory_slot(slot_index: int) -> void:
+	if slot_index < 0 or slot_index >= _inventory_item_buttons.size():
+		return
+	var item_id := StringName(_inventory_item_buttons[slot_index].get_meta("item_id", &""))
+	if item_id.is_empty():
+		return
+	_selected_inventory_id = item_id
+	var definition: ItemDefinition = _inventory.get_definition(item_id) if _inventory != null else null
+	var item_name := definition.display_name if definition != null else String(item_id)
+	var quantity := int(_inventory_item_buttons[slot_index].get_meta("quantity", 0))
+	_inventory_hint.text = "%s ×%d selected · same slot toggles clear" % [item_name, quantity]
+
+
+func _focus_neighbor_for_slot(slot_index: int, direction: Vector2i) -> NodePath:
+	var col := slot_index % 6
+	var row := slot_index / 6
+	var next_col := col + direction.x
+	var next_row := row + direction.y
+	while next_col >= 0 and next_col < 6 and next_row >= 0 and next_row < 4:
+		var candidate := next_row * 6 + next_col
+		if not _inventory_item_buttons[candidate].disabled:
+			return _inventory_item_buttons[slot_index].get_path_to(_inventory_item_buttons[candidate])
+		next_col += direction.x
+		next_row += direction.y
+	return _inventory_item_buttons[slot_index].get_path_to(_inventory_item_buttons[slot_index])
+
+
+func _connect_gear_focus_routes() -> void:
+	var occupied_slots: Array[int] = []
+	for index in _inventory_item_buttons.size():
+		if not _inventory_item_buttons[index].disabled:
+			occupied_slots.append(index)
+	if occupied_slots.is_empty():
+		return
+	var first_index: int = occupied_slots[0]
+	var last_index: int = occupied_slots.back()
+	var last_row := last_index / 6
+	for index in occupied_slots:
+		if index / 6 == last_row:
+			_inventory_item_buttons[index].focus_neighbor_bottom = _inventory_item_buttons[index].get_path_to(_hotbar_slot_buttons[0])
+	_tab_buttons[Page.GEAR].focus_neighbor_bottom = _tab_buttons[Page.GEAR].get_path_to(_inventory_item_buttons[first_index])
+	_inventory_item_buttons[first_index].focus_neighbor_top = _inventory_item_buttons[first_index].get_path_to(_tab_buttons[Page.GEAR])
+	_hotbar_slot_buttons[0].focus_neighbor_left = _hotbar_slot_buttons[0].get_path_to(_inventory_item_buttons[last_index])
+	_hotbar_slot_buttons[0].focus_neighbor_top = _hotbar_slot_buttons[0].get_path_to(_inventory_item_buttons[last_index])
+	for slot in _hotbar_slot_buttons.size():
+		var button := _hotbar_slot_buttons[slot]
+		button.focus_neighbor_left = button.get_path_to(_hotbar_slot_buttons[maxi(slot - 1, 0)])
+		button.focus_neighbor_right = button.get_path_to(_hotbar_slot_buttons[mini(slot + 1, _hotbar_slot_buttons.size() - 1)])
+	_hotbar_slot_buttons[2].focus_neighbor_right = _hotbar_slot_buttons[2].get_path_to(_gear_buttons[0])
+	_gear_buttons[0].focus_neighbor_left = _gear_buttons[0].get_path_to(_hotbar_slot_buttons[2])
+	_gear_buttons[0].focus_neighbor_right = _gear_buttons[0].get_path_to(_gear_buttons[1])
+	_gear_buttons[1].focus_neighbor_left = _gear_buttons[1].get_path_to(_gear_buttons[0])
+	_gear_buttons[1].focus_neighbor_bottom = _gear_buttons[1].get_path_to(_gear_buttons[2])
+	_gear_buttons[2].focus_neighbor_top = _gear_buttons[2].get_path_to(_gear_buttons[1])
+
+
+func _assign_selected_to_slot(slot: int) -> void:
+	if _hotbar == null:
+		return
+	var occupied_id := _hotbar.slots[slot] if slot < _hotbar.slots.size() else StringName()
+	if _selected_inventory_id == &"" or occupied_id == _selected_inventory_id:
+		_hotbar.clear(slot)
+		_update_hotbar_slot_buttons()
+		return
+	if _inventory == null:
+		return
+	_hotbar.assign(slot, _selected_inventory_id, _inventory)
+	_update_hotbar_slot_buttons()
+
+
+func _update_hotbar_slot_buttons() -> void:
+	for slot in _hotbar_slot_buttons.size():
+		var button := _hotbar_slot_buttons[slot]
+		var item_id := StringName()
+		if _hotbar != null and slot < _hotbar.slots.size():
+			item_id = _hotbar.slots[slot]
+		var display_name := "Empty"
+		var quantity := 0
+		button.icon = null
+		if item_id != &"" and _inventory != null:
+			quantity = _inventory.get_quantity(item_id)
+			var definition: ItemDefinition = _inventory.get_definition(item_id)
+			display_name = definition.display_name if definition != null else String(item_id)
+			if definition != null:
+				button.icon = definition.icon
+		if item_id != &"" and button.icon != null:
+			button.text = "%d ×%d" % [slot + 1, quantity]
+		elif item_id != &"":
+			button.text = "%d %s ×%d" % [slot + 1, display_name.left(5), quantity]
+		else:
+			button.text = "%d Empty" % (slot + 1)
+		button.tooltip_text = "%s · %d in inventory. Select it and press this shortcut again to clear." % [display_name, quantity] if item_id != &"" else "Empty shortcut %d. Select an inventory item, then press to assign." % (slot + 1)
+		var selected := _hotbar != null and _hotbar.selected_slot == slot
+		button.add_theme_stylebox_override("normal", _highlight_style(Color("#fff0d4"), FOCUS_EDGE if selected else Color("#d59c70"), 2 if selected else 1, 12))
+		button.queue_redraw()
 
 
 func _update_gear_details() -> void:

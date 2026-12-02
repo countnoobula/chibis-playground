@@ -7,13 +7,14 @@ const Circle := preload("res://ui/hud/touch_control_circle.gd")
 const DEBUGGER_SCENE := preload("res://addons/godot_state_charts/utilities/state_chart_debugger.tscn")
 const TOUCH_PALETTE := preload("res://ui/hud/touch_hud_palette.gd")
 
-enum Role { NONE, MOVE, LOOK, JUMP, SLIDE, PICKUP, GEAR }
+enum Role { NONE, MOVE, LOOK, JUMP, SLIDE, PICKUP, GEAR, HOTBAR_1, HOTBAR_2, HOTBAR_3 }
 
 const STICK_RANGE := 48.0
 const STICK_DEADZONE := 7.0
 const ACTION_ROLES := [Role.JUMP, Role.SLIDE, Role.PICKUP]
 const Journal := preload("res://ui/menu/journal/pause_journal.gd")
 const LevelProgressProvider := preload("res://ui/hud/journal_level_progress_provider.gd")
+const HotbarHUD := preload("res://ui/hud/inventory_hotbar_hud.gd")
 
 @export var chibi_input: ChibiInput
 @export var state_chart: StateChart
@@ -29,6 +30,7 @@ var _menu_root: Control
 var _pause_backdrop: TextureRect
 var _pause_backdrop_scrim: ColorRect
 var _journal: Journal
+var _hotbar_hud: InventoryHotbarHUD
 var journal_level_progress_provider: LevelProgressProvider
 var _journal_pointer := preload("res://ui/hud/menu_touch_pointer.gd").new()
 var _prior_quit_on_back := true
@@ -67,8 +69,13 @@ func _ready() -> void:
 	_circles[Role.GEAR].hit_padding = 10.0
 	_build_debugger()
 	_build_menu()
+	_hotbar_hud = HotbarHUD.new()
+	_hotbar_hud.name = "InventoryHotbarHUD"
+	_hotbar_hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(_hotbar_hud)
 	get_viewport().size_changed.connect(_layout)
 	_layout()
+	_root.move_child(_hotbar_hud, _root.get_child_count() - 1)
 	set_touch_visible(_mobile)
 
 
@@ -238,6 +245,7 @@ func _prepare_journal() -> void:
 	else:
 		_journal.configure(_mobile)
 	_journal.bind_level_progress_provider(journal_level_progress_provider)
+	_journal.bind_player_inventory(_hotbar_hud.inventory, _hotbar_hud.hotbar)
 	_refresh_menu_labels()
 
 
@@ -246,6 +254,12 @@ func bind_journal_level_progress(provider: LevelProgressProvider) -> void:
 	journal_level_progress_provider = provider
 	if _journal != null:
 		_journal.bind_level_progress_provider(provider)
+
+
+func bind_player_inventory(inventory: PlayerInventory, hotbar: PlayerHotbar) -> void:
+	_hotbar_hud.bind_data(inventory, hotbar)
+	if _journal != null:
+		_journal.bind_player_inventory(inventory, hotbar)
 
 
 func _layout() -> void:
@@ -261,6 +275,7 @@ func _layout() -> void:
 			_bounds = clipped
 
 	_layout_scale = clampf(minf(_bounds.size.x / 520.0, _bounds.size.y / 450.0), 0.55, 1.0)
+	_hotbar_hud.layout_slots(_bounds)
 	var corner := _bounds.end
 	_place_circle(_circles[Role.JUMP], corner + Vector2(-82, -82) * _layout_scale, 104.0)
 	_place_circle(_circles[Role.SLIDE], corner + Vector2(-202, -74) * _layout_scale, 90.0)
@@ -335,6 +350,7 @@ func _quit_to_main_menu() -> void:
 func _sync_visibility() -> void:
 	_touch_root.visible = touch_visible and not menu_open
 	_circles[Role.GEAR].visible = (_mobile or touch_visible) and not menu_open
+	_hotbar_hud.visible = not menu_open
 	_menu_root.visible = menu_open
 
 
@@ -403,10 +419,13 @@ func update_hud(state_name: String, flow_level: float, speed_mps: float, wall_cl
 	_circles[Role.SLIDE].visible = wall_climb or state_name not in ["Climbing", "RopeSwing"]
 
 
-func set_pickup_available(available: bool) -> void:
+func set_pickup_available(available: bool, icon: Texture2D = null) -> void:
 	var button: Circle = _circles.get(Role.PICKUP)
 	if button != null:
 		button.visible = available
+		if button.item_icon != icon:
+			button.item_icon = icon
+			button.queue_redraw()
 
 
 func _has_normal_jump_action(state_name: String) -> bool:
@@ -426,6 +445,22 @@ func _handle_menu_back() -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if not menu_open and _hotbar_hud != null:
+		var number_key := -1
+		if event is InputEventKey:
+			number_key = event.physical_keycode - KEY_1 if event.physical_keycode in [KEY_1, KEY_2, KEY_3] else event.keycode - KEY_1
+		if event is InputEventKey and event.pressed and not event.echo \
+				and number_key in [0, 1, 2] \
+				and not (event.shift_pressed or event.alt_pressed or event.ctrl_pressed or event.meta_pressed):
+			_hotbar_hud.select_slot(number_key)
+			get_viewport().set_input_as_handled()
+			return
+		if event is InputEventJoypadButton and event.pressed and event.button_index in [JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT]:
+			if _hotbar_hud.hotbar != null:
+				_hotbar_hud.hotbar.cycle(-1 if event.button_index == JOY_BUTTON_DPAD_LEFT else 1)
+				_hotbar_hud.refresh()
+			get_viewport().set_input_as_handled()
+			return
 	var gamepad_pause: bool = event is InputEventJoypadButton and event.button_index == JOY_BUTTON_START and event.pressed
 	if event.is_action_pressed(&"ui_cancel") or gamepad_pause:
 		_handle_menu_back()
@@ -466,6 +501,9 @@ func _handle_touch(event: InputEventScreenTouch) -> bool:
 
 
 func _role_at(point: Vector2) -> int:
+	if _hotbar_hud != null and _hotbar_hud.is_visible_in_tree() and _hotbar_hud.get_global_rect().has_point(point):
+		var slot_width := _hotbar_hud.size.x / 3.0
+		return Role.HOTBAR_1 + clampi(int((point.x - _hotbar_hud.global_position.x) / slot_width), 0, 2)
 	if _circles[Role.GEAR].contains_point(point):
 		return Role.GEAR
 	if not touch_visible or not _bounds.has_point(point):
@@ -493,6 +531,10 @@ func _press_role(role: int, point: Vector2) -> void:
 	if chibi_input == null:
 		return
 	match role:
+		Role.HOTBAR_1, Role.HOTBAR_2, Role.HOTBAR_3:
+			if _hotbar_hud.hotbar != null:
+				_hotbar_hud.hotbar.select(role - Role.HOTBAR_1)
+				_hotbar_hud.refresh()
 		Role.JUMP:
 			if not _circles[Role.JUMP].inactive:
 				chibi_input.set_touch_jump(true)

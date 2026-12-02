@@ -1296,6 +1296,24 @@ func _process_modification_with_delta(_delta: float) -> void:
 		var head_pose := skel.get_bone_global_pose(_head_bone)
 		head_pose.origin += skel.global_transform.basis.inverse() * Vector3.DOWN * SLOTH_HEAD_CLEARANCE
 		skel.set_bone_global_pose(_head_bone, head_pose)
+func _apply_carry_pose(skel: Skeleton3D, target_world: Vector3, weight: float) -> void:
+	var skel_world := skel.global_transform
+	var skel_inverse := skel_world.affine_inverse()
+	for side in 2:
+		var arm := _arms[side]
+		var upper := skel_world * skel.get_bone_global_pose(arm.bones[0])
+		var elbow := skel_world * skel.get_bone_global_pose(arm.bones[1])
+		var wrist := skel_world * skel.get_bone_global_pose(arm.bones[2])
+		var side_sign := -1.0 if side == 0 else 1.0
+		var target := target_world + runner_body.global_basis.x * side_sign * 0.05
+		var pole := runner_body.global_basis.x * side_sign * 0.8 - runner_body.global_basis.z * 0.45
+		var solved := TwoBoneIK.solve_chain(upper, elbow, wrist, target, pole.normalized(), true, 0.08)
+		var fingers := (Vector3.UP - runner_body.global_basis.z * 0.25).normalized()
+		var hand: Transform3D = solved["tip"]
+		hand.basis = TwoBoneIK.basis_from_forward_up(fingers, runner_body.global_basis.z) * arm.rest_basis.inverse()
+		skel.set_bone_global_pose(arm.bones[0], skel_inverse * _blend_world_pose(upper, solved["upper"] as Transform3D, weight))
+		skel.set_bone_global_pose(arm.bones[1], skel_inverse * _blend_world_pose(elbow, solved["lower"] as Transform3D, weight))
+		skel.set_bone_global_pose(arm.bones[2], skel_inverse * _blend_world_pose(wrist, hand, weight))
 
 
 func _advance_wind_pose(delta: float) -> void:

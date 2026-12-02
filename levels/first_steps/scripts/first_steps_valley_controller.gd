@@ -11,6 +11,7 @@ const FootprintSurfaceShader := preload("res://levels/first_steps/terrain/materi
 const ValleyFootsteps := preload("res://levels/first_steps/terrain/valley_footsteps.gd")
 const BoulderMossResponse := preload("res://levels/first_steps/environment/scripts/boulder_moss_response.gd")
 const WorldChunkStreamer := preload("res://features/world_streaming/world_chunk_streamer.gd")
+const PickupItem := preload("res://features/items/scripts/pickup_item.gd")
 const CHUNK_INDEX_PATH := "res://config/first_steps_chunks.json"
 const WATER_CAUSTIC_RECEIVER_GROUP: StringName = &"water_caustic_receivers"
 const SECTION_CHECKPOINT_GROUP: StringName = &"first_steps_section_checkpoints"
@@ -44,6 +45,7 @@ var _chunk_streamer: WorldChunkStreamer
 var _chunk_paths: Dictionary[Vector2i, String] = {}
 var _chunk_cell_size := 64.0
 var _bound_checkpoint_areas: Dictionary[Area3D, bool] = {}
+var _remaining_pickups: Dictionary[StringName, int] = {}
 var _stream_interest_override_cell: Variant = null
 var _retry_pending := false
 var _active_checkpoint_id := "trailhead"
@@ -213,7 +215,7 @@ func _physics_process(_delta: float) -> void:
 		return
 	if OS.is_debug_build() and developer_section_start_enabled:
 		for action in _developer_checkpoints:
-			if Input.is_action_just_pressed(action):
+			if Input.is_action_just_pressed(action, true):
 				start_at_developer_section(action)
 				break
 	if _chunk_streamer != null:
@@ -397,6 +399,7 @@ func _read_chunk_index() -> Dictionary:
 
 
 func _on_chunk_activated(cell: Vector2i, chunk: Node3D) -> void:
+	_restore_chunk_pickups(chunk)
 	for node in get_tree().get_nodes_in_group(section_checkpoint_group):
 		if node is Area3D and chunk.is_ancestor_of(node):
 			_register_checkpoint(node as Area3D)
@@ -406,6 +409,24 @@ func _on_chunk_activated(cell: Vector2i, chunk: Node3D) -> void:
 		for receiver_root in get_tree().get_nodes_in_group(WATER_CAUSTIC_RECEIVER_GROUP):
 			if chunk.is_ancestor_of(receiver_root):
 				_configure_caustic_meshes(receiver_root, water, configured_mesh_ids)
+
+
+func _restore_chunk_pickups(chunk: Node3D) -> void:
+	for node in get_tree().get_nodes_in_group(PickupItem.GROUP):
+		var pickup := node as PickupItem
+		if pickup == null or pickup.source_id == &"" or not chunk.is_ancestor_of(pickup):
+			continue
+		if _remaining_pickups.has(pickup.source_id):
+			pickup.restore_remaining_count(_remaining_pickups[pickup.source_id])
+		if pickup.remaining_count == 0:
+			pickup.queue_free()
+			continue
+		pickup.picked_up.connect(_on_streamed_pickup_accepted.bind(pickup))
+
+
+func _on_streamed_pickup_accepted(_picker: PhysicsBody3D, _item_id: StringName,
+		_accepted_count: int, source_id: StringName, pickup: PickupItem) -> void:
+	_remaining_pickups[source_id] = pickup.remaining_count
 
 
 func _on_chunk_retiring(cell: Vector2i, chunk: Node3D) -> void:

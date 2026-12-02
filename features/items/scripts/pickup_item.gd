@@ -1,14 +1,24 @@
 extends Node3D
 
-## One-shot item that a player can take when it is visible and within reach.
-signal picked_up(picker: PhysicsBody3D)
+## World source that a player can gather when it is visible and within reach.
+## The ID/count identify accepted inventory work; source_id identifies this world source.
+signal picked_up(picker: PhysicsBody3D, item_id: StringName, accepted_count: int, source_id: StringName)
 
 const GROUP := &"parkour_pickups"
 const BLOCKING_MASK := 1 | 4 # World and Climbable
 
 @export var reach: float = 1.2
+@export var item_definition: ItemDefinition
+@export_range(1, 999, 1) var quantity: int = 1
+## Authored per placed instance. Keep blank on reusable scene assets so duplicate
+## placements cannot accidentally share one world source identity.
+@export var source_id: StringName
 
 var _taken := false
+
+var remaining_count: int:
+	get:
+		return quantity
 
 
 func _enter_tree() -> void:
@@ -25,10 +35,29 @@ func is_reachable(picker: PhysicsBody3D, origin: Vector3) -> bool:
 	return get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
 
 
-func take(picker: PhysicsBody3D) -> void:
-	if _taken:
+func take(picker: PhysicsBody3D, origin: Vector3) -> void:
+	if _taken or item_definition == null or quantity <= 0 or not is_reachable(picker, origin):
+		return
+	if not picker.has_method("accept_pickup"):
 		return
 	_taken = true
-	hide()
-	picked_up.emit(picker)
-	queue_free()
+	var accepted_count := int(picker.call("accept_pickup", item_definition, quantity))
+	if accepted_count <= 0:
+		_taken = false
+		return
+	accepted_count = mini(accepted_count, quantity)
+	quantity -= accepted_count
+	if quantity <= 0:
+		_taken = true
+		hide()
+		queue_free()
+	else:
+		_taken = false
+	picked_up.emit(picker, item_definition.id, accepted_count, source_id)
+
+
+func restore_remaining_count(count: int) -> void:
+	## Called by a chunk's source ledger before the pickup enters the active scene.
+	quantity = maxi(count, 0)
+	_taken = quantity == 0
+	visible = quantity > 0

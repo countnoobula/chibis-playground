@@ -31,6 +31,7 @@ var _touch_slide_released_queued: bool = false
 var _touch_pickup_queued: bool = false
 var _touch_active: bool = false
 var _menu_open: bool = false
+var _pointer_held := false
 var _held_at_resume: Array[StringName] = []
 var _camera_sensitivity: float = 1.0
 var _invert_y: bool = false
@@ -62,6 +63,7 @@ func set_menu_open(open: bool) -> void:
 			if Input.is_action_pressed(action):
 				_held_at_resume.append(action)
 	_menu_open = open
+	_pointer_held = false
 	_mouse_accum = Vector2.ZERO
 	_update_mouse_mode()
 
@@ -73,7 +75,8 @@ func is_menu_open() -> bool:
 func _update_mouse_mode() -> void:
 	if DisplayServer.get_name() == "headless":
 		return
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if _menu_open or _touch_active or OS.has_feature("mobile") else Input.MOUSE_MODE_CAPTURED
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if _menu_open or _touch_active or _pointer_held \
+		or OS.has_feature("mobile") else Input.MOUSE_MODE_CAPTURED
 
 
 func clear_touch_input() -> void:
@@ -131,14 +134,25 @@ func cancel_touch_pickup() -> void:
 	_touch_pickup_queued = false
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and _pointer_held:
+		_pointer_held = false
+		_mouse_accum = Vector2.ZERO
+		_update_mouse_mode()
+
+
 func _input(event: InputEvent) -> void:
+	if event is InputEventKey and event.keycode == KEY_ALT and not event.echo and not _menu_open:
+		_pointer_held = event.pressed
+		_mouse_accum = Vector2.ZERO
+		_update_mouse_mode()
 	if not _menu_open and event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		_mouse_accum += event.relative * mouse_sensitivity
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		if not _menu_open and not _touch_active and not OS.has_feature("mobile"):
+		if not _menu_open and not _touch_active and not _pointer_held and not OS.has_feature("mobile"):
 			if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 				Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 

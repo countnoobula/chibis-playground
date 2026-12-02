@@ -15,6 +15,7 @@ const ICON_CELLS := {
 var accent := Color("c3b1d9")
 var caption := "" # Semantic action name for inspection and tests.
 var symbol := ""
+var item_icon: Texture2D
 var held := false
 var inactive := false
 var stick_offset := Vector2.ZERO
@@ -50,7 +51,11 @@ func _draw() -> void:
 		return
 
 	var icon_color := Color(CREAM, 0.42) if inactive else CREAM
-	if ICON_CELLS.has(symbol):
+	if item_icon != null:
+		var icon_size := item_icon.get_size()
+		icon_size *= (size.x * 0.66) / maxf(icon_size.x, icon_size.y)
+		draw_texture_rect(item_icon, Rect2(center - icon_size * 0.5, icon_size), false)
+	elif ICON_CELLS.has(symbol):
 		var cell: Vector2i = ICON_CELLS[symbol]
 		var icon_size := Vector2.ONE * size.x * 0.75
 		var region := Rect2(Vector2(cell * CELL_SIZE), Vector2.ONE * CELL_SIZE)

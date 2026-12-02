@@ -170,24 +170,17 @@ func _test_touch_hud() -> void:
 	_assert_true(paused and hud.menu_open, "All four journal tabs are accessible while gameplay is paused")
 	await _tap_journal_button(journal, "JournalTabButton")
 	var journal_area := journal.find_child("JournalAreaLabel", true, false) as Label
-	var berry_count := journal.find_child("BerryCountLabel", true, false) as Label
-	_assert_true(journal_area.text == "Area unavailable" and berry_count.text == "0 / 0 collected",
-		"The journal preview shows a safe empty state when no level provider is bound")
+	_assert_true(journal_area != null and journal_area.text == "Area unavailable",
+		"The journal preview shows its fallback area when no level is bound")
 	await _tap_journal_button(journal, "OptionsTabButton")
 	var level_progress := LEVEL_PROGRESS_PROVIDER.new("Preview Garden")
 	hud.bind_journal_level_progress(level_progress)
 	await _tap_journal_button(journal, "JournalTabButton")
-	_assert_true(journal_area.text == "Preview Garden" and berry_count.text == "0 / 0 collected",
-		"The journal displays area and progress from its explicitly bound provider")
-	level_progress.register_strawberry()
-	await process_frame
-	_assert_true(berry_count.text == "0 / 1 collected" and journal.find_child("BerryStamp1", true, false) != null,
-		"A late strawberry registration updates an open journal")
-	level_progress.collect_strawberry()
-	level_progress.register_strawberry()
-	await process_frame
-	_assert_true(berry_count.text == "1 / 2 collected" and journal.find_child("BerryStamp2", true, false) != null,
-		"Collection and later pickups keep the open journal progress synchronized")
+	_assert_true(journal_area != null and journal_area.text == "Preview Garden",
+		"The journal displays the area from its explicitly bound provider")
+	_assert_true(journal.find_child("BerryCountLabel", true, false) == null
+		and journal.find_child("BerryStamps", true, false) == null,
+		"The journal leaves the strawberry collection tally and stamps out of the spread")
 	await _tap_journal_button(journal, "OptionsTabButton")
 	await _tap_journal_button(journal, "GraphicsSectionButton")
 	var ultra := journal.find_child("QualityUltraButton", true, false) as Button
@@ -771,11 +764,10 @@ func _test_full_gym_and_physics() -> void:
 func _test_contextual_pickup(gym: Node3D, chibi: ParkourController) -> void:
 	var item := gym.get_node("Zone1_FlowAndSlides/StrawberryPickup") as Node3D
 	var level_progress := chibi.touch_hud.journal_level_progress_provider
-	_assert_true(gym.get("strawberries_total") == 1 and gym.get("strawberries_collected") == 0,
-		"The Journal starts with the rooftop strawberry available")
-	_assert_true(level_progress != null and level_progress.get_area_name() == "Rooftop Parkour Gym"
-		and level_progress.get_berry_progress() == Vector2i(0, 1),
-		"The rooftop explicitly binds its area and starting progress to the HUD")
+	_assert_true(chibi.inventory.get_quantity(&"strawberry") == 0,
+		"The rooftop strawberry starts in the world")
+	_assert_true(level_progress != null and level_progress.get_area_name() == "Rooftop Parkour Gym",
+		"The rooftop binds its area heading to the HUD")
 	var button := chibi.touch_hud.get_node("HUDRoot/TouchRoot/Pickup") as Control
 	chibi.touch_hud.set_touch_visible(true)
 	var point := button.get_global_rect().get_center()
@@ -818,10 +810,8 @@ func _test_contextual_pickup(gym: Node3D, chibi: ParkourController) -> void:
 	Input.parse_input_event(pickup_key)
 	Input.flush_buffered_events()
 	_assert_true(not is_instance_valid(second_item) and not button.visible, "The desktop pickup key collects a reachable item")
-	_assert_true(gym.get("strawberries_total") == 2 and gym.get("strawberries_collected") == 2,
-		"The Journal counts both the original and newly added strawberry")
-	_assert_true(level_progress.get_berry_progress() == Vector2i(2, 2),
-		"Late rooftop pickups update the level provider consumed by the Journal")
+	_assert_true(chibi.inventory.get_quantity(&"strawberry") == 2,
+		"The two pickups add two strawberries to Chibi's inventory")
 	chibi.touch_hud.set_touch_visible(false)
 	chibi.reset_for_respawn(Vector3(0, 0.1, 6))
 	await _wait_physics_frames(4)

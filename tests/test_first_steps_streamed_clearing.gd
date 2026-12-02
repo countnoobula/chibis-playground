@@ -7,6 +7,8 @@ extends SceneTree
 const VALLEY := "res://levels/first_steps/first_steps_valley.tscn"
 const CLEARING_CELL := Vector2i(0, 0)
 const CHECKPOINT_ID := "colony_clearing"
+const PEBBLE_ITEM := &"material.river_pebble"
+const PEBBLE_PATH := "RiverPebblePickup"
 const CHECKPOINT_CENTER := Vector3(32.0, 4.42, 15.0)
 const APPROACH := [Vector2(11.0, 24.0), Vector2(20.0, 18.0), Vector2(26.0, 15.0), Vector2(32.0, 15.0)]
 const RETREAT := [Vector2(20.0, 18.0), Vector2(11.0, 24.0), Vector2(0.0, 34.0), Vector2(-45.0, 34.0)]
@@ -72,6 +74,7 @@ func _run() -> void:
 	_check(Vector2(runner.global_position.x - start.x, runner.global_position.z - start.z).length() > 30.0,
 		"the checkpoint was reached by a sustained authored approach from the trailhead")
 	await _capture()
+	await _gather_pebbles(controller, runner, input, camera)
 
 	# Walk back over the authored approach and along the supported Valley terrain
 	# until the cell's 60 m unload radius is crossed.
@@ -123,6 +126,9 @@ func _run() -> void:
 		and is_equal_approx(float(camera.get("pitch")), -0.22),
 		"retry restores the authored runner heading and camera framing")
 	_assert_single_registration(level, controller)
+	_check(reopened_chunk != null and reopened_chunk.get_node_or_null(PEBBLE_PATH) == null
+		and runner.inventory.get_quantity(PEBBLE_ITEM) == 3,
+		"returning to the chunk keeps gathered pebbles in inventory and does not respawn the source")
 
 	await _close_valley(level)
 	level = await _open_valley()
@@ -134,8 +140,31 @@ func _run() -> void:
 			"reopening the Valley starts a fresh ready clearing chunk")
 		if controller != null:
 			_assert_single_registration(level, controller)
+			var fresh_chunk := controller.get_streamed_chunk(CLEARING_CELL)
+			_check(fresh_chunk != null and reopened_runner != null and fresh_chunk.has_node(PEBBLE_PATH)
+				and reopened_runner.inventory.get_quantity(PEBBLE_ITEM) == 0,
+				"a fresh visit starts with its authored source and a fresh player inventory")
 		await _close_valley(level)
 	_finish()
+
+
+func _gather_pebbles(controller: FirstStepsValleyController, runner: ParkourController,
+		input: Node, camera: Node) -> void:
+	var chunk := controller.get_streamed_chunk(CLEARING_CELL)
+	var source := chunk.get_node_or_null(PEBBLE_PATH) as Node3D if chunk != null else null
+	if not _check(source != null, "the clearing has a reachable river pebble source"):
+		return
+	var target := source.global_position + Vector3(-0.65, 0, 0)
+	if not _check(await _drive_to_point(runner, input, camera, target, 0.30, 240),
+			"Chibi walks from the checkpoint to the pebble source"):
+		return
+	await _ticks(4)
+	input.call("trigger_touch_pickup")
+	await _ticks(4)
+	input.call("trigger_touch_pickup")
+	await _ticks(4)
+	_check(not is_instance_valid(source) and runner.inventory.get_quantity(PEBBLE_ITEM) == 3,
+		"one gather accepts the three pebbles, while a repeated press adds nothing")
 
 
 func _open_valley() -> Node3D:
@@ -240,13 +269,14 @@ func _ticks(count: int) -> void:
 		await physics_frame
 
 
-func _check(condition: bool, description: String) -> void:
+func _check(condition: bool, description: String) -> bool:
 	if condition:
 		_passed += 1
 		print("[PASS] ", description)
 	else:
 		_failed += 1
 		printerr("[FAIL] ", description)
+	return condition
 
 
 func _finish() -> void:

@@ -246,6 +246,8 @@ func _run() -> void:
 	var runner := current_scene.get_node_or_null("ChibiRunner") as ParkourController
 	if not _check(runner != null and runner.touch_hud != null, "Rooftop Gym should provide the playable runner and HUD."):
 		return
+	if not await _verify_inventory_flow(runner, touch_input):
+		return
 	_action(&"ui_cancel", true)
 	await process_frame
 	_action(&"ui_cancel", false)
@@ -300,8 +302,163 @@ func _run() -> void:
 	var settle_until := Time.get_ticks_msec() + 350
 	while Time.get_ticks_msec() < settle_until:
 		await process_frame
-	print("PASS: Title, four atlas pins, Intro/Lake pending, First Steps and Rooftop launches, pause/resume, quit to title and replay")
+	print("PASS: Title, four atlas pins, Intro/Lake pending, First Steps and Rooftop launches, pause/resume, Gear and hotbar, quit to title and replay")
 	quit(0)
+
+
+func _verify_inventory_flow(runner: ParkourController, touch_input: bool) -> bool:
+	var hud := runner.touch_hud
+	var strawberry := preload("res://features/items/inventory/strawberry.tres")
+	var pebble := preload("res://features/items/inventory/river_pebble.tres")
+	runner.inventory.try_add(strawberry, 2)
+	runner.inventory.try_add(pebble, 3)
+	hud.set_menu_open(true)
+	await process_frame
+	var gear_tab := hud.find_child("GearTabButton", true, false) as BaseButton
+	if not _check(gear_tab != null, "The pause journal should expose its Gear tab."):
+		return false
+	_click(_center(gear_tab), touch_input)
+	await process_frame
+	var inventory_grid := hud.find_child("InventoryGrid", true, false) as Control
+	var assignment_slot := hud.find_child("GearHotbarSlot2", true, false) as BaseButton
+	var snorkel := hud.find_child("EquipmentSlot1", true, false) as BaseButton
+	var equipment_title := hud.find_child("GearDetailsTitle", true, false) as Label
+	if not _check(inventory_grid != null and inventory_grid.get_child_count() == 24
+			and assignment_slot != null and snorkel != null and equipment_title != null,
+			"Gear should show a 24-slot grid, shortcuts, and the equipment panel."):
+		return false
+	var berry_item: Button
+	var pebble_item: Button
+	for child in inventory_grid.get_children():
+		var item_id: StringName = child.get_meta("item_id", &"")
+		if item_id == strawberry.id:
+			berry_item = child as Button
+		if item_id == pebble.id:
+			pebble_item = child as Button
+	if not _check(berry_item != null and pebble_item != null and berry_item.is_visible_in_tree()
+			and pebble_item.is_visible_in_tree(), "Gear should display both owned items before assignment."):
+		return false
+	_click(_center(berry_item), touch_input)
+	await process_frame
+	_click(_center(assignment_slot), touch_input)
+	await process_frame
+	var hint := hud.find_child("InventoryHint", true, false) as Label
+	if not _check(runner.hotbar.slots[1] == strawberry.id and pebble.id not in runner.hotbar.slots,
+			"Gear assigns the item as a shortcut (slots %s, hint %s, item rect %s, shortcut rect %s)."
+			% [runner.hotbar.slots, hint.text, berry_item.get_global_rect(), assignment_slot.get_global_rect()]):
+		return false
+	_click(_center(assignment_slot), touch_input)
+	await process_frame
+	if not _check(runner.hotbar.slots[1].is_empty() and runner.inventory.get_quantity(strawberry.id) == 2,
+			"Clearing the shortcut should preserve the original stack."):
+		return false
+	_click(_center(assignment_slot), touch_input)
+	if touch_input:
+		_click(_center(snorkel), true)
+	else:
+		berry_item.grab_focus()
+		for action in [&"ui_down", &"ui_right", &"ui_right", &"ui_right", &"ui_right"]:
+			_action(action, true)
+			_action(action, false)
+			await process_frame
+		if not _check(snorkel.has_focus(), "Direction controls should move from the inventory to equipment."):
+			return false
+		_gamepad_button(JOY_BUTTON_A)
+	await process_frame
+	if not _check(equipment_title.text == "Underwater Snorkel", "Chibi's equipment slot opens its inspection."):
+		return false
+	var hotbar_view := hud.get_node_or_null("HUDRoot/InventoryHotbarHUD") as Control
+	if not _check(hotbar_view != null and not hotbar_view.visible,
+			"The gameplay hotbar hides while Gear is open."):
+		return false
+	await _capture_inventory("gear", touch_input)
+	var resume := hud.find_child("ResumeButton", true, false) as BaseButton
+	_click(_center(resume), touch_input)
+	await process_frame
+	var slot_two := hotbar_view.get_node("HotbarSlot2") as BaseButton
+	if touch_input:
+		var viewport_size := root.get_visible_rect().size
+		var move_origin := viewport_size * Vector2(0.13, 0.70)
+		var look_origin := viewport_size * Vector2(0.72, 0.41)
+		_touch(8, move_origin, true)
+		_touch(9, look_origin, true)
+		_drag_touch(8, move_origin, Vector2(28, 0))
+		_drag_touch(9, look_origin, Vector2(15, -4))
+		_click(_center(slot_two), true)
+		runner.chibi_input.poll(1.0 / 60.0)
+		var simultaneous := runner.chibi_input.move_vec.length() > 0.15 and runner.chibi_input.look_delta.length() > 0.0
+		_touch(8, move_origin, false)
+		_touch(9, look_origin, false)
+		if not _check(simultaneous, "A third touch selects a shortcut while movement and look keep their original fingers."):
+			return false
+	elif DisplayServer.get_name() != "headless":
+		_key_event(KEY_ALT, true)
+		if not _check(Input.mouse_mode == Input.MOUSE_MODE_VISIBLE, "Holding Alt should release the gameplay pointer."):
+			return false
+		_click(_center(slot_two), false)
+		_key_event(KEY_ALT, false)
+		if not _check(Input.mouse_mode == Input.MOUSE_MODE_CAPTURED, "Releasing Alt should restore camera mouse capture."):
+			return false
+	else:
+		_key_event(KEY_2, true)
+		_key_event(KEY_2, false)
+	await process_frame
+	if not _check(hotbar_view.visible and runner.hotbar.selected_item_id == strawberry.id,
+			"The gameplay hotbar selects the same item after resuming."):
+		return false
+	await create_timer(1.20).timeout
+	await _capture_inventory("hotbar", touch_input)
+	_gamepad_button(JOY_BUTTON_DPAD_RIGHT)
+	await process_frame
+	if not _check(runner.hotbar.selected_slot == 2, "Gamepad D-pad cycles the gameplay shortcut."):
+		return false
+	_key_event(KEY_2, true)
+	_key_event(KEY_2, false)
+	await process_frame
+	return _check(runner.hotbar.selected_slot == 1 and runner.inventory.get_quantity(strawberry.id) == 2
+		and runner.inventory.get_quantity(pebble.id) == 3, "Number keys select without changing either item quantity.")
+
+
+func _touch(index: int, position: Vector2, pressed: bool) -> void:
+	var event := InputEventScreenTouch.new()
+	event.index = index
+	event.position = position
+	event.pressed = pressed
+	root.push_input(event, true)
+
+
+func _drag_touch(index: int, origin: Vector2, delta: Vector2) -> void:
+	var event := InputEventScreenDrag.new()
+	event.index = index
+	event.position = origin + delta
+	event.relative = delta
+	event.screen_relative = delta
+	root.push_input(event, true)
+
+
+func _key_event(key: Key, pressed: bool) -> void:
+	var event := InputEventKey.new()
+	event.keycode = key
+	event.physical_keycode = key
+	event.pressed = pressed
+	root.push_input(event, true)
+
+
+func _capture_inventory(view: String, touch_input: bool) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	for argument in OS.get_cmdline_user_args():
+		if not argument.begins_with("--inventory-capture-dir="):
+			continue
+		var directory := argument.trim_prefix("--inventory-capture-dir=")
+		if DirAccess.make_dir_recursive_absolute(directory) != OK:
+			_fail("Could not create inventory capture directory.")
+			return
+		await RenderingServer.frame_post_draw
+		var image := root.get_texture().get_image()
+		var layout := "touch" if touch_input else "desktop"
+		if image.save_png(directory.path_join("%s-%s.png" % [view, layout])) != OK:
+			_fail("Could not save the %s inventory capture." % view)
 
 
 func _select_pin(atlas: Control, map_viewport: Control, postcard: Control, launch_button: BaseButton, destination: StringName, pin: BaseButton, main_menu: Node, touch_input: bool) -> bool:

@@ -3,6 +3,8 @@ extends Node
 
 const GlideWindWispsScript := preload("res://features/runner/vfx/glide_wind_wisps.gd")
 const ChibiScarfTailScript := preload("res://features/runner/gear/chibi_scarf_tail.gd")
+const ChibiCarryPresenterScript := preload("res://features/runner/animation/chibi_carry_presenter.gd")
+const ChibiCarryPoseModifierScript := preload("res://features/runner/animation/chibi_carry_pose_modifier.gd")
 const Wardrobe := preload("res://features/runner/appearance/runner_appearance.gd")
 const SCARF_TOSS_GUARD_DURATION := 0.68
 const SCARF_TAIL_MIN_STOW_OPEN := 0.72
@@ -60,6 +62,8 @@ var _scarf_stow_was_active := false
 var _scarf_wind_force := Vector3.ZERO
 var _hair_shape_indices: Dictionary = {}
 var _hair_sway_current := Vector2.ZERO
+var carry_presenter: ChibiCarryPresenter
+var carry_pose_modifier: ChibiCarryPoseModifier
 
 
 func _ready() -> void:
@@ -104,7 +108,6 @@ func _ready() -> void:
 		skeleton.add_child(pose_mod)
 		if controller != null:
 			controller.pose_mod = pose_mod
-
 		if model_root == null:
 			model_root = visual_pivot
 		var scarf_mesh := mesh_inst
@@ -117,6 +120,16 @@ func _ready() -> void:
 		scarf_tail.name = "ChibiScarfTail"
 		scarf_tail.runner_body = controller
 		skeleton.add_child(scarf_tail)
+		carry_pose_modifier = ChibiCarryPoseModifierScript.new()
+		carry_pose_modifier.name = "ChibiCarryPoseModifier"
+		carry_pose_modifier.runner_body = controller
+		carry_pose_modifier.pose_modifier = pose_mod
+		skeleton.add_child(carry_pose_modifier)
+
+		carry_presenter = ChibiCarryPresenterScript.new()
+		carry_presenter.name = "ChibiCarryPresenter"
+		add_child(carry_presenter)
+		carry_presenter.bind(controller, pose_mod, carry_pose_modifier, skeleton)
 
 		var gear := ChibiDiveGear.new()
 		if appearance != null:
