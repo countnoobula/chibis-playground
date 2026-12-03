@@ -226,7 +226,7 @@ func _select_automatic(
 			"WallRun":
 				if anim_label in ["WallRunL", "WallRunR"]:
 					return FACE_FOCUSED_DETERMINATION
-			"BalanceBeam", "Climbing":
+			"BalanceBeam", "BalanceRope", "Climbing":
 				return FACE_SOFT_DETERMINATION
 
 	if _giggle_remaining > 0.0:

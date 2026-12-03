@@ -253,7 +253,7 @@ func _update_expressions(delta: float, state_name: String, anim_name: String, fl
 	)
 	var want_focused := (
 		anim_name == "WallKick"
-		or state_name in ["WallRun", "LedgeShimmy", "LedgeCorner", "PolePerch", "BalanceBeam", "Climbing"]
+		or state_name in ["WallRun", "LedgeShimmy", "LedgeCorner", "PolePerch", "BalanceBeam", "BalanceRope", "Climbing"]
 	)
 	var want_effort := state_name in ["LedgeHang", "MantleUp", "RopeLine"]
 	var want_surprised := anim_name == "FallFlail"

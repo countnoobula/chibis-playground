@@ -26,6 +26,16 @@ If the collection changes, use **Reload all items** in the Scene Builder dock. P
 
 Use the entry scene in `features/stations/` or `features/items/` when adding a reusable gameplay item. The collection owns the palette entry. Each level owns its placement and instance settings.
 
+## Balance rope
+
+Open **Draw Balance Rope** at the top of Scene Builder. Click a floor or terrain surface to start a new post. Hover over an existing Balance Rope Post to highlight it in gold, then click to reuse that node. You can place standalone posts from **First Steps → Gameplay → Balance Rope Post**.
+
+- Move the pointer to preview the span and its turn. A red preview gives the reason a span cannot be placed. Keep the posts upright and leave room to approach the rope on both ends.
+- **Click** commits and finishes. **Ctrl+click** commits and starts the next span at the end post. You can snap either end of a span to an existing post.
+- **Esc** clears the preview. Undo and redo work one span at a time. Moving a connected post redraws the rope and updates its walkable path.
+
+Draw open routes with two spans at most through a post. Save the scene to keep the post links. The same [Balance Rope scene](../../features/stations/balance_rope/balance_rope.tscn) is used in the Rooftop Gym.
+
 ## Procedural tree authoring
 
 Place a species from **Procedural Trees** or open a disposable scene with a `ProceduralTree3D` instance. Select its root in the Scene tree and use the Inspector's **Procedural Tree Authoring** section. It exposes **Species**, integer **Seed**, and **Stage** (Sapling, Young, or Mature), followed by a read-only **Baked Result Preview**. Use **Bake Mesh** to validate or generate a native `ArrayMesh` at `features/trees/procedural/baked/<species>_<seed>_<stage>.res`; the result appears in the preview, a valid existing bake is reused, and an invalid file at that path is not overwritten. Baking does not change the selected tree. Use **Apply Mesh** to assign the previewed bake to the selected instance through editor undo and redo. Applying also resets Birch age preview to **Use Baked Mesh**. Save the scene to keep that instance override.

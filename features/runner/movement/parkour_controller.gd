@@ -6,8 +6,8 @@ signal ground_footsteps_reset
 
 const ExpressionDirector := preload("res://features/runner/expressions/scripts/expression_director.gd")
 
-## Full 15-state Parkour controller ported 1:1 from Unreal AC_ParkourComponent,
-## orchestrated through Godot State Charts, Phantom Camera, AnimationTree, and ChibiPoseModifier.
+## Parkour controller coordinated with Godot State Charts, Phantom Camera,
+## AnimationTree, and ChibiPoseModifier.
 
 const WORLD_MASK := 1 # Layer 1: World
 const TRAVERSAL_SOLID_MASK := WORLD_MASK | (1 << 2) # World and Climbable
@@ -171,6 +171,10 @@ var _pole_hop_duration: float = 0.48
 var _pole_hop_arc: float = 0.65
 
 var _beam: ParkourBalanceBeam
+var _balance_rope: BalanceRope
+var _rope_previous_progress := 0.0
+var _rope_guide_bend: BalanceRopePath.Bend
+var _rope_guide_axis := Vector3.ZERO
 var _beam_footing := preload("res://features/runner/movement/balance_footing.gd").new()
 var _beam_progress: float = 0.0
 var _beam_direction := 1.0
@@ -373,6 +377,9 @@ func transition_to(new_state: String) -> void:
 		visual_pivot.transform = _visual_rest_transform
 	elif current_state == "BalanceBeam":
 		_beam = null
+	elif current_state == "BalanceRope":
+		_balance_rope = null
+		_rope_guide_bend = null
 	if current_state == "Climbing" and is_wall_climbing():
 		_clear_wall_climb(_wall_mantle_active)
 	if current_state == "MantleUp" and _wall_mantle_active:
@@ -518,6 +525,8 @@ func _physics_process(delta: float) -> void:
 			_update_pole_hop(delta)
 		"BalanceBeam":
 			_update_balance_beam(delta)
+		"BalanceRope":
+			_update_balance_rope(delta)
 		"RopeLine":
 			_update_rope_line(delta)
 		"ZipLine":
@@ -788,7 +797,7 @@ func request_jump() -> void:
 			start_ledge_mantle()
 		"PolePerch":
 			_jump_or_hop_off_pole()
-		"BalanceBeam":
+		"BalanceBeam", "BalanceRope":
 			_jump_off_beam()
 		"RopeLine":
 			_jump_off_rope_line()
@@ -1106,6 +1115,8 @@ func _update_locomotion(delta: float) -> void:
 		_wall_run_entry_armed = false
 		_ledge_drop_coast_time = 0.0
 		if _try_land_top_station(vertical_speed_before_slide, on_floor):
+			return
+		if _try_mount_balance_rope_from_approach(wish, vertical_speed_before_slide, on_floor):
 			return
 	var scarf_glide_was_used := _scarf_glide_used_this_airtime
 	resolved_planar_speed = Vector2(actual_velocity.x, actual_velocity.z).length()
@@ -2084,6 +2095,33 @@ func _try_land_top_station(impact_velocity: float, was_on_floor: bool) -> bool:
 	return false
 
 
+func _try_mount_balance_rope_from_approach(
+	wish: Vector3, impact_velocity: float, was_on_floor: bool
+) -> bool:
+	if current_state != "Locomotion" or beam_cooldown > 0.0 \
+		or wish.length_squared() < 0.16 or (not was_on_floor and impact_velocity > 1.5):
+		return false
+	var move_direction := Vector3(wish.x, 0.0, wish.z).normalized()
+	for candidate in get_tree().get_nodes_in_group(&"balance_rope_routes"):
+		var rope := candidate as BalanceRope
+		if not is_instance_valid(rope) or rope.geometry.length <= 0.0:
+			continue
+		var local_feet := rope.to_local(global_position)
+		for endpoint in 2:
+			var at_start := endpoint == 0
+			var progress := 0.0 if at_start else rope.geometry.length
+			var offset := local_feet - rope.geometry.at(progress)
+			if absf(offset.y) > 0.10 \
+				or Vector2(offset.x, offset.z).length() > config.capsule_radius + 0.055:
+				continue
+			var inward := rope.axis_at(progress) * (1.0 if at_start else -1.0)
+			if move_direction.dot(inward) < 0.45:
+				continue
+			if try_enter_balance_rope(rope, progress):
+				return true
+	return false
+
+
 func trigger_trampoline_bounce(base_vel: float, super_mult: float) -> bool:
 	if trampoline_cooldown > 0.0 or current_state != "Locomotion":
 		return false
@@ -2237,11 +2275,115 @@ func try_enter_balance_beam(beam: ParkourBalanceBeam) -> bool:
 
 
 func has_balance_footing() -> bool:
-	return current_state == "BalanceBeam" and is_instance_valid(_beam)
+	return (current_state == "BalanceBeam" and is_instance_valid(_beam)) \
+		or (current_state == "BalanceRope" and is_instance_valid(_balance_rope))
 
 
 func get_balance_foot_target(side: int) -> Transform3D:
-	return _beam.foot_surface(_beam_footing.foot_at(side, Engine.get_physics_interpolation_fraction()))
+	var foot := _beam_footing.foot_at(side, Engine.get_physics_interpolation_fraction())
+	if is_instance_valid(_balance_rope):
+		return _balance_rope.foot_surface(foot)
+	return _beam.foot_surface(foot)
+
+
+func try_enter_balance_rope(rope: BalanceRope, distance: float) -> bool:
+	if beam_cooldown > 0.0 or current_state != "Locomotion" or velocity.y > 1.5:
+		return false
+	var progress := clampf(distance, 0.08, rope.geometry.length - 0.08)
+	if not try_move_traversal(rope.feet_at(progress)):
+		return false
+	_balance_rope = rope
+	_beam_progress = progress
+	_rope_previous_progress = progress
+	_beam_direction = 1.0 if (-global_basis.z).dot(rope.axis_at(progress)) >= 0.0 else -1.0
+	_beam_footing.reset(progress, _beam_direction, rope.geometry.length)
+	velocity = Vector3.ZERO
+	_play_anim("BeamIdle")
+	transition_to("BalanceRope")
+	return true
+
+
+func _update_balance_rope(delta: float) -> void:
+	if not is_instance_valid(_balance_rope):
+		transition_to("Locomotion")
+		return
+	var rope := _balance_rope
+	var path := rope.geometry
+	_rope_previous_progress = _beam_progress
+	var move_input := chibi_input.move_vec if chibi_input else Vector2.ZERO
+	var wish := Vector3.ZERO
+	if move_input.length() > 0.1 and camera_ctrl != null:
+		wish = camera_ctrl.get_right_xz() * move_input.x - camera_ctrl.get_forward_xz() * move_input.y
+	var axis := rope.axis_at(_beam_progress)
+	var along := wish.dot(axis)
+	var bend := path.bend_at(_beam_progress, BalanceRopePath.BEND_EXIT_DISTANCE)
+	if bend != _rope_guide_bend:
+		_rope_guide_bend = bend
+		if bend != null:
+			var entry := bend.start - 0.14 if _beam_direction > 0.0 else bend.end + 0.14
+			_rope_guide_axis = rope.axis_at(entry)
+	if bend != null:
+		var guide := wish.dot(_rope_guide_axis)
+		if absf(guide) >= absf(along):
+			along = guide
+	var speed := 0.0
+	if absf(along) > 0.12:
+		_beam_direction = signf(along)
+		speed = clampf(along, -1.0, 1.0) * BALANCE_WALK_SPEED
+	var face := axis * _beam_direction
+	var yaw := atan2(-face.x, -face.z)
+	var turn_angle := absf(angle_difference(rotation.y, yaw))
+	if turn_angle > 0.65:
+		if _beam_footing.prepare_turn(_beam_progress):
+			rotation.y = rotate_toward(rotation.y, yaw, BALANCE_TURN_SPEED * delta)
+		speed = 0.0
+	else:
+		rotation.y = rotate_toward(rotation.y, yaw, BALANCE_TURN_SPEED * delta)
+	if _beam_footing.is_settling():
+		speed = 0.0
+	var next := clampf(_beam_progress + speed * delta, 0.0, path.length)
+	if not is_zero_approx(speed) and try_move_traversal(rope.feet_at(next)):
+		_beam_progress = next
+	_beam_footing.advance(_rope_previous_progress, _beam_progress, delta)
+	if not is_equal_approx(_beam_progress, _rope_previous_progress):
+		if anim_ctrl != null:
+			anim_ctrl.set_balance_walk_phase(_beam_footing.walk_phase(), current_anim_label != "BeamWalk")
+		_play_anim("BeamWalk")
+		if _beam_progress <= 0.001 or _beam_progress >= path.length - 0.001:
+			beam_cooldown = 0.35
+			velocity = rope.axis_at(_beam_progress) * speed
+			transition_to("Locomotion")
+	else:
+		_play_anim("BeamIdle")
+
+
+func get_balance_rope_grip(side: int) -> Vector4:
+	if current_state != "BalanceRope" or not is_instance_valid(_balance_rope):
+		return Vector4.ZERO
+	var path := _balance_rope.geometry
+	var progress := lerpf(_rope_previous_progress, _beam_progress, Engine.get_physics_interpolation_fraction())
+	var reach := BalanceRopePath.GRIP_REACH_DISTANCE
+	var bend := path.bend_at(progress, reach)
+	if bend == null or side != (0 if bend.turn * _beam_direction > 0.0 else 1):
+		return Vector4.ZERO
+	var weight := smoothstep(bend.start - reach, bend.start, progress) \
+		* (1.0 - smoothstep(bend.end, bend.end + reach, progress))
+	var center := _balance_rope.to_global(bend.center)
+	center.y += bend.grip_height
+	var contact := _balance_rope.feet_at(clampf(progress, bend.start, bend.end))
+	var radial := contact - center
+	radial.y = 0.0
+	var wrist := center + radial.normalized() * (BalanceRopePost.GRIP_RADIUS + 0.032)
+	return Vector4(wrist.x, wrist.y, wrist.z, weight)
+
+
+func get_balance_rope_grip_normal(wrist: Vector3) -> Vector3:
+	var bend := _balance_rope.geometry.bend_at(_beam_progress, BalanceRopePath.GRIP_REACH_DISTANCE + 0.04)
+	if bend == null:
+		return global_basis.x
+	var radial := wrist - _balance_rope.to_global(bend.center)
+	radial.y = 0.0
+	return radial.normalized()
 
 
 func _update_balance_beam(delta: float) -> void:

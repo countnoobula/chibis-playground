@@ -31,6 +31,10 @@ const WIND_LAUNCH_PERCH_POSITION := Vector3(18.9, 0.0, 19.45)
 
 
 func _init() -> void:
+	if "--runner-only" in OS.get_cmdline_user_args():
+		_build_chibi_runner_scene()
+		quit(0)
+		return
 	if "--rooftop-only" in OS.get_cmdline_user_args():
 		_build_rooftop_gym_scene()
 		quit(0)
@@ -340,7 +344,7 @@ func _build_state_chart() -> Node:
 	inter_comp.name = "Interactive"
 	inter_comp.set_script(COMPOUND_STATE_SCRIPT)
 	root_state.add_child(inter_comp)
-	for sname in ["PolePerch", "PoleHop", "BalanceBeam", "RopeLine", "ZipLine", "RopeSwing"]:
+	for sname in ["PolePerch", "PoleHop", "BalanceBeam", "BalanceRope", "RopeLine", "ZipLine", "RopeSwing"]:
 		var st := Node.new()
 		st.name = sname
 		st.set_script(ATOMIC_STATE_SCRIPT)
@@ -547,6 +551,8 @@ func _build_rooftop_gym_scene() -> void:
 	z4.add_child(beam)
 	_add_box(z4, "BeamEndPad", Vector3(6.5, 0.8, -35.5), Vector3(3.0, 1.6, 2.8), mat_white, mat_lavender, 0.11)
 
+	_add_balance_rope_practice(z4, mat_white, mat_mint)
+
 	# SlothCrawl Line (+1.10 m side step to climb onto 2.20 m tower)
 	_add_box(z4, "SlothStartStep", Vector3(12.0, 0.55, -21.8), Vector3(2.4, 1.10, 1.4), mat_white, mat_peach, 0.11)
 	_add_box(z4, "SlothStartTower", Vector3(12.0, 1.1, -24.0), Vector3(3.0, 2.2, 2.8), mat_white, mat_peach, 0.12)
@@ -726,6 +732,29 @@ func _add_zone_sign(parent: Node, text: String, pos: Vector3) -> void:
 	lbl.outline_modulate = PALETTE.PORCELAIN
 	lbl.visibility_range_end = 24.0
 	parent.add_child(lbl)
+
+
+func _add_balance_rope_practice(parent: Node3D, body_mat: Material, cap_mat: Material) -> void:
+	var practice := Node3D.new()
+	practice.name = "BalanceRopePractice"
+	parent.add_child(practice)
+	var posts: Array[BalanceRopePost] = []
+	for point in [Vector3(-9, 0, -35), Vector3(-9, 0, -39), Vector3(-13, 0, -39)]:
+		var post := preload("res://features/stations/balance_rope/balance_rope_post.tscn").instantiate() as BalanceRopePost
+		post.name = "BalanceRopePost_%d" % (posts.size() + 1)
+		practice.add_child(post)
+		post.position = point
+		post.body_material = body_mat
+		post.match_collar_to_grip = true
+		posts.append(post)
+	var rope := preload("res://features/stations/balance_rope/balance_rope.tscn").instantiate() as BalanceRope
+	practice.add_child(rope)
+	for post in posts:
+		rope.post_paths.append(rope.get_path_to(post))
+	_add_box(practice, "StartPad", Vector3(-8.57, 0.426, -34.10), Vector3(1.7, 0.852, 1.8), body_mat, cap_mat, 0.095)
+	_add_box(practice, "EndPad", Vector3(-13.90, 0.426, -39.43), Vector3(1.8, 0.852, 1.7), body_mat, cap_mat, 0.095)
+	_add_box(practice, "StartStep", Vector3(-8.57, 0.21, -32.84), Vector3(1.7, 0.42, 0.72), body_mat, cap_mat, 0.07)
+	_add_box(practice, "EndStep", Vector3(-15.16, 0.21, -39.43), Vector3(0.72, 0.42, 1.7), body_mat, cap_mat, 0.07)
 
 
 func _add_box(

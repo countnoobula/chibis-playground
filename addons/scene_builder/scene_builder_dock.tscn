@@ -21,6 +21,18 @@ offset_right = 348.0
 grow_vertical = 2
 size_flags_vertical = 3
 
+[node name="DrawBalanceRope" type="Button" parent="."]
+unique_name_in_owner = true
+layout_mode = 2
+toggle_mode = true
+text = "Draw Balance Rope"
+
+[node name="BalanceRopeStatus" type="Label" parent="."]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+autowrap_mode = 2
+
 [node name="PaletteContainer" type="TabContainer" parent="."]
 unique_name_in_owner = true
 layout_mode = 2

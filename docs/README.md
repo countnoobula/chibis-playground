@@ -15,3 +15,5 @@ Change the owning page when a mechanic changes. Cross-link related rules and upd
 The proposed [First Steps colony demo skills](player-skils/colony-demo.md) records the user's XP and unlock choices for the demo.
 
 The proposed [First Steps colony demo gameplay](gameplay/first-steps-colony-demo.md) records the inventory layout, HUD feedback, and fairy behavior and animation handoff.
+
+[Rooftop Gym balance rope](gameplay/rooftop-balance-rope.md) describes crossing the rope and rounding a corner post.

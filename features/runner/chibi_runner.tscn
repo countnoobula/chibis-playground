@@ -160,6 +160,9 @@ script = ExtResource("13_6tvh4")
 [node name="BalanceBeam" type="Node" parent="StateChart/ParkourRoot/Interactive" unique_id=1577956750]
 script = ExtResource("13_6tvh4")
 
+[node name="BalanceRope" type="Node" parent="StateChart/ParkourRoot/Interactive" unique_id=272392433]
+script = ExtResource("13_6tvh4")
+
 [node name="RopeLine" type="Node" parent="StateChart/ParkourRoot/Interactive" unique_id=317675253]
 script = ExtResource("13_6tvh4")
 
@@ -251,6 +254,12 @@ delay_in_seconds = "0.0"
 script = ExtResource("14_wea2j")
 to = NodePath("../Interactive/BalanceBeam")
 event = &"to_balance_beam"
+delay_in_seconds = "0.0"
+
+[node name="To_balance_rope" type="Node" parent="StateChart/ParkourRoot" unique_id=71579222]
+script = ExtResource("14_wea2j")
+to = NodePath("../Interactive/BalanceRope")
+event = &"to_balance_rope"
 delay_in_seconds = "0.0"
 
 [node name="To_rope_line" type="Node" parent="StateChart/ParkourRoot" unique_id=553882406]

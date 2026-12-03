@@ -136,6 +136,8 @@ Add each active target here with its owner, status, and a short description. Che
 
 ## Completed work
 
+- **Rooftop Gym balance rope · 2026-12-03** · User-approved. Chibi grips the corner post while walking the rope in either direction. Scene Builder previews spans, reuses existing posts, and chains spans with Ctrl+click. The gym fixture uses white posts with matching teal rings. [Plan, verification and approval](changelog/2026-12-03-rooftop-balance-rope.md)
+
 - **First Steps procedural woodland replacement · 2026-12-03** · All three checkpoints verified and user-approved. Eight species are editable through Scene Builder, and 18 imported placements now use the native trees. Verified the 11 authored blockers, a pre-migration planted-birch save, the Lookout bench, and both runtime data packs. Native Windows and physical Android checks remain open. [Five-model review](changelog/2026-12-03-woodland-roster-01-five-models.md) · [Scene Builder authoring](changelog/2026-12-03-woodland-roster-02-tree-authoring.md) · [Placement verification](changelog/2026-12-03-woodland-roster-03-first-steps-placements.md) · [Demo handoff](changelog/2026-12-02-chibi-expansion-execution.md#woodland-tree-handoff)
 
 - **First Steps checkpoint 4 tree polish · 2026-12-03** · User-approved. Refreshed Forked Birch, Hollow Oak and Woodland Fir across seven reproducible bakes. The oak has a visible recess and solid trunk. Existing planted birches kept their saved placements and growth. Verified on Apple M1 in Forward Mobile and in fresh Windows and Android data packs. Native device runs remain pending. [Checkpoint plan and evidence](changelog/2026-12-01-procedural-trees.md#2026-12-03--checkpoint-4-art-and-authoring-revision)

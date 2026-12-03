@@ -1278,6 +1278,8 @@ func _process_modification_with_delta(_delta: float) -> void:
 	if runner_body != null and runner_body.has_balance_footing():
 		_balance_weight = move_toward(_balance_weight, 1.0, maxf(_delta, 0.0) * 18.0)
 		_apply_balance_foot_ik(skel)
+		if parkour_state == "BalanceRope":
+			_apply_balance_rope_grip(skel)
 	else:
 		_balance_weight = 0.0
 		_apply_ground_foot_ik(skel)
@@ -2593,6 +2595,30 @@ func _apply_ledge_ik(skel: Skeleton3D) -> void:
 		skel.set_bone_global_pose(_arms[side].bones[0], skel_inv * (solved["upper"] as Transform3D))
 		skel.set_bone_global_pose(_arms[side].bones[1], skel_inv * (solved["lower"] as Transform3D))
 		skel.set_bone_global_pose(_arms[side].bones[2], skel_inv * tip_t)
+
+
+func _apply_balance_rope_grip(skel: Skeleton3D) -> void:
+	var skel_world := skel.get_global_transform_interpolated()
+	var skel_inv := skel_world.affine_inverse()
+	for side in 2:
+		var grip := runner_body.get_balance_rope_grip(side)
+		if grip.w <= 0.001:
+			continue
+		var arm := _arms[side]
+		var upper := skel_world * skel.get_bone_global_pose(arm.bones[0])
+		var lower := skel_world * skel.get_bone_global_pose(arm.bones[1])
+		var wrist := skel_world * skel.get_bone_global_pose(arm.bones[2])
+		var target := Vector3(grip.x, grip.y, grip.z)
+		var normal := runner_body.get_balance_rope_grip_normal(target)
+		var elbow := (-runner_body.global_basis.z * 0.22 - Vector3.UP * 0.6)
+		var solved := TwoBoneIK.solve_chain(upper, lower, wrist, wrist.origin.lerp(target, grip.w), elbow, true, 0.05)
+		var hand: Transform3D = solved["tip"]
+		var fingers := Vector3.DOWN.rotated(normal, 0.30 if side == 0 else -0.30)
+		var palm := TwoBoneIK.basis_from_forward_up(fingers, normal) * arm.rest_basis.inverse()
+		hand.basis = wrist.basis.orthonormalized().slerp(palm.orthonormalized(), grip.w)
+		skel.set_bone_global_pose(arm.bones[0], skel_inv * (solved["upper"] as Transform3D))
+		skel.set_bone_global_pose(arm.bones[1], skel_inv * (solved["lower"] as Transform3D))
+		skel.set_bone_global_pose(arm.bones[2], skel_inv * hand)
 
 
 func _apply_rope_swing_grips(skel: Skeleton3D) -> void:
