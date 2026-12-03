@@ -213,6 +213,8 @@ func _run() -> void:
 		await physics_frame
 	if not _check(valley_runner.is_on_floor() and valley_runner.global_position.distance_to(trailhead.global_position) < 1.0, "Falling out of the valley should return Chibi to safe ground."):
 		return
+	if not await _verify_gameplay_menu_shortcuts(valley_runner.touch_hud, touch_input, "First Steps Valley"):
+		return
 	if change_scene_to_file(TITLE_SCENE_PATH) != OK:
 		_fail("Could not reenter the title after the valley route.")
 		return
@@ -279,6 +281,8 @@ func _run() -> void:
 
 	var runner := current_scene.get_node_or_null("ChibiRunner") as ParkourController
 	if not _check(runner != null and runner.touch_hud != null, "Rooftop Gym should provide the playable runner and HUD."):
+		return
+	if not await _verify_gameplay_menu_shortcuts(runner.touch_hud, touch_input, "Rooftop Gym"):
 		return
 	if not await _verify_inventory_flow(runner, touch_input):
 		return
@@ -528,6 +532,77 @@ func _verify_pause_pages(hud: TouchControlsHUD, touch_input: bool) -> bool:
 		"Closing View Controls returns focus to Options and keeps the game paused.")
 
 
+func _verify_gameplay_menu_shortcuts(hud: TouchControlsHUD, touch_input: bool, level_name: String) -> bool:
+	var keys: Array[Key] = [KEY_M, KEY_J, KEY_I, KEY_K]
+	var labels := ["M", "J", "I", "K"]
+	var tab_names := ["MapTabButton", "JournalTabButton", "GearTabButton", "SkillsTabButton"]
+	var page_names := ["MapContent", "JournalContent", "GearContent", "SkillsPage"]
+	for index in keys.size():
+		if not _check(not paused and not hud.menu_open,
+				"%s shortcut %s should start from closed gameplay." % [level_name, labels[index]]):
+			return false
+		_key_event(keys[index], true)
+		_key_event(keys[index], false)
+		var tab := hud.find_child(tab_names[index], true, false) as Button
+		var page := hud.find_child(page_names[index], true, false) as Control
+		if DisplayServer.get_name() != "headless":
+			await RenderingServer.frame_post_draw
+		for _frame in 8:
+			if paused and hud.menu_open and tab != null and tab.has_focus():
+				break
+			await process_frame
+		if not _check(paused and hud.menu_open and tab != null and tab.has_focus()
+				and page != null and page.is_visible_in_tree(),
+				"%s %s opens its journal page and focuses the matching tab." % [level_name, labels[index]]):
+			return false
+		if index == 2:
+			var inventory_grid := hud.find_child("InventoryGrid", true, false) as Control
+			if not _check(inventory_grid != null and inventory_grid.is_visible_in_tree()
+					and inventory_grid.get_child_count() == 24,
+					"%s I opens the 24-slot live inventory grid." % level_name):
+				return false
+		var resume := hud.find_child("ResumeButton", true, false) as Button
+		if not _check(resume != null and resume.is_visible_in_tree(),
+				"%s shortcut page keeps Resume available." % level_name):
+			return false
+		if index == 3:
+			_key_event(KEY_M, true)
+			_key_event(KEY_M, false)
+			await process_frame
+			var map_page := hud.find_child("MapContent", true, false) as Control
+			if not _check(paused and hud.menu_open and page.is_visible_in_tree()
+					and map_page != null and not map_page.is_visible_in_tree(),
+					"%s ignores M while the Skills page is paused." % level_name):
+				return false
+			_key_event(KEY_ESCAPE, true)
+			_key_event(KEY_ESCAPE, false)
+			await process_frame
+			if not _check(not paused and not hud.menu_open,
+					"%s Esc resumes after the paused key check." % level_name):
+				return false
+			continue
+		_click(_center(resume), touch_input)
+		await process_frame
+		if not _check(not paused and not hud.menu_open,
+				"%s Resume returns to gameplay after %s." % [level_name, labels[index]]):
+			return false
+
+	_key_event(KEY_M, true, false, true)
+	_key_event(KEY_M, false, false, true)
+	await process_frame
+	if not _check(not paused and not hud.menu_open,
+			"%s ignores a modified Alt+M shortcut." % level_name):
+		return false
+	_key_event(KEY_J, true, true)
+	_key_event(KEY_J, false)
+	await process_frame
+	if not _check(not paused and not hud.menu_open,
+			"%s ignores a repeated J key event." % level_name):
+		return false
+
+	return true
+
+
 func _verify_stitched_options(hud: TouchControlsHUD, touch_input: bool) -> bool:
 	var audio := hud.find_child("AudioSectionButton", true, false) as Button
 	var camera := hud.find_child("CameraSectionButton", true, false) as Button
@@ -756,11 +831,13 @@ func _drag_touch(index: int, origin: Vector2, delta: Vector2) -> void:
 	root.push_input(event, true)
 
 
-func _key_event(key: Key, pressed: bool) -> void:
+func _key_event(key: Key, pressed: bool, echo: bool = false, alt_pressed: bool = false) -> void:
 	var event := InputEventKey.new()
 	event.keycode = key
 	event.physical_keycode = key
 	event.pressed = pressed
+	event.echo = echo
+	event.alt_pressed = alt_pressed
 	root.push_input(event, true)
 
 

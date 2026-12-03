@@ -52,6 +52,7 @@ var _prior_quit_on_back := true
 var _pause_capture_generation := 0
 var _pause_capture_pending := false
 var _pause_capture_root_was_visible := true
+var _pause_focus_after_capture := false
 var _gameplay_input_suppressed := false
 var _recapture_after_focus := false
 var _status_label: Label
@@ -208,6 +209,9 @@ func _capture_pause_backdrop(capture_generation: int) -> void:
 			_pause_backdrop.texture = snapshot
 			_pause_backdrop_scrim.hide()
 	_root.visible = _pause_capture_root_was_visible
+	if _pause_focus_after_capture and menu_open and _root.visible and _journal != null:
+		_pause_focus_after_capture = false
+		_journal.focus_active_page()
 
 
 func _make_bokeh_blurred_snapshot(image: Image) -> Image:
@@ -417,8 +421,10 @@ func set_menu_open(open_menu: bool) -> void:
 		_prior_quit_on_back = get_tree().quit_on_go_back
 		get_tree().quit_on_go_back = false
 		_prepare_journal()
+		_pause_focus_after_capture = DisplayServer.get_name() != "headless"
 		_start_pause_capture()
 	else:
+		_pause_focus_after_capture = false
 		_cancel_pause_capture()
 		_recapture_after_focus = false
 		_journal.close_guide()
@@ -599,6 +605,13 @@ func _input(event: InputEvent) -> void:
 	if _gameplay_input_suppressed:
 		get_viewport().set_input_as_handled()
 		return
+	if not menu_open and not get_tree().paused and event is InputEventKey:
+		var requested_page := _page_for_menu_shortcut(event as InputEventKey)
+		if requested_page >= 0:
+			set_menu_open(true)
+			_journal.select_page(requested_page)
+			get_viewport().set_input_as_handled()
+			return
 	if not menu_open and _hotbar_hud != null:
 		var number_key := -1
 		if event is InputEventKey:
@@ -636,6 +649,21 @@ func _input(event: InputEvent) -> void:
 			handled = _handle_touch(event) if event is InputEventScreenTouch else _handle_drag(event)
 		if handled:
 			get_viewport().set_input_as_handled()
+
+
+func _page_for_menu_shortcut(event: InputEventKey) -> int:
+	if not event.pressed or event.echo \
+			or event.shift_pressed or event.alt_pressed or event.ctrl_pressed or event.meta_pressed:
+		return -1
+	if event.is_action_pressed(&"open_map", false, true):
+		return Journal.Page.MAP
+	if event.is_action_pressed(&"open_journal", false, true):
+		return Journal.Page.JOURNAL
+	if event.is_action_pressed(&"open_inventory", false, true):
+		return Journal.Page.GEAR
+	if event.is_action_pressed(&"open_skills", false, true):
+		return Journal.Page.SKILLS
+	return -1
 
 
 func _handle_touch(event: InputEventScreenTouch) -> bool:

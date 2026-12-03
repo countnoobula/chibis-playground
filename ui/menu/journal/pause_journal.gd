@@ -135,7 +135,7 @@ func _ready() -> void:
 	SAFE_AREA_SCRIPT.watch(self, _fit_canvas)
 	_update_content()
 	_fit_canvas()
-	call_deferred("_focus_active_tab")
+	call_deferred("focus_active_page")
 
 
 func _exit_tree() -> void:
@@ -153,7 +153,7 @@ func configure(mobile: bool) -> void:
 		_skills_page.configure(_mobile)
 	_fit_canvas()
 	_update_content()
-	_focus_active_tab.call_deferred()
+	focus_active_page.call_deferred()
 
 
 ## The gameplay HUD supplies the active level's explicit progress provider.
@@ -221,6 +221,15 @@ func close_guide() -> bool:
 	if _active_page != Page.OPTIONS or _settings_control == null:
 		return false
 	return _settings_control.close_guide()
+
+
+## Select a journal destination through the same update and focus path as its tabs.
+func select_page(page: int) -> void:
+	if page < Page.GEAR or page > Page.OPTIONS:
+		return
+	_active_page = page
+	_update_content()
+	focus_active_page.call_deferred()
 
 
 func _build_canvas() -> void:
@@ -496,7 +505,7 @@ func _build_navigation() -> void:
 		var index := _tab_buttons.size()
 		var tab := _new_button(label + "TabButton", _design_canvas, label)
 		tab.text = label
-		tab.pressed.connect(_on_tab_pressed.bind(index))
+		tab.pressed.connect(select_page.bind(index))
 		_design_canvas.move_child(tab, _background.get_index())
 		_tab_buttons.append(tab)
 	_resume_button = _new_button("ResumeButton", _design_canvas, "Resume game")
@@ -922,13 +931,7 @@ func _select_gear(index: int) -> void:
 	_update_gear_details()
 
 
-func _on_tab_pressed(page: int) -> void:
-	_active_page = page
-	_update_content()
-	call_deferred("_focus_active_tab")
-
-
-func _focus_active_tab() -> void:
+func focus_active_page() -> void:
 	if _tab_buttons.size() > 0:
 		_tab_buttons[_active_page].grab_focus()
 

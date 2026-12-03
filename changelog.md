@@ -136,6 +136,8 @@ Add each active target here with its owner, status, and a short description. Che
 
 ## Completed work
 
+- **In-game menu shortcuts · 2026-12-03** · User-approved. From First Steps Valley or Rooftop Gym, M opens Map, J opens Journal, I opens Inventory, and K opens Skills. Esc or Resume returns to play. Verified through the rendered macOS route and simulated landscape touch. All 396 gameplay checks passed. [Plan, verification and approval](changelog/2026-12-03-ingame-menu-shortcuts.md)
+
 - **First Light at the Creek startup screen · 2026-12-03** · User-approved. The dawn-lit creek carries from the boot splash into the live stitched progress ribbon. Verified launch, keyboard and touch Retry, both Fold5 display shapes in simulation, and both export data packs on macOS. All 396 gameplay checks passed. [Plan, verification and approval](changelog/2026-12-03-first-light-startup-screen.md)
 
 - **First Steps streaming checkpoint 2 review · 2026-12-03** · User-approved. Nearby scenes load quietly, recoverable failures retry, and confirmed missing or invalid content shows one compact alert. Verified both crossings, collision readiness, retirement, Retry, save reopen, and the normal route on Fold5. The playable budget is two gameplay scenes over four resident Terrain3D regions. [Plan, verification and approval](changelog/2026-12-02-first-steps-streaming-01-prototype.md#reopened-review--2026-12-03)
