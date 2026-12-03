@@ -5,6 +5,11 @@ extends RefCounted
 const BIRCH := "forked_birch"
 const OAK := "hollow_oak"
 const FIR := "woodland_fir"
+const ROWAN := "berry_rowan"
+const ELDER := "broad_elder"
+const CREEK_TREE := "leaning_creek_tree"
+const HAZEL := "tiered_hazel"
+const WILLOW := "weeping_willow"
 
 
 static func append_wood(surface: SurfaceTool, preset: Dictionary, stage: String, scale: float, seed_value: int) -> Dictionary:
@@ -18,6 +23,7 @@ static func append_wood(surface: SurfaceTool, preset: Dictionary, stage: String,
 	# collision radius and height continue to follow the published stage scale.
 	var crown_scale := pow(scale, float(preset.get("growth", {}).get("crown_exponent", 1.12)))
 	var width := float(dimensions.get("crown_width", 3.0)) * crown_scale
+	var depth := float(dimensions.get("crown_depth", dimensions.get("crown_width", 3.0))) * crown_scale
 	var root_spread := float(dimensions.get("root_spread", 1.0)) * pow(scale, 0.92)
 	var lean := deg_to_rad(float(trunk.get("lean_degrees", 0.0)))
 	var top := Vector3(sin(lean) * h * float(trunk.get("sweep_ratio", 0.18)), h, h * float(trunk.get("curve_ratio", 0.006)))
@@ -33,6 +39,16 @@ static func append_wood(surface: SurfaceTool, preset: Dictionary, stage: String,
 			_oak(surface, preset, h, radius, width, root_spread, top, rng, attachments)
 		FIR:
 			_fir(surface, preset, h, radius, width, root_spread, top, rng, attachments)
+		ROWAN:
+			_rowan(surface, preset, h, radius, width, depth, root_spread, top, rng, attachments)
+		ELDER:
+			_elder(surface, preset, h, radius, width, depth, root_spread, top, rng, attachments)
+		CREEK_TREE:
+			_creek_tree(surface, preset, h, radius, width, depth, root_spread, rng, attachments)
+		HAZEL:
+			_hazel(surface, preset, h, radius, width, depth, root_spread, top, rng, attachments)
+		WILLOW:
+			_willow(surface, preset, h, radius, width, depth, root_spread, top, rng, attachments)
 		_:
 			return {"attachments": attachments, "uses_authored_normals": false}
 	return {
@@ -42,6 +58,375 @@ static func append_wood(surface: SurfaceTool, preset: Dictionary, stage: String,
 		"root_spread_m": root_spread,
 		"stage": stage,
 	}
+
+
+static func _rowan(surface: SurfaceTool, preset: Dictionary, h: float, radius: float, width: float, depth: float, root_spread: float, top: Vector3, rng: RandomNumberGenerator, attachments: Array[Dictionary]) -> void:
+	var trunk: Dictionary = preset.get("trunk", {})
+	# The Rowan keeps one curved dominant stem; its two main boughs leave at
+	# different heights and sweep in opposite directions rather than forming a
+	# symmetrical birch V.
+	var trunk_points := PackedVector3Array([
+		Vector3.ZERO,
+		Vector3(width * 0.012, h * 0.17, 0.0),
+		Vector3(width * 0.035, h * 0.36, depth * 0.012),
+		Vector3(width * 0.085, h * 0.54, depth * 0.020),
+		Vector3(width * 0.145, h * 0.73, depth * 0.018),
+		Vector3(width * 0.115, h * 0.94, 0.0),
+	])
+	_append_growth_trunk(surface, trunk_points, h, radius, trunk, rng, 0.026)
+	_append_new_roots(surface, preset, Vector3.ZERO, radius, root_spread, width, rng, 5)
+
+	for bough_index in 2:
+		var side := -1.0 if bough_index == 0 else 1.0
+		var start := trunk_points[3] if bough_index == 0 else trunk_points[4]
+		var outward := Vector3(side, 0.0, 0.0)
+		var cross := Vector3(0.0, 0.0, -1.0 if bough_index == 0 else 1.0)
+		var end_fraction := 0.40 if bough_index == 0 else 0.34
+		var rise_fraction := 0.22 if bough_index == 0 else 0.25
+		var bough := PackedVector3Array([
+			start,
+			start + outward * width * 0.11 + cross * depth * 0.025 + Vector3.UP * h * 0.035,
+			start + outward * width * 0.23 + cross * depth * 0.045 + Vector3.UP * h * rise_fraction * 0.48,
+			start + outward * width * (end_fraction - 0.07) + cross * depth * 0.060 + Vector3.UP * h * rise_fraction * 0.78,
+			start + outward * width * end_fraction + cross * depth * 0.040 + Vector3.UP * h * rise_fraction,
+		])
+		var bough_radii := PackedFloat32Array([radius * 0.66, radius * 0.50, radius * 0.34, radius * 0.21, radius * 0.07])
+		_add_weighted_branch(surface, bough, bough_radii, rng, attachments, &"rowan_leader", bough_index, 9, 0.30, 0.020)
+
+		# Compound-leaf and berry supports grow along the two offset arms. Their
+		# short, staggered laterals keep the crown airy and the fruit reachable.
+		for support_index in 5:
+			var t := 0.24 + 0.17 * float(support_index)
+			var branch_base := _point_on_path(bough, t)
+			var tangent := _tangent_on_path(bough, t)
+			var z_sign := -1.0 if (support_index + bough_index) % 2 == 0 else 1.0
+			var direction := (outward * 0.55 + Vector3.FORWARD * z_sign * 0.84).normalized()
+			direction = (direction + tangent * 0.10).normalized()
+			var reach := width * rng.randf_range(0.18, 0.23)
+			var rise := reach * rng.randf_range(0.16, 0.30)
+			var mid := branch_base + direction * reach * 0.52 + Vector3.UP * rise * 0.58
+			var tip := branch_base + direction * reach + Vector3.UP * rise
+			var support := PackedVector3Array([branch_base, mid, tip])
+			var support_radii := PackedFloat32Array([radius * 0.30, radius * 0.16, maxf(radius * 0.04, 0.016)])
+			_add_weighted_branch(surface, support, support_radii, rng, attachments, &"rowan_compound", support_index, 8, 0.30, 0.015)
+
+
+static func _elder(surface: SurfaceTool, preset: Dictionary, h: float, radius: float, width: float, depth: float, root_spread: float, top: Vector3, rng: RandomNumberGenerator, attachments: Array[Dictionary]) -> void:
+	var trunk: Dictionary = preset.get("trunk", {})
+	var branching: Dictionary = preset.get("branching", {})
+	# The upright stem ends where the low boughs divide, avoiding a bare pole
+	# rising through the center of the umbrella crown.
+	var trunk_points := PackedVector3Array([
+		Vector3.ZERO,
+		Vector3(width * 0.018, h * 0.10, 0.0),
+		Vector3(-width * 0.026, h * 0.21, depth * 0.014),
+		Vector3(width * 0.028, h * 0.32, depth * 0.026),
+		Vector3(width * 0.035, h * 0.42, 0.0),
+	])
+	var elder_trunk := trunk.duplicate(true)
+	elder_trunk["root_flare"] = maxf(float(trunk.get("root_flare", 1.58)), 2.0)
+	_append_growth_trunk(surface, trunk_points, h, radius, elder_trunk, rng, 0.034, 0.24)
+	_append_new_roots(surface, preset, Vector3.ZERO, radius, root_spread, width, rng, int(trunk.get("root_buttress_count", 8)))
+
+	var boughs := clampi(int(branching.get("primary_count", 2)), 2, 3)
+	for bough_index in boughs:
+		var side := -1.0 if bough_index % 2 == 0 else 1.0
+		var start := trunk_points[3] if bough_index == 0 else trunk_points[4]
+		var direction := Vector3(side, 0.0, rng.randf_range(-0.16, 0.16)).normalized()
+		var cross := Vector3(-direction.z, 0.0, direction.x)
+		var bough := PackedVector3Array([
+			start + direction * radius * 0.12,
+			start + direction * width * 0.13 + Vector3.UP * h * 0.025,
+			start + direction * width * 0.27 + cross * depth * 0.035 + Vector3.UP * h * 0.070,
+			start + direction * width * 0.36 + cross * depth * 0.050 + Vector3.UP * h * 0.15,
+			start + direction * width * 0.40 + cross * depth * 0.030 + Vector3.UP * h * 0.22,
+		])
+		var bough_radii := PackedFloat32Array([radius * 0.82, radius * 0.66, radius * 0.47, radius * 0.28, radius * 0.075])
+		_add_weighted_branch(surface, bough, bough_radii, rng, attachments, &"elder_bough", bough_index, 10, 0.29, 0.027)
+
+		# Two rising inner forks from each bough meet above the trunk and fill
+		# the center of the umbrella; two outer forks round the canopy edge.
+		for twig_index in 4:
+			var t := 0.43 + 0.16 * float(twig_index)
+			var branch_base := _point_on_path(bough, t)
+			var turn := -1.0 if twig_index % 2 == 0 else 1.0
+			var lateral: Vector3
+			var reach: float
+			if twig_index < 2:
+				lateral = Vector3(-side * 0.78, 0.0, turn * 0.62).normalized()
+				reach = width * rng.randf_range(0.19, 0.245)
+			else:
+				lateral = Vector3(0.18 * side, 0.0, turn).normalized()
+				reach = depth * rng.randf_range(0.34, 0.40)
+			var rise := h * (0.26 if twig_index < 2 else 0.17)
+			var fork_end := branch_base + lateral * reach * 0.75 + Vector3.UP * rise * 0.72
+			var twig_end := branch_base + lateral * reach + Vector3.UP * rise
+			var twig := PackedVector3Array([
+				branch_base,
+				branch_base.lerp(fork_end, 0.38) + Vector3.UP * reach * 0.050,
+				branch_base.lerp(fork_end, 0.76) + Vector3.UP * reach * 0.018,
+				fork_end,
+				twig_end,
+			])
+			var twig_radii := PackedFloat32Array([radius * 0.36, radius * 0.25, radius * 0.16, radius * 0.09, maxf(radius * 0.03, 0.016)])
+			_add_weighted_branch(surface, twig, twig_radii, rng, attachments, &"elder_twig", bough_index, 8, 0.29, 0.016)
+
+
+static func _creek_tree(surface: SurfaceTool, preset: Dictionary, h: float, radius: float, width: float, depth: float, root_spread: float, rng: RandomNumberGenerator, attachments: Array[Dictionary]) -> void:
+	var trunk: Dictionary = preset.get("trunk", {})
+	var branching: Dictionary = preset.get("branching", {})
+	var sweep := clampf(float(trunk.get("sweep_ratio", 0.52)), 0.42, 0.60)
+	# The trunk rises out of the bank, then bows into a substantial near-horizontal
+	# arch. Its high terminal section keeps the crown above the creek crossing.
+	var arch := PackedVector3Array([
+		Vector3.ZERO,
+		Vector3(width * 0.010, h * 0.19, 0.0),
+		Vector3(width * 0.045, h * 0.40, depth * 0.010),
+		Vector3(width * 0.125, h * 0.58, depth * 0.020),
+		Vector3(width * 0.265, h * 0.71, depth * 0.025),
+		Vector3(width * (sweep * 0.82), h * 0.775, depth * 0.020),
+		Vector3(width * sweep, h * 0.80, 0.0),
+	])
+	_append_growth_trunk(surface, arch, h, radius, trunk, rng, 0.032, 0.42)
+	var anchor_directions: Array[Vector3] = [Vector3.RIGHT, Vector3.LEFT, Vector3.FORWARD, Vector3.BACK]
+	_append_new_roots(surface, preset, Vector3.ZERO, radius, root_spread, width, rng, int(trunk.get("root_buttress_count", 6)), anchor_directions)
+
+	# Staggered side boughs emerge along the sweep. Two high leaders continue the
+	# arch into an elevated crown and retain the characteristic open underside.
+	for lateral_index in 4:
+		var t := 0.32 + 0.12 * float(lateral_index)
+		var start := _point_on_path(arch, t)
+		var tangent := _tangent_on_path(arch, t)
+		var side_sign := -1.0 if lateral_index % 2 == 0 else 1.0
+		var direction := Vector3(-tangent.x * 0.18 + 0.30, 0.0, side_sign * 0.95).normalized()
+		var reach := depth * rng.randf_range(0.48, 0.54)
+		var points := PackedVector3Array([
+			start,
+			start + tangent * reach * 0.22 + direction * reach * 0.24 + Vector3.UP * h * 0.025,
+			start + tangent * reach * 0.46 + direction * reach * 0.62 + Vector3.UP * h * 0.065,
+			start + tangent * reach * 0.62 + direction * reach * 0.82 + Vector3.UP * h * 0.075,
+		])
+		var radii := PackedFloat32Array([radius * 0.47, radius * 0.34, radius * 0.20, radius * 0.065])
+		_add_weighted_branch(surface, points, radii, rng, attachments, &"creek_lateral", lateral_index / 2, 8, 0.30, 0.020)
+
+	var fork_origin := arch[-1]
+	var crown_directions: Array[Vector3] = [Vector3(1.0, 0.0, -0.16), Vector3(-0.56, 0.0, 0.83)]
+	for leader_index in crown_directions.size():
+		var direction := crown_directions[leader_index].normalized()
+		var reach := width * rng.randf_range(0.18, 0.21)
+		var points := PackedVector3Array([
+			fork_origin,
+			fork_origin + direction * reach * 0.28 + Vector3.UP * h * 0.035,
+			fork_origin + direction * reach * 0.63 + Vector3.UP * h * 0.085,
+			fork_origin + direction * reach + Vector3.UP * h * 0.12,
+		])
+		var radii := PackedFloat32Array([radius * 0.78, radius * 0.61, radius * 0.37, radius * 0.12])
+		_add_weighted_branch(surface, points, radii, rng, attachments, &"creek_arch", leader_index, 9, 0.30, 0.023)
+
+
+static func _hazel(surface: SurfaceTool, preset: Dictionary, h: float, radius: float, width: float, depth: float, root_spread: float, top: Vector3, rng: RandomNumberGenerator, attachments: Array[Dictionary]) -> void:
+	var trunk: Dictionary = preset.get("trunk", {})
+	var branching: Dictionary = preset.get("branching", {})
+	# A short, bending center gives each tier visible wood while the leaders
+	# alternate around it instead of forming a straight pole and radial rings.
+	var trunk_points := PackedVector3Array([
+		Vector3.ZERO,
+		Vector3(width * 0.015, h * 0.18, 0.0),
+		Vector3(-width * 0.020, h * 0.37, depth * 0.014),
+		Vector3(width * 0.035, h * 0.56, depth * 0.016),
+		Vector3(width * 0.010, h * 0.73, 0.0),
+	])
+	_append_growth_trunk(surface, trunk_points, h, radius, trunk, rng, 0.027)
+	_append_new_roots(surface, preset, Vector3.ZERO, radius, root_spread, width, rng, int(trunk.get("root_buttress_count", 6)))
+
+	var tiers := clampi(int(preset.get("crown", {}).get("layers", 3)), 3, 3)
+	var tier_starts := [0.34, 0.53, 0.72]
+	var leader_sides := [-1.0, 1.0, -0.35]
+	for tier in tiers:
+		var start_ratio: float = tier_starts[tier]
+		var tier_offsets := [Vector2(-0.055, 0.02), Vector2(0.075, -0.045), Vector2(0.012, 0.055)]
+		var start := _centerline(top, start_ratio, h) + Vector3(width * tier_offsets[tier].x, 0.0, depth * tier_offsets[tier].y)
+		var side: float = leader_sides[tier]
+		var direction := Vector3(side, 0.0, 0.18 if tier % 2 == 0 else -0.15).normalized()
+		var lift := h * (0.18 if tier < 2 else 0.20)
+		var leader := PackedVector3Array([
+			start,
+			start + direction * width * 0.045 + Vector3.UP * lift * 0.36,
+			start + direction * width * 0.105 + Vector3.UP * lift * 0.72,
+			start + direction * width * 0.16 + Vector3.UP * lift,
+		])
+		var leader_radii := PackedFloat32Array([radius * 0.62, radius * 0.46, radius * 0.29, radius * 0.11])
+		_add_weighted_branch(surface, leader, leader_radii, rng, attachments, &"hazel_leader", tier, 8, 0.30, 0.020)
+
+		var branch_count := clampi(int(branching.get("primary_count", 3)) + 1, 4, 5)
+		var reach_x_ratio: float = [0.40, 0.36, 0.31][tier]
+		var reach_z_ratio: float = [0.39, 0.36, 0.32][tier]
+		var rotation := (0.42 if tier == 0 else (-0.34 if tier == 1 else 0.18)) + rng.randf_range(-0.08, 0.08)
+		for branch_index in branch_count:
+			var angle := TAU * float(branch_index) / float(branch_count) + rotation
+			var reach_x := width * reach_x_ratio * rng.randf_range(0.88, 1.0)
+			var reach_z := depth * reach_z_ratio * rng.randf_range(0.88, 1.0)
+			var reach_vector := Vector3(cos(angle) * reach_x, 0.0, sin(angle) * reach_z)
+			var reach := reach_vector.length()
+			var end := start + reach_vector + direction * width * 0.025 + Vector3.UP * reach * 0.24
+			var mid := start.lerp(end, 0.52) + Vector3.UP * reach * 0.055
+			var branch := PackedVector3Array([start, mid, end])
+			var branch_radii := PackedFloat32Array([radius * 0.46, radius * 0.28, maxf(radius * 0.065, 0.022)])
+			_add_weighted_branch(surface, branch, branch_radii, rng, attachments, &"hazel_tier", tier, 8, 0.30, 0.019)
+
+
+static func _willow(surface: SurfaceTool, preset: Dictionary, h: float, radius: float, width: float, depth: float, root_spread: float, top: Vector3, rng: RandomNumberGenerator, attachments: Array[Dictionary]) -> void:
+	var trunk: Dictionary = preset.get("trunk", {})
+	var branching: Dictionary = preset.get("branching", {})
+	# The central stem reaches the crown fork, then the high arched boughs carry
+	# the silhouette. Keeping the top short removes the isolated cut pole.
+	var trunk_points := _trunk_points(top, 0.76, 10, h)
+	_append_growth_trunk(surface, trunk_points, h, radius, trunk, rng, 0.028)
+	_append_new_roots(surface, preset, Vector3.ZERO, radius, root_spread, width, rng, int(trunk.get("root_buttress_count", 7)))
+
+	var bough_count := clampi(int(branching.get("primary_count", 6)), 6, 8)
+	var start_ratio := clampf(float(branching.get("fork_height_ratio", 0.73)), 0.70, 0.76)
+	var angle_offset := rng.randf_range(-0.15, 0.15)
+	for bough_index in bough_count:
+		var angle := TAU * float(bough_index) / float(bough_count) + angle_offset
+		var radial := Vector3(cos(angle), 0.0, sin(angle))
+		var start := _centerline(top, start_ratio + float(bough_index % 2) * 0.025, h)
+		var end_offset := Vector3(radial.x * width * 0.45, 0.0, radial.z * depth * 0.48)
+		var arch := PackedVector3Array([
+			start,
+			start + end_offset * 0.10 + Vector3.UP * h * 0.055,
+			start + end_offset * 0.29 + Vector3.UP * h * 0.12,
+			start + end_offset * 0.57 + Vector3.UP * h * 0.17,
+			start + end_offset * 0.82 + Vector3.UP * h * 0.15,
+			start + end_offset + Vector3.UP * h * 0.08,
+		])
+		var arch_radii := PackedFloat32Array([radius * 0.46, radius * 0.38, radius * 0.29, radius * 0.17, radius * 0.10, radius * 0.045])
+		_add_weighted_branch(surface, arch, arch_radii, rng, attachments, &"willow_high_arch", 0, 9, 0.30, 0.022)
+
+		# Short hanging twigs feed the leaf curtains from the high arch instead of
+		# allowing foliage to start as a row of floating clumps.
+		for drop_index in 3:
+			var t := 0.43 + 0.22 * float(drop_index)
+			var drop_start := _point_on_path(arch, t)
+			var drop_length := h * rng.randf_range(0.19, 0.28)
+			var lean_out := radial * width * rng.randf_range(0.018, 0.042)
+			var drop := PackedVector3Array([
+				drop_start,
+				drop_start + lean_out * 0.44 - Vector3.UP * drop_length * 0.34,
+				drop_start + lean_out - Vector3.UP * drop_length * 0.76,
+			])
+			var drop_radii := PackedFloat32Array([radius * 0.16, radius * 0.085, maxf(radius * 0.025, 0.012)])
+			_add_weighted_branch(surface, drop, drop_radii, rng, attachments, &"willow_drop", drop_index % 2, 7, 0.30, 0.014)
+
+
+static func _append_growth_trunk(surface: SurfaceTool, points: PackedVector3Array, height_m: float, radius: float, trunk: Dictionary, rng: RandomNumberGenerator, irregularity: float, top_factor: float = 0.19) -> void:
+	var radii := PackedFloat32Array()
+	for point in points:
+		var ratio := point.y / maxf(height_m, 0.01)
+		radii.append(radius * _trunk_profile(ratio, float(trunk.get("root_flare", 1.42)), float(trunk.get("taper", 0.66)), top_factor))
+	_append_path(surface, points, radii, rng.randf_range(0.0, TAU), 12, 0.30, irregularity)
+
+
+static func _append_new_roots(surface: SurfaceTool, preset: Dictionary, origin: Vector3, radius: float, root_spread: float, width: float, rng: RandomNumberGenerator, root_count: int, preferred_directions: Array[Vector3] = []) -> void:
+	var trunk: Dictionary = preset.get("trunk", {})
+	var dimensions: Dictionary = preset.get("dimensions_m", {})
+	var count := clampi(int(trunk.get("root_buttress_count", root_count)), 4, 9)
+	var reach := minf(root_spread * float(trunk.get("root_reach_factor", 0.72)), width * 0.25)
+	var stage_scale := radius / maxf(float(dimensions.get("trunk_radius", radius)), 0.01)
+	var base_y := maxf(radius * 0.78, float(dimensions.get("height", 5.0)) * stage_scale * 0.12)
+	var directions: Array[Vector3] = []
+	for preferred in preferred_directions:
+		if directions.size() >= count:
+			break
+		if preferred.length_squared() > 0.001:
+			directions.append(preferred.normalized())
+	var angle_offset := rng.randf_range(-0.18, 0.18)
+	var candidate_index := 0
+	while directions.size() < count:
+		var angle := TAU * float(candidate_index) / float(maxi(count, 1)) + angle_offset
+		var candidate := Vector3(cos(angle), 0.0, sin(angle))
+		var separated := true
+		for existing in directions:
+			if candidate.dot(existing) > 0.94:
+				separated = false
+				break
+		candidate_index += 1
+		if separated:
+			directions.append(candidate)
+		if candidate_index > count * 4:
+			break
+	for index in directions.size():
+		var direction := directions[index]
+		var side := Vector3(-direction.z, 0.0, direction.x)
+		var jitter := rng.randf_range(-0.09, 0.09)
+		var p0 := origin + Vector3.UP * base_y + direction * radius * 0.10
+		var p1 := origin + Vector3.UP * (base_y * 0.72) + direction * radius * 0.72
+		var p2 := origin + direction * reach * 0.31 + side * reach * jitter + Vector3.UP * maxf(radius * 0.56, 0.16)
+		var p3 := origin + direction * reach * 0.53 + side * reach * jitter * 0.75 + Vector3.UP * maxf(radius * 0.38, 0.14)
+		var p4 := origin + direction * reach * 0.74 + side * reach * jitter * 0.48 + Vector3.UP * maxf(radius * 0.30, 0.11)
+		var p5 := origin + direction * reach + side * reach * jitter * 0.25 + Vector3.UP * maxf(radius * 0.24, 0.08)
+		var points := PackedVector3Array([p0, p1, p2, p3, p4, p5])
+		var tip_radius := maxf(radius * 0.33, 0.07)
+		var radii := PackedFloat32Array([radius * 1.24, radius * 1.18, radius * 1.02, radius * 0.82, radius * 0.55, tip_radius])
+		_append_path(surface, points, radii, rng.randf_range(0.0, TAU), 10, 0.30, 0.023)
+		_append_rounded_root_tip(surface, p5 - direction * tip_radius * 0.16, direction, tip_radius * 1.18)
+
+
+static func _append_rounded_root_tip(surface: SurfaceTool, center: Vector3, direction: Vector3, radius: float) -> void:
+	var forward := direction.normalized()
+	var side := Vector3.UP.cross(forward).normalized()
+	var vertical := forward.cross(side).normalized()
+	var length_radius := radius * 1.05
+	var width_radius := radius * 0.88
+	var height_radius := radius * 0.62
+	var slices := 10
+	var stacks := 6
+	var color := Color(0.91, 0.916, 0.902)
+	var rings: Array[PackedVector3Array] = []
+	var normals: Array[PackedVector3Array] = []
+	for stack in stacks + 1:
+		var phi := PI * float(stack) / float(stacks)
+		var ring := PackedVector3Array()
+		var normal_ring := PackedVector3Array()
+		for slice in slices + 1:
+			var theta := TAU * float(slice) / float(slices)
+			var forward_weight := cos(phi)
+			var side_weight := sin(phi) * cos(theta)
+			var vertical_weight := sin(phi) * sin(theta)
+			ring.append(center + forward * forward_weight * length_radius
+				+ side * side_weight * width_radius + vertical * vertical_weight * height_radius)
+			var normal := (forward * forward_weight / maxf(length_radius, 0.001)
+				+ side * side_weight / maxf(width_radius, 0.001)
+				+ vertical * vertical_weight / maxf(height_radius, 0.001)).normalized()
+			normal_ring.append(normal)
+		rings.append(ring)
+		normals.append(normal_ring)
+	for stack in stacks:
+		for slice in slices:
+			var u0 := float(slice) / float(slices)
+			var u1 := float(slice + 1) / float(slices)
+			var v0 := float(stack) / float(stacks)
+			var v1 := float(stack + 1) / float(stacks)
+			var p00 := rings[stack][slice]
+			var p01 := rings[stack][slice + 1]
+			var p10 := rings[stack + 1][slice]
+			var p11 := rings[stack + 1][slice + 1]
+			var n00 := normals[stack][slice]
+			var n01 := normals[stack][slice + 1]
+			var n10 := normals[stack + 1][slice]
+			var n11 := normals[stack + 1][slice + 1]
+			_emit_triangle(surface, p00, p01, p11, n00, n01, n11,
+				Vector2(u0, v0), Vector2(u1, v0), Vector2(u1, v1), color, color, color)
+			_emit_triangle(surface, p00, p11, p10, n00, n11, n10,
+				Vector2(u0, v0), Vector2(u1, v1), Vector2(u0, v1), color, color, color)
+
+
+static func _add_weighted_branch(surface: SurfaceTool, points: PackedVector3Array, radii: PackedFloat32Array, rng: RandomNumberGenerator, attachments: Array[Dictionary], role: StringName, tier: int, sides: int, uv_scale: float, irregularity: float) -> void:
+	if points.size() < 2 or radii.size() != points.size():
+		return
+	_append_path(surface, points, radii, rng.randf_range(0.0, TAU), sides, uv_scale, irregularity)
+	var sample_mid := _point_on_path(points, 0.66)
+	attachments.append(_attachment(points[0], sample_mid, points[-1], radii[0], role, tier))
 
 
 static func _birch(surface: SurfaceTool, preset: Dictionary, h: float, radius: float, width: float, root_spread: float, top: Vector3, rng: RandomNumberGenerator, attachments: Array[Dictionary]) -> void:

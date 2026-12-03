@@ -25,14 +25,14 @@ buffer = PackedFloat32Array(0.33495972, 0, 0.74846643, 58, 0, 0.82, 0, 5.226212,
 
 [sub_resource type="MultiMesh" id="MultiMesh_gk7v1"]
 transform_format = 1
-custom_aabb = AABB(45.31209, 4.392693, 8.166547, 12.634396, 8.47916, 12.973926)
+custom_aabb = AABB(43.78785, 4.3261895, 6.591856, 15.252117, 9.19022, 15.218454)
 instance_count = 2
 mesh = ExtResource("3_267j1")
 buffer = PackedFloat32Array(-0.58991504, 0, 0.5403705, 49.5, 0, 0.8, 0, 5.839372, -0.5403705, 0, -0.58991504, 17, 0.41881186, 0, 0.5856592, 54.2, 0, 0.72, 0, 5.395447, -0.5856592, 0, 0.41881186, 12)
 
 [sub_resource type="MultiMesh" id="MultiMesh_hu1ux"]
 transform_format = 1
-custom_aabb = AABB(52.899147, 4.105077, -1.8469865, 13.454437, 8.400375, 24.295862)
+custom_aabb = AABB(53.548492, 4.0137825, -1.6712451, 12.069267, 8.353306, 23.479073)
 instance_count = 2
 mesh = ExtResource("4_fj5t2")
 buffer = PackedFloat32Array(0.58128005, 0, 0.48960543, 58.5, 0, 0.76, 0, 5.1640615, -0.48960543, 0, 0.58128005, 17, -0.3432953, 0, 0.5869824, 61.5, 0, 0.68, 0, 5.1081257, -0.5869824, 0, -0.3432953, 3)
@@ -46,21 +46,21 @@ buffer = PackedFloat32Array(-0.58417785, 0, 0.20769268, 49.5, 0, 0.62, 0, 5.7347
 
 [sub_resource type="MultiMesh" id="MultiMesh_x85di"]
 transform_format = 1
-custom_aabb = AABB(54.163055, 4.152837, 3.6613288, 8.635387, 6.886714, 8.542711)
+custom_aabb = AABB(54.40999, 3.979021, 2.8216681, 7.9742737, 6.7529507, 9.858643)
 instance_count = 1
 mesh = ExtResource("6_ule1l")
 buffer = PackedFloat32Array(-0.018103719, 0, 0.61973566, 58.5, 0, 0.62, 0, 5.1591578, -0.61973566, 0, -0.018103719, 8)
 
 [sub_resource type="MultiMesh" id="MultiMesh_6a2cq"]
 transform_format = 1
-custom_aabb = AABB(46.221684, 4.5001354, -3.577944, 9.195641, 7.855034, 9.589216)
+custom_aabb = AABB(46.267426, 4.5090218, -2.5099628, 10.738976, 7.28806, 8.654313)
 instance_count = 1
 mesh = ExtResource("7_ymrba")
 buffer = PackedFloat32Array(0.70694906, 0, -0.21868496, 49.5, 0, 0.74, 0, 5.664854, 0.21868496, 0, 0.70694906, 1)
 
 [sub_resource type="MultiMesh" id="MultiMesh_kpmju"]
 transform_format = 1
-custom_aabb = AABB(54.195324, 4.131523, -2.8304918, 7.954876, 7.795265, 7.46247)
+custom_aabb = AABB(53.259056, 4.0117326, -2.5964289, 9.433388, 7.8004413, 6.6614227)
 instance_count = 1
 mesh = ExtResource("8_2pyjl")
 buffer = PackedFloat32Array(-0.77932537, 0, 0.032432992, 58, 0, 0.78, 0, 5.136459, -0.032432992, 0, -0.77932537, 1)

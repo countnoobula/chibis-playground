@@ -1,5 +1,5 @@
 {
-  "preset_version": 1,
+  "preset_version": 2,
   "id": "leaning_creek_tree",
   "display_name": "Leaning Creek Tree",
   "species": "leaning_creek_tree",
@@ -9,13 +9,29 @@
   "dimensions_m": {
     "height": 7.0,
     "crown_width": 10.63,
+    "crown_depth": 5.80,
     "trunk_radius": 0.46,
     "root_spread": 1.9
+  },
+  "growth": {
+    "crown_exponent": 1.02
+  },
+  "bark": {
+    "style": "furrowed_root_bark",
+    "texture_resolution": 128,
+    "normal_scale": 0.22,
+    "triplanar": true,
+    "triplanar_scale": 0.65
   },
   "trunk": {
     "taper": 0.62,
     "lean_degrees": 58.0,
-    "sweep_ratio": 0.46,
+    "sweep_ratio": 0.52,
+    "root_flare": 1.58,
+    "curve_ratio": 0.014,
+    "root_buttress_count": 6,
+    "root_reach_factor": 1.04,
+    "moss_coverage": 0.38,
     "bark_palette": ["#A56B42", "#C18450", "#65432E"]
   },
   "branching": {

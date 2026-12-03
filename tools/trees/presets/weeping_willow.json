@@ -1,5 +1,5 @@
 {
-  "preset_version": 1,
+  "preset_version": 2,
   "id": "weeping_willow",
   "display_name": "Weeping Willow",
   "species": "weeping_willow",
@@ -9,17 +9,33 @@
   "dimensions_m": {
     "height": 7.35,
     "crown_width": 9.45,
+    "crown_depth": 5.76,
     "trunk_radius": 0.36,
     "root_spread": 1.7
+  },
+  "growth": {
+    "crown_exponent": 1.06
+  },
+  "bark": {
+    "style": "furrowed_root_bark",
+    "texture_resolution": 128,
+    "normal_scale": 0.21,
+    "triplanar": true,
+    "triplanar_scale": 0.65
   },
   "trunk": {
     "taper": 0.66,
     "lean_degrees": 4.0,
+    "root_flare": 1.52,
+    "curve_ratio": 0.010,
+    "root_buttress_count": 7,
+    "root_reach_factor": 0.84,
+    "moss_coverage": 0.35,
     "bark_palette": ["#9F6942", "#BB8050", "#65442E"]
   },
   "branching": {
     "primary_count": 6,
-    "fork_height_ratio": 0.3,
+    "fork_height_ratio": 0.73,
     "spread_degrees": 55.0,
     "min_length_ratio": 0.6,
     "max_length_ratio": 0.88,

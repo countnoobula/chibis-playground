@@ -2,6 +2,16 @@
 
 ## In progress
 
+### First Steps procedural woodland replacement
+
+**Owner** Codex · **Current checkpoint** 1 of 3 · **Status** The user approved the five trees and their production bakes are verified · **Checkpoints approved after review** 1 of 3
+
+- [x] [1. Review the five remaining procedural trees](changelog/2026-12-03-woodland-roster-01-five-models.md). The user approved Berry Rowan, Broad Elder, Leaning Creek Tree, Tiered Hazel, and Weeping Willow after reviewing the matched captures.
+- [ ] 2. Expose the eight species through Scene Builder with editor-side seed selection, previews, and native runtime bakes.
+- [ ] 3. Replace the 18 imported First Steps placements, verify the route and device exports, and retire the eight imported models from the runtime palette and game exports.
+
+**Player-visible check.** All eight trees read as distinct species in First Steps. The terrain contact, trunk collision, route clearance, existing planted birches, and Lookout bench still work after the replacement.
+
 ### First Steps fresh-save polish
 
 **Owner** Codex · **Status** Verified headlessly and approved for commit and push. Physical UI and animation review pending · [Plan and evidence](changelog/2026-12-02-first-steps-route-polish.md)

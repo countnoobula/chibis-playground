@@ -8,7 +8,10 @@ const TREE_WOOD_GEOMETRY := preload("res://tools/trees/tree_wood_geometry.gd")
 const BARK_BASE_COLOR := "res://assets/environment/woodland/textures/valley_root/T_ValleyRootBark_BaseColor.png"
 const BARK_NORMAL := "res://assets/environment/woodland/textures/valley_root/T_ValleyRootBark_NormalGL.png"
 const BARK_ROUGHNESS := "res://assets/environment/woodland/textures/valley_root/T_ValleyRootBark_Roughness.png"
-const DETAIL_SPECIES := ["forked_birch", "hollow_oak", "woodland_fir"]
+const DETAIL_SPECIES := [
+	"forked_birch", "hollow_oak", "woodland_fir",
+	"berry_rowan", "broad_elder", "leaning_creek_tree", "tiered_hazel", "weeping_willow",
+]
 const STAGES := {"sapling": 0.34, "young": 0.68, "mature": 1.0}
 var rng := RandomNumberGenerator.new()
 var height := 1.0

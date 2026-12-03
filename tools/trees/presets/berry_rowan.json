@@ -1,5 +1,5 @@
 {
-  "preset_version": 1,
+  "preset_version": 2,
   "id": "berry_rowan",
   "display_name": "Berry Rowan",
   "species": "berry_rowan",
@@ -9,21 +9,37 @@
   "dimensions_m": {
     "height": 7.54,
     "crown_width": 8.46,
+    "crown_depth": 4.15,
     "trunk_radius": 0.29,
     "root_spread": 1.45
+  },
+  "growth": {
+    "crown_exponent": 1.08
+  },
+  "bark": {
+    "style": "fine_branch_bark",
+    "texture_resolution": 128,
+    "normal_scale": 0.20,
+    "triplanar": true,
+    "triplanar_scale": 0.65
   },
   "trunk": {
     "taper": 0.7,
     "lean_degrees": 3.0,
+    "root_flare": 1.38,
+    "curve_ratio": 0.008,
+    "root_buttress_count": 5,
+    "root_reach_factor": 0.90,
+    "moss_coverage": 0.18,
     "bark_palette": ["#9D6640", "#B77A4B", "#63432F"]
   },
   "branching": {
     "primary_count": 6,
-    "fork_height_ratio": 0.4,
+    "fork_height_ratio": 0.43,
     "spread_degrees": 44.0,
     "min_length_ratio": 0.48,
     "max_length_ratio": 0.76,
-    "vertical_bias": 0.26
+    "vertical_bias": 0.22
   },
   "crown": {
     "shape": "airy_berry_cluster",

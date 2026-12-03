@@ -1,5 +1,5 @@
 {
-  "preset_version": 1,
+  "preset_version": 2,
   "id": "tiered_hazel",
   "display_name": "Tiered Hazel",
   "species": "tiered_hazel",
@@ -9,12 +9,28 @@
   "dimensions_m": {
     "height": 8.22,
     "crown_width": 9.97,
+    "crown_depth": 4.85,
     "trunk_radius": 0.34,
     "root_spread": 1.65
+  },
+  "growth": {
+    "crown_exponent": 1.08
+  },
+  "bark": {
+    "style": "furrowed_root_bark",
+    "texture_resolution": 128,
+    "normal_scale": 0.21,
+    "triplanar": true,
+    "triplanar_scale": 0.65
   },
   "trunk": {
     "taper": 0.68,
     "lean_degrees": -3.0,
+    "root_flare": 1.46,
+    "curve_ratio": 0.010,
+    "root_buttress_count": 6,
+    "root_reach_factor": 0.78,
+    "moss_coverage": 0.28,
     "bark_palette": ["#98613F", "#B77D51", "#604331"]
   },
   "branching": {
