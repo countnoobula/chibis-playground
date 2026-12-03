@@ -370,6 +370,9 @@ func _verify_title_options(menu: Node, touch_input: bool) -> bool:
 	var options := menu.get_node_or_null("Options") as Control
 	if not _check(options != null, "Title Options should open."):
 		return false
+	var book_art := options.get_node("Book/Background") as TextureRect
+	if not _check(book_art.texture == OptionsContent.book_art(touch_input), "Title Options should use the shared book for its layout."):
+		return false
 	var audio := options.find_child("AudioSectionButton", true, false) as Button
 	var camera := options.find_child("CameraSectionButton", true, false) as Button
 	var graphics := options.find_child("GraphicsSectionButton", true, false) as Button
@@ -458,6 +461,10 @@ func _verify_pause_pages(hud: TouchControlsHUD, touch_input: bool) -> bool:
 	hud.set_lookout_traveller_stage(&"discovered")
 	hud.set_lookout_traveller_guidance("Gather Branch Wood by the clearing sign, then use a Gear shortcut to build a Supply Bin.")
 	var journal := tabs[0].get_parent().get_parent() as Control
+	var book_art := journal.get_node("DesignCanvas/JournalArtwork") as TextureRect
+	var map_art := journal.get_node("DesignCanvas/MapContent/MapIllustration") as TextureRect
+	var journal_art := journal.get_node("DesignCanvas/JournalContent/JournalIllustration") as TextureRect
+	var capture_names := ["gear", "map", "skills", "journal", "options"]
 	for index in tabs.size():
 		var tab := tabs[index]
 		if previous != null and not _check(
@@ -474,6 +481,13 @@ func _verify_pause_pages(hud: TouchControlsHUD, touch_input: bool) -> bool:
 				and tab.accessibility_description == "Current page"
 				and _viewport_rect(resume) == resume_rect and resume.text == "Resume",
 				"Each selected tab shows its own page and the same Resume action."):
+			return false
+		if not _check(book_art.texture == OptionsContent.book_art(touch_input)
+				and map_art.texture != null and map_art.is_visible_in_tree() == (index == 1)
+				and journal_art.texture != null and journal_art.is_visible_in_tree() == (index == 3),
+				"All tabs share a book, with illustration layers visible only on Map and Journal."):
+			return false
+		if not await _capture_layout(_input_layout(touch_input), "journal-" + capture_names[index]):
 			return false
 		if index == 2:
 			var badge := hud.find_child("LevelBadgeLabel", true, false) as Label

@@ -19,18 +19,10 @@ const SettingsStore := preload("res://settings/game_settings.gd")
 const SKILLS_PAGE_SCRIPT := preload("res://ui/menu/journal/colony_skills_page.gd")
 const LevelProgressProvider := preload("res://ui/hud/journal_level_progress_provider.gd")
 
-const DESKTOP_ART_PATHS := [
-	"res://ui/menu/art/pause_journal/desktop_gear.png",
-	"res://ui/menu/art/pause_journal/desktop_map.png",
-	"res://ui/menu/art/pause_journal/desktop_gear.png",
-	"res://ui/menu/art/pause_journal/desktop_journal.png",
-]
-const MOBILE_ART_PATHS := [
-	"res://ui/menu/art/pause_journal/mobile_gear.png",
-	"res://ui/menu/art/pause_journal/mobile_map.png",
-	"res://ui/menu/art/pause_journal/mobile_gear.png",
-	"res://ui/menu/art/pause_journal/mobile_journal.png",
-]
+const DESKTOP_MAP_ART := preload("res://ui/menu/art/pause_journal/desktop_map.png")
+const MOBILE_MAP_ART := preload("res://ui/menu/art/pause_journal/mobile_map.png")
+const DESKTOP_JOURNAL_ART := preload("res://ui/menu/art/pause_journal/desktop_journal.png")
+const MOBILE_JOURNAL_ART := preload("res://ui/menu/art/pause_journal/mobile_journal.png")
 const GEAR_NAMES := ["Scarf", "Snorkel", "Lantern"]
 const GEAR_ICONS: Array[Texture2D] = [
 	preload("res://ui/menu/art/pause_journal/gear_scarf.png"),
@@ -81,11 +73,13 @@ var _hotbar: PlayerHotbar
 
 
 var _map_overlay: Control
+var _map_art: TextureRect
 var _map_title_label: Label
 var _map_route_label: Label
 var _map_start_label: Label
 
 var _journal_overlay: Control
+var _journal_art: TextureRect
 var _journal_heading_label: Label
 var _journal_area_label: Label
 var _pip_field_note_label: Label
@@ -134,6 +128,7 @@ func _ready() -> void:
 	_build_skills_page()
 	_build_settings_page()
 	_build_navigation()
+	_update_artwork()
 	if not _viewport.size_changed.is_connected(_fit_canvas):
 		_viewport.size_changed.connect(_fit_canvas)
 	SAFE_AREA_SCRIPT.watch(self, _fit_canvas)
@@ -155,6 +150,7 @@ func configure(mobile: bool) -> void:
 	_settings_control.set_compact_layout(_mobile)
 	if _skills_page != null:
 		_skills_page.configure(_mobile)
+	_update_artwork()
 	_fit_canvas()
 	_update_content()
 	focus_active_page.call_deferred()
@@ -244,14 +240,18 @@ func _build_canvas() -> void:
 	_design_canvas.size = DESKTOP_SIZE
 	add_child(_design_canvas)
 
-	_background = TextureRect.new()
-	_background.name = "JournalArtwork"
-	_background.position = Vector2.ZERO
-	_background.size = DESKTOP_SIZE
-	_background.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_background.stretch_mode = TextureRect.STRETCH_SCALE
-	_background.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_design_canvas.add_child(_background)
+	_background = _add_artwork(_design_canvas, "JournalArtwork")
+
+
+func _add_artwork(parent: Control, node_name: String) -> TextureRect:
+	var artwork := TextureRect.new()
+	artwork.name = node_name
+	artwork.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	artwork.stretch_mode = TextureRect.STRETCH_SCALE
+	artwork.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(artwork)
+	artwork.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	return artwork
 
 
 func _build_gear_page() -> void:
@@ -308,6 +308,7 @@ func _build_gear_page() -> void:
 
 func _build_journal_page() -> void:
 	_journal_overlay = _new_overlay("JournalContent")
+	_journal_art = _add_artwork(_journal_overlay, "JournalIllustration")
 	_journal_heading_label = _new_label(_journal_overlay, "JournalHeadingLabel", 42)
 	_journal_heading_label.text = "Field Notes"
 	_journal_area_label = _new_label(_journal_overlay, "JournalAreaLabel", 18)
@@ -483,6 +484,7 @@ func _build_skills_page() -> void:
 
 func _build_map_page() -> void:
 	_map_overlay = _new_overlay("MapContent")
+	_map_art = _add_artwork(_map_overlay, "MapIllustration")
 	_map_title_label = _new_label(_map_overlay, "MapTitleLabel", 40)
 	_map_title_label.text = "Woodland Field Guide"
 	_map_route_label = _new_label(_map_overlay, "MapRouteLabel", 27)
@@ -611,7 +613,6 @@ func _layout_controls() -> void:
 		return
 	var design_size := MOBILE_SIZE if _mobile else DESKTOP_SIZE
 	_design_canvas.size = design_size
-	_background.size = design_size
 	for overlay in [_gear_overlay, _map_overlay, _journal_overlay]:
 		overlay.size = design_size
 
@@ -731,11 +732,13 @@ func _fit_canvas() -> void:
 	_layout_controls()
 
 
+func _update_artwork() -> void:
+	_background.texture = OptionsContent.book_art(_mobile)
+	_map_art.texture = MOBILE_MAP_ART if _mobile else DESKTOP_MAP_ART
+	_journal_art.texture = MOBILE_JOURNAL_ART if _mobile else DESKTOP_JOURNAL_ART
+
+
 func _update_content() -> void:
-	if _background == null:
-		return
-	var art_paths: Array = MOBILE_ART_PATHS if _mobile else DESKTOP_ART_PATHS
-	_background.texture = OptionsContent.book_art(_mobile) if _active_page == Page.OPTIONS else load(art_paths[_active_page]) as Texture2D
 	_update_page_visibility()
 	if _active_page == Page.JOURNAL:
 		_update_journal_content()

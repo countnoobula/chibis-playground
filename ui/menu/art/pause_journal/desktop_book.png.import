@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://ppa5o6u0xqaj"
-path="res://.godot/imported/mobile_gear.png-2949bb97581985c5e9fabe4740fb1ffe.ctex"
+uid="uid://byqqpp43o1rb6"
+path="res://.godot/imported/desktop_book.png-cd337d22909dd97442d8301906cc0bee.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://ui/menu/art/pause_journal/mobile_gear.png"
-dest_files=["res://.godot/imported/mobile_gear.png-2949bb97581985c5e9fabe4740fb1ffe.ctex"]
+source_file="res://ui/menu/art/pause_journal/desktop_book.png"
+dest_files=["res://.godot/imported/desktop_book.png-cd337d22909dd97442d8301906cc0bee.ctex"]
 
 [params]
 
