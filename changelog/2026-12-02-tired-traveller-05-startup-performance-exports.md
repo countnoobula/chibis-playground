@@ -1,6 +1,6 @@
 # First Steps tired traveller · 5. Startup, warmup, hitches, and exports
 
-**Owner** Codex · **Checkpoint** 5 of 6 · **Status** S11 first-jump comparison verified. Remaining physical Fold5 checks open · **Approved checkpoints** 0 of 6
+**Owner** Codex · **Checkpoint** 5 of 6 · **Status** Closed on the recorded startup, export, and S11 verification by user approval on 2026-12-04.
 
 **Sequence approval.** The user approved the six-checkpoint sequence on 2026-12-02. Start after checkpoint 4 approval and use checkpoint 1’s reviewed measurements as the comparison baseline. Stop for checkpoint 5 review before multiplayer work.
 
@@ -20,7 +20,7 @@ Existing work already has separate records for [startup loader](2026-12-01-start
 - Baseline and foldable conditions are in [checkpoint 1](2026-12-02-tired-traveller-01-device-baseline.md). Checkpoint 2 owns the illustrated journal assets/layout; checkpoint 4 owns the committed traveller/bench saves.
 - Reuse Godot’s import, profiler, test runner, Android export/ADB and project export presets. No loading, particles, or profiling plugin is proposed. Verify with the current Godot version and Mobile renderer declared in [project settings](../project.godot).
 
-## Tasks
+## Original verification plan
 
 - [ ] Reread the four active component plans and record exact owner, current source hash, build hash, open warning, and handoff before touching overlap.
 - [ ] Compare cold and warm Title readiness and both Atlas launches on Windows and Fold5. Record input-ready time separately from splash duration and verify return from each level.
@@ -38,9 +38,9 @@ On both supported builds, Title becomes interactive promptly, both levels open a
 
 Keep the normal Title action labelled **Play**. Record exact code/build hashes, engine patch, renderer/API, device and thermal conditions, cold/warm startup timings, frame intervals and hitch attribution, warning logs, first/repeat captures, test results, Windows package hash, Android package/signature, dynamic-load checks, save reopen outcome, and any approved performance tradeoff. Do not require save hashes for every run.
 
-## Review and next action
+## Final disposition
 
-This checkpoint combines prior component evidence but is not complete until the integrated Windows and native Fold5 exports pass. Stop for user review; do not start checkpoint 6 before approval and the dedicated commit/push.
+The user accepted the available desktop, export, and native S11 results for this checkpoint. Additional native Fold5 runs were waived. The host ObjectDB shutdown warning remains in the evidence.
 
 ## Dated record
 
@@ -74,3 +74,9 @@ ADB reconnected. The initial six A/B runs showed identical first-jump stalls and
 | Skipped | 147.71, 159.87, 162.63 ms | 4.49, 4.61, 4.79 s |
 
 All active runs logged dust draw and cleanup before cloud reveal. The median reveal cost is about 0.26 s. The first-jump maximum fell from about 160 ms to 17 ms. These are Godot draw-to-draw intervals. The capture does not attribute the separate Lookout route spike or replace manual effect review and Fold5 verification. [Six per-process probe logs](<C:/Users/count/Documents/Chibi-review-20261202-delivery/checkpoint-5>)
+
+**2026-12-02 · S11 player feedback.** The user found performance acceptable on the installed production build `3410c70`. Remaining Fold5 checks stay open. The proposed next pass focuses on First Steps onboarding, the traveller payoff, and visual polish.
+
+## 2026-12-04 · User-accepted closure
+
+The user closed this checkpoint on the existing verification. The accepted evidence covers the Windows and signed Android builds, desktop and simulated-touch menu routes, and the matched native S11 jump comparison. The original plan records the waived native Fold5 startup, display, sustained-route, and first-jump follow-up. [Fold5 baseline](2026-12-02-tired-traveller-01-device-baseline.md) · [Host warning disposition](2026-12-01-fold5-fixes-04-host-warnings.md) · [Later desktop and export checks](2026-12-02-android-back-atlas-pin.md)

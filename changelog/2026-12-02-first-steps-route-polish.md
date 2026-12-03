@@ -1,6 +1,6 @@
 # First Steps · Fresh-save route and traveller polish
 
-**Owner** Codex · **Status** Verified headlessly and approved for commit and push. Signed Android and Windows review builds ready. Physical review pending.
+**Owner** Codex · **Status** Closed on the recorded route, save, LAN, and export checks by user approval on 2026-12-04.
 
 ## Player intent
 
@@ -41,3 +41,5 @@ Record build, engine, input layout, route steps, exact logged results, initial a
 **2026-12-02 · Review builds.** Windows x86_64 release reached exported Title and exited successfully in a hidden headless smoke. Android ARM64 debug export verified with APK signatures v2 and v3 and declares Internet permission. The Android template printed a missing themed-icon reference warning during manifest inspection. The production package is ready for physical UI and animation review. [Builds, hashes and logs](<C:/Users/count/Documents/Chibi-review-20261202-delivery/first-steps-polish>)
 
 **2026-12-02 · Publication approval.** The user approved committing the First Steps polish and pushing it to `origin/main`. The physical review remains open.
+
+**2026-12-04 · User-accepted closure.** The polish shipped in `952864c`. The user accepted the existing route, save, LAN, and export evidence and waived the additional physical review of the ending.

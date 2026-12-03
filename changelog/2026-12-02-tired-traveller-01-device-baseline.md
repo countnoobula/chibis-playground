@@ -1,6 +1,6 @@
 # First Steps tired traveller · 1. Windows and Fold5 baseline
 
-**Owner** Codex · **Checkpoint** 1 of 6 · **Status** Baseline matrix defined; device captures in progress · **Approved checkpoints** 0 of 6
+**Owner** Codex · **Checkpoint** 1 of 6 · **Status** Closed on the existing baseline evidence by user approval on 2026-12-04.
 
 **Sequence approval.** The user approved the six-checkpoint sequence on 2026-12-02. Each checkpoint still has its own review gate. Record the actual run and evidence below; do not treat sequence approval as checkpoint approval.
 
@@ -27,7 +27,7 @@ Record an external-camera clip showing the actual Fold5 and the player’s thumb
 - Compare with the earlier [Fold5 benchmark](2026-12-01-fold5-android-benchmark.md), [host warning record](2026-12-01-fold5-fixes-04-host-warnings.md), and [Fold5 rebenchmark plan](2026-12-01-fold5-fixes-03-rebenchmark.md). Reuse results only when device, build, route, renderer, and thermal conditions match.
 - Existing Godot, Android export/ADB, screen capture, and project benchmark tools are sufficient. No plugin is planned; avoid introducing a profiling dependency.
 
-## Tasks
+## Original verification plan
 
 - [x] Record the approved devices, panels, orientations, levels, live-switch case, thumb footage, and one-independent-profile-per-platform requirement in this plan.
 - [x] Record the project’s current renderer feature set and normal game entry point as the comparison baseline.
@@ -44,9 +44,9 @@ Chibi starts, runs, jumps, pauses, resumes, and returns to the same level on Win
 
 Record the Windows CPU/GPU/driver, Fold5 model and Android version, Godot patch, build commit/hash, renderer/API, panel/orientation/resolution/refresh, route and input steps, cool/sustained duration, thermal state, startup and frame-pacing samples, warnings, baseline profile/reopen outcome, screenshot/video/contact-sheet paths, ranked findings, and any limitation. Keep raw output and captures at a documented task evidence path and link it here; do not substitute host simulation for the native Fold5 run.
 
-## Review and next action
+## Final disposition
 
-Stop after the measurements, footage, contact sheet, and ranked findings are attached. Resolve each finding with the user, rerun affected cases, and wait for explicit checkpoint 1 approval. Only then close the checkpoint with its scoped changelog and a reviewed dedicated commit/push to the current tracking branch; report the commit and remote result before advancing.
+The user accepted the existing captures and measurements and waived the additional verification and evidence requests in the original plan for this checkpoint. The original matrix and run conditions remain part of the record.
 
 ## Dated record
 
@@ -88,3 +88,5 @@ The native Valley movement route reached the clearing approach using sequential 
 The user confirmed that folding, unfolding, and movement worked well. They found that the unfolded Gear control sat down the right edge and expected it in the top-right corner. The touch HUD selects the lower position whenever the safe area has an aspect ratio below 1.72. Restore the top-right safe-area anchor on both panels in checkpoint 2. Verify the location and tap behavior after each display switch while keeping it clear of the Expressions control. [Touch HUD layout](../ui/hud/touch_controls.gd) · [Unfolded gameplay capture](<C:/Users/count/Documents/chibi-fold5-current-checkout-evidence-20261202/captures/37-rooftop-live-ready.png>)
 
 **2026-12-02 · Autonomous implementation.** The user asked Codex to patch the remaining checkpoints without their involvement and requested no computer use while they play. Their hands-on Fold5 result, native inner-panel checks, signed baseline, and ranked Windows/Android evidence are the comparison for checkpoint 2. Carry the remaining physical cover orientation, multitouch recording, and cool/sustained native repeats to checkpoint 5. Start checkpoint 2 with headless checks. The recorded user walkthrough and missing device evidence remain distinct.
+
+**2026-12-04 · User accepted the existing baseline.** The available evidence includes the physical Fold5 inner-panel route and the hands-on fold/unfold confirmation. The additional cover orientation, recorded simultaneous input, and matched cool and sustained sessions were not rerun. This closes the baseline review on the existing results. [Startup and performance closeout](2026-12-02-tired-traveller-05-startup-performance-exports.md)
