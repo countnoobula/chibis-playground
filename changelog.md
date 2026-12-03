@@ -158,6 +158,8 @@ Add each active target here with its owner, status, and a short description. Che
 
 ## Completed work
 
+- **Chibi’s right-shoulder scarf · 2026-12-03** · User-approved. Both scarf tails join the collar and drape over Chibi’s right shoulder. Verified the resting fit and the run and ordinary-jump clearance in the Windows release. The glide stow still has brief contact with the hoodie and sleeve. [Plan, verification and approval](changelog/2026-12-03-scarf-hood-clearance.md)
+
 - **Shared pause journal artwork · 2026-12-03** · User-approved. Each layout uses one repaired book background, with Map and Journal illustrations layered above the paper. Verified all five tabs, Title Options and Resume in desktop and simulated landscape touch. [Plan, verification and approval](changelog/2026-12-03-pause-journal-left-edge.md)
 
 - **First Steps checkpoint 7 colony building and fairy villager work · 2026-12-03** · User-approved. The first Branch Wood pickup shows a Gear hint. Fern’s card shows the job and bin stock, and LAN guests can order and cancel their own work. Verified the Atlas route on desktop and simulated touch, save reopen, and a two-process ENet delivery, cancellation, retry, withdrawal, and reconnect. [Checkpoint approval and handoff](changelog/2026-12-02-colony-demo-07-colony.md#approval-and-handoff--2026-12-03)

@@ -176,9 +176,9 @@ def _make_role_faces(source):
     scarf = set()
     for start, end, xyz_bounds, label in (
         (18032, 18608, ((-14.1, 14.1), (-13.0, 13.6), (51.0, 58.2)), "scarf neck wrap"),
-        (18608, 18922, ((-2.6, 9.4), (9.9, 43.1), (22.8, 53.8)), "scarf tail cloth"),
-        (18922, 19044, ((-2.8, 9.1), (35.1, 38.9), (26.6, 30.8)), "scarf tail cream edging"),
-        (19044, 19226, ((-9.6, 0.3), (9.9, 27.6), (34.2, 53.3)), "scarf tail fold"),
+        (18608, 18922, ((-21.1, -5.1), (4.4, 43.1), (22.8, 57.0)), "scarf tail cloth"),
+        (18922, 19044, ((-17.3, -5.4), (35.1, 38.9), (26.6, 30.8)), "scarf tail cream edging"),
+        (19044, 19226, ((-19.0, -9.8), (2.7, 34.6), (36.2, 56.8)), "scarf tail fold"),
     ):
         scarf |= validate(start, end, xyz_bounds, label)
 
