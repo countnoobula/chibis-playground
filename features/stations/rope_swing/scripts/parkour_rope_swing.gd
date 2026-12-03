@@ -1,16 +1,16 @@
 class_name ParkourRopeSwing
 extends Node3D
 
-## Swinging rope station (port of BP_ParkourRopeSwing). Anchor is at this node's origin.
+## The gantry anchor is at this node's origin. The runner drives the loaded handle.
 
 const PALETTE := preload("res://features/stations/station_palette.gd")
-const GRAB_RADIUS := 0.65
+const Cable := preload("res://features/stations/rope_swing/scripts/rope_swing_cable.gd")
 const CONNECTOR_REACH := 0.70
 const GRIP_SPACING := 0.36
 const GRIP_DROP := 0.17
 const GRIP_BACKSET := 0.075
-const GRAB_HEIGHT_FRACTION := 0.85
-const GRAB_CENTER_FRACTION := 0.65
+const ROPE_RADIUS := 0.032
+const TUBE_SIDES := 8
 
 @export var rope_length: float = 2.40
 @export var max_swing_angle_deg: float = 56.0
@@ -18,72 +18,88 @@ const GRAB_CENTER_FRACTION := 0.65
 @export var launch_boost_up: float = 2.60
 
 var is_ridden: bool = false
-var _rope_pivot: Node3D
-var _tracked_player: ParkourController = null
+var _cable: Cable
+var _handle: Node3D
+var _grab_area: Area3D
+var _rope_mesh: ImmediateMesh
+var _last_tick_points := PackedVector3Array()
+var _drawn_points := PackedVector3Array()
+var _tube_axes := PackedVector3Array()
+var _tube_binormals := PackedVector3Array()
+var _ring := PackedVector2Array()
+var _ridden_end := Vector3.ZERO
+var _plane_forward := Vector3.FORWARD
+var _connector_velocity := Vector3.ZERO
 
 
 func _ready() -> void:
+	# The runner finishes its traversal move before we sample the loaded handle.
+	process_physics_priority = 1
+	var down := (global_basis.inverse() * Vector3.DOWN).normalized()
+	_cable = Cable.new(down * maxf(0.8, rope_length))
+	_last_tick_points = _cable.points.duplicate()
+	_ridden_end = _cable.points[Cable.LAST_POINT]
+	_plane_forward = -global_basis.z
 	_build_visuals_and_trigger()
+	_update_handle()
+	_handle.reset_physics_interpolation()
+	if DisplayServer.get_name() == "headless":
+		set_process(false)
 
 
 func _build_visuals_and_trigger() -> void:
-	_rope_pivot = Node3D.new()
-	_rope_pivot.name = "RopePivot"
-	add_child(_rope_pivot)
-
-	# Rope cylinder extending downward from anchor
+	_rope_mesh = ImmediateMesh.new()
 	var rope_mesh := MeshInstance3D.new()
-	var cyl := CylinderMesh.new()
-	cyl.top_radius = 0.032
-	cyl.bottom_radius = 0.032
-	cyl.height = rope_length
-	rope_mesh.mesh = cyl
-	rope_mesh.position = Vector3(0.0, -rope_length * 0.5, 0.0)
+	rope_mesh.name = "Rope"
+	rope_mesh.mesh = _rope_mesh
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = PALETTE.PEACH
 	mat.roughness = 0.85
 	rope_mesh.material_override = mat
-	_rope_pivot.add_child(rope_mesh)
+	add_child(rope_mesh)
+	_drawn_points.resize(Cable.POINT_COUNT)
+	_tube_axes.resize(Cable.POINT_COUNT)
+	_tube_binormals.resize(Cable.POINT_COUNT)
+	for side in TUBE_SIDES:
+		var angle := TAU * float(side) / TUBE_SIDES
+		_ring.append(Vector2(cos(angle), sin(angle)))
+	_ring.append(_ring[0])
 
-	# Bottom knot sphere
+	_handle = Node3D.new()
+	_handle.name = "Handle"
+	add_child(_handle)
+
 	var knot := MeshInstance3D.new()
 	var sph := SphereMesh.new()
 	sph.radius = 0.09
 	sph.height = 0.18
 	knot.mesh = sph
-	knot.position = Vector3(0.0, -rope_length, 0.0)
 	var knot_mat := StandardMaterial3D.new()
 	knot_mat.albedo_color = PALETTE.CORAL
 	knot_mat.roughness = 0.72
 	knot.material_override = knot_mat
-	_rope_pivot.add_child(knot)
+	_handle.add_child(knot)
 
 	var half_span := GRIP_SPACING * 0.5
-	_add_handle_segment("Crossbar", knot.position - Vector3.RIGHT * half_span,
-		knot.position + Vector3.RIGHT * half_span, 0.024, knot_mat)
+	_add_handle_segment("Crossbar", Vector3.LEFT * half_span, Vector3.RIGHT * half_span, 0.024, knot_mat)
 	for side: float in [-1.0, 1.0]:
 		var hand := "Left" if side < 0.0 else "Right"
-		var mount := knot.position + Vector3.RIGHT * half_span * side
+		var mount := Vector3.RIGHT * half_span * side
 		var grip := mount + Vector3(0.0, -GRIP_DROP, GRIP_BACKSET)
 		_add_handle_segment(hand + "GripStem", mount, grip, 0.020, knot_mat)
 		_add_handle_segment(hand + "HandGrip", grip - Vector3.RIGHT * 0.035,
 			grip + Vector3.RIGHT * 0.035, 0.028, knot_mat)
 
-	# Grab trigger around lower half of rope
-	var area := Area3D.new()
-	area.name = "GrabTrigger"
-	area.collision_layer = 8 # Layer 4 InteractiveTrigger
-	area.collision_mask = 2 # Layer 2 Player
+	_grab_area = Area3D.new()
+	_grab_area.name = "GrabTrigger"
+	_grab_area.collision_layer = 8 # Layer 4 InteractiveTrigger
+	_grab_area.collision_mask = 2 # Layer 2 Player
 	var col := CollisionShape3D.new()
-	var shape := CylinderShape3D.new()
-	shape.radius = GRAB_RADIUS
-	shape.height = rope_length * GRAB_HEIGHT_FRACTION
+	var shape := SphereShape3D.new()
+	shape.radius = CONNECTOR_REACH
 	col.shape = shape
-	col.position = Vector3(0.0, -rope_length * GRAB_CENTER_FRACTION, 0.0)
-	area.add_child(col)
-	area.body_entered.connect(_on_body_entered)
-	area.body_exited.connect(_on_body_exited)
-	_rope_pivot.add_child(area)
+	_grab_area.add_child(col)
+	_handle.add_child(_grab_area)
 
 
 func _add_handle_segment(part_name: String, from: Vector3, to: Vector3, radius: float, material: Material) -> void:
@@ -97,55 +113,114 @@ func _add_handle_segment(part_name: String, from: Vector3, to: Vector3, radius: 
 	segment.position = from.lerp(to, 0.5)
 	segment.quaternion = Quaternion(Vector3.UP, (to - from).normalized())
 	segment.material_override = material
-	_rope_pivot.add_child(segment)
-
-
-func _on_body_entered(body: Node3D) -> void:
-	if body is ParkourController:
-		_tracked_player = body as ParkourController
-
-
-func _on_body_exited(body: Node3D) -> void:
-	if body == _tracked_player:
-		_tracked_player = null
-
-
-func _try_attach(player: ParkourController) -> void:
-	if is_ridden or not is_instance_valid(player):
-		return
-	var local_center := _rope_pivot.to_local(player.get_capsule_center())
-	var connector_local := Vector3(0.0, -rope_length, 0.0)
-	if local_center.distance_to(connector_local) > CONNECTOR_REACH:
-		return
-	player.try_enter_rope_swing(self, global_position, rope_length, max_swing_angle_deg, swing_pump_accel, launch_boost_up)
+	_handle.add_child(segment)
 
 
 func set_ridden(ridden: bool) -> void:
 	is_ridden = ridden
 
 
+func set_ridden_pose(knot: Vector3, plane_forward: Vector3) -> void:
+	_ridden_end = to_local(knot)
+	_plane_forward = plane_forward
+
+
+func get_connector_world() -> Vector3:
+	return _handle.global_position
+
+
+func get_connector_velocity() -> Vector3:
+	return _connector_velocity
+
+
 func get_hand_grip_world(side: int) -> Vector3:
 	var lateral := (-0.5 if side == 0 else 0.5) * GRIP_SPACING
-	var grip := Vector3(lateral, -rope_length - GRIP_DROP + 0.02, GRIP_BACKSET)
-	return _rope_pivot.get_global_transform_interpolated() * grip
+	var grip := Vector3(lateral, -GRIP_DROP + 0.02, GRIP_BACKSET)
+	return _handle.get_global_transform_interpolated() * grip
 
 
-func set_rope_world_direction(rope_dir: Vector3, plane_fwd: Vector3) -> void:
-	if _rope_pivot == null:
+func get_rope_centerline_world(interpolated: bool = false) -> PackedVector3Array:
+	var points := PackedVector3Array()
+	var fraction := Engine.get_physics_interpolation_fraction() if interpolated else 1.0
+	var transform_at_sample := get_global_transform_interpolated() if interpolated else global_transform
+	for i in Cable.POINT_COUNT:
+		points.append(transform_at_sample * _sample_point(i, fraction))
+	return points
+
+
+func _update_handle() -> void:
+	_handle.position = _cable.points[Cable.LAST_POINT]
+	var up := global_position - _handle.global_position
+	if up.length_squared() < 0.000001:
 		return
-	var down := rope_dir.normalized()
-	var up := -down
-	var right := plane_fwd.cross(up)
-	if right.length_squared() < 1e-6:
-		right = Vector3.RIGHT
-	right = right.normalized()
+	up = up.normalized()
+	var right := _plane_forward.cross(up).normalized()
+	if right.is_zero_approx():
+		right = _handle.global_basis.x.slide(up).normalized()
 	var fwd := up.cross(right).normalized()
-	_rope_pivot.global_basis = Basis(right, up, -fwd).orthonormalized()
+	_handle.global_basis = Basis(right, up, -fwd)
 
 
 func _physics_process(delta: float) -> void:
-	if not is_ridden:
-		if _rope_pivot != null:
-			_rope_pivot.basis = _rope_pivot.basis.slerp(Basis.IDENTITY, 1.0 - exp(-3.5 * delta))
-		if _tracked_player != null:
-			_try_attach(_tracked_player)
+	_last_tick_points = _cable.points.duplicate()
+	var gravity := global_basis.inverse() * (Vector3.DOWN * 9.8)
+	_cable.advance(delta, gravity, is_ridden, _ridden_end)
+	_connector_velocity = global_basis * (_cable.points[Cable.LAST_POINT] - _last_tick_points[Cable.LAST_POINT]) / delta
+	_update_handle()
+	if is_ridden:
+		return
+	for body in _grab_area.get_overlapping_bodies():
+		var player := body as ParkourController
+		if player != null and player.get_capsule_center().distance_to(get_connector_world()) <= CONNECTOR_REACH:
+			if player.try_enter_rope_swing(self):
+				break
+
+
+func _sample_point(i: int, fraction: float) -> Vector3:
+	return _last_tick_points[i].lerp(_cable.points[i], fraction)
+
+
+func _process(_delta: float) -> void:
+	var fraction := Engine.get_physics_interpolation_fraction()
+	var changed := false
+	for i in Cable.POINT_COUNT:
+		var point := _sample_point(i, fraction)
+		if point.distance_squared_to(_drawn_points[i]) > 0.00000001:
+			changed = true
+	if not changed:
+		return
+	for i in Cable.POINT_COUNT:
+		_drawn_points[i] = _sample_point(i, fraction)
+	_draw_tube()
+
+
+func _draw_tube() -> void:
+	var side_axis := Vector3.RIGHT
+	for i in Cable.POINT_COUNT:
+		var tangent := (_drawn_points[mini(i + 1, Cable.LAST_POINT)] - _drawn_points[maxi(i - 1, 0)]).normalized()
+		if tangent.is_zero_approx():
+			tangent = Vector3.DOWN
+		side_axis = side_axis.slide(tangent)
+		if side_axis.length_squared() < 0.000001:
+			side_axis = Vector3.FORWARD.slide(tangent)
+		side_axis = side_axis.normalized()
+		_tube_axes[i] = side_axis
+		_tube_binormals[i] = tangent.cross(side_axis)
+
+	_rope_mesh.clear_surfaces()
+	_rope_mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+	for i in Cable.LAST_POINT:
+		if i > 0:
+			# Repeated vertices join the neighboring rings in one strip.
+			_add_tube_vertex(i, _ring[0])
+			_add_tube_vertex(i, _ring[0])
+		for radial in _ring:
+			_add_tube_vertex(i, radial)
+			_add_tube_vertex(i + 1, radial)
+	_rope_mesh.surface_end()
+
+
+func _add_tube_vertex(point_index: int, radial: Vector2) -> void:
+	var normal := _tube_axes[point_index] * radial.x + _tube_binormals[point_index] * radial.y
+	_rope_mesh.surface_set_normal(normal)
+	_rope_mesh.surface_add_vertex(_drawn_points[point_index] + normal * ROPE_RADIUS)

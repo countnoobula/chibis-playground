@@ -245,7 +245,29 @@ func _test_zip_line_approach_and_side_rejection() -> void:
 
 func _test_swing_approach_and_side_rejection() -> void:
 	var swing := _gym.get_node("Zone4_AerialCircuit/RopeSwing_01") as ParkourRopeSwing
-	var connector := swing.global_position + Vector3.DOWN * swing.rope_length
+	var rest_connector := swing.get_connector_world()
+	var mounted := await _run_up_to_swing()
+	_check.call(mounted and _chibi._active_swing == swing and swing.is_ridden,
+		"A jump from the swing pad catches the low rope connector at base Flow")
+	if mounted:
+		await _test_swing_grip_contact(swing)
+		await _test_swing_release_and_regrab(swing, rest_connector)
+	else:
+		_check.call(false, "The swing keeps both hands on its grips and the head clear of the rope")
+		_check.call(false, "Touch Jump releases the settled swing and clears its rider state")
+	_chibi.chibi_input.set_touch_move(Vector2.ZERO)
+
+	_reset(swing.get_connector_world() + Vector3.RIGHT * 1.40)
+	_chibi.velocity = Vector3.DOWN * 0.3
+	_chibi.chibi_input.set_touch_move(Vector2.RIGHT * 0.10)
+	await _ticks(12)
+	var side_rejected := _chibi.current_state != "RopeSwing" and _chibi._active_swing == null
+	_chibi.chibi_input.set_touch_move(Vector2.ZERO)
+	_check.call(side_rejected, "A side flyby beyond connector reach cannot attach to the swing")
+	await _test_swing_keyboard_crossing()
+
+
+func _run_up_to_swing() -> bool:
 	_reset(Vector3(-11.5, 2.24, -23.25))
 	_chibi.chibi_input.set_touch_move(Vector2.UP)
 	for _frame in 100:
@@ -256,39 +278,91 @@ func _test_swing_approach_and_side_rejection() -> void:
 	_chibi.chibi_input.set_touch_jump(true)
 	await _ticks(1)
 	_chibi.chibi_input.set_touch_jump(false)
-	var mounted := await _move_until_state("RopeSwing", 45)
-	_check.call(reached_jump_point and mounted and _chibi._active_swing == swing and swing.is_ridden,
-		"A jump from the swing pad catches the low rope connector at base Flow")
-	if mounted:
-		await _test_swing_grip_contact(swing)
-		var settled_on_swing := _chibi.current_state == "RopeSwing" and swing.is_ridden
-		_chibi.chibi_input.set_touch_jump(true)
-		await _ticks(1)
-		_chibi.chibi_input.set_touch_jump(false)
-		await _ticks(1)
-		_check.call(settled_on_swing and _chibi.current_state == "Locomotion" and _chibi._active_swing == null
-			and not swing.is_ridden,
-			"Touch Jump releases the settled swing and clears its rider state")
-	else:
-		_check.call(false, "The swing keeps both hands on its grips and the head clear of the rope")
-		_check.call(false, "Touch Jump releases the settled swing and clears its rider state")
-	_chibi.chibi_input.set_touch_move(Vector2.ZERO)
+	return reached_jump_point and await _move_until_state("RopeSwing", 45)
 
-	_reset(connector + Vector3.RIGHT * 1.40)
-	_chibi.velocity = Vector3.DOWN * 0.3
-	_chibi.chibi_input.set_touch_move(Vector2.RIGHT * 0.10)
-	await _ticks(12)
-	var side_rejected := _chibi.current_state != "RopeSwing" and _chibi._active_swing == null
-	_chibi.chibi_input.set_touch_move(Vector2.ZERO)
-	_check.call(side_rejected, "A side flyby beyond connector reach cannot attach to the swing")
+
+func _test_swing_release_and_regrab(swing: ParkourRopeSwing, rest_connector: Vector3) -> void:
+	var settled_on_swing := _chibi.current_state == "RopeSwing" and swing.is_ridden
+	var before_position := swing.get_connector_world()
+	var before_velocity := swing.get_connector_velocity()
+	_chibi.chibi_input.set_touch_jump(true)
+	await _ticks(1)
+	_chibi.chibi_input.set_touch_jump(false)
+	_check.call(settled_on_swing and _chibi.current_state == "Locomotion" and _chibi._active_swing == null
+		and not swing.is_ridden and _chibi.swing_cooldown > 0.40,
+		"Touch Jump releases on the next physics tick and starts the usual swing cooldown")
+	var released_motion := swing.get_connector_world() - before_position
+	_check.call(before_velocity.length() > 0.75 and released_motion.length() < 0.15
+		and released_motion.dot(before_velocity.normalized()) > 0.01,
+		"The empty handle continues in the release direction (one-tick travel %.3f m)" % released_motion.length())
+
+	_reset(OPEN_DECK)
+	await _ticks(30)
+	var caught_moving := await _run_up_to_swing()
+	var catch_speed := swing.get_connector_velocity().length()
+	_check.call(caught_moving and swing.is_ridden and catch_speed > 0.25,
+		"A second pad jump regrabs the moving handle (%.2f m/s at catch)" % catch_speed)
+	if caught_moving:
+		var catch_position := swing.get_connector_world()
+		await _ticks(1)
+		_check.call(swing.get_connector_world().distance_to(catch_position) < 0.12,
+			"The moving handle stays continuous as the rider takes its load")
+		await _test_swing_grip_contact(swing)
+		var blocker := _test_collision_box(_gym, _chibi.get_capsule_center(), Vector3(0.45, 0.75, 0.45))
+		await _ticks(3)
+		_check.call(not swing.is_ridden and _chibi._active_swing == null,
+			"An obstruction during the swing frees the handle from its rider")
+		blocker.queue_free()
+		_reset(OPEN_DECK)
+
+	await _ticks(480)
+	var settling_offset := swing.get_connector_world().distance_to(rest_connector)
+	var settling_speed := swing.get_connector_velocity().length()
+	_check.call(settling_offset < 0.06 and settling_speed < 0.08,
+		"The empty rope settles near vertical (offset %.3f m, speed %.3f m/s)" % [settling_offset, settling_speed])
+
+
+func _test_swing_keyboard_crossing() -> void:
+	_reset(Vector3(-11.5, 2.24, -23.25))
+	Input.action_press(&"move_forward")
+	for _tick in 100:
+		if _chibi.global_position.z <= -25.97:
+			break
+		await _ticks(1)
+	_swing_keyboard_jump(true)
+	await _ticks(1)
+	_swing_keyboard_jump(false)
+	var mounted := await _move_until_state("RopeSwing", 45)
+	for _tick in 100:
+		if not mounted or _chibi._swing_angle > 0.42:
+			break
+		await _ticks(1)
+	var reached_release := _chibi.current_state == "RopeSwing" and _chibi._swing_angle > 0.42
+	_swing_keyboard_jump(true)
+	await _ticks(1)
+	_swing_keyboard_jump(false)
+	for _tick in 110:
+		if _chibi.is_on_floor():
+			break
+		await _ticks(1)
+	Input.action_release(&"move_forward")
+	var feet := _chibi.global_position
+	_check.call(reached_release and _chibi.is_on_floor() and feet.y > 2.15 and feet.z < -33.75,
+		"The usual keyboard jump-off reaches the far swing pad (height %.2f m, z %.2f m)" % [feet.y, feet.z])
+
+
+func _swing_keyboard_jump(pressed: bool) -> void:
+	var event := InputEventAction.new()
+	event.action = &"jump"
+	event.pressed = pressed
+	Input.parse_input_event(event)
 
 
 func _test_swing_grip_contact(swing: ParkourRopeSwing) -> void:
 	var skeleton := _chibi.pose_mod.get_skeleton()
 	var hands := [skeleton.find_bone(&"hand_l"), skeleton.find_bone(&"hand_r")]
 	var head_bone := skeleton.find_bone(&"head")
-	var rope_pivot := swing.get_node("RopePivot") as Node3D
-	var samples := [0, 0.0, INF]
+	var samples := [0, 0.0, INF, 0.0, 0.0]
 	var sample_contact := func():
 		if _chibi.get_rope_swing_grip_weight() < 0.999:
 			return
@@ -297,15 +371,23 @@ func _test_swing_grip_contact(swing: ParkourRopeSwing) -> void:
 			var wrist := (world * skeleton.get_bone_global_pose(hands[side])).origin
 			samples[1] = maxf(samples[1], wrist.distance_to(swing.get_hand_grip_world(side)))
 		var head := (world * skeleton.get_bone_global_pose(head_bone)).origin
-		var rope_end := rope_pivot.get_global_transform_interpolated() * (Vector3.DOWN * swing.rope_length)
-		var rope_point := Geometry3D.get_closest_point_to_segment(head, rope_end, swing.global_position)
-		samples[2] = minf(samples[2], head.distance_to(rope_point))
+		var points := swing.get_rope_centerline_world(true)
+		var cable_length := 0.0
+		for i in range(1, points.size()):
+			cable_length += points[i].distance_to(points[i - 1])
+			var rope_point := Geometry3D.get_closest_point_to_segment(head, points[i - 1], points[i])
+			samples[2] = minf(samples[2], head.distance_to(rope_point))
+			var chord_point := Geometry3D.get_closest_point_to_segment(points[i], points[0], points[-1])
+			samples[3] = maxf(samples[3], points[i].distance_to(chord_point))
+		samples[4] = maxf(samples[4], cable_length)
 		samples[0] += 1
 	skeleton.skeleton_updated.connect(sample_contact)
 	await _ticks(22)
 	skeleton.skeleton_updated.disconnect(sample_contact)
 	_check.call(samples[0] > 0 and samples[1] < 0.035 and samples[2] > 0.23,
 		"The swing keeps both hands on its grips and the head clear of the rope (hand %.3f m, head %.3f m)" % [samples[1], samples[2]])
+	_check.call(samples[3] > 0.015 and samples[3] < 0.25 and samples[4] < swing.rope_length * 1.06,
+		"The loaded rope flexes with limited stretch (bend %.3f m, length %.3f m)" % [samples[3], samples[4]])
 
 
 func _move_until_state(state: String, frame_limit: int) -> bool:

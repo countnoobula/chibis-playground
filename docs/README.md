@@ -17,3 +17,5 @@ The proposed [First Steps colony demo skills](player-skils/colony-demo.md) recor
 The proposed [First Steps colony demo gameplay](gameplay/first-steps-colony-demo.md) records the inventory layout, HUD feedback, and fairy behavior and animation handoff.
 
 [Rooftop Gym balance rope](gameplay/rooftop-balance-rope.md) describes crossing the rope and rounding a corner post.
+
+[Rooftop Gym rope swing](gameplay/rooftop-rope-swing.md) covers catching the moving handle and jumping to the far pad.

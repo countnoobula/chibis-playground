@@ -190,7 +190,7 @@ var _zip_speed: float = 4.0
 var _zip_min: float = 3.8
 var _zip_max: float = 7.4
 
-var _active_swing: Node3D = null
+var _active_swing: ParkourRopeSwing
 var _swing_anchor: Vector3 = Vector3.ZERO
 var _swing_length: float = 2.4
 var _swing_plane_fwd: Vector3 = Vector3.FORWARD
@@ -200,6 +200,7 @@ var _swing_max_angle: float = deg_to_rad(56.0)
 var _swing_pump_accel: float = 3.4
 var _swing_launch_boost_up: float = 2.6
 var _swing_time: float = 0.0
+var _swing_entry_offset := Vector3.ZERO
 
 # External controllers (Water / Climbing)
 var _active_water_body: WaterBody3D = null
@@ -373,8 +374,11 @@ func transition_to(new_state: String) -> void:
 			pose_mod.slide_dive_active = false
 	elif current_state == "WallRun" and camera_ctrl != null:
 		camera_ctrl.target_roll_deg = 0.0
-	elif current_state == "RopeSwing" and visual_pivot != null:
-		visual_pivot.transform = _visual_rest_transform
+	elif current_state == "RopeSwing":
+		if is_instance_valid(_active_swing):
+			_release_rope_swing()
+		if visual_pivot != null:
+			visual_pivot.transform = _visual_rest_transform
 	elif current_state == "BalanceBeam":
 		_beam = null
 	elif current_state == "BalanceRope":
@@ -421,7 +425,7 @@ func reset_for_respawn(spawn_position: Vector3) -> void:
 	if is_instance_valid(_active_line):
 		_active_line.call("notify_rider_release")
 	if is_instance_valid(_active_swing):
-		_active_swing.call("set_ridden", false)
+		_active_swing.set_ridden(false)
 	_active_line = null
 	_active_swing = null
 	_active_water_body = null
@@ -2635,40 +2639,48 @@ func _finish_zip_line(jumped_off: bool) -> void:
 	_start_air_animation("JumpStart", JUMP_POSE_DURATION, 0.62)
 
 
-func try_enter_rope_swing(
-	swing_node: Node3D,
-	anchor_world: Vector3,
-	rope_len: float,
-	max_angle_deg: float,
-	pump_accel: float,
-	launch_boost_up: float
-) -> bool:
-	if swing_cooldown > 0.0 or current_state != "Locomotion":
+func try_enter_rope_swing(swing: ParkourRopeSwing) -> bool:
+	if swing_cooldown > 0.0 or current_state != "Locomotion" or swing.is_ridden:
 		return false
-	_swing_anchor = anchor_world
-	_swing_length = maxf(0.8, rope_len)
-	_swing_max_angle = deg_to_rad(max_angle_deg)
-	_swing_pump_accel = pump_accel
-	_swing_launch_boost_up = launch_boost_up
-	_swing_time = 0.0
+	_swing_anchor = swing.global_position
+	_swing_length = maxf(0.8, swing.rope_length)
+	_swing_max_angle = deg_to_rad(swing.max_swing_angle_deg)
+	var connector := swing.get_connector_world()
+	var connector_velocity := swing.get_connector_velocity()
+	var radial := connector - _swing_anchor
+	var radial_xz := radial.slide(Vector3.UP)
+	var moving := radial_xz.length_squared() > 0.0016 or connector_velocity.length_squared() > 0.04
+	var approach_xz := velocity.slide(Vector3.UP)
+	var facing := approach_xz if approach_xz.length_squared() > 0.05 else -global_basis.z
+	_swing_plane_fwd = facing.slide(Vector3.UP).normalized()
+	if moving:
+		# At the bottom of the arc, velocity still gives the moving rope's plane.
+		var swing_axis := radial_xz if radial_xz.length_squared() > 0.0001 else connector_velocity.slide(Vector3.UP)
+		if swing_axis.length_squared() > 0.0001:
+			_swing_plane_fwd = swing_axis.normalized()
+			if _swing_plane_fwd.dot(facing) < 0.0:
+				_swing_plane_fwd = -_swing_plane_fwd
 
-	var horiz := Vector3(velocity.x, 0.0, velocity.z)
-	_swing_plane_fwd = horiz.normalized() if horiz.length_squared() > 0.05 else (-global_transform.basis.z).normalized()
-
-	var offset := get_capsule_center() - _swing_anchor
-	var fwd_proj := offset.dot(_swing_plane_fwd)
-	var down_proj := maxf(0.1, -offset.y)
-	_swing_angle = clampf(atan2(fwd_proj, down_proj), -_swing_max_angle, _swing_max_angle)
+	var offset := radial if moving else get_capsule_center() - _swing_anchor
+	_swing_angle = atan2(offset.dot(_swing_plane_fwd), maxf(0.1, -offset.y))
+	if not moving:
+		_swing_angle = clampf(_swing_angle, -_swing_max_angle, _swing_max_angle)
 	var rope_dir := _swing_plane_fwd * sin(_swing_angle) - Vector3.UP * cos(_swing_angle)
-	var target := _swing_feet_at(rope_dir, _swing_angle + 0.42)
+	var pendulum_knot := _swing_anchor + rope_dir * _swing_length
+	var target := _swing_feet_at(connector if moving else pendulum_knot, _swing_angle + 0.42)
 	if global_position.distance_to(target) > 0.70 or not traversal_segment_clear(global_position, target):
 		return false
-	_active_swing = swing_node
+	_active_swing = swing
+	_swing_pump_accel = swing.swing_pump_accel
+	_swing_launch_boost_up = swing.launch_boost_up
+	_swing_time = 0.0
+	_swing_entry_offset = connector - pendulum_knot
 	var tangent := _swing_plane_fwd * cos(_swing_angle) + Vector3.UP * sin(_swing_angle)
-	_swing_ang_vel = velocity.dot(tangent) / _swing_length
+	var catch_velocity := velocity.lerp(connector_velocity, 0.35) if moving else velocity
+	_swing_ang_vel = catch_velocity.dot(tangent) / _swing_length
 	velocity = Vector3.ZERO
-	if _active_swing.has_method("set_ridden"):
-		_active_swing.call("set_ridden", true)
+	swing.set_ridden(true)
+	swing.set_ridden_pose(connector, _swing_plane_fwd)
 	add_flow_boost(0.10)
 	if juice:
 		juice.play_sfx("LedgeGrab")
@@ -2699,8 +2711,12 @@ func _update_rope_swing(delta: float) -> void:
 
 	var rope_dir := _swing_plane_fwd * sin(_swing_angle) - Vector3.UP * cos(_swing_angle)
 	var lean := _swing_angle + 0.42 + (pump_in * (0.14 if pump_in >= 0.0 else 0.07))
-	var target_feet := _swing_feet_at(rope_dir, lean)
-	if _swing_time < 0.08:
+	var knot := _swing_anchor + rope_dir * _swing_length
+	var entering := _swing_time < 0.08
+	if entering:
+		knot += _swing_entry_offset * (1.0 - smoothstep(0.0, 0.08, _swing_time))
+	var target_feet := _swing_feet_at(knot, lean)
+	if entering:
 		target_feet = global_position.lerp(target_feet, 1.0 - exp(-32.0 * delta))
 	if not try_move_traversal(target_feet):
 		_release_rope_swing()
@@ -2717,12 +2733,10 @@ func _update_rope_swing(delta: float) -> void:
 	else:
 		_play_anim("RopeSwing")
 
-	if _active_swing.has_method("set_rope_world_direction"):
-		_active_swing.call("set_rope_world_direction", rope_dir, _swing_plane_fwd)
+	_active_swing.set_ridden_pose(knot, _swing_plane_fwd)
 
 
-func _swing_feet_at(rope_dir: Vector3, lean: float) -> Vector3:
-	var knot := _swing_anchor + rope_dir * _swing_length
+func _swing_feet_at(knot: Vector3, lean: float) -> Vector3:
 	var forward := _swing_plane_fwd * cos(lean) + Vector3.UP * sin(lean)
 	var up := -_swing_plane_fwd * sin(lean) + Vector3.UP * cos(lean)
 	return knot - forward * 0.41 - up * 0.74
@@ -2733,14 +2747,14 @@ func get_rope_swing_grip_weight() -> float:
 
 
 func get_rope_swing_hand_target(side: int) -> Vector3:
-	if not is_instance_valid(_active_swing) or not _active_swing is ParkourRopeSwing:
+	if not is_instance_valid(_active_swing):
 		return Vector3.INF
-	return (_active_swing as ParkourRopeSwing).get_hand_grip_world(side)
+	return _active_swing.get_hand_grip_world(side)
 
 
 func _release_rope_swing() -> void:
-	if is_instance_valid(_active_swing) and _active_swing.has_method("set_ridden"):
-		_active_swing.call("set_ridden", false)
+	if is_instance_valid(_active_swing):
+		_active_swing.set_ridden(false)
 	_active_swing = null
 	swing_cooldown = 0.45
 	suppress_auto_roll = true
