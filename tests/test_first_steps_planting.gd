@@ -22,6 +22,7 @@ func _initialize() -> void:
 
 func _run() -> void:
 	_test_save = "user://worlds/test-planting-%d.save" % OS.get_process_id()
+	ProjectSettings.set_setting("chibi/lan/port", 31000 + OS.get_process_id() % 20000)
 	ProjectSettings.set_setting("chibi/colony/save_path_override", _test_save)
 	for argument in OS.get_cmdline_user_args():
 		if argument.begins_with("--plant-capture="):
@@ -99,7 +100,8 @@ func _run() -> void:
 	var overlap := world.preview_placement(LOCAL_PLAYER, SEED, record.transform.origin)
 	_check(not overlap.ok and overlap.reason == &"occupied", "the committed tree reserves its authored footprint")
 
-	var far_position := Vector3(-45.0, 0.0, 34.0)
+	# Match the supported retreat endpoint beyond the clearing's current unload radius.
+	var far_position := Vector3(-59.0, 0.0, 34.0)
 	var terrain := level.get_node("CreekTerrain") as Terrain3D
 	far_position.y = terrain.data.get_height(far_position) + 0.1
 	runner.reset_for_respawn(far_position)

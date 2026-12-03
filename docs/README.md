@@ -8,7 +8,7 @@
 | `player-skils/` | What earns XP, how levels are reached, what unlocks, and who receives credit. |
 | [References](references/) | Current system behavior, architecture, and technical verification guidance. |
 
-The proposed [world and scene architecture](references/world-architecture.md) defines ownership, command, snapshot, notification, and multiplayer boundaries for future world systems.
+The [world and scene architecture](references/world-architecture.md) records Chibi's current ownership and command boundaries, including the First Steps colony authority, and marks design defaults for systems that are not implemented yet.
 
 Change the owning page when a mechanic changes. Cross-link related rules and update any affected pages in the same change. If approved direction and observed behavior diverge, record the discrepancy and its resolution in the active changelog record.
 

@@ -136,6 +136,8 @@ Add each active target here with its owner, status, and a short description. Che
 
 ## Completed work
 
+- **First Steps architecture checkpoint 1 revision · 2026-12-03** · User-approved. Placement and Fern’s gather and cancel commands return typed results and retain the save and LAN formats. Plant growth and Fern’s movement still use the live clock between saves. All 396 core gameplay checks passed, along with desktop and simulated touch routes, legacy save replay, and loopback LAN reconnect. [Plan, verification and approval](changelog/2026-12-02-godot-master-chibi-architecture.md#reopened-checkpoint--2026-12-03)
+
 - **Luna Max implementation delegation · 2026-12-02** · User-approved. `AGENTS.md` requires GPT-6 Luna subagents at Max reasoning effort after plan approval. The lead agent assigns ownership, reviews and integrates the changes, and verifies the result. Verified by diff review. [Plan, verification and approval](changelog/2026-12-02-luna-max-implementation-delegation.md)
 
 - **First Steps chunk loading distance · 2026-12-02** · User-approved. Valley chunks load within 64 m and retire beyond 88 m. Creek Lookout is ready about 43 m before the first trail sign, and the clearing stays ready on the return trail. Desktop and simulated landscape touch passed in both directions with no new chunk-loading hitches. All 396 gameplay checks passed. [Plan, verification and approval](changelog/2026-12-02-first-steps-chunk-loading-distance.md)

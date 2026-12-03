@@ -199,8 +199,8 @@ func _verify_lookout_build_and_host(path: String) -> void:
 	world.lookout_traveller_stage_changed.connect(func(stage: StringName) -> void: stage_events.append(stage))
 	var discovered := world.request_discover_lookout_traveller(ACTOR, &"cp4-discover")
 	var bin_placement := _place_supply_bin(world, ACTOR, observer_inventory, Vector3.ZERO, &"cp4-bin")
-	var bin_id := StringName(str(bin_placement.get("record", {}).get("object_id", "")))
-	_check(discovered.get("ok", false) and bin_placement.get("ok", false) and not bin_id.is_empty(),
+	var bin_id: StringName = bin_placement.record.get("object_id", &"")
+	_check(discovered.get("ok", false) and bin_placement.ok and not bin_id.is_empty(),
 		"The observer discovers the traveller and places Fern's Supply Bin")
 
 	var host := ColonyCommandHostScript.new(world, {&"fern": Vector2i.ZERO})
@@ -211,7 +211,7 @@ func _verify_lookout_build_and_host(path: String) -> void:
 	_check(observer_client.apply(observer_packet) and builder_client.apply(builder_packet),
 		"Both co-op clients receive initial shared Lookout state and private player snapshots")
 	var order := world.request_gather_order(ACTOR, &"cp4-fern-order", &"fern", bin_id)
-	_check(order.get("ok", false) and not order.get("recovery_delivery", true)
+	_check(order.ok and not order.recovery_delivery
 		and world.advance_ticks(16) == OK and world.get_bin_delivered_count(bin_id) == 3,
 		"Fern uses the normal job phases and deposits the exhausted patch's final batch")
 	var blocked_readiness := world.gather_order_readiness(ACTOR, &"fern", bin_id)
@@ -305,12 +305,12 @@ func _verify_lookout_transaction_failures(path: String) -> void:
 		and world.configure_gather_worker(&"fern", Vector3.ZERO, Vector3(6.0, 0.0, 0.0), 3, 3),
 		"The failure fixture has the existing Trail Bench unlock and Fern's normal patch")
 	var bin_placement := _place_supply_bin(world, &"lookout_failure_builder", inventory, Vector3.ZERO, &"failure-bin")
-	var bin_id := StringName(str(bin_placement.get("record", {}).get("object_id", "")))
+	var bin_id: StringName = bin_placement.record.get("object_id", &"")
 	world.register_lookout_traveller(Vector3.ZERO)
 	world.register_lookout_bench(Vector3(3.0, 0.0, 0.0))
 	var discovered := world.request_discover_lookout_traveller(&"lookout_failure_builder", &"failure-discover")
 	var order := world.request_gather_order(&"lookout_failure_builder", &"failure-order", &"fern", bin_id)
-	_check(bin_placement.get("ok", false) and discovered.get("ok", false) and order.get("ok", false)
+	_check(bin_placement.ok and discovered.get("ok", false) and order.ok
 		and world.advance_ticks(16) == OK and world.get_bin_delivered_count(bin_id) == 3,
 		"The failure fixture saves a complete Fern deposit before testing withdrawals")
 	var max_slots_before := inventory.max_slots
@@ -399,7 +399,7 @@ func _verify_lookout_recovery_and_legacy_migration(path: String) -> void:
 	var bin_placement := _place_supply_bin(
 		world, &"lookout_legacy_builder", inventory, Vector3.ZERO, &"legacy-bin"
 	)
-	var bin_id := StringName(str(bin_placement.get("record", {}).get("object_id", "")))
+	var bin_id: StringName = bin_placement.record.get("object_id", &"")
 	world.register_lookout_traveller(Vector3.ZERO)
 	world.register_lookout_bench(Vector3(3.0, 0.0, 0.0))
 	var discovered := world.request_discover_lookout_traveller(
@@ -408,7 +408,7 @@ func _verify_lookout_recovery_and_legacy_migration(path: String) -> void:
 	var normal_order := world.request_gather_order(
 		&"lookout_legacy_builder", &"legacy-order", &"fern", bin_id
 	)
-	_check(bin_placement.get("ok", false) and discovered.get("ok", false) and normal_order.get("ok", false)
+	_check(bin_placement.ok and discovered.get("ok", false) and normal_order.ok
 		and world.advance_ticks(16) == OK and world.get_bin_delivered_count(bin_id) == 3,
 		"The legacy patch is exhausted by one ordinary Fern batch through saved phases")
 	for index in 3:
@@ -451,7 +451,7 @@ func _verify_lookout_recovery_and_legacy_migration(path: String) -> void:
 	var failed_recovery := migrated.request_gather_order(
 		&"lookout_legacy_builder", &"legacy-recovery", &"fern", bin_id
 	)
-	_check(not failed_recovery.get("ok", false) and failed_recovery.get("reason") == &"save_failed"
+	_check(not failed_recovery.ok and failed_recovery.reason == &"save_failed"
 		and migrated.lookout_bench_snapshot().recovery_status == &"available"
 		and migrated.snapshot().world.gather_jobs.size() == 1,
 		"A failed recovery-order save does not reserve a delivery or create a job")
@@ -459,8 +459,8 @@ func _verify_lookout_recovery_and_legacy_migration(path: String) -> void:
 	var recovery_order := migrated.request_gather_order(
 		&"lookout_legacy_builder", &"legacy-recovery", &"fern", bin_id
 	)
-	var recovery_job: Dictionary = recovery_order.get("record", {})
-	_check(recovery_order.get("ok", false) and recovery_order.get("recovery_delivery", false)
+	var recovery_job: Dictionary = recovery_order.record
+	_check(recovery_order.ok and recovery_order.recovery_delivery
 		and recovery_job.get("recovery_delivery", false)
 		and migrated.lookout_bench_snapshot().recovery_status == &"reserved",
 		"The accepted fallback reserves one recovery batch as a normal saved Fern job")
@@ -518,7 +518,7 @@ func _verify_lookout_recovery_and_legacy_migration(path: String) -> void:
 		Vector3(20.0, 0.0, 0.0), resumed_inventory.revision
 	)
 	var spent_ready := resumed.gather_order_readiness(&"lookout_legacy_builder", &"fern", bin_id)
-	_check(new_bin.get("ok", false) and free_bench.get("ok", false)
+	_check(new_bin.ok and free_bench.ok
 		and resumed_inventory.get_quantity(BranchWoodDefinition.id) == 0
 		and resumed.get_bin_delivered_count(bin_id) == 0
 		and not spent_ready.get("ok", false) and spent_ready.get("reason") == &"recovery_delivery_used"
@@ -556,7 +556,7 @@ func _award_twenty_xp(world: ColonyWorld, actor_id: StringName, source_id: Strin
 
 func _place_supply_bin(
 		world: ColonyWorld, actor_id: StringName, inventory: PlayerInventory,
-		target: Vector3, request_id: StringName) -> Dictionary:
+		target: Vector3, request_id: StringName) -> ColonyPlacementResult:
 	return world.request_placement(
 		actor_id, request_id, BranchWoodDefinition.id, target, inventory.revision
 	)

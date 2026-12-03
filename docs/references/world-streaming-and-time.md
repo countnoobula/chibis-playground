@@ -1,12 +1,12 @@
 # World Streaming and Time
 
-This reference describes how a larger shared world should build on Chibi’s levels, feature scenes, and Terrain3D data. The reusable gameplay streamer serves the Valley’s demo clearing and Creek Lookout and has a two-region verification fixture. The colony session owns the shared world clock and durable placement, source, and private player records.
+This reference describes the current First Steps streamer and colony clock, and the rules to carry forward as Chibi grows. The reusable gameplay streamer serves the Valley’s demo clearing and Creek Lookout and has a two-region verification fixture. The loaded colony world owns the shared clock, durable placements and source records, Fern's saved gather jobs and bin delivery, and private player records.
 
 ## Current project entry points
 
 [First Steps Valley](../../levels/first_steps/first_steps_valley.tscn) is the playable woodland level. Its [Terrain3D scene](../../levels/first_steps/terrain/creek_terrain.tscn) points to the Valley’s own region data. The [terrain guide](../../levels/first_steps/terrain/README.md) records the 64 meter region size, the four current Valley regions, and the separate starter data directory. The [Valley controller](../../levels/first_steps/scripts/first_steps_valley_controller.gd) binds the runner, checkpoints, terrain effects, and journal progress for that level.
 
-The [First Steps colony world](../../features/colony/colony_world.gd) owns the live clock for the loaded Valley. [Rooftop sky preview](../../levels/rooftop_gym/scripts/rooftop_sky_preview.gd) keeps its editor time-of-day control for previewing sky and moon settings.
+The [First Steps colony world](../../features/colony/colony_world.gd) owns the live clock and durable colony records for the loaded Valley. It is authoritative for both solo play and the LAN host. A guest uses a read-only [replica](../../features/colony/session/colony_client_replica.gd) and applies the host's scoped snapshots and revisioned patches. [Rooftop sky preview](../../levels/rooftop_gym/scripts/rooftop_sky_preview.gd) keeps its editor time-of-day control for previewing sky and moon settings.
 
 ## Terrain and gameplay chunks
 
@@ -36,15 +36,17 @@ Use stable identifiers for worlds, chunks, feature definitions, players, and per
 
 Keep authored layout and player changes as world records. A chunk scene or resource stores its designed placements and local tuning. A saved world delta stores player or host actions such as a planting, a placed structure, a harvested object, or a changed state. Key each delta by its world, chunk, and stable object ID. Store a definition ID, owner where relevant, transform or state fields, schema version, and the authoritative world time of the change. A deletion record can suppress an authored item when the design permits player removal.
 
-Live nodes are runtime views of those records. On chunk load, build the authored layout and apply the saved deltas. Before unload, persist the changed records and release node references. Do not serialize the live node tree. Keep static world content in authored scenes or data, and save only changes that must survive a reload. This follows the delta persistence and stable state direction in the pinned open-world guidance while preserving the project’s scene based authorship.
+Live nodes are runtime views of those records. On chunk load, build the authored layout and apply saved deltas. Before unload, release transient node references; the loaded world already owns the durable records. Do not serialize the live node tree. Keep static world content in authored scenes or data, and save only changes that must survive a reload. Fern's current job record contains its stable IDs, phase and timing, source/bin IDs, and travel endpoints. The clearing creates the fairy view from that record and the current world tick when the chunk returns. This follows the delta persistence and stable state direction in the pinned open-world guidance while preserving the project’s scene based authorship.
 
 ## Authoritative world clock
 
-Give the shared world one continuous authoritative time value. The default representation is a saved, monotonically increasing integer tick count with a defined rate. Use it for every player, gameplay chunk, and time-based world system. Crops derive growth from planting timestamps, AI schedules evaluate their next action against world time, and day/night, seasons, and weather consult the same clock. Apply one-time outcomes once even when their timestamps are evaluated again after a reload.
+Give the shared world one continuous authoritative time value. First Steps stores a monotonically increasing integer `world_clock_tick` in the colony snapshot. Planting records its tick; placement views derive growth age from that record and the current clock. Fern's saved job phases and movement endpoints also evaluate against that clock. Other time-based systems should use the same authority rather than a private per-chunk timer. Apply one-time outcomes once even when their timestamps are evaluated again after a reload.
 
-Whether the world advances while closed remains a product decision. If offline advancement is selected, apply the elapsed interval once when the world opens, then resolve the result from timestamps or bounded catch-up work. Unloading an individual chunk never changes the clock’s rate.
+Whether the world advances while closed remains a product decision; the current clock does not implement offline advancement. Unloading an individual chunk never changes the clock's rate because the loaded world keeps ticking while the view is absent.
 
-The local game process is the host in solo play. The in-process peer adapter uses the same authority for the clock and action commits. It sends a versioned snapshot for each peer’s interested cells, followed by revisioned changes. Each view derives growth and worker movement from the host tick and stable saved record. [Multiplayer authority record](../../changelog/2026-12-02-colony-demo-11-multiplayer.md)
+In normal play, `ColonyWorld` advances the tick and evaluates Fern's job once per live tick. It emits the local `clock_advanced` signal before the corresponding disk save. Dirty clock state is saved after 15 ticks; a job-phase transition attempts an immediate save. Queued `gather_order_updated`, bin, and recovery-state notifications are emitted locally only after that save succeeds. Successful planting and order/cancel commands likewise write their receipts and state before exposing the committed local result. A live tick signal is useful to update growth and movement, but is not a save acknowledgment.
+
+The local game process remains the authority in solo play. In LAN co-op, the host process owns that same `ColonyWorld`; a guest sends command intent and applies the host's scoped, versioned snapshot and ordered revisioned patches. These packets include host-owned live state such as the current tick, so a clock value may reach a guest before the next periodic disk save. Accepted durable command replies follow the host save. The local `clock_advanced` signal does not cross the LAN boundary or promise same-frame delivery to a guest. The verified boundary is local LAN co-op with an authenticated peer-to-actor binding, not internet hosting. [Multiplayer authority record](../../changelog/2026-12-02-colony-demo-11-multiplayer.md)
 
 Keep editor time preview isolated from gameplay time. A preview accepts a chosen world time and evaluates visuals or derived values without changing the saved clock, offline timestamp, crop records, or AI state. The Rooftop sky preview is the current local example of an explicit designer-selected time.
 
@@ -56,7 +58,7 @@ The prototype is ready to guide a larger implementation when it demonstrates all
 
 - The player crosses the shared boundary in both directions without a visible terrain seam or a gap in collision.
 - Background resource loading completes without a blocking retrieval. Chunk nodes become active in measured batches on the main thread.
-- The unloaded chunk releases its transient nodes. Returning to it restores the same stable object IDs, placement changes, and deleted-item records without duplication.
+- The unloaded chunk releases its transient nodes. Returning to it restores the same stable object IDs, placement changes, worker job phase, and deleted-item records without duplication.
 - A crop calculates the same stage for the same time and saved inputs after returning to its chunk and after restarting from a save. Time continues while its chunk is unloaded.
 - An editor time preview changes its requested preview result without changing the persistent gameplay clock.
 - Measurements record the renderer, resolution, device, region count, chunk count, frame time, collision behavior, RAM, and VRAM. Terrain memory results remain separate from gameplay chunk streaming results.

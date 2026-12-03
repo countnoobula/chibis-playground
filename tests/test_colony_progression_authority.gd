@@ -44,9 +44,11 @@ func _run() -> void:
 	_check(world.register_actor(&"progress_player", inventory, body, hotbar),
 		"A stable player record is registered with default progression")
 	var awards: Array[Dictionary] = []
+	var placement_events: Array[Dictionary] = []
 	world.progression_awarded.connect(func(actor_id: StringName, award: Dictionary) -> void:
 		if actor_id == &"progress_player":
 			awards.append(award))
+	world.placement_committed.connect(func(record: Dictionary) -> void: placement_events.append(record))
 	var initial := world.progression_snapshot(&"progress_player")
 	_check(initial.xp == 0 and initial.level == 1 and initial.unlocked_ids.is_empty()
 		and initial.activities.size() == 3,
@@ -62,6 +64,19 @@ func _run() -> void:
 	_check(not locked.ok and locked.reason == &"required_unlock_missing"
 		and inventory.get_quantity(PebbleDefinition.id) == 2 and awards.is_empty(),
 		"A locked build option is rejected without charging its materials or awarding XP")
+	var seed_before_failed_save := inventory.get_quantity(&"seed.birch")
+	var xp_before_failed_save := int(world.progression_snapshot(&"progress_player").xp)
+	store.fail_writes = true
+	var failed_placement := world.request_placement(&"progress_player", &"save-failed-plant", &"seed.birch",
+		Vector3(4, 0, 4), inventory.revision)
+	_check(failed_placement is ColonyPlacementResult and not failed_placement.ok
+		and failed_placement.reason == &"save_failed"
+		and inventory.get_quantity(&"seed.birch") == seed_before_failed_save
+		and world.progression_snapshot(&"progress_player").xp == xp_before_failed_save
+		and world.snapshot().world.placements.is_empty()
+		and placement_events.is_empty() and awards.is_empty(),
+		"A failed placement save emits no success and changes neither inventory nor XP")
+	store.fail_writes = false
 
 	_check(world.record_source_remaining(&"progress_player", &"progress.pebbles", 4, 0) == OK
 		and inventory.try_add(PebbleDefinition, 2) == 2,
@@ -82,7 +97,7 @@ func _run() -> void:
 
 	var planted := world.request_placement(&"progress_player", &"plant-for-xp", &"seed.birch",
 		Vector3(4, 0, 4), inventory.revision)
-	_check(planted.ok and world.progression_snapshot(&"progress_player").xp == 10
+	_check(planted is ColonyPlacementResult and planted.ok and world.progression_snapshot(&"progress_player").xp == 10
 		and awards.size() == 2 and awards[1].amount == 6
 		and awards[1].completion_id == &"placement:object:progress_player:plant-for-xp",
 		"A committed planting and seed debit award six XP under its stable placement ID")
@@ -102,7 +117,8 @@ func _run() -> void:
 		Vector3(9, 0, 9), bench_revision)
 	var repeated_bench := world.request_placement(&"progress_player", &"build-bench", PebbleDefinition.id,
 		Vector3(9, 0, 9), bench_revision)
-	_check(placed_bench.ok and repeated_bench.ok and repeated_bench.replayed
+	_check(placed_bench is ColonyPlacementResult and repeated_bench is ColonyPlacementResult
+		and placed_bench.ok and repeated_bench.ok and repeated_bench.replayed
 		and world.progression_snapshot(&"progress_player").xp == 30 and awards.size() == 4,
 		"The unlocked bench commits once and request replay does not repeat its award")
 	world.unregister_actor(&"progress_player")

@@ -332,16 +332,25 @@ func _plant_action() -> void:
 		return
 	_request_counter += 1
 	var request_id := StringName("%s/plant/%d/%d" % [actor_id, Time.get_ticks_usec(), _request_counter])
-	var result: Dictionary
 	if _submit_placement.is_valid():
-		result = _submit_placement.call(request_id, _selected_item_id, _target, runner.inventory.revision)
+		var remote_result: Dictionary = _submit_placement.call(
+			request_id, _selected_item_id, _target, runner.inventory.revision
+		)
+		_finish_plant_action(remote_result)
 	else:
-		result = world.request_placement(actor_id, request_id, _selected_item_id, _target, runner.inventory.revision)
-	if bool(result.get("pending", false)):
+		var local_result := world.request_placement(
+			actor_id, request_id, _selected_item_id, _target, runner.inventory.revision
+		)
+		_finish_plant_action(local_result)
+
+
+func _finish_plant_action(result: Variant) -> void:
+	if result is Dictionary and bool(result.get("pending", false)):
 		_status_lock_text = "Waiting for host…"
 		_status_lock_timer = 1.0
 		_status.text = _status_lock_text
-	elif bool(result.get("ok", false)):
+	elif (result is ColonyPlacementResult and result.ok) \
+			or (result is Dictionary and bool(result.get("ok", false))):
 		_last_placed_tile = Vector2(_target.x, _target.z)
 		_ghost_root.hide()
 		_last_preview.clear()
@@ -354,8 +363,14 @@ func _plant_action() -> void:
 		_status.text = _status_lock_text
 		_preview_timer = 0.0
 	else:
-		var reason := StringName(str(result.get("reason", "placement_rejected")))
-		var supplied_text := String(result.get("reason_text", ""))
+		var reason: StringName = &"placement_rejected"
+		var supplied_text := ""
+		if result is ColonyPlacementResult:
+			reason = result.reason
+			supplied_text = result.reason_text
+		elif result is Dictionary:
+			reason = StringName(str(result.get("reason", "placement_rejected")))
+			supplied_text = String(result.get("reason_text", ""))
 		_status.text = "Couldn't place: %s" % (supplied_text if not supplied_text.is_empty() else _reason_text(reason))
 		_preview_timer = 0.0
 		_update_preview()

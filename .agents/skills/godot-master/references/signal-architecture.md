@@ -5,7 +5,7 @@ description: "Expert blueprint for signal-driven architecture using \"Signal Up,
 
 ## Chibi defaults
 
-For Chibi's ownership and world-command boundaries, see [world architecture](../../../../docs/references/world-architecture.md). This skill documents Godot signal mechanics; it does not make signals a persistence, transaction, or multiplayer transport layer.
+For Chibi's ownership and world-command boundaries, see [world architecture](../../../../docs/references/world-architecture.md). Signal Up / Call Down is a local ownership convention: inject the dependency the child needs, call the owner or service directly for work, and use local signals to notify observers about resolved outcomes. This skill documents Godot signal mechanics; it does not make signals a persistence, transaction, or multiplayer transport layer.
 
 ## Avoid these failure modes
 
@@ -24,12 +24,22 @@ For Chibi's ownership and world-command boundaries, see [world architecture](../
 
 ## Signal Up / Call Down
 
-- **Outcome → observers:** typed, past-tense signals (`health_changed`, `died`). An owner wires scene-local observers.
-- **Owner → child/service:** direct typed calls or injected dependencies (`apply_damage`, `play_anim`, `request_plant`).
-- **Siblings:** a shared owner mediates, or use a scoped service only when its lifetime and ownership justify it.
+- **Outcome → observers:** typed, past-tense signals (`health_changed`, `died`, `placement_committed`). A common scene owner wires observers with a matching lifetime.
+- **Owner → child/service:** inject the dependency, then use a direct typed call for commands, queries, and operations with an immediate result (`apply_damage`, `play_anim`, `request_plant`). A signal does not replace the returned result.
+- **Siblings:** a shared owner mediates, or use a scoped service only when its lifetime and ownership justify it. “Up” and “down” describe responsibility; the emitter and receiver do not have to be adjacent in the node tree.
 
 **Use signals for:** outcomes and facts that observers present or react to.
 **Use direct calls for:** requests, validation, commands, queries, and operations that require a result. Do not put required persistence or world mutations only in a signal handler.
+
+For a durable mutation, commit first, then notify local observers. A signal is an in-process fact, not a saved result. A late subscriber reads the owner's current snapshot; it cannot recover state by waiting for an earlier signal. Chibi's [planting walk-through](../../../../docs/references/world-architecture.md#worked-example-planting) and [runnable demonstrator](../scripts/signal_architecture_signal_up_call_down_pattern.gd) show an injected world dependency, a typed command result, post-commit notification, and a fresh read after the event.
+
+Run the small demonstrator from the project root with Godot 4.7 or newer:
+
+```sh
+godot --headless --path . --script res://.agents/skills/godot-master/scripts/signal_architecture_signal_up_call_down_pattern.gd
+```
+
+It prints the local commit signal, the returned typed result, the committed placement and seed state, the late snapshot read, and one idempotent replay. The in-memory authority isolates the communication pattern; the live save and LAN contracts are documented in Chibi's world architecture reference.
 
 ## Decision Tree: Where to Connect
 
@@ -45,7 +55,7 @@ For Chibi's ownership and world-command boundaries, see [world architecture](../
 
 ## Available Scripts
 
-- [signal_up_call_down_pattern.gd](../scripts/signal_architecture_signal_up_call_down_pattern.gd) — **MANDATORY** before hierarchy wiring.
+- [signal_up_call_down_pattern.gd](../scripts/signal_architecture_signal_up_call_down_pattern.gd) — **START HERE** for scene wiring; runnable intent → command → committed state → outcome → late-read demonstration.
 - [global_signal_bus_router.gd](../scripts/signal_architecture_global_signal_bus_router.gd) / [global_event_bus.gd](../scripts/signal_architecture_global_event_bus.gd) — **MANDATORY** before Autoload buses.
 - [disconnect_ghost_signals.gd](../scripts/signal_architecture_disconnect_ghost_signals.gd) — **MANDATORY** when switching tracked emitters.
 - [await_signal_sequencing.gd](../scripts/signal_architecture_await_signal_sequencing.gd) / [complex_signal_sequencer.gd](../scripts/signal_architecture_complex_signal_sequencer.gd) — **MANDATORY** for multi-step awaits.

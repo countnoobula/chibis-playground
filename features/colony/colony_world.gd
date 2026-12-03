@@ -1023,17 +1023,17 @@ func request_placement(
 	item_id: StringName,
 	target: Vector3,
 	expected_inventory_revision: int
-) -> Dictionary:
+) -> ColonyPlacementResult:
 	if _readonly_replica:
-		return _rejection(&"read_only_replica")
+		return ColonyPlacementResult.from_dictionary(_rejection(&"read_only_replica"))
 	if not _configured:
-		return _rejection(&"world_unavailable")
+		return ColonyPlacementResult.from_dictionary(_rejection(&"world_unavailable"))
 	if _committing:
-		return _rejection(&"transaction_in_progress")
+		return ColonyPlacementResult.from_dictionary(_rejection(&"transaction_in_progress"))
 	if actor_id.is_empty() or not _actors.has(actor_id):
-		return _rejection(&"actor_unregistered")
+		return ColonyPlacementResult.from_dictionary(_rejection(&"actor_unregistered"))
 	if request_id.is_empty() or item_id.is_empty():
-		return _rejection(&"request_identity_missing")
+		return ColonyPlacementResult.from_dictionary(_rejection(&"request_identity_missing"))
 	var key := _receipt_key(actor_id, request_id)
 	var receipts: Dictionary = _snapshot.world.placement_receipts
 	var payload := {
@@ -1044,28 +1044,28 @@ func request_placement(
 	if receipts.has(key):
 		var prior: Dictionary = receipts[key]
 		if prior.get("payload", {}) == payload:
-			var replay: Dictionary = prior.get("result", {}).duplicate(true)
-			replay["replayed"] = true
+			var replay := ColonyPlacementResult.from_dictionary(prior.get("result", {}))
+			replay.replayed = true
 			return replay
-		return _rejection(&"request_id_reused")
+		return ColonyPlacementResult.from_dictionary(_rejection(&"request_id_reused"))
 
 	var actor_data: Dictionary = _actors[actor_id]
 	var inventory := actor_data.inventory as PlayerInventory
 	if inventory.revision != expected_inventory_revision:
-		return _rejection(&"stale_inventory_revision")
+		return ColonyPlacementResult.from_dictionary(_rejection(&"stale_inventory_revision"))
 	var evaluation := _evaluate_placement(actor_id, item_id, target)
 	if not bool(evaluation.get("ok", false)):
-		return _rejection_with_position(
+		return ColonyPlacementResult.from_dictionary(_rejection_with_position(
 			StringName(str(evaluation.get("reason", "placement_rejected"))),
 			Vector3(evaluation.get("position", target)),
 			String(evaluation.get("reason_text", ""))
-		)
+		))
 	var placeable_definition := evaluation.definition as ColonyPlaceableDefinition
 	var definition_id := placeable_definition.definition_id
 	var definition_version := placeable_definition.version
 	var object_id := _object_id(actor_id, request_id)
 	if _is_object_reclaimed(object_id) or _has_object_id(object_id):
-		return _rejection(&"object_id_reclaimed")
+		return ColonyPlacementResult.from_dictionary(_rejection(&"object_id_reclaimed"))
 	var validation: Dictionary = evaluation.validation
 	var costs: Dictionary = evaluation.costs
 	var validated_position: Vector3 = validation.get("position", target)
@@ -1086,15 +1086,16 @@ func request_placement(
 		"chunk_id": StringName(str(validation.get("chunk_id", ""))),
 		"planted_tick": world_clock_tick,
 	}
-	var result := {"ok": true, "record": record.duplicate(true), "replayed": false}
+	var result := ColonyPlacementResult.new()
+	result.ok = true
+	result.record = record
+	result.replayed = false
 	var staged := _snapshot.duplicate(true)
 	var staged_world: Dictionary = staged.world
 	var staged_placements: Array = staged_world.placements.duplicate(true)
 	staged_placements.append(record)
 	staged_world["placements"] = staged_placements
 	var staged_receipts: Dictionary = staged_world.placement_receipts.duplicate(true)
-	staged_receipts[key] = {"payload": payload, "result": result}
-	staged_world["placement_receipts"] = staged_receipts
 	_sync_registered_actor_records(staged)
 	var staged_players: Dictionary = staged.players.duplicate(true)
 	var player_record: Dictionary = staged_players.get(actor_id, {"inventory": inventory.snapshot(), "hotbar": _empty_hotbar_snapshot()}).duplicate(true)
@@ -1115,15 +1116,15 @@ func request_placement(
 		StringName("placement:%s" % object_id)
 	)
 	if bool(progression_result.get("applied", false)):
-		result["award"] = progression_result.award
-	staged_receipts[key] = {"payload": payload, "result": result.duplicate(true)}
+		result.award = progression_result.award
+	staged_receipts[key] = {"payload": payload, "result": result.to_dictionary()}
 	staged_world["placement_receipts"] = staged_receipts
 	staged_players[actor_id] = player_record
 	staged["players"] = staged_players
 	var previous_snapshot := _snapshot
 	var save_error := _write_snapshot(staged)
 	if save_error != OK:
-		return _rejection(&"save_failed")
+		return ColonyPlacementResult.from_dictionary(_rejection(&"save_failed"))
 	_snapshot = staged
 	_committing = true
 	if not _install_inventory_snapshot(inventory, staged_inventory):
@@ -1132,7 +1133,7 @@ func request_placement(
 		_committing = false
 		if rollback_error != OK:
 			push_error("Colony placement restore failed and save rollback also failed: %s" % rollback_error)
-		return _rejection(&"inventory_commit_failed")
+		return ColonyPlacementResult.from_dictionary(_rejection(&"inventory_commit_failed"))
 	inventory.changed.emit()
 	_committing = false
 	_dirty = false
@@ -1428,41 +1429,41 @@ func request_hotbar_change(
 	return result
 
 
-func request_gather_order(actor_id: StringName, request_id: StringName, worker_id: StringName, bin_object_id: StringName) -> Dictionary:
+func request_gather_order(actor_id: StringName, request_id: StringName, worker_id: StringName, bin_object_id: StringName) -> ColonyGatherJobResult:
 	if _readonly_replica:
-		return _rejection(&"read_only_replica")
+		return ColonyGatherJobResult.from_dictionary(_rejection(&"read_only_replica"))
 	if not _configured:
-		return _rejection(&"world_unavailable")
+		return ColonyGatherJobResult.from_dictionary(_rejection(&"world_unavailable"))
 	if _committing:
-		return _rejection(&"transaction_in_progress")
+		return ColonyGatherJobResult.from_dictionary(_rejection(&"transaction_in_progress"))
 	if actor_id.is_empty() or not _actors.has(actor_id):
-		return _rejection(&"actor_unregistered")
+		return ColonyGatherJobResult.from_dictionary(_rejection(&"actor_unregistered"))
 	if request_id.is_empty() or worker_id.is_empty() or bin_object_id.is_empty():
-		return _rejection(&"request_identity_missing")
+		return ColonyGatherJobResult.from_dictionary(_rejection(&"request_identity_missing"))
 	var receipt_key := _receipt_key(actor_id, request_id)
 	var receipts: Dictionary = _snapshot.world.gather_order_receipts
 	var payload := {"worker_id": worker_id, "bin_object_id": bin_object_id}
 	if receipts.has(receipt_key):
 		var prior: Dictionary = receipts[receipt_key]
 		if prior.get("payload", {}) == payload:
-			var replay: Dictionary = prior.get("result", {}).duplicate(true)
-			replay["replayed"] = true
+			var replay := ColonyGatherJobResult.from_dictionary(prior.get("result", {}))
+			replay.replayed = true
 			return replay
-		return _rejection(&"request_id_reused")
+		return ColonyGatherJobResult.from_dictionary(_rejection(&"request_id_reused"))
 	if not _gather_workers.has(worker_id):
-		return _rejection(&"worker_unavailable")
+		return ColonyGatherJobResult.from_dictionary(_rejection(&"worker_unavailable"))
 	var worker: Dictionary = _gather_workers[worker_id]
 	if not _actor_within_worker_range(actor_id, worker):
-		return _rejection(&"actor_out_of_range")
+		return ColonyGatherJobResult.from_dictionary(_rejection(&"actor_out_of_range"))
 	var bin_record := _placement_for_object(bin_object_id)
 	if bin_record.is_empty() or bin_record.get("definition_id", &"") != &"colony.supply_bin" \
 		or _is_object_reclaimed(bin_object_id):
-		return _rejection(&"supply_bin_unavailable")
+		return ColonyGatherJobResult.from_dictionary(_rejection(&"supply_bin_unavailable"))
 	if not _active_gather_job_for_worker(worker_id).is_empty():
-		return _rejection(&"worker_busy")
+		return ColonyGatherJobResult.from_dictionary(_rejection(&"worker_busy"))
 	var readiness := _gather_order_readiness(actor_id, worker_id, bin_object_id)
 	if not bool(readiness.get("ok", false)):
-		return readiness
+		return ColonyGatherJobResult.from_dictionary(readiness)
 	var recovery_delivery := bool(readiness.get("recovery_delivery", false))
 	var batch_count := int(readiness.get("batch_count", worker.batch_count))
 	var delivery_position := _bin_delivery_position(bin_record)
@@ -1482,20 +1483,19 @@ func request_gather_order(actor_id: StringName, request_id: StringName, worker_i
 	var world_data: Dictionary = _snapshot.world
 	job_record["sequence"] = int(world_data.get("next_gather_sequence", 1))
 	var job_id: StringName = job_record.job_id
-	var result := {
-		"ok": true,
-		"job_id": job_id,
-		"record": job_record.duplicate(true),
-		"recovery_delivery": recovery_delivery,
-		"replayed": false,
-	}
+	var result := ColonyGatherJobResult.new()
+	result.ok = true
+	result.job_id = job_id
+	result.record = job_record
+	result.recovery_delivery = recovery_delivery
+	result.replayed = false
 	var staged := _snapshot.duplicate(true)
 	var staged_world: Dictionary = staged.world
 	var jobs: Dictionary = staged_world.gather_jobs.duplicate(true)
 	jobs[job_id] = job_record
 	staged_world["gather_jobs"] = jobs
 	var staged_receipts: Dictionary = staged_world.gather_order_receipts.duplicate(true)
-	staged_receipts[receipt_key] = {"payload": payload, "result": result}
+	staged_receipts[receipt_key] = {"payload": payload, "result": result.to_dictionary()}
 	staged_world["gather_order_receipts"] = staged_receipts
 	staged_world["next_gather_sequence"] = int(job_record.sequence) + 1
 	if recovery_delivery:
@@ -1508,7 +1508,7 @@ func request_gather_order(actor_id: StringName, request_id: StringName, worker_i
 	var save_error := _write_snapshot(staged)
 	_committing = false
 	if save_error != OK:
-		return _rejection(&"save_failed")
+		return ColonyGatherJobResult.from_dictionary(_rejection(&"save_failed"))
 	_snapshot = staged
 	_dirty = false
 	gather_order_updated.emit(job_record.duplicate(true))
@@ -1518,43 +1518,43 @@ func request_gather_order(actor_id: StringName, request_id: StringName, worker_i
 	return result
 
 
-func request_cancel_job(actor_id: StringName, request_id: StringName, job_id: StringName) -> Dictionary:
+func request_cancel_job(actor_id: StringName, request_id: StringName, job_id: StringName) -> ColonyGatherJobResult:
 	if _readonly_replica:
-		return _rejection(&"read_only_replica")
+		return ColonyGatherJobResult.from_dictionary(_rejection(&"read_only_replica"))
 	if not _configured:
-		return _rejection(&"world_unavailable")
+		return ColonyGatherJobResult.from_dictionary(_rejection(&"world_unavailable"))
 	if _committing:
-		return _rejection(&"transaction_in_progress")
+		return ColonyGatherJobResult.from_dictionary(_rejection(&"transaction_in_progress"))
 	if actor_id.is_empty() or not _actors.has(actor_id):
-		return _rejection(&"actor_unregistered")
+		return ColonyGatherJobResult.from_dictionary(_rejection(&"actor_unregistered"))
 	if request_id.is_empty() or job_id.is_empty():
-		return _rejection(&"request_identity_missing")
+		return ColonyGatherJobResult.from_dictionary(_rejection(&"request_identity_missing"))
 	var receipt_key := _receipt_key(actor_id, request_id)
 	var receipts: Dictionary = _snapshot.world.gather_cancel_receipts
 	var payload := {"job_id": job_id}
 	if receipts.has(receipt_key):
 		var prior: Dictionary = receipts[receipt_key]
 		if prior.get("payload", {}) == payload:
-			var replay: Dictionary = prior.get("result", {}).duplicate(true)
-			replay["replayed"] = true
+			var replay := ColonyGatherJobResult.from_dictionary(prior.get("result", {}))
+			replay.replayed = true
 			return replay
-		return _rejection(&"request_id_reused")
+		return ColonyGatherJobResult.from_dictionary(_rejection(&"request_id_reused"))
 	var jobs: Dictionary = _snapshot.world.gather_jobs
 	if not jobs.has(job_id):
-		return _rejection(&"job_not_found")
+		return ColonyGatherJobResult.from_dictionary(_rejection(&"job_not_found"))
 	var current: Dictionary = jobs[job_id]
 	if current.get("actor_id", &"") != actor_id:
-		return _rejection(&"job_not_owned")
+		return ColonyGatherJobResult.from_dictionary(_rejection(&"job_not_owned"))
 	var worker_id: StringName = current.get("worker_id", &"")
 	if not _gather_workers.has(worker_id):
-		return _rejection(&"worker_unavailable")
+		return ColonyGatherJobResult.from_dictionary(_rejection(&"worker_unavailable"))
 	var worker: Dictionary = _gather_workers[worker_id]
 	if not _actor_within_worker_range(actor_id, worker):
-		return _rejection(&"actor_out_of_range")
+		return ColonyGatherJobResult.from_dictionary(_rejection(&"actor_out_of_range"))
 	if StringName(str(current.get("phase", ""))) not in [
 		GatherJobs.PHASE_PENDING, GatherJobs.PHASE_OUTBOUND, GatherJobs.PHASE_WORKING,
 	]:
-		return _rejection(&"job_not_cancellable")
+		return ColonyGatherJobResult.from_dictionary(_rejection(&"job_not_cancellable"))
 	var current_position := GatherJobs.position_at_tick(current, world_clock_tick)
 	var cancelled := GatherJobs.set_phase(
 		current,
@@ -1564,7 +1564,11 @@ func request_cancel_job(actor_id: StringName, request_id: StringName, job_id: St
 		world_clock_tick,
 		GatherJobs.travel_ticks(current_position, current.home_position)
 	)
-	var result := {"ok": true, "job_id": job_id, "record": cancelled.duplicate(true), "replayed": false}
+	var result := ColonyGatherJobResult.new()
+	result.ok = true
+	result.job_id = job_id
+	result.record = cancelled
+	result.replayed = false
 	var staged := _snapshot.duplicate(true)
 	var staged_world: Dictionary = staged.world
 	var staged_jobs: Dictionary = staged_world.gather_jobs.duplicate(true)
@@ -1580,14 +1584,14 @@ func request_cancel_job(actor_id: StringName, request_id: StringName, job_id: St
 			staged_world["lookout_bench"] = staged_bench
 			recovery_released = true
 	var staged_receipts: Dictionary = staged_world.gather_cancel_receipts.duplicate(true)
-	staged_receipts[receipt_key] = {"payload": payload, "result": result}
+	staged_receipts[receipt_key] = {"payload": payload, "result": result.to_dictionary()}
 	staged_world["gather_cancel_receipts"] = staged_receipts
 	_sync_registered_actor_records(staged)
 	_committing = true
 	var save_error := _write_snapshot(staged)
 	_committing = false
 	if save_error != OK:
-		return _rejection(&"save_failed")
+		return ColonyGatherJobResult.from_dictionary(_rejection(&"save_failed"))
 	_snapshot = staged
 	_dirty = false
 	gather_order_updated.emit(cancelled.duplicate(true))

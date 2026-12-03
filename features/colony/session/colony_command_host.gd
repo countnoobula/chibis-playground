@@ -78,16 +78,16 @@ func submit(peer_id: int, intent: Dictionary) -> Dictionary:
 			var item_id := _read_id(intent.get("item_id"))
 			var target: Variant = intent.get("target")
 			if not item_id.is_empty() and revision is int and revision >= 0 and target is Vector3 and target.is_finite():
-				return _world.request_placement(session.actor_id, request_id, item_id, target, revision)
+				return _world.request_placement(session.actor_id, request_id, item_id, target, revision).to_dictionary()
 		&"order":
 			var worker_id := _read_id(intent.get("worker_id"))
 			var bin_id := _read_id(intent.get("bin_id"))
 			if not worker_id.is_empty() and not bin_id.is_empty():
-				return _world.request_gather_order(session.actor_id, request_id, worker_id, bin_id)
+				return _world.request_gather_order(session.actor_id, request_id, worker_id, bin_id).to_dictionary()
 		&"cancel":
 			var job_id := _read_id(intent.get("job_id"))
 			if not job_id.is_empty():
-				return _world.request_cancel_job(session.actor_id, request_id, job_id)
+				return _world.request_cancel_job(session.actor_id, request_id, job_id).to_dictionary()
 		&"discover_lookout_traveller":
 			if intent.has("target") or intent.has("traveller_id"):
 				return _rejected(&"request_invalid")

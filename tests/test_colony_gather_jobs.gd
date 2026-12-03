@@ -44,8 +44,8 @@ func _run() -> void:
 		"A registered actor owns six wood and Fern's authored patch has two batches")
 	var bin := world.request_placement(&"worker_owner", &"build-bin", BranchWoodDefinition.id,
 		Vector3(39.0, 0.0, 18.0), inventory.revision)
-	var bin_id: StringName = bin.get("record", {}).get("object_id", &"")
-	_check(bin.ok and bin_id == &"object:worker_owner:build-bin"
+	var bin_id: StringName = bin.record.get("object_id", &"")
+	_check(bin is ColonyPlacementResult and bin.ok and bin_id == &"object:worker_owner:build-bin"
 		and inventory.get_quantity(BranchWoodDefinition.id) == 3,
 		"The committed bin costs three wood and supplies a stable job destination")
 	_check(world.request_gather_order(&"worker_owner", &"bad-worker", &"missing", bin_id).reason == &"worker_unavailable"
@@ -59,7 +59,9 @@ func _run() -> void:
 	var cancel_order := world.request_gather_order(&"worker_owner", &"cancel-me", &"fern", bin_id)
 	var replay_cancel_order := world.request_gather_order(&"worker_owner", &"cancel-me", &"fern", bin_id)
 	var reused_order := world.request_gather_order(&"worker_owner", &"cancel-me", &"fern", &"other.bin")
-	_check(cancel_order.ok and replay_cancel_order.ok and replay_cancel_order.replayed
+	_check(cancel_order is ColonyGatherJobResult and replay_cancel_order is ColonyGatherJobResult
+		and cancel_order.ok and replay_cancel_order.ok and replay_cancel_order.replayed
+		and replay_cancel_order.record == cancel_order.record
 		and not reused_order.ok and reused_order.reason == &"request_id_reused",
 		"Accepted gather orders replay idempotently and reject changed payloads")
 	_check(world.request_gather_order(&"worker_owner", &"busy", &"fern", bin_id).reason == &"worker_busy",
@@ -74,7 +76,7 @@ func _run() -> void:
 		"The cancelled job remains queryable after its return segment completes")
 
 	var accepted := world.request_gather_order(&"worker_owner", &"gather-one", &"fern", bin_id)
-	_check(accepted.ok and accepted.record.phase == &"pending",
+	_check(accepted is ColonyGatherJobResult and accepted.ok and accepted.record.phase == &"pending",
 		"Fern accepts a new order after the cancelled return completes")
 	_check(world.advance_ticks(1) == OK and world.gather_job_for_worker(&"fern").phase == &"outbound",
 		"The shared clock advances the job from pending to outbound")
@@ -116,13 +118,16 @@ func _run() -> void:
 		and resumed_world.request_gather_order(&"worker_owner", &"gather-one", &"fern", bin_id).replayed,
 		"Completed work and its idempotency receipt survive delivery and replay")
 	var second_batch := resumed_world.request_gather_order(&"worker_owner", &"gather-two", &"fern", bin_id)
-	_check(second_batch.ok and resumed_world.advance_ticks(11) == OK
+	_check(second_batch is ColonyGatherJobResult and second_batch.ok and resumed_world.advance_ticks(11) == OK
 		and resumed_world.get_bin_delivered_count(bin_id) == 6
 		and resumed_world.source_remaining_count(&"gather.branch_patch.fern") == 0,
 		"The finite patch can fund its second batch and the bin accumulates both deliveries")
 	var exhausted := resumed_world.request_gather_order(&"worker_owner", &"patch-empty", &"fern", bin_id)
-	_check(exhausted.reason == &"patch_depleted" and not exhausted.reason_text.is_empty(),
-		"A depleted branch patch rejects further orders with friendly guidance")
+	var exhausted_blob := exhausted.to_dictionary()
+	_check(exhausted is ColonyGatherJobResult and exhausted.reason == &"patch_depleted"
+		and not exhausted.reason_text.is_empty() and exhausted_blob.has("reason_text")
+		and exhausted_blob.get("branch_wood_in_bin", false),
+		"A depleted patch result keeps friendly guidance and legacy bin stock context when serialized")
 	resumed_world.unregister_actor(&"worker_owner")
 	resumed_world.free()
 	var reopened_again := ColonyWorldScript.new()

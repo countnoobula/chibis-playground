@@ -301,20 +301,30 @@ func _send_gather_order() -> void:
 		return
 	_sequence += 1
 	var request := StringName("%s-%d" % [_request_prefix, _sequence])
-	var result: Dictionary
 	if gather_request.is_valid():
-		result = gather_request.call(request, worker_id, _bin_id)
+		var remote_result: Dictionary = gather_request.call(request, worker_id, _bin_id)
+		_finish_gather_order(remote_result)
 	else:
-		result = world.request_gather_order(actor_id, request, worker_id, _bin_id)
-	if bool(result.get("pending", false)):
+		var local_result := world.request_gather_order(actor_id, request, worker_id, _bin_id)
+		_finish_gather_order(local_result)
+
+
+func _finish_gather_order(result: Variant) -> void:
+	if result is Dictionary and bool(result.get("pending", false)):
 		_toast = "Waiting for host…"
 		_toast_time = 1.0
-	elif bool(result.get("ok", false)):
+	elif (result is ColonyGatherJobResult and result.ok) \
+			or (result is Dictionary and bool(result.get("ok", false))):
+		var recovery_delivery: bool = result.recovery_delivery if result is ColonyGatherJobResult \
+			else bool(result.get("recovery_delivery", false))
 		_toast = "Fern has started her one-time recovery delivery." \
-			if bool(result.get("recovery_delivery", false)) else "Fern accepted the gathering order."
+			if recovery_delivery else "Fern accepted the gathering order."
 		_toast_time = 2.4
 	else:
-		_toast = _reason_text(StringName(str(result.get("reason", ""))))
+		var reason: StringName = result.reason if result is ColonyGatherJobResult else &"request_invalid"
+		if result is Dictionary:
+			reason = StringName(str(result.get("reason", "request_invalid")))
+		_toast = _reason_text(reason)
 		_toast_time = 2.2
 	_refresh()
 
@@ -325,16 +335,27 @@ func _send_cancel() -> void:
 		return
 	_sequence += 1
 	var request := StringName("%s-cancel-%d" % [_request_prefix, _sequence])
-	var result: Dictionary
 	if cancel_request.is_valid():
-		result = cancel_request.call(request, job_id)
+		var remote_result: Dictionary = cancel_request.call(request, job_id)
+		_finish_cancel_job(remote_result)
 	else:
-		result = world.request_cancel_job(actor_id, request, job_id)
-	if bool(result.get("pending", false)):
+		var local_result := world.request_cancel_job(actor_id, request, job_id)
+		_finish_cancel_job(local_result)
+
+
+func _finish_cancel_job(result: Variant) -> void:
+	if result is Dictionary and bool(result.get("pending", false)):
 		_toast = "Waiting for host…"
 		_toast_time = 1.0
-	elif not bool(result.get("ok", false)):
-		_toast = _reason_text(StringName(str(result.get("reason", ""))))
+	elif result is ColonyGatherJobResult and not result.ok:
+		_toast = _reason_text(result.reason)
+		_toast_time = 2.2
+	elif result is Dictionary:
+		if not bool(result.get("ok", false)):
+			_toast = _reason_text(StringName(str(result.get("reason", ""))))
+			_toast_time = 2.2
+	elif not result is ColonyGatherJobResult:
+		_toast = _reason_text(&"request_invalid")
 		_toast_time = 2.2
 	_refresh()
 

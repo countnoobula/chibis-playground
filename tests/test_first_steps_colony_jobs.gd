@@ -25,6 +25,7 @@ func _initialize() -> void:
 
 func _run() -> void:
 	_save_path = "user://worlds/test-fairy-%d.save" % OS.get_process_id()
+	ProjectSettings.set_setting("chibi/lan/port", 31000 + OS.get_process_id() % 20000)
 	ProjectSettings.set_setting("chibi/colony/save_path_override", _save_path)
 	for argument in OS.get_cmdline_user_args():
 		if argument.begins_with("--colony-capture="):

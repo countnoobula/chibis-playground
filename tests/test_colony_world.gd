@@ -89,9 +89,11 @@ func _run() -> void:
 		"A valid preview returns the validator's snapped ground position")
 	var invalid_request := first_world.request_placement(&"test_player", &"invalid", seed_definition.id,
 		Vector3(-1, 0, 0), inventory.revision)
-	_check(not invalid_request.ok and inventory.get_quantity(seed_definition.id) == 1
+	_check(invalid_request is ColonyPlacementResult and not invalid_request.ok
+		and invalid_request.reason == &"path_clearance" and invalid_request.position == Vector3(-1, 2, 0)
+		and inventory.get_quantity(seed_definition.id) == 1
 		and first_world.snapshot().world.placements.is_empty(),
-		"Invalid ground has no material debit or placement record")
+		"A typed invalid-ground result preserves its reason and snapped target without a debit or record")
 	var stale_request := first_world.request_placement(&"test_player", &"stale", seed_definition.id,
 		preview_position, inventory.revision - 1)
 	_check(not stale_request.ok and stale_request.reason == &"stale_inventory_revision",
@@ -100,20 +102,33 @@ func _run() -> void:
 	first_world.placement_committed.connect(func(record: Dictionary) -> void: accepted_records.append(record))
 	var committed := first_world.request_placement(&"test_player", &"plant-29", seed_definition.id,
 		preview_position, inventory.revision)
-	_check(committed.ok and inventory.get_quantity(seed_definition.id) == 0
+	_check(committed is ColonyPlacementResult and committed.ok and inventory.get_quantity(seed_definition.id) == 0
 		and committed.record.object_id == &"object:test_player:plant-29"
 		and committed.record.definition_version == 2 and committed.record.seed == 29
-		and committed.record.footprint_radius_m == 0.7 and committed.record.planted_tick == 0,
+		and committed.record.footprint_radius_m == 0.7 and committed.record.planted_tick == 0
+		and committed.to_dictionary().get("record", {}) == committed.record,
 		"Placement saves the versioned tree record and seed debit as one operation")
 	var replayed := first_world.request_placement(&"test_player", &"plant-29", seed_definition.id,
 		preview_position, inventory.revision - 1)
 	var reused := first_world.request_placement(&"test_player", &"plant-29", seed_definition.id,
 		Vector3(5, 0, 7), inventory.revision - 1)
-	_check(replayed.ok and replayed.replayed and not reused.ok and reused.reason == &"request_id_reused"
+	_check(replayed is ColonyPlacementResult and replayed.ok and replayed.replayed
+		and replayed.to_dictionary().get("replayed", false)
+		and replayed.record == committed.record
+		and not reused.ok and reused.reason == &"request_id_reused"
 		and accepted_records.size() == 1,
 		"Exact retries replay once while a changed request payload is rejected")
 	_check(first_world.advance_ticks(3) == OK and first_world.record_source_remaining(&"test_player", &"gather.pebble.01", 2) == OK,
 		"Clock and gathering state commit to the same world save")
+	var live_clock_events: Array[int] = []
+	first_world.clock_advanced.connect(func(tick: int) -> void: live_clock_events.append(tick))
+	save_store.fail_writes = true
+	var failed_clock_write := first_world.advance_ticks(2)
+	var saved_before_live_clock := ColonySaveStoreScript.new(save_path).read()
+	_check(failed_clock_write == ERR_FILE_CANT_WRITE and first_world.world_clock_tick == 5
+		and live_clock_events == [5]
+		and int(saved_before_live_clock.get("snapshot", {}).get("world", {}).get("world_clock_tick", -1)) == 3,
+		"A failed clock save still emits the live tick while disk keeps its older saved tick")
 	var pebble_definition := inventory.get_definition(&"material.river_pebble")
 	inventory.try_add(pebble_definition, 2)
 	save_store.fail_writes = true
@@ -128,7 +143,7 @@ func _run() -> void:
 	first_world.free()
 	var reopened_world := ColonyWorldScript.new()
 	_check(reopened_world.configure(ColonySaveStoreScript.new(save_path), validator)
-		and reopened_world.world_clock_tick == 3
+		and reopened_world.world_clock_tick == 5
 		and reopened_world.placements_for_cell(Vector2i(4, 7)).size() == 1
 		and reopened_world.source_remaining_count(&"gather.pebble.01") == 1,
 		"A reopened world restores its clock, placement, and last accepted gathered source count")
