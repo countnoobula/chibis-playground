@@ -22,8 +22,8 @@ func _run() -> void:
 		_check(false, "A non-scene load shows a retry action")
 		quit(1)
 		return
-	var retry := startup.get_node_or_null("CenterContainer/BrandStack/RetryButton") as Button
-	var status := startup.get_node_or_null("CenterContainer/BrandStack/StatusLabel") as Label
+	var retry := startup.get_node_or_null("ArtworkFrame/RibbonPanel/RibbonContents/ContentStack/RetryButton") as TextureButton
+	var status := startup.get_node_or_null("ArtworkFrame/RibbonPanel/RibbonContents/ContentStack/StatusLabel") as Label
 	if not _check(retry != null and retry.has_focus(), "The retry action receives keyboard focus"):
 		quit(1)
 		return
@@ -32,9 +32,22 @@ func _run() -> void:
 			"The startup screen explains the load failure"):
 		quit(1)
 		return
+	_touch_click(retry.get_global_rect().get_center())
+	if not _check(not retry.visible and bool(startup.get("_loading")),
+			"A real injected touch starts retry loading"):
+		quit(1)
+		return
+	if not await _wait_for_retry(startup, 240):
+		_check(false, "A touch retry returns to a readable failure state")
+		quit(1)
+		return
 	startup.set("title_scene_path", TITLE_SCENE_PATH)
 	var title_load_started_usec := Time.get_ticks_usec()
-	retry.pressed.emit()
+	_key_click(KEY_ENTER)
+	if not _check(not retry.visible and bool(startup.get("_loading")),
+			"Keyboard activation starts the title retry"):
+		quit(1)
+		return
 	if not await _wait_for_scene(TITLE_SCENE_PATH, 900):
 		_check(false, "Retry loads the stable Title scene")
 		quit(1)
@@ -63,7 +76,7 @@ func _run() -> void:
 
 func _wait_for_retry(startup: Control, max_frames: int) -> bool:
 	for _frame in range(max_frames):
-		var retry := startup.get_node_or_null("CenterContainer/BrandStack/RetryButton") as Button
+		var retry := startup.get_node_or_null("ArtworkFrame/RibbonPanel/RibbonContents/ContentStack/RetryButton") as TextureButton
 		if retry != null and retry.is_visible_in_tree():
 			return true
 		await process_frame
@@ -83,3 +96,21 @@ func _check(condition: bool, message: String) -> bool:
 		return true
 	push_error("FAIL: %s" % message)
 	return false
+
+
+func _touch_click(position: Vector2) -> void:
+	for pressed in [true, false]:
+		var finger := InputEventScreenTouch.new()
+		finger.index = 1
+		finger.position = position
+		finger.pressed = pressed
+		root.push_input(finger, true)
+
+
+func _key_click(key: Key) -> void:
+	for pressed in [true, false]:
+		var event := InputEventKey.new()
+		event.keycode = key
+		event.physical_keycode = key
+		event.pressed = pressed
+		root.push_input(event, true)

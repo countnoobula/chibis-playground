@@ -12,8 +12,9 @@ config_version=5
 
 config/name="Chibi"
 run/main_scene="res://ui/menu/startup/startup_loader.tscn"
-boot_splash/bg_color=Color(0.115, 0.063, 0.102, 1)
-boot_splash/image="res://ui/menu/art/shared/title_berry.png"
+boot_splash/bg_color=Color(0.075, 0.094, 0.062, 1)
+boot_splash/image="res://ui/menu/art/startup/first_light_at_the_creek.png"
+boot_splash/stretch_mode=1
 boot_splash/show_image=true
 boot_splash/use_filter=true
 config/features=PackedStringArray("4.7", "Mobile")
