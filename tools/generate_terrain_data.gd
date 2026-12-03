@@ -16,6 +16,16 @@ const TRAIL_POINTS: Array[Vector3] = [
 	Vector3(-15.0, 2.8, 0.0),
 	Vector3(-18.0, 2.4, -8.0),
 ]
+const CLEARING_TRAIL_POINTS: Array[Vector2] = [
+	Vector2(0.0, 34.0),
+	Vector2(11.0, 24.0),
+	Vector2(20.0, 18.0),
+	Vector2(26.0, 15.0),
+	Vector2(32.0, 15.0),
+]
+const CLEARING_TRAIL_CORE_RADIUS := 1.35
+const CLEARING_TRAIL_FADE_RADIUS := 3.2
+const CONTROL_BLEND_STEPS := 255.0
 
 const CREEK_POINTS: Array[Vector2] = [
 	Vector2(-64.0, -60.0),
@@ -80,6 +90,9 @@ func _build() -> void:
 			_valley_data_dir = argument.trim_prefix("--valley-data-dir=")
 		elif argument.begins_with("--starter-data-dir="):
 			_starter_data_dir = argument.trim_prefix("--starter-data-dir=")
+	if user_args.has("--paint-clearing-trail"):
+		await _paint_existing_clearing_trail()
+		return
 	if not _prepare_data_directory(_valley_data_dir, allow_replace):
 		quit(1)
 		return
@@ -252,6 +265,94 @@ func _paint_valley(data) -> void:
 	for world_z in range(int(OutletGrade.WATERFALL_PAINT_MIN_Z), int(OutletGrade.WATERFALL_PAINT_MAX_Z)):
 		for world_x in range(int(OutletGrade.WATERFALL_PAINT_MIN_X), int(OutletGrade.WATERFALL_PAINT_MAX_X)):
 			OutletGrade.apply_waterfall_outlet_paint(data, Vector2(float(world_x), float(world_z)))
+	_paint_clearing_trail(data)
+
+
+func _paint_clearing_trail(data) -> Array[Vector2i]:
+	var changed_regions: Array[Vector2i] = []
+	var min_x := INF
+	var min_z := INF
+	var max_x := -INF
+	var max_z := -INF
+	for point in CLEARING_TRAIL_POINTS:
+		min_x = minf(min_x, point.x)
+		min_z = minf(min_z, point.y)
+		max_x = maxf(max_x, point.x)
+		max_z = maxf(max_z, point.y)
+	for world_z in range(floori(min_z - CLEARING_TRAIL_FADE_RADIUS), ceili(max_z + CLEARING_TRAIL_FADE_RADIUS) + 1):
+		for world_x in range(floori(min_x - CLEARING_TRAIL_FADE_RADIUS), ceili(max_x + CLEARING_TRAIL_FADE_RADIUS) + 1):
+			var position := Vector3(float(world_x), 0.0, float(world_z))
+			var distance := _distance_to_clearing_trail(Vector2(float(world_x), float(world_z)))
+			if distance > CLEARING_TRAIL_FADE_RADIUS:
+				continue
+			if data.get_control_auto(position):
+				continue
+			var base_id: int = data.get_control_base_id(position)
+			var overlay_id: int = data.get_control_overlay_id(position)
+			var current_blend: float = data.get_control_blend(position)
+			if base_id != 0 or (overlay_id != 0 and overlay_id != 1):
+				continue
+			if overlay_id == 0 and not is_zero_approx(current_blend):
+				continue
+			var desired_blend := roundf((1.0 - smoothstep(CLEARING_TRAIL_CORE_RADIUS, CLEARING_TRAIL_FADE_RADIUS, distance)) * CONTROL_BLEND_STEPS) / CONTROL_BLEND_STEPS
+			if desired_blend == 0.0:
+				continue
+			var next_blend := maxf(current_blend, desired_blend) if overlay_id == 1 else desired_blend
+			if overlay_id == 1 and next_blend <= current_blend:
+				continue
+			if overlay_id == 0:
+				data.set_control_overlay_id(position, 1)
+			data.set_control_blend(position, next_blend)
+			var region: Vector2i = data.get_region_location(position)
+			if not changed_regions.has(region):
+				changed_regions.append(region)
+	return changed_regions
+
+
+func _distance_to_clearing_trail(point: Vector2) -> float:
+	var closest_distance := INF
+	for segment_index in range(CLEARING_TRAIL_POINTS.size() - 1):
+		var segment_start := CLEARING_TRAIL_POINTS[segment_index]
+		var segment := CLEARING_TRAIL_POINTS[segment_index + 1] - segment_start
+		var segment_length_squared := segment.length_squared()
+		var t := clampf((point - segment_start).dot(segment) / segment_length_squared, 0.0, 1.0)
+		closest_distance = minf(closest_distance, point.distance_to(segment_start + segment * t))
+	return closest_distance
+
+
+func _paint_existing_clearing_trail() -> void:
+	var terrain_scene := load("res://levels/first_steps/terrain/creek_terrain.tscn") as PackedScene
+	var camera := Camera3D.new()
+	root.add_child(camera)
+	camera.current = true
+	var terrain := terrain_scene.instantiate() as Terrain3D
+	terrain.data_directory = _valley_data_dir
+	terrain.set("clipmap_target", camera.get_path())
+	terrain.collision_mode = Terrain3DCollision.FULL_GAME
+	root.add_child(terrain)
+	await physics_frame
+	var data = terrain.data
+	if data == null or data.get_region_count() != 4:
+		push_error("Expected the existing four Valley regions before painting the clearing trail.")
+		quit(1)
+		return
+	var regions: Array[Vector2i] = [Vector2i(-1, 0), Vector2i(0, 0)]
+	for region in regions:
+		if not data.has_region(region):
+			push_error("Missing existing Valley trail region %s." % region)
+			quit(1)
+			return
+	var changed_regions := _paint_clearing_trail(data)
+	if changed_regions.is_empty():
+		print("The clearing Warm Path already matches the existing Valley paint; no regions changed.")
+		quit()
+		return
+	data.update_maps()
+	for region in changed_regions:
+		data.set_region_modified(region, true)
+		data.save_region(region, _valley_data_dir)
+	print("Painted the Warm Path clearing trail into changed Valley regions %s; region count remains %d." % [changed_regions, data.get_region_count()])
+	quit()
 
 
 func _paint_starter(data) -> void:

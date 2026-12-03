@@ -1,7 +1,7 @@
 extends SceneTree
 
 ## Run with Godot --headless --path . --script res://tests/test_first_steps_retry_hud.gd
-## Exercises the checkpoint retry HUD through desktop and touch input in a loaded valley.
+## Keeps the retired Retry HUD contract from returning on desktop or touch.
 
 const VALLEY_SCENE := preload("res://levels/first_steps/first_steps_valley.tscn")
 
@@ -14,104 +14,84 @@ func _initialize() -> void:
 
 
 func _run() -> void:
+	ProjectSettings.set_setting("chibi/colony/save_path_override", "")
 	var level := VALLEY_SCENE.instantiate() as Node3D
 	root.add_child(level)
-	await process_frame
-	await process_frame
+	await _ticks(4)
+
+	var runner := level.get_node_or_null("ChibiRunner") as ParkourController
+	if runner == null or runner.touch_hud == null:
+		_assert(false, "First Steps Valley exposes Chibi and the gameplay HUD")
+		await _finish(level)
+		return
 
 	var controller := level as FirstStepsValleyController
-	var runner := level.get_node_or_null("ChibiRunner") as ParkourController
-	if controller == null or runner == null or runner.touch_hud == null:
-		_assert(false, "First Steps Valley exposes its controller, runner, and HUD")
-		await _finish(level)
-		return
-
-	var checkpoint_area := level.get_node_or_null("DryCrossing/CheckpointArea") as Area3D
-	var checkpoint_spawn := checkpoint_area.get_node_or_null("Spawn") as Marker3D if checkpoint_area != null else null
-	if checkpoint_area != null and checkpoint_spawn != null:
-		checkpoint_area.body_entered.emit(runner)
-		_assert(controller.active_checkpoint_name == "Dry Crossing"
-			and controller.active_checkpoint_transform.is_equal_approx(checkpoint_spawn.global_transform),
-			"The grouped checkpoint Area3D binds its Spawn marker as the active retry transform")
-	else:
-		_assert(false, "Dry Crossing provides the checkpoint Area3D and Spawn marker")
-
 	var hud := runner.touch_hud
 	var mobile_mode := OS.get_cmdline_user_args().has("--mobile-menu")
-	var prompt := hud.get_node_or_null("HUDRoot/SectionRetryPrompt") as Control
-	var retry_button := prompt.find_child("RetryButton", true, false) as Button if prompt != null else null
-	if prompt == null or retry_button == null:
-		_assert(false, "The section retry prompt and button are attached to the main HUD")
-		await _finish(level)
-		return
+	hud.set_touch_visible(mobile_mode)
+	_assert(hud.get_node_or_null("HUDRoot/SectionRetryPrompt") == null
+		and hud.find_child("RetryButton", true, false) == null
+		and hud.find_child("CheckpointPanel", true, false) == null,
+		"The desktop or landscape-touch HUD has no section checkpoint or Retry card")
+	_assert(get_nodes_in_group(&"first_steps_section_checkpoints").is_empty(),
+		"The live Valley has no invisible section recovery Areas")
+	_assert(not _has_method(controller, &"retry_section")
+		and not _has_property(controller, &"active_checkpoint_id"),
+		"The Valley controller exposes no player Retry action or active section checkpoint")
 
+	for path in ["DryCrossing", "RootLedges", "CanopyGap", "WindOverlook"]:
+		_assert(level.get_node_or_null(path + "/DeveloperStart") is Marker3D,
+			"%s retains its editor-authored developer start" % path)
+
+	var start := runner.global_position
 	runner.set_physics_process(false)
-	var retry_button_activations := [0]
-	retry_button.pressed.connect(func() -> void: retry_button_activations[0] += 1)
-	var developer_start := level.get_node_or_null("DryCrossing/DeveloperStart") as Marker3D
-	if developer_start != null and OS.is_debug_build():
-		controller.start_at_developer_section()
-		_assert(controller.active_checkpoint_name == "Dry Crossing"
-			and runner.global_position.is_equal_approx(developer_start.global_position)
-			and is_equal_approx(runner.global_rotation.y, developer_start.global_rotation.y)
-			and is_equal_approx(runner.camera_ctrl.yaw, developer_start.global_rotation.y)
-			and is_equal_approx(runner.camera_ctrl.pitch, -0.56),
-			"The debug section start resets runner heading and the higher section camera framing")
-	else:
-		print("[SKIP] Developer section start requires the debug build and authored marker")
-
-	var checkpoint := checkpoint_spawn.global_transform
-	await process_frame
-	_assert(prompt.visible and hud.touch_visible == mobile_mode,
-		"The retry prompt remains visible with the active desktop or touch controls")
-	_assert(retry_button.focus_mode == Control.FOCUS_ALL and retry_button.mouse_default_cursor_shape == Control.CURSOR_POINTING_HAND,
-		"The retry button supports keyboard focus and shows a pointing cursor")
-	retry_button.grab_focus()
-	_assert(root.gui_get_focus_owner() == retry_button, "The retry button accepts keyboard focus")
-
-	# Desktop keyboard activation should route through the prompt's R shortcut.
-	runner.global_position = Vector3(10.0, 24.0, 10.0)
 	_push_key(KEY_R, true)
 	await process_frame
 	_push_key(KEY_R, false)
 	await process_frame
-	_assert(runner.global_position.is_equal_approx(checkpoint.origin)
-		and is_equal_approx(runner.global_rotation.y, -PI / 2.0)
-		and is_equal_approx(runner.camera_ctrl.yaw, -PI / 2.0)
-		and is_equal_approx(runner.camera_ctrl.pitch, -0.56),
-		"Desktop R retries to the checkpoint with runner and camera heading restored")
+	_assert(runner.global_position.is_equal_approx(start),
+		"Pressing R on desktop or touch does not teleport Chibi to a section spawn")
+	runner.set_physics_process(true)
 
-	# Opening the pause journal must hide the retry control and prevent its shortcut.
-	runner.global_position = Vector3(10.0, 24.0, 10.0)
+	var input := runner.chibi_input
 	hud.set_menu_open(true)
 	await process_frame
-	_assert(not prompt.visible, "The retry prompt hides while the pause journal is open")
-	_push_key(KEY_R, true)
-	await process_frame
-	_push_key(KEY_R, false)
-	await process_frame
-	_assert(runner.global_position.is_equal_approx(Vector3(10.0, 24.0, 10.0)),
-		"R does not retry while the pause journal is open")
-	hud.set_menu_open(false)
-	await process_frame
-	_assert(prompt.visible, "The retry prompt returns when gameplay resumes")
+	_assert(paused and hud.menu_open,
+		"The pause journal still pauses gameplay after the Retry card is removed")
+	var resume := hud.find_child("ResumeButton", true, false) as BaseButton
+	if resume != null:
+		resume.pressed.emit()
+		await process_frame
+		_assert(not paused and not hud.menu_open,
+			"Resume returns control in the active desktop or landscape-touch layout")
+	else:
+		_assert(false, "The pause journal retains its Resume control")
 
-	# The same button remains reachable when touch controls are active. Screen-touch
-	# input should pass through the HUD's joystick router and activate the button.
-	hud.set_touch_visible(true)
-	await process_frame
-	var touch_point := retry_button.get_global_transform_with_canvas() * (retry_button.size * 0.5)
-	var activations_before_touch: int = retry_button_activations[0]
-	runner.global_position = Vector3(10.0, 24.0, 10.0)
-	_push_touch(1, touch_point, true)
-	await process_frame
-	_push_touch(1, touch_point, false)
-	await process_frame
-	_assert(retry_button_activations[0] == activations_before_touch + 1
-		and runner.global_position.is_equal_approx(checkpoint.origin),
-		"Touching Retry activates the button and restores the authored checkpoint")
-
+	var start_after_pause := runner.global_position
+	if mobile_mode:
+		input.set_touch_move(Vector2(0.0, -1.0))
+	else:
+		Input.action_press(&"move_forward")
+	await _ticks(20)
+	input.set_touch_move(Vector2.ZERO)
+	Input.action_release(&"move_forward")
+	_assert(runner.global_position.distance_to(start_after_pause) > 0.2,
+		"Normal movement remains available after pause and Resume")
 	await _finish(level)
+
+
+func _has_method(node: Object, method: StringName) -> bool:
+	for descriptor: Dictionary in node.get_method_list():
+		if StringName(descriptor.get("name", "")) == method:
+			return true
+	return false
+
+
+func _has_property(node: Object, property: StringName) -> bool:
+	for descriptor: Dictionary in node.get_property_list():
+		if StringName(descriptor.get("name", "")) == property:
+			return true
+	return false
 
 
 func _push_key(keycode: Key, pressed: bool) -> void:
@@ -119,16 +99,13 @@ func _push_key(keycode: Key, pressed: bool) -> void:
 	event.keycode = keycode
 	event.physical_keycode = keycode
 	event.pressed = pressed
-	root.get_viewport().push_input(event)
-
-
-func _push_touch(index: int, point: Vector2, pressed: bool) -> void:
-	var event := InputEventScreenTouch.new()
-	event.index = index
-	event.device = 0
-	event.position = point
-	event.pressed = pressed
 	root.push_input(event, true)
+
+
+func _ticks(count: int) -> void:
+	for _frame in count:
+		await physics_frame
+		await process_frame
 
 
 func _assert(condition: bool, description: String) -> void:
@@ -141,8 +118,8 @@ func _assert(condition: bool, description: String) -> void:
 
 
 func _finish(level: Node) -> void:
-	root.get_viewport().gui_release_focus()
+	paused = false
 	level.queue_free()
 	await process_frame
-	print("=== First Steps retry HUD: %d passed, %d failed ===" % [_passed, _failed])
+	print("=== First Steps retired Retry HUD: %d passed, %d failed ===" % [_passed, _failed])
 	quit(0 if _failed == 0 else 1)

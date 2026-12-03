@@ -1,8 +1,8 @@
 extends SceneTree
 
 ## Runnable First Steps crossing traversal. The first route starts at SafeSpawn
-## and uses the touch stick throughout; later attempts use the authored section
-## checkpoint. Optional Vulkan captures are enabled with
+## and uses the touch stick throughout; repeated attempts reseed from authored
+## course markers as test fixtures. Optional Vulkan captures are enabled with
 ## CHIBI_DRY_CROSSING_CAPTURE_DIR during a non-headless run.
 ##
 ## Godot_v4.7.2-stable_win64_console.exe --fixed-fps 60 --headless --path . --script res://tests/test_first_steps_dry_crossing.gd
@@ -53,7 +53,7 @@ func _run() -> void:
 	var camera: Node = player.get("camera_ctrl") as Node
 	var section_start := course.get_node("SectionStart") as Node3D
 	var developer_start := course.get_node("DeveloperStart") as Node3D
-	var checkpoint_spawn := course.get_node("CheckpointArea/Spawn") as Node3D
+	var root_start := level.get_node("RootLedges/DeveloperStart") as Node3D
 	var root_obstacle := course.get_node("VaultRoot") as Node3D
 	var boulder_a := course.get_node("BoulderHopA") as Node3D
 	var boulder_b := course.get_node("BoulderHopB") as Node3D
@@ -80,26 +80,24 @@ func _run() -> void:
 	await _ticks(8)
 	var approach_distance := Vector2(player.global_position.x - start.x,
 		player.global_position.z - start.z).length()
-	var checkpoint_transform: Transform3D = level.get("active_checkpoint_transform")
 	_check(approach_distance > 45.0 and String(player.get("current_state")) != "PoolSwim"
-		and String(level.get("active_checkpoint_name")) == "Dry Crossing"
-		and checkpoint_transform.origin.distance_to(checkpoint_spawn.global_position) < 0.08,
-		"Continuous stick input walks from the trailhead into the dry crossing checkpoint (%.1f m, %s)"
+		and player.call("get_active_water") == null,
+		"Continuous stick input walks from the trailhead to the dry course entrance (%.1f m, %s)"
 		% [approach_distance, str(player.global_position)])
 	_check(player.call("get_active_water") == null
 		and player.global_position.distance_to(section_start.global_position) < 1.25,
-		"The crossing checkpoint is on dry ground at its authored section start")
+		"The course begins on dry ground at its authored SectionStart marker")
 
-	await _verify_retry(level, player, input, camera, checkpoint_spawn, "checkpoint entry")
+	await _seed_course_fixture(level, player, input, camera, developer_start, "course entry")
 	await _run_forward_until_x(player, input, camera, root_obstacle.global_position.x - 1.4, 180)
-	await _verify_retry(level, player, input, camera, checkpoint_spawn, "vault approach")
+	await _seed_course_fixture(level, player, input, camera, developer_start, "vault approach")
 
 	var first_hop := await _drive_course(player, input, camera, water, root_obstacle,
 		boulder_a, boulder_b, balance_log, dry_exit, 0, 2, false)
 	_check(bool(first_hop.get("vault", false)) and bool(first_hop.get("vault_landing", false))
 		and bool(first_hop.get("boulder_a", false)),
 		"SpeedVault and the first hop land on the marked BoulderHopA top")
-	await _verify_retry(level, player, input, camera, checkpoint_spawn, "first boulder landing")
+	await _seed_course_fixture(level, player, input, camera, developer_start, "first boulder landing")
 
 	var clean := await _drive_course(player, input, camera, water, root_obstacle,
 		boulder_a, boulder_b, balance_log, dry_exit, 0, 0, true)
@@ -115,14 +113,13 @@ func _run() -> void:
 	_check(bool(clean.get("finish", false)) and String(player.get("current_state")) == "Locomotion"
 		and player.is_on_floor() and player.call("get_active_water") == null,
 		"Continuous forward input carries Chibi from the log to DryExit")
-	await _verify_retry(level, player, input, camera, checkpoint_spawn, "dry finish")
+	await _seed_course_fixture(level, player, input, camera, developer_start, "dry finish")
 
-	# Retry while wet, then repeat the same miss and recover without a reset.
-	var shore_spawn := level.get_node("RootLedges/CheckpointArea/Spawn") as Node3D
+	# Miss into the creek, swim back to shore, and reseed only for the next route.
 	var first_miss := await _drive_course(player, input, camera, water, root_obstacle,
 		boulder_a, boulder_b, balance_log, dry_exit, 2, 0, false)
 	_check(bool(first_miss.get("miss_swum", false)), "A deliberate first-hop miss drops Chibi into CreekWater swimming")
-	await _verify_retry(level, player, input, camera, checkpoint_spawn, "fall into water")
+	await _seed_course_fixture(level, player, input, camera, developer_start, "first-hop water miss")
 	var first_recovery := await _drive_course(player, input, camera, water, root_obstacle,
 		boulder_a, boulder_b, balance_log, dry_exit, 2, 0, false)
 	var first_serial := int(player.get("wind_reset_serial"))
@@ -130,9 +127,8 @@ func _run() -> void:
 	_check(bool(first_recovery.get("miss_swum", false)) and first_shore
 		and int(player.get("wind_reset_serial")) == first_serial,
 		"The first-hop miss swims to shore and rejoins DryExit without a reset")
-	await _verify_retry(level, player, input, camera, shore_spawn, "first-hop recovery")
-	level.call("start_at_developer_section", &"debug_zone_1")
-	await _ticks(24)
+	await _seed_course_fixture(level, player, input, camera, root_start, "first-hop recovery")
+	await _seed_course_fixture(level, player, input, camera, developer_start, "second-hop setup")
 
 	var second_miss := await _drive_course(player, input, camera, water, root_obstacle,
 		boulder_a, boulder_b, balance_log, dry_exit, 3, 0, false)
@@ -141,9 +137,8 @@ func _run() -> void:
 	_check(bool(second_miss.get("miss_swum", false)) and second_shore
 		and int(player.get("wind_reset_serial")) == second_serial,
 		"The second-hop miss swims to shore and rejoins DryExit without a reset")
-	await _verify_retry(level, player, input, camera, shore_spawn, "second-hop recovery")
-	level.call("start_at_developer_section", &"debug_zone_1")
-	await _ticks(24)
+	await _seed_course_fixture(level, player, input, camera, root_start, "second-hop recovery")
+	await _seed_course_fixture(level, player, input, camera, developer_start, "log setup")
 
 	var log_miss := await _drive_course(player, input, camera, water, root_obstacle,
 		boulder_a, boulder_b, balance_log, dry_exit, 5, 0, false)
@@ -152,14 +147,14 @@ func _run() -> void:
 	_check(bool(log_miss.get("miss_swum", false)) and log_shore
 		and int(player.get("wind_reset_serial")) == log_serial,
 		"Walking off the log's west end reaches the creek; swimming returns Chibi to DryExit")
-	await _verify_retry(level, player, input, camera, shore_spawn, "log recovery")
+	await _seed_course_fixture(level, player, input, camera, root_start, "log recovery")
 
 	if OS.is_debug_build():
 		level.call("start_at_developer_section")
 		await _ticks(2)
 		_check(player.global_position.distance_to(developer_start.global_position) < 0.08,
 			"Developer start moves Chibi to the authored dry crossing marker")
-		await _verify_retry(level, player, input, camera, developer_start, "developer start")
+		await _seed_course_fixture(level, player, input, camera, developer_start, "developer start")
 
 	input.call("clear_touch_input")
 	level.queue_free()
@@ -299,21 +294,23 @@ func _at_landing(player: CharacterBody3D, marker: Node3D, tolerance: float) -> b
 	return planar <= tolerance and height >= -0.20 and height <= 0.52
 
 
-func _verify_retry(controller: Node, player: CharacterBody3D, input: Node,
-		camera: Node, spawn: Node3D, label: String) -> void:
+func _seed_course_fixture(controller: Node, player: CharacterBody3D, input: Node,
+		camera: Node, marker: Node3D, label: String) -> void:
 	input.call("clear_touch_input")
-	controller.call("retry_section")
-	var position_error := player.global_position.distance_to(spawn.global_position)
-	var target_yaw := spawn.global_basis.get_euler().y
+	var target_pitch := float(marker.get_meta("camera_pitch", -0.22))
+	controller.call("_teleport_runner", marker.global_transform, target_pitch)
+	var position_error := player.global_position.distance_to(marker.global_position)
+	var target_yaw := marker.global_basis.get_euler().y
 	var player_yaw_error := absf(angle_difference(player.global_rotation.y, target_yaw))
 	var camera_yaw_error := absf(angle_difference(float(camera.get("yaw")), target_yaw))
 	await _ticks(24)
-	var planar_error := Vector2(player.global_position.x - spawn.global_position.x,
-		player.global_position.z - spawn.global_position.z).length()
+	var planar_error := Vector2(player.global_position.x - marker.global_position.x,
+		player.global_position.z - marker.global_position.z).length()
 	_check(position_error < 0.08 and planar_error < 0.08 and player_yaw_error < 0.03
-		and camera_yaw_error < 0.03 and String(player.get("current_state")) == "Locomotion"
+		and camera_yaw_error < 0.03 and absf(float(camera.get("pitch")) - target_pitch) < 0.03
+		and String(player.get("current_state")) == "Locomotion"
 		and player.call("get_active_water") == null and player.is_on_floor(),
-		"Retry after %s restores the authored spawn, heading, camera and dry footing (%.2f m, yaw %.3f/%.3f)"
+		"Fixture seed after %s restores the authored marker, heading, camera and dry footing (%.2f m, yaw %.3f/%.3f)"
 		% [label, position_error, player_yaw_error, camera_yaw_error])
 
 

@@ -1,13 +1,10 @@
-[gd_scene load_steps=17 format=3]
+[gd_scene load_steps=16 format=3]
 
 [ext_resource type="Script" path="res://levels/first_steps/course/scripts/root_ledge_climb.gd" id="1_climb"]
 [ext_resource type="PackedScene" path="res://features/stations/pole/parkour_pole.tscn" id="2_pole"]
 [ext_resource type="Texture2D" path="res://assets/environment/woodland/textures/valley_root/T_ValleyRootBark_BaseColor.png" id="3_bark_color"]
 [ext_resource type="Texture2D" path="res://assets/environment/woodland/textures/valley_root/T_ValleyRootBark_Roughness.png" id="4_bark_roughness"]
 [ext_resource type="Texture2D" path="res://assets/environment/woodland/textures/valley_root/T_ValleyRootBark_NormalGL.png" id="5_bark_normal"]
-
-[sub_resource type="SphereShape3D" id="SphereShape3D_checkpoint"]
-radius = 1.25
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_core"]
 size = Vector3(0.56, 3.3, 3.6)
@@ -59,22 +56,11 @@ roughness = 0.98
 position = Vector3(0, 2.2, 0)
 rotation = Vector3(0, -1.5707963, 0)
 
-[node name="DeveloperStart" type="Marker3D" parent="."]
+[node name="DeveloperStart" type="Marker3D" parent="." groups=["first_steps_developer_starts"]]
 position = Vector3(0, 2.2, 0)
 rotation = Vector3(0, -1.5707963, 0)
-
-[node name="CheckpointArea" type="Area3D" parent="." groups=["first_steps_section_checkpoints"]]
-position = Vector3(0, 2.2, 0)
-collision_mask = 2
 metadata/developer_action = &"debug_zone_2"
-metadata/section_name = "Root Ledges"
 metadata/camera_pitch = -0.18
-
-[node name="CollisionShape3D" type="CollisionShape3D" parent="CheckpointArea"]
-shape = SubResource("SphereShape3D_checkpoint")
-
-[node name="Spawn" type="Marker3D" parent="CheckpointArea"]
-rotation = Vector3(0, -1.5707963, 0)
 
 [node name="Pole" parent="." instance=ExtResource("2_pole")]
 position = Vector3(4.3, 2.4, 0)

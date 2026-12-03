@@ -1,7 +1,7 @@
 extends SceneTree
 
 ## Plays the Root Ledges transfer with continuous virtual-stick input, drops
-## from the exposed shelf edge, retries through the valley checkpoint, and
+## from the exposed shelf edge, uses a debug marker to reseed the fixture, and
 ## repeats the same route without reloading the scene.
 ## Optional non-headless captures: CHIBI_ROOT_LEDGES_CAPTURE_DIR=<folder>
 ## Godot_v4.7.2-stable_win64_console.exe --fixed-fps 60 --headless --path . --script res://tests/test_first_steps_root_ledges.gd
@@ -36,12 +36,12 @@ func _run() -> void:
 	await _ticks(12)
 	_runner = _level.get_node_or_null("ChibiRunner") as CharacterBody3D
 	_driver = DRIVER.new()
-	var spawn := _level.get_node_or_null("RootLedges/CheckpointArea/Spawn") as Marker3D
+	var start_marker := _level.get_node_or_null("RootLedges/DeveloperStart") as Marker3D
 	var shelf := _level.get_node_or_null("RootLedges/MantleShelf") as StaticBody3D
 	var camera := _runner.get("camera_ctrl") as Node if _runner != null else null
 	var input := _runner.get("chibi_input") as Node if _runner != null else null
-	if _runner == null or spawn == null or shelf == null or camera == null or input == null:
-		_check(false, "Valley exposes runner, touch input, camera, root shelf, and checkpoint spawn")
+	if _runner == null or start_marker == null or shelf == null or camera == null or input == null:
+		_check(false, "Valley exposes runner, touch input, camera, root shelf, and DeveloperStart marker")
 		await _finish()
 		return
 	input.call("set_touch_mode", true)
@@ -49,12 +49,12 @@ func _run() -> void:
 	if OS.is_debug_build():
 		controller.call("start_at_developer_section", &"debug_zone_2")
 		await _ticks(2)
-		_check(String(controller.get("active_checkpoint_name")) == "Root Ledges"
-			and Vector2(_runner.global_position.x - spawn.global_position.x,
-				_runner.global_position.z - spawn.global_position.z).length() < 0.15,
-			"Standalone route uses the authored Root Ledges checkpoint start")
+		_check(Vector2(_runner.global_position.x - start_marker.global_position.x,
+				_runner.global_position.z - start_marker.global_position.z).length() < 0.15
+			and _runner.is_on_floor(),
+			"Standalone route uses the authored Root Ledges DeveloperStart marker")
 	else:
-		_check(false, "Root Ledges regression requires a debug build for its section seed")
+		_check(false, "Root Ledges regression requires a debug build for its developer-start seed")
 		await _finish()
 		return
 
@@ -64,11 +64,11 @@ func _run() -> void:
 	if not bool(first.get("ok", false)):
 		await _finish()
 		return
-	_check(String(controller.get("active_checkpoint_name")) == "Root Ledges"
-		and controller.get("active_checkpoint_transform") is Transform3D,
-		"The live valley keeps Root Ledges as the retry checkpoint through the transfer")
+	_check(_level.get_node_or_null("RootLedges/DeveloperStart") == start_marker
+		and start_marker.is_in_group(&"first_steps_developer_starts"),
+		"The Root Ledges debug start remains a marker separate from any player recovery trigger")
 
-	# Step off the side before entering the next checkpoint at the swing.
+	# Step off the side before reseeding for a repeat traversal.
 	var collision := shelf.get_node("CollisionShape3D") as CollisionShape3D
 	var box := collision.shape as BoxShape3D
 	var edge_z := shelf.global_position.z + box.size.z * 0.5
@@ -83,31 +83,31 @@ func _run() -> void:
 			walked_off = true
 			break
 	input.call("set_touch_move", Vector2.ZERO)
-	_check(walked_off, "Chibi falls from the side of the shelf before the canopy checkpoint")
+	_check(walked_off, "Chibi steps off the side of the shelf before the fixture reseed")
 	await _capture("drop_from_shelf")
 	if not walked_off:
 		await _finish()
 		return
 
-	controller.call("retry_section")
+	controller.call("start_at_developer_section", &"debug_zone_2")
 	await _ticks(2)
-	var position_error := Vector2(_runner.global_position.x - spawn.global_position.x,
-		_runner.global_position.z - spawn.global_position.z).length()
-	var yaw_error := absf(angle_difference(_runner.global_rotation.y, spawn.global_rotation.y))
-	var camera_yaw_error := absf(angle_difference(float(camera.get("yaw")), spawn.global_rotation.y))
-	var expected_pitch := float(_level.get_node("RootLedges/CheckpointArea").get_meta("camera_pitch", -0.18))
-	_check(String(controller.get("active_checkpoint_name")) == "Root Ledges"
-		and position_error < 0.12 and yaw_error < 0.03
+	var position_error := Vector2(_runner.global_position.x - start_marker.global_position.x,
+		_runner.global_position.z - start_marker.global_position.z).length()
+	var target_yaw := start_marker.global_rotation.y
+	var yaw_error := absf(angle_difference(_runner.global_rotation.y, target_yaw))
+	var camera_yaw_error := absf(angle_difference(float(camera.get("yaw")), target_yaw))
+	var expected_pitch := float(start_marker.get_meta("camera_pitch", -0.18))
+	_check(position_error < 0.12 and yaw_error < 0.03
 		and camera_yaw_error < 0.03
 		and absf(float(camera.get("pitch")) - expected_pitch) < 0.03
 		and String(_runner.get("current_state")) == "Locomotion" and _runner.get_collision_mask_value(1),
-		"Standard retry restores checkpoint position, heading, camera framing, and locomotion (pos Δ %.3f, yaw Δ %.3f, camera Δ %.3f, pitch %.3f/%.3f)"
+		"DeveloperStart fixture reseed restores marker position, heading, camera framing, and locomotion (pos Δ %.3f, yaw Δ %.3f, camera Δ %.3f, pitch %.3f/%.3f)"
 		% [position_error, yaw_error, camera_yaw_error, float(camera.get("pitch")), expected_pitch])
-	await _capture("retry_spawn")
+	await _capture("developer_start")
 
 	var second: Dictionary = await _driver.call("drive_from_dry_exit",
 		self, _level, _runner, Callable(self, "_check"), _capture_dir)
-	_check(bool(second.get("ok", false)), "The same loaded valley replays pole → root → mantle after retry")
+	_check(bool(second.get("ok", false)), "The same loaded valley replays pole → root → mantle after fixture reseed")
 	input.call("clear_touch_input")
 	await _finish()
 

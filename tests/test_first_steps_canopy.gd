@@ -1,6 +1,6 @@
 extends SceneTree
 
-## Drives the First Steps Canopy Gap from its live shelf checkpoint. The route
+## Drives the First Steps Canopy Gap from its live DeveloperStart marker. The route
 ## helper uses continuous touch-stick movement and real jump presses only.
 ## Optional non-headless captures: CHIBI_CANOPY_CAPTURE_DIR=<folder>
 ## Godot_v4.7.2-stable_win64_console.exe --fixed-fps 60 --headless --path . --script res://tests/test_first_steps_canopy.gd
@@ -17,7 +17,6 @@ var _runner: CharacterBody3D
 var _controller: Node
 var _input: Node
 var _driver: RefCounted
-var _spawn: Marker3D
 
 
 func _initialize() -> void:
@@ -37,7 +36,6 @@ func _run() -> void:
 	await _ticks(12)
 	_runner = _level.get_node_or_null("ChibiRunner") as CharacterBody3D
 	_controller = _level
-	_spawn = _level.get_node_or_null("CanopyGap/CheckpointArea/Spawn") as Marker3D
 	_driver = DRIVER.new()
 	_input = _runner.get("chibi_input") as Node if _runner != null else null
 	var camera := _runner.get("camera_ctrl") as Node if _runner != null else null
@@ -46,33 +44,32 @@ func _run() -> void:
 	var landing := _level.get_node_or_null("CanopyGap/ReleaseLanding") as Marker3D
 	var zip_line := _level.get_node_or_null("CanopyGap/ZipLine") as Node3D
 	var finish := _level.get_node_or_null("CanopyGap/CanopyGapFinish") as Marker3D
-	if _runner == null or _input == null or camera == null or _spawn == null \
+	if _runner == null or _input == null or camera == null \
 			or developer_start == null or swing == null or landing == null \
 			or zip_line == null or finish == null:
-		_check(false, "Valley exposes the runner, shelf checkpoint, swing, landing, zipline, and finish markers")
+		_check(false, "Valley exposes the runner, DeveloperStart marker, swing, landing, zipline, and finish markers")
 		await _finish()
 		return
 	_input.call("set_touch_mode", true)
 	if not OS.is_debug_build():
-		_check(false, "Canopy Gap regression requires a debug build for its authored checkpoint seed")
+		_check(false, "Canopy Gap regression requires a debug build for its DeveloperStart seed")
 		await _finish()
 		return
 	_controller.call("start_at_developer_section", &"debug_zone_3")
 	await _ticks(2)
-	var checkpoint_error := _runner.global_position.distance_to(_spawn.global_position)
+	var start_error := _runner.global_position.distance_to(developer_start.global_position)
 	var camera_yaw_error := absf(angle_difference(float(camera.get("yaw")), -PI / 2.0))
-	_check(String(_controller.get("active_checkpoint_name")) == "Canopy Gap"
-		and checkpoint_error < 0.15
+	_check(start_error < 0.15
 		and _runner.is_on_floor()
 		and camera_yaw_error < 0.05,
 		"Standalone seed starts grounded at x=13.05 on the mantle shelf with the +X camera (pos Δ %.3f m, yaw Δ %.3f rad)"
-		% [checkpoint_error, camera_yaw_error])
-	if checkpoint_error >= 0.15 or not _runner.is_on_floor():
+		% [start_error, camera_yaw_error])
+	if start_error >= 0.15 or not _runner.is_on_floor():
 		await _finish()
 		return
 
 	# Exercise the edge of the swing's forgiving entry envelope, release almost
-	# immediately, settle below the gap, and verify a real Canopy Gap retry.
+	# immediately, settle below the gap, and verify normal fall-state cleanup.
 	var early_edge: Dictionary = await _driver.call("drive_from_shelf", self, _level, _runner,
 		Callable(self, "_check"), _capture_dir,
 		{"approach_lateral": 0.42, "release_after_swing_ticks": 4,
@@ -93,19 +90,18 @@ func _run() -> void:
 			early_recovered = true
 			break
 	_check(early_recovered or _runner.global_position.y < -4.0,
-		"Early release reaches a grounded recovery surface or the valley retry boundary (pos %s)"
+		"Early release reaches a grounded surface or falls clear of the canopy route (pos %s)"
 		% str(_runner.global_position))
-	_controller.call("retry_section")
+	_controller.call("start_at_developer_section", &"debug_zone_3")
 	await _ticks(2)
-	var retry_error := _runner.global_position.distance_to(_spawn.global_position)
-	_check(String(_controller.get("active_checkpoint_name")) == "Canopy Gap"
-		and retry_error < 0.15
+	var reseed_error := _runner.global_position.distance_to(developer_start.global_position)
+	_check(reseed_error < 0.15
 		and String(_runner.get("current_state")) == "Locomotion"
 		and _runner.get("_active_swing") == null,
-		"Canopy Gap retry restores the shelf spawn and clears the early swing attachment (Δ %.3f m)"
-		% retry_error)
+		"Debug fixture reseed returns to the shelf marker and clears the early swing attachment (Δ %.3f m)"
+		% reseed_error)
 
-	# Sweep a later release window after retry. This leaves the full route start
+	# Sweep a later release window after the fixture reseed. This leaves the full route start
 	# deterministic and verifies the route helper's early/late release controls.
 	var late_release: Dictionary = await _driver.call("drive_from_shelf", self, _level, _runner,
 		Callable(self, "_check"), _capture_dir,
@@ -116,7 +112,7 @@ func _run() -> void:
 		"A late timing window releases from the same live swing after 22 ticks (angle %.3f rad)"
 		% float(late_release.get("release_angle", 0.0)))
 	_input.call("clear_touch_input")
-	_controller.call("retry_section")
+	_controller.call("start_at_developer_section", &"debug_zone_3")
 	await _ticks(2)
 
 	# The reusable default covers center approach, the intended swing landing,

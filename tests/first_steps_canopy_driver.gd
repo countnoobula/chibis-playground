@@ -1,7 +1,7 @@
 extends RefCounted
 
-## Continuous virtual-stick route from the Canopy Gap shelf checkpoint.
-## The caller seeds the live checkpoint; this driver never teleports or retries.
+## Continuous virtual-stick route from the Canopy Gap DeveloperStart marker.
+## The caller seeds the live marker; this driver never teleports or retries.
 
 const FORWARD_STICK := Vector2(0.0, -1.0)
 const JUMP_START_OFFSET := 1.85
@@ -47,7 +47,6 @@ func drive_from_shelf(
 	var route := level.get_node_or_null("CanopyGap") as Node3D
 	var shelf := level.get_node_or_null("RootLedges/MantleShelf") as StaticBody3D
 	var developer_start := route.get_node_or_null("DeveloperStart") as Marker3D if route != null else null
-	var spawn := route.get_node_or_null("CheckpointArea/Spawn") as Marker3D if route != null else null
 	var swing := route.get_node_or_null("Swing") as Node3D if route != null else null
 	var landing_pad := route.get_node_or_null("ReleaseLandingPad") as StaticBody3D if route != null else null
 	var landing_marker := route.get_node_or_null("ReleaseLanding") as Marker3D if route != null else null
@@ -56,10 +55,10 @@ func drive_from_shelf(
 	var finish_marker := route.get_node_or_null("CanopyGapFinish") as Marker3D if route != null else null
 	var input := runner.get("chibi_input") as Node if runner != null else null
 	var camera := runner.get("camera_ctrl") as Node if runner != null else null
-	if route == null or shelf == null or developer_start == null or spawn == null or swing == null \
+	if route == null or shelf == null or developer_start == null or swing == null \
 			or landing_pad == null or landing_marker == null or zip_line == null \
 			or zip_catch == null or finish_marker == null or input == null or camera == null:
-		check.call(false, "Canopy Gap driver finds its checkpoint, swing, landing pad, ZipLine, and finish")
+		check.call(false, "Canopy Gap driver finds its DeveloperStart marker, swing, landing pad, ZipLine, and finish")
 		return result
 
 	var start := runner.global_position

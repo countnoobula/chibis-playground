@@ -1,4 +1,4 @@
-[gd_scene load_steps=24 format=3]
+[gd_scene load_steps=23 format=3]
 
 [ext_resource type="PackedScene" path="res://assets/environment/woodland/valley_trees/approved/forked_birch.glb" id="1_birch"]
 [ext_resource type="PackedScene" path="res://assets/environment/woodland/valley_trees/approved/tiered_hazel.glb" id="2_hazel"]
@@ -12,15 +12,12 @@
 [ext_resource type="PackedScene" path="res://levels/first_steps/chunks/colony_clearing/first_steps_mixed_grove.tscn" id="10_grove"]
 [ext_resource type="PackedScene" path="res://features/scenery/woodland_waymark/woodland_waymark.tscn" id="11_waymark"]
 
-[sub_resource type="CylinderShape3D" id="CylinderShape3D_checkpoint_post"]
+[sub_resource type="CylinderShape3D" id="CylinderShape3D_sign_post"]
 height = 1.8
 radius = 0.12
 
-[sub_resource type="BoxShape3D" id="BoxShape3D_checkpoint_board"]
+[sub_resource type="BoxShape3D" id="BoxShape3D_sign_board"]
 size = Vector3(1.65, 0.72, 0.14)
-
-[sub_resource type="SphereShape3D" id="SphereShape3D_checkpoint"]
-radius = 1.45
 
 [sub_resource type="CylinderShape3D" id="CylinderShape3D_tree_small"]
 height = 2.4
@@ -58,19 +55,6 @@ position = Vector3(20, 3.28, 18)
 [node name="ClearingEntry" type="Marker3D" parent="."]
 position = Vector3(26, 3.75, 15)
 
-[node name="CheckpointArea" type="Area3D" parent="." groups=["first_steps_section_checkpoints"]]
-position = Vector3(32, 4.42, 15)
-collision_mask = 2
-metadata/checkpoint_id = "colony_clearing"
-metadata/section_name = "Colony Clearing"
-metadata/camera_pitch = -0.22
-
-[node name="CollisionShape3D" type="CollisionShape3D" parent="CheckpointArea"]
-shape = SubResource("SphereShape3D_checkpoint")
-
-[node name="Spawn" type="Marker3D" parent="CheckpointArea"]
-rotation = Vector3(0, -1.5707963, 0)
-
 [node name="Landmark" type="StaticBody3D" parent="."]
 position = Vector3(35.5, 5.02, 13.6)
 rotation = Vector3(0, -1.5707963, 0)
@@ -84,7 +68,7 @@ surface_material_override/0 = SubResource("StandardMaterial3D_sign_wood")
 
 [node name="PostCollision" type="CollisionShape3D" parent="Landmark"]
 position = Vector3(0, 0.92, 0)
-shape = SubResource("CylinderShape3D_checkpoint_post")
+shape = SubResource("CylinderShape3D_sign_post")
 
 [node name="Board" type="MeshInstance3D" parent="Landmark"]
 position = Vector3(0, 1.53, 0)
@@ -93,7 +77,7 @@ surface_material_override/0 = SubResource("StandardMaterial3D_sign_wood")
 
 [node name="BoardCollision" type="CollisionShape3D" parent="Landmark"]
 position = Vector3(0, 1.53, 0)
-shape = SubResource("BoxShape3D_checkpoint_board")
+shape = SubResource("BoxShape3D_sign_board")
 
 [node name="Inset" type="MeshInstance3D" parent="Landmark/Board"]
 position = Vector3(0, 0, 0.09)

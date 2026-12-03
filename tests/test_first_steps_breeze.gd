@@ -8,6 +8,7 @@ extends SceneTree
 
 const LEVEL := "res://levels/first_steps/first_steps_valley.tscn"
 const CAPTURE_ENV := "CHIBI_BREEZE_CAPTURE_DIR"
+const VALLEY_CAMERA_PITCH := -0.22
 const BONE_NAMES := [&"scarf_05", &"scarf_b_03", &"ahoge_01"]
 const IDLE_SAMPLE_TICKS := 90
 const RUN_TICKS := 132
@@ -155,7 +156,7 @@ func _set_breeze(enabled: bool) -> void:
 
 func _sample_idle_bones(enabled: bool, capture_label: String) -> Array[Dictionary]:
 	_set_breeze(enabled)
-	_level.call("retry_section")
+	_reset_fixture_to_safe_spawn()
 	_input.call("clear_touch_input")
 	# Give the modifier's eased response the same settled strength in each sample.
 	await _ticks(55)
@@ -193,7 +194,7 @@ func _compare_idle_bones(off: Array[Dictionary], on: Array[Dictionary]) -> void:
 
 func _replay_run_and_jump(enabled: bool) -> Array[Dictionary]:
 	_set_breeze(enabled)
-	_level.call("retry_section")
+	_reset_fixture_to_safe_spawn()
 	_input.call("clear_touch_input")
 	await _ticks(8)
 	var start_position := _runner.global_position
@@ -225,6 +226,15 @@ func _replay_run_and_jump(enabled: bool) -> Array[Dictionary]:
 	_check(trace.size() == RUN_TICKS and _runner.global_position.distance_to(start_position) > 1.0,
 		"%s replay records a timed forward run" % ("Breezy" if enabled else "Still"))
 	return trace
+
+
+func _reset_fixture_to_safe_spawn() -> void:
+	var safe_spawn := _level.get_node_or_null("SafeSpawn") as Marker3D
+	if safe_spawn == null:
+		_check(false, "Valley fixture can reset to the authored SafeSpawn marker")
+		return
+	# Keep paired captures at the same authored pose without invoking gameplay Retry.
+	_level.call("_teleport_runner", safe_spawn.global_transform, VALLEY_CAMERA_PITCH)
 
 
 func _compare_motion_traces(off: Array[Dictionary], on: Array[Dictionary]) -> void:

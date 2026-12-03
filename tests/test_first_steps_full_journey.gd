@@ -2,7 +2,7 @@ extends "res://tests/test_first_steps_dry_crossing.gd"
 
 ## Configured startup → interactive Title → First Steps → Wind Overlook → Gym.
 ## Gameplay uses touch-stick/jump input throughout; it never invokes a developer
-## checkpoint, retries, resets, or writes the runner transform.
+## station start, section Retry, reset, or direct runner transform write.
 
 const Roots := preload("res://tests/first_steps_root_ledges_driver.gd")
 const Canopy := preload("res://tests/first_steps_canopy_driver.gd")
@@ -82,6 +82,15 @@ func _run() -> void:
 	var camera := player.camera_ctrl if player != null else null
 	if not await _expect(player != null and input != null and camera != null,
 			"The live valley exposes Chibi, touch input, and camera controls"):
+		await _abort_run()
+		return
+	var hud := player.touch_hud
+	if not await _expect(hud != null
+			and hud.find_child("SectionRetryPrompt", true, false) == null
+			and hud.find_child("RetryButton", true, false) == null
+			and level.find_child("CheckpointArea", true, false) == null
+			and get_nodes_in_group(&"first_steps_section_checkpoints").is_empty(),
+			"The normal Valley route has no Retry HUD or invisible recovery trigger"):
 		await _abort_run()
 		return
 	var safe_spawn := level.get_node_or_null("SafeSpawn") as Marker3D

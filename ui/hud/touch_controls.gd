@@ -39,7 +39,6 @@ var _colony_award_layer: Control
 var _colony_award: ColonyXPNotification
 var _chunk_unavailable_alert: PaperStatusCard
 var _chunk_alert_timer: Timer
-var _checkpoint_card: Control
 var _colony_skills_snapshot: Dictionary = {}
 var _lookout_traveller_stage: StringName = &"undiscovered"
 var _lookout_traveller_guidance := ""
@@ -335,23 +334,8 @@ func show_chunk_unavailable_alert() -> void:
 	_position_colony_award()
 
 
-func bind_checkpoint_card(card: Control) -> void:
-	if is_instance_valid(_checkpoint_card):
-		_checkpoint_card.item_rect_changed.disconnect(_position_colony_award)
-		_checkpoint_card.visibility_changed.disconnect(_position_colony_award)
-	_checkpoint_card = card
-	if is_instance_valid(card):
-		card.item_rect_changed.connect(_position_colony_award)
-		card.visibility_changed.connect(_position_colony_award)
-	_position_chunk_unavailable_alert()
-	_position_colony_award()
-
-
 func _position_colony_award() -> void:
 	var offset := 144.0
-	if is_instance_valid(_checkpoint_card) and _checkpoint_card.is_visible_in_tree():
-		var bottom := _checkpoint_card.get_global_rect().end.y
-		offset = maxf(offset, bottom - _bounds.position.y + 12.0)
 	if is_instance_valid(_chunk_unavailable_alert) and _chunk_unavailable_alert.is_visible_in_tree():
 		var alert_bottom := _chunk_unavailable_alert.get_global_rect().end.y
 		offset = maxf(offset, alert_bottom - _bounds.position.y + 12.0)
@@ -496,8 +480,6 @@ func _position_chunk_unavailable_alert() -> void:
 	if _chunk_unavailable_alert == null:
 		return
 	var top_offset := 16.0
-	if is_instance_valid(_checkpoint_card) and _checkpoint_card.is_visible_in_tree():
-		top_offset = maxf(top_offset, _checkpoint_card.get_global_rect().end.y - _bounds.position.y + 10.0)
 	_chunk_unavailable_alert.position = _bounds.position + Vector2(16.0, top_offset)
 	_chunk_unavailable_alert.size = Vector2(maxf(180.0, minf(330.0, _bounds.size.x - 32.0)), 70.0)
 

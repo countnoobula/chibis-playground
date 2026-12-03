@@ -1,4 +1,4 @@
-[gd_scene load_steps=26 format=3]
+[gd_scene load_steps=25 format=3]
 
 [ext_resource type="Script" path="res://levels/first_steps/course/scripts/wind_overlook_controller.gd" id="1_controller"]
 [ext_resource type="Script" path="res://levels/first_steps/course/scripts/wind_overlook_field.gd" id="2_wind_field"]
@@ -13,9 +13,6 @@
 [ext_resource type="Texture2D" path="res://assets/environment/woodland/textures/valley_root/T_ValleyRootBark_Roughness.png" id="11_bark_roughness"]
 [ext_resource type="Texture2D" path="res://assets/environment/woodland/textures/valley_root/T_ValleyRootBark_NormalGL.png" id="12_bark_normal"]
 [ext_resource type="PackedScene" path="res://assets/environment/woodland/mound_variants/creek_bank_mat.glb" id="13_creek_bank_mat"]
-
-[sub_resource type="SphereShape3D" id="SphereShape3D_checkpoint"]
-radius = 1.2
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_landing"]
 size = Vector3(10.8, 0.32, 5.4)
@@ -77,22 +74,11 @@ script = ExtResource("1_controller")
 position = Vector3(34.2, 4.78, 0)
 rotation = Vector3(0, -1.5707963, 0)
 
-[node name="DeveloperStart" type="Marker3D" parent="."]
+[node name="DeveloperStart" type="Marker3D" parent="." groups=["first_steps_developer_starts"]]
 position = Vector3(34.2, 4.78, 0)
 rotation = Vector3(0, -1.5707963, 0)
-
-[node name="CheckpointArea" type="Area3D" parent="." groups=["first_steps_section_checkpoints"]]
-position = Vector3(34.2, 4.78, 0)
-collision_mask = 2
 metadata/developer_action = &"debug_zone_4"
-metadata/section_name = "Wind Overlook"
 metadata/camera_pitch = -0.45
-
-[node name="CollisionShape3D" type="CollisionShape3D" parent="CheckpointArea"]
-shape = SubResource("SphereShape3D_checkpoint")
-
-[node name="Spawn" type="Marker3D" parent="CheckpointArea"]
-rotation = Vector3(0, -1.5707963, 0)
 
 [node name="FoliageCue" type="Node3D" parent="."]
 position = Vector3(35.7, 5.05, -1.55)

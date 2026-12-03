@@ -1,4 +1,4 @@
-[gd_scene load_steps=12 format=3]
+[gd_scene load_steps=11 format=3]
 
 [ext_resource type="PackedScene" path="res://features/scenery/woodland_footbridge/woodland_footbridge.tscn" id="1_bridge"]
 [ext_resource type="PackedScene" path="res://features/scenery/woodland_waymark/woodland_waymark.tscn" id="2_waymark"]
@@ -9,9 +9,6 @@
 [ext_resource type="PackedScene" path="res://features/fairies/lookout_traveller.tscn" id="7_traveller"]
 [ext_resource type="Script" path="res://levels/first_steps/scripts/first_steps_lookout_bench_view.gd" id="8_bench_view"]
 [ext_resource type="PackedScene" path="res://features/items/river_pebble/river_pebble_pickup.tscn" id="9_pebbles"]
-
-[sub_resource type="SphereShape3D" id="LookoutCheckpoint"]
-radius = 1.1
 
 [sub_resource type="CylinderShape3D" id="OakTrunk"]
 radius = 0.72
@@ -37,20 +34,6 @@ scale = Vector3(1.45, 1.45, 1.45)
 
 [node name="LookoutTraveller" parent="." instance=ExtResource("7_traveller")]
 position = Vector3(25, 5.52, 14)
-
-[node name="CheckpointArea" type="Area3D" parent="." groups=["first_steps_section_checkpoints"]]
-position = Vector3(22, 5.34, 14)
-collision_layer = 0
-collision_mask = 2
-metadata/checkpoint_id = "creek_lookout"
-metadata/section_name = "Creek Lookout"
-metadata/camera_pitch = -0.22
-
-[node name="CollisionShape3D" type="CollisionShape3D" parent="CheckpointArea"]
-shape = SubResource("LookoutCheckpoint")
-
-[node name="Spawn" type="Marker3D" parent="CheckpointArea"]
-rotation = Vector3(0, -2.19, 0)
 
 [node name="Bench" parent="." instance=ExtResource("4_bench")]
 position = Vector3(22, 5.43, 11)

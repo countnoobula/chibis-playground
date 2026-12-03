@@ -1,7 +1,7 @@
 extends SceneTree
 
 ## Runs identical trampoline-to-wind input with the valley provider bound and
-## removed, then exercises a loaded-glide fall/retry and both finish choices.
+## removed, then exercises a loaded-glide fall and both finish choices.
 ## Optional non-headless captures: CHIBI_FIRST_STEPS_WIND_CAPTURE_DIR=<folder>
 ## Godot_v4.7.2-stable_win64_console.exe --fixed-fps 60 --headless --path . --script res://tests/test_first_steps_wind.gd
 
@@ -29,7 +29,7 @@ func _run() -> void:
 	if not await _load_valley():
 		await _finish()
 		return
-	var seed_ok := await _seed_wind_checkpoint()
+	var seed_ok := await _seed_wind_start()
 	if not seed_ok:
 		await _finish()
 		return
@@ -69,7 +69,7 @@ func _run() -> void:
 		await _finish()
 		return
 
-	await _retry_and_check("between enabled and disabled replay")
+	await _reseed_wind_start("between enabled and disabled replay")
 	var disabled_sample: Dictionary = await _drive({
 		"disable_field_for_runner": true,
 		"stop_after_field_sample": true,
@@ -118,12 +118,12 @@ func _run() -> void:
 		"Jump cancels the opened scarf and the runner falls under normal gravity (Δy %.2f m, wind load %.3f)"
 		% [fall_start.y - min_fall_y, canceled_load])
 	await _capture("canceled_glide_fall")
-	await _retry_and_check("after canceled glide fall")
+	await _reseed_wind_start("after canceled glide fall")
 	_check(_runner.get("wind_field") == authored_provider
 		and Vector3(_runner.get("wind_velocity")).is_zero_approx()
 		and float(_runner.get("scarf_wind_load")) < 0.01
 		and StringName(_runner.get("scarf_glide_phase")) == &"stowed",
-		"Checkpoint retry clears wind carry and scarf state after a field fall")
+		"DeveloperStart fixture reset clears wind carry and scarf state after a field fall")
 
 	# The complete enabled route proves field exit, landing and the grounded finish.
 	var completion := await _drive({"capture_prefix": "completed_route"})
@@ -161,7 +161,7 @@ func _run() -> void:
 	_check(safe_spawn != null and _runner.global_position.distance_to(safe_spawn.global_position) < 0.35
 		and String(_runner.get("current_state")) == "Locomotion",
 		"Replay returns to the valley trailhead in grounded locomotion")
-	await _seed_wind_checkpoint()
+	await _seed_wind_start()
 	var second_completion := await _drive({"capture_prefix": "level_select_route"})
 	_check(bool(second_completion.get("finish_prompt_visible", false)),
 		"A fresh run can reach the Wind Overlook completion again")
@@ -216,23 +216,22 @@ func _load_valley() -> bool:
 	return _runner != null
 
 
-func _seed_wind_checkpoint() -> bool:
+func _seed_wind_start() -> bool:
 	if _level == null or _runner == null or not OS.is_debug_build():
-		_check(false, "Wind Overlook regression requires its debug checkpoint start")
+		_check(false, "Wind Overlook regression requires its debug DeveloperStart marker")
 		return false
 	_level.call("start_at_developer_section", &"debug_zone_4")
 	await _ticks(2)
-	var spawn := _level.get_node_or_null("WindOverlook/CheckpointArea/Spawn") as Marker3D
+	var start_marker := _level.get_node_or_null("WindOverlook/DeveloperStart") as Marker3D
 	var input := _runner.get("chibi_input") as Node
 	if input != null:
 		input.call("set_touch_mode", true)
-	_check(spawn != null and String(_level.get("active_checkpoint_name")) == "Wind Overlook"
-		and _runner.is_on_floor() and spawn != null
-		and Vector2(_runner.global_position.x - spawn.global_position.x,
-			_runner.global_position.z - spawn.global_position.z).length() < 0.15
+	_check(start_marker != null and _runner.is_on_floor()
+		and Vector2(_runner.global_position.x - start_marker.global_position.x,
+			_runner.global_position.z - start_marker.global_position.z).length() < 0.15
 		and absf(angle_difference(float(_runner.get("camera_ctrl").get("yaw")), -PI / 2.0)) < 0.05,
-		"debug_zone_4 seeds the grounded Wind Overlook spawn facing +X")
-	return spawn != null and _runner.is_on_floor()
+		"debug_zone_4 seeds the grounded Wind Overlook DeveloperStart facing +X")
+	return start_marker != null and _runner.is_on_floor()
 
 
 func _drive(options: Dictionary) -> Dictionary:
@@ -240,16 +239,14 @@ func _drive(options: Dictionary) -> Dictionary:
 		Callable(self, "_check"), _capture_dir, options)
 
 
-func _retry_and_check(label: String) -> void:
-	var spawn := _level.get_node_or_null("WindOverlook/CheckpointArea/Spawn") as Marker3D
-	var controller := _level
-	controller.call("retry_section")
+func _reseed_wind_start(label: String) -> void:
+	var start_marker := _level.get_node_or_null("WindOverlook/DeveloperStart") as Marker3D
+	_level.call("start_at_developer_section", &"debug_zone_4")
 	await _ticks(2)
-	var error := _runner.global_position.distance_to(spawn.global_position) if spawn != null else INF
-	_check(spawn != null and String(controller.get("active_checkpoint_name")) == "Wind Overlook"
-		and error < 0.15 and String(_runner.get("current_state")) == "Locomotion"
+	var error := _runner.global_position.distance_to(start_marker.global_position) if start_marker != null else INF
+	_check(start_marker != null and error < 0.15 and String(_runner.get("current_state")) == "Locomotion"
 		and _runner.get_collision_mask_value(1),
-		"Standard retry after %s restores the Wind Overlook checkpoint (Δ %.3f m)"
+		"DeveloperStart fixture reseed after %s restores Wind Overlook footing (Δ %.3f m)"
 		% [label, error])
 
 

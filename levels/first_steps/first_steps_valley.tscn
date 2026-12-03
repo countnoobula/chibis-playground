@@ -393,12 +393,6 @@ transform = Transform3D(7.54979e-08, 0, -1, 0, 1, 0, 1, 0, 7.54979e-08, -22.5, 2
 [node name="DeveloperStart" parent="DryCrossing" index="1"]
 transform = Transform3D(7.54979e-08, 0, -1, 0, 1, 0, 1, 0, 7.54979e-08, -22.5, 2.55, -16)
 
-[node name="CheckpointArea" parent="DryCrossing" index="2"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -22.5, 2.55, -16)
-
-[node name="Spawn" parent="DryCrossing/CheckpointArea" index="1"]
-transform = Transform3D(7.54979e-08, 0, -1, 0, 1, 0, 1, 0, 7.54979e-08, 0, 0, 0)
-
 [node name="VaultRoot" parent="DryCrossing" index="3"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -19.3, 1.5, -16)
 

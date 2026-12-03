@@ -5,7 +5,7 @@ extends RefCounted
 
 const CLEARING_BOUNDS := Rect2(26.0, 8.0, 18.0, 16.0)
 const APPROACH_START := Vector2(26.0, 15.0)
-const CHECKPOINT := Vector2(32.0, 15.0)
+const APPROACH_TURN := Vector2(32.0, 15.0)
 const LANDMARK := Vector2(35.5, 13.6)
 const PATH_HALF_WIDTH := 0.9
 const PLACEMENT_REACH_M := 6.0
@@ -85,8 +85,8 @@ func _check_ground(spot: Vector3, max_slope_cos: float) -> StringName:
 
 func _blocks_path(point: Vector2, radius: float) -> bool:
 	var distance := minf(
-		point.distance_to(Geometry2D.get_closest_point_to_segment(point, APPROACH_START, CHECKPOINT)),
-		point.distance_to(Geometry2D.get_closest_point_to_segment(point, CHECKPOINT, LANDMARK))
+		point.distance_to(Geometry2D.get_closest_point_to_segment(point, APPROACH_START, APPROACH_TURN)),
+		point.distance_to(Geometry2D.get_closest_point_to_segment(point, APPROACH_TURN, LANDMARK))
 	)
 	return distance < PATH_HALF_WIDTH + radius
 

@@ -136,6 +136,8 @@ Add each active target here with its owner, status, and a short description. Che
 
 ## Completed work
 
+- **First Steps streamed clearing and fall recovery · 2026-12-03** · User-approved. A worn trail from the root arch leads uphill past the berry rowan to the clearing. The Valley now recovers out-of-world falls at the entrance, with colony progress intact. Verified Atlas arrival, collision, walking unload and return, save compatibility, and Windows and Android package resources. [Checkpoint 3 plan, verification and approval](changelog/2026-12-02-first-steps-streaming-02-valley.md#reopened-review--2026-12-03)
+
 - **First Steps Valley foliage jiggle · 2026-12-03** · User-approved. Painted and placed blooms sway in the breeze and spring back after Chibi brushes past. Moss on boulders and cushions responds to wind, brushing, and supported contact. Passed 155 foliage checks, 396 gameplay checks, and desktop and simulated landscape-touch routes in Forward Mobile. [Plan, verification and approval](changelog/2026-12-03-first-steps-foliage-jiggle.md)
 
 - **In-game menu shortcuts · 2026-12-03** · User-approved. From First Steps Valley or Rooftop Gym, M opens Map, J opens Journal, I opens Inventory, and K opens Skills. Esc or Resume returns to play. Verified through the rendered macOS route and simulated landscape touch. All 396 gameplay checks passed. [Plan, verification and approval](changelog/2026-12-03-ingame-menu-shortcuts.md)

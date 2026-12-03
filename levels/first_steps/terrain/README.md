@@ -61,6 +61,8 @@ godot --headless --path . --script res://tools/generate_terrain_data.gd -- --rep
 
 The southeast waterfall outlet is authored in [the outlet grader](../../../tools/grade_first_steps_outlet.gd). The full generator starts from the deterministic pre-waterfall profile, then shapes the outlet bed and paints the bank terrace. The standalone grader uses the same target heights and paint. Use `-- --write-outlet` to save region `(0, -1)`. Add `--outlet-data-dir=res://.godot/outlet-review/terrain` to direct that write to a scratch copy.
 
+The full terrain generator also paints the clearing fork in Warm Path. To apply just that paint to a scratch copy of the four Valley regions, run `godot --headless --path . --script res://tools/generate_terrain_data.gd -- --paint-clearing-trail --valley-data-dir=res://.godot/clearing-review/terrain`. The pass merges the Warm Path blend with existing meadow paint and saves changed control regions.
+
 The terrain tool refuses to overwrite existing regions unless `--replace` is supplied. For an isolated full regeneration and save/reopen check, keep both generated datasets under `.godot`:
 
 ```powershell

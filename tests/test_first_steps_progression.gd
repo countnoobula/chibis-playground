@@ -11,7 +11,9 @@ const BENCH := &"colony.trail_bench"
 const BIN := &"colony.supply_bin"
 const FERN := &"fern"
 const CLEARING_CELL := Vector2i.ZERO
-const RETREAT: Array[Vector2] = [Vector2(20, 18), Vector2(11, 24), Vector2(0, 34), Vector2(-45, 34)]
+const RETREAT: Array[Vector2] = [Vector2(20, 18), Vector2(11, 24), Vector2(0, 34), Vector2(-60, 34)]
+const RETURN_TO_CLEARING: Array[Vector2] = [Vector2(-30, 34), Vector2(0, 34),
+	Vector2(11, 24), Vector2(20, 18), Vector2(26, 15), Vector2(32, 15)]
 
 var _capture_dir := ""
 var _save_path := ""
@@ -30,6 +32,7 @@ func _initialize() -> void:
 func _run() -> void:
 	_save_path = "user://worlds/test-craft-%d.save" % OS.get_process_id()
 	ProjectSettings.set_setting(OVERRIDE, _save_path)
+	ProjectSettings.set_setting("chibi/lan/port", 25000 + OS.get_process_id() % 20000)
 	for argument in OS.get_cmdline_user_args():
 		if argument.begins_with("--skills-capture="):
 			_capture_dir = argument.trim_prefix("--skills-capture=")
@@ -64,31 +67,11 @@ func _run() -> void:
 	_expect(notification != null and notification.is_visible_in_tree(), "the earned XP card appears in gameplay")
 	var xp_card := notification.find_child("ColonyXPAwardCard", true, false) as Control if notification != null else null
 	_expect(xp_card != null and xp_card.size.y < 130.0, "the initial gather card stays in its compact HUD bounds")
-	var retry_prompt: Control
-	var retry_panel: Control
-	if _touch:
-		retry_prompt = runner.touch_hud.find_child("SectionRetryPrompt", true, false) as Control
-		retry_panel = retry_prompt.find_child("CheckpointPanel", true, false) as Control if retry_prompt != null else null
-		if retry_prompt != null:
-			retry_prompt.call("show_checkpoint", "Dry Crossing")
-			await process_frame
-			await process_frame
-		var xp_rect := xp_card.get_global_rect() if xp_card != null else Rect2()
-		var retry_rect := retry_panel.get_global_rect() if retry_panel != null else Rect2()
-		_expect(xp_card != null and retry_panel != null and xp_rect.position.y >= retry_rect.end.y,
-			"the touch checkpoint card stays above the transient XP award without overlap")
+	_expect(runner.touch_hud.find_child("SectionRetryPrompt", true, false) == null
+		and runner.touch_hud.find_child("CheckpointPanel", true, false) == null
+		and runner.touch_hud.find_child("RetryButton", true, false) == null,
+		"the desktop or touch HUD presents the XP card without a section Retry panel")
 	await _capture("gather-xp.png")
-	if retry_panel != null:
-		var normal_height := retry_panel.size.y
-		retry_prompt.call("show_checkpoint", "Creek Lookout · Western bank approach, above the bridge where the trail turns back towards the clearing")
-		await _ticks_while_paused(4)
-		_expect(retry_panel.size.y > normal_height and xp_card != null
-			and xp_card.get_global_rect().position.y >= retry_panel.get_global_rect().end.y + 11.0,
-			"a wrapping checkpoint name grows the card and keeps a gap above XP")
-		await _capture("long-checkpoint-xp.png")
-		retry_prompt.call("show_checkpoint", "Dry Crossing")
-		await _ticks_while_paused(4)
-		_expect(is_equal_approx(retry_panel.size.y, normal_height), "a short name restores the compact Retry height")
 
 	await _position(runner, Vector3(33.65, 4.68, 17.3), PI)
 	runner.chibi_input.trigger_touch_pickup()
@@ -221,18 +204,35 @@ func _round_trip(level: FirstStepsValleyController, runner: ParkourController, p
 	_expect(world.advance_ticks(120) == OK and world.get_bin_delivered_count(bin_id) == 3
 		and runner.inventory.get_quantity(WOOD) == 2,
 		"the unloaded world matures the tree and delivers once without adding personal wood")
-	level.retry_section()
-	for frame in range(360):
-		await physics_frame
-		if level.get_streamed_chunk(CLEARING_CELL) != null and runner.global_position.distance_to(Vector3(32, 4.42, 15)) < 0.6:
+	var walked_back := true
+	for waypoint: Vector2 in RETURN_TO_CLEARING:
+		walked_back = await _walk_to(runner, waypoint)
+		if not walked_back:
 			break
-	await _ticks(6)
+	_expect(walked_back,
+		"ordinary movement re-enters the Valley and restores clearing interest after leaving 88 m")
+	await _ticks(12)
 	var restored := level.get_streamed_chunk(CLEARING_CELL)
 	var tree_view := level.colony_session.get_placement_view(planted_id)
 	var tree := tree_view.get_child(0) as ProceduralTree3D if tree_view != null else null
-	_expect(restored != null and restored.get_node_or_null("FirstStepsMixedGrove") != null
-		and tree != null and tree.stage == "mature" and pip.global_position.distance_to(runner.global_position) < 2.0,
-		"retry returns Chibi and Pip to a restored grove beside the same mature planted tree")
+	var placement_record: Dictionary = {}
+	for record: Dictionary in world.placements_for_cell(CLEARING_CELL):
+		if record.object_id == planted_id:
+			placement_record = record
+			break
+	_expect(restored != null and restored.get_node_or_null("FirstStepsMixedGrove") != null,
+		"walking back restores the streamed clearing and its authored grove")
+	_expect(not placement_record.is_empty() and tree != null and tree.stage == "mature"
+		and world.world_clock_tick - int(placement_record.get("planted_tick", world.world_clock_tick)) >= 120,
+		"the saved placement record and world clock restore the mature tree stage")
+	var pip_caught_up := false
+	for _tick in 120:
+		if is_instance_valid(pip) and pip.global_position.distance_to(runner.global_position) < 2.0:
+			pip_caught_up = true
+			break
+		await physics_frame
+	_expect(pip_caught_up,
+		"the same Pip follows Chibi back through the clearing's normal return route")
 	await _capture("returned-grove.png")
 
 
