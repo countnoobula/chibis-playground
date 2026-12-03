@@ -8,6 +8,7 @@ const PEBBLE_DEFINITION: ItemDefinition = preload("res://features/items/inventor
 const WOOD := &"material.branch_wood"
 const SEED := &"seed.birch"
 const HOST_PLAYER := &"local_player"
+const FERN := &"fern"
 
 var _folder: String
 var _lan: Node
@@ -203,6 +204,25 @@ func _run_guest() -> void:
 	if _project:
 		_expect(level.colony_session.world.lookout_traveller_stage() == &"resting"
 			and runner.inventory.get_quantity(WOOD) == 1, "reconnect restores the shared project and the guest's private wood")
+		await level.ensure_streamed_cell_ready(Vector2i.ZERO)
+		var rejoined_clearing_ready: Callable = func() -> bool:
+			return level.colony_session.world.gather_worker_patch_stock(FERN) == 3
+		if not _expect(await _until(rejoined_clearing_ready, 8), "the rejoining guest receives the scoped clearing state"):
+			return
+		var rejoined_world: ColonyWorld = level.colony_session.world
+		var rejoined_job := rejoined_world.gather_job_for_worker(FERN)
+		var rejoined_bin_id := _supply_bin_id(rejoined_world)
+		_expect(StringName(str(rejoined_job.get("phase", ""))) == &"delivered"
+			and bool(rejoined_job.get("delivery_applied", false))
+			and StringName(str(rejoined_job.get("actor_id", ""))) == StringName(str(_lan.get("guest_actor_id")))
+			and rejoined_world.get_bin_delivered_count(rejoined_bin_id) == 2
+			and rejoined_world.gather_worker_patch_stock(FERN) == 3,
+			"reconnect restores the same delivered job, remaining bin stock, and host-owned patch stock")
+		await process_frame
+		var rejoined_view: Node = level.colony_session.get("_worker_view")
+		_expect(is_instance_valid(rejoined_view)
+			and StringName(str(rejoined_view.get("_last_deposit_cue_job_id"))).is_empty(),
+			"a terminal order in the rejoin snapshot does not replay Fern's deposit cue")
 	_lan.call("stop")
 	_mark("guest-finished")
 	_expect(await _until(func() -> bool: return FileAccess.file_exists(_file("host-finished")), 10),
@@ -227,15 +247,56 @@ func _host_builds_with_guest(level: FirstStepsValleyController, runner: ParkourC
 		"the host unlocks the Trail Bench through the ordinary build rules"):
 		return false
 	var bin_id := StringName(bin.record.object_id)
-	runner.reset_for_respawn(Vector3(37.1, 5.43, 17.6))
-	await create_timer(0.25).timeout
-	var order := world.request_gather_order(HOST_PLAYER, &"lan-host-order", &"fern", bin_id)
-	if not _expect(order.ok and world.advance_ticks(30) == OK and world.get_bin_delivered_count(bin_id) == 3,
-		"Fern delivers to a bin built by the host"):
+	var pickup_feedback := runner.touch_hud.find_child("PickupFeedback", true, false) as Control
+	var first_gear_hint := pickup_feedback.find_child("PickupContextHint", true, false) as Label \
+		if is_instance_valid(pickup_feedback) else null
+	if not _expect(is_instance_valid(first_gear_hint) and first_gear_hint.visible
+		and "Gear" in first_gear_hint.text,
+		"the first local Branch Wood pickup adds its one-time Gear hint"):
 		return false
 	_mark("host-bin-ready")
+	if not _expect(await _until(func() -> bool: return FileAccess.file_exists(_file("guest-order-started")), 25),
+		"the guest can start Fern's normal prompt order"):
+		return false
+	runner.reset_for_respawn(Vector3(37.1, 5.43, 17.6))
+	await create_timer(0.25).timeout
+	var host_controls: Node = level.colony_session.get("_gather_controls")
+	if is_instance_valid(host_controls):
+		host_controls.call("_refresh")
+	if not _expect(is_instance_valid(host_controls)
+		and StringName(str(host_controls.get("_button_mode"))) != &"cancel",
+		"the non-owning host sees no cancel action for the guest's order"):
+		return false
+	_mark("host-checked-no-cancel")
+	if not _expect(await _until(func() -> bool: return FileAccess.file_exists(_file("guest-order-cancelled")), 15),
+		"the guest can cancel Fern's outbound order"):
+		return false
+	var cancelled_job := world.gather_job_for_worker(FERN)
+	var source_id := StringName(str(cancelled_job.get("source_id", "")))
+	var first_bin_id := _supply_bin_id(world)
+	if not _expect(StringName(str(cancelled_job.get("phase", ""))) == &"cancelled"
+		and StringName(str(cancelled_job.get("job_id", ""))) == StringName(_read_marker("guest-order-cancelled"))
+		and world.source_remaining_count(source_id) == 6
+		and world.get_bin_delivered_count(first_bin_id) == 0,
+		"cancelling before work preserves the exact patch stock and bin count"):
+		return false
+	_mark("host-observed-cancel")
+	if not _expect(await _until(func() -> bool: return FileAccess.file_exists(_file("guest-order-finished")), 30),
+		"the guest retries and Fern completes one delivery"):
+		return false
+	var delivered_job := world.gather_job_for_worker(FERN)
+	if not _expect(StringName(str(delivered_job.get("phase", ""))) == &"delivered"
+		and StringName(str(delivered_job.get("job_id", ""))) == StringName(_read_marker("guest-order-finished"))
+		and bool(delivered_job.get("delivery_applied", false))
+		and world.get_bin_delivered_count(first_bin_id) == 3
+		and world.source_remaining_count(source_id) == 3
+		and str(delivered_job.get("actor_id", "")).begins_with("guest:"),
+		"the host stores the guest-owned retry and applies exactly one batch"):
+		return false
+	_mark("host-order-finished")
 	if not _expect(await _until(func() -> bool: return FileAccess.file_exists(_file("guest-helped")), 25)
-		and world.lookout_traveller_stage() == &"discovered" and world.get_bin_delivered_count(bin_id) == 2,
+		and world.lookout_traveller_stage() == &"discovered"
+		and world.get_bin_delivered_count(first_bin_id) == 2,
 		"the guest discovers the traveller and takes wood from the shared host bin"):
 		return false
 	if not _expect(await _until(func() -> bool: return FileAccess.file_exists(_file("guest-at-oak")), 12),
@@ -259,24 +320,136 @@ func _host_builds_with_guest(level: FirstStepsValleyController, runner: ParkourC
 func _guest_helps_at_lookout(level: FirstStepsValleyController, runner: ParkourController) -> bool:
 	var world := level.colony_session.world
 	if not _expect(await _until(func() -> bool: return FileAccess.file_exists(_file("host-bin-ready")), 15),
-		"the host's bin and delivery are ready"):
+		"the host's Supply Bin is ready"):
 		return false
+	runner.reset_for_respawn(Vector3(37.1, 5.43, 17.6))
+	if not _expect(await level.ensure_streamed_cell_ready(Vector2i.ZERO),
+		"the guest clearing streams before ordering Fern"):
+		return false
+	await create_timer(3.5).timeout
+	var session := level.colony_session
+	var controls: Node = session.get("_gather_controls")
+	var scoped_clearing_ready: Callable = func() -> bool:
+		return world.gather_worker_patch_stock(FERN) == 6 and not _supply_bin_id(world).is_empty()
+	if not _expect(await _until(scoped_clearing_ready, 10),
+		"the scoped clearing snapshot includes Fern's host-owned patch stock"):
+		return false
+	var bin_id := _supply_bin_id(world)
+	if is_instance_valid(controls):
+		controls.call("_refresh")
+	if not _expect(is_instance_valid(controls)
+		and StringName(str(controls.get("_button_mode"))) == &"gather"
+		and is_instance_valid(controls.get("_button"))
+		and bool((controls.get("_button") as Button).visible)
+		and world.gather_worker_patch_stock(FERN) == 6,
+		"the guest's normal Fern prompt is ready from host-owned patch stock"):
+		return false
+	await _push_key_action(KEY_H)
+	var guest_order_started: Callable = func() -> bool:
+		var job := world.gather_job_for_worker(FERN)
+		return StringName(str(job.get("phase", ""))) in [&"outbound", &"working"]
+	if not _expect(await _until(guest_order_started, 8), "the guest starts a host-authorized Fern order"):
+		return false
+	var outbound_job := world.gather_job_for_worker(FERN)
+	var guest_actor_id := StringName(str(_lan.get("guest_actor_id")))
+	if not _expect(StringName(str(outbound_job.get("actor_id", ""))) == guest_actor_id,
+		"Fern's job records the negotiated guest identity, not the local replica alias"):
+		return false
+	_mark("guest-order-started")
+	if not _expect(await _until(func() -> bool: return FileAccess.file_exists(_file("host-checked-no-cancel")), 8),
+		"the host checks cancellation ownership while Fern is outbound"):
+		return false
+	controls.call("_refresh")
+	if not _expect(StringName(str(controls.get("_button_mode"))) == &"cancel",
+		"the owning guest can cancel Fern's outbound order"):
+		return false
+	await _push_key_action(KEY_H)
+	var guest_cancelled: Callable = func() -> bool:
+		return StringName(str(world.gather_job_for_worker(FERN).get("phase", ""))) == &"cancelled"
+	if not _expect(await _until(guest_cancelled, 8), "the guest cancellation is accepted by the host"):
+		return false
+	var cancel_feedback_received: Callable = func() -> bool:
+		return "cancel" in str(controls.get("_toast")).to_lower()
+	if not _expect(await _until(cancel_feedback_received, 3),
+		"the accepted cancellation reports that Fern is returning"):
+		return false
+	var cancelled_job := world.gather_job_for_worker(FERN)
+	if not _expect(world.gather_worker_patch_stock(FERN) == 6
+		and world.get_bin_delivered_count(bin_id) == 0
+		and StringName(str(cancelled_job.get("actor_id", ""))) == guest_actor_id
+		and "cancel" in str(controls.get("_toast")).to_lower(),
+		"the cancelled guest job leaves host stock untouched and retains its authenticated owner"):
+		return false
+	_mark("guest-order-cancelled", String(cancelled_job.get("job_id", "")))
+	if not _expect(await _until(func() -> bool: return FileAccess.file_exists(_file("host-observed-cancel")), 8),
+		"the host observes the same cancelled job and unchanged patch stock"):
+		return false
+	var fern_ready_after_cancel: Callable = func() -> bool:
+		controls.call("_refresh")
+		return StringName(str(world.gather_job_for_worker(FERN).get("phase", ""))) == &"cancelled" \
+			and StringName(str(controls.get("_button_mode"))) == &"gather"
+	if not _expect(await _until(fern_ready_after_cancel, 10),
+		"Fern returns to her perch and becomes ready for a retry"):
+		return false
+	await _push_key_action(KEY_H)
+	var retry_delivered: Callable = func() -> bool:
+		var job := world.gather_job_for_worker(FERN)
+		return StringName(str(job.get("phase", ""))) == &"delivered" \
+			and world.get_bin_delivered_count(bin_id) == 3
+	if not _expect(await _until(retry_delivered, 20), "Fern completes the guest's retry in the shared host world"):
+		return false
+	var delivered_job := world.gather_job_for_worker(FERN)
+	if not _expect(bool(delivered_job.get("delivery_applied", false))
+		and world.gather_worker_patch_stock(FERN) == 3
+		and StringName(str(delivered_job.get("actor_id", ""))) == guest_actor_id,
+		"the guest mirror receives one delivery and the matching host patch stock"):
+		return false
+	var worker_view: Node = session.get("_worker_view")
+	if not _expect(is_instance_valid(worker_view)
+		and StringName(str(worker_view.get("_last_deposit_cue_job_id")))
+			== StringName(str(delivered_job.get("job_id", ""))) \
+		and "Fern delivered 3 Branch Wood" in str(controls.get("_toast")),
+		"one live accepted delivery produces one Fern deposit cue and guest notice"):
+		return false
+	var replay_id := StringName(str(delivered_job.get("request_id", "")))
+	var replay_key := StringName(str(session.call("_normalized_lan_request_id", replay_id)))
+	var replay_submit: Dictionary = session.call("_submit_lan_order", replay_id, FERN, bin_id)
+	var replay_settled: Callable = func() -> bool:
+		var pending: Dictionary = _lan.get("_pending_intents")
+		var job := world.gather_job_for_worker(FERN)
+		return not pending.has(replay_key) \
+			and StringName(str(job.get("phase", ""))) == &"delivered" \
+			and StringName(str(job.get("job_id", ""))) == StringName(str(delivered_job.get("job_id", ""))) \
+			and world.get_bin_delivered_count(bin_id) == 3 \
+			and world.gather_worker_patch_stock(FERN) == 3
+	if not _expect(bool(replay_submit.get("pending", false)) and await _until(replay_settled, 8),
+		"the duplicate order reply settles without a second job or delivery"):
+		return false
+	_mark("guest-order-finished", String(delivered_job.get("job_id", "")))
 	runner.reset_for_respawn(Vector3(22.0, 5.42, -50.0))
 	await level.ensure_streamed_cell_ready(Vector2i(0, -1))
 	await create_timer(3.5).timeout
-	level.colony_session.discover_lookout_traveller()
+	session.discover_lookout_traveller()
 	if not _expect(await _until(func() -> bool: return world.lookout_traveller_stage() == &"discovered", 8),
 		"discovering from the guest updates the shared traveller stage"):
 		return false
 	runner.reset_for_respawn(Vector3(34.25, 5.0, 18.0))
 	await level.ensure_streamed_cell_ready(Vector2i.ZERO)
 	await create_timer(3.5).timeout
-	for placement: Dictionary in world.placements_for_cell(Vector2i.ZERO):
-		if placement.definition_id == &"colony.supply_bin":
-			level.colony_session.withdraw_fern_wood(StringName(placement.object_id))
-			break
+	controls.call("_refresh")
+	var withdraw_button := controls.get("_withdraw_button") as Button if is_instance_valid(controls) else null
+	if not _expect(is_instance_valid(controls) and is_instance_valid(withdraw_button)
+		and withdraw_button.visible,
+		"the guest sees the normal Fern bin-withdraw action after discovering the traveller"):
+		return false
+	await _push_key_action(KEY_E)
 	if not _expect(await _until(func() -> bool: return runner.inventory.get_quantity(WOOD) == 1, 8),
 		"the guest can use an aliased bin ID to collect Fern's wood"):
+		return false
+	var withdrawal_feedback_received: Callable = func() -> bool:
+		return "added to your pack" in str(controls.get("_toast")).to_lower()
+	if not _expect(await _until(withdrawal_feedback_received, 3),
+		"the accepted host withdrawal result reaches the guest controls"):
 		return false
 	_mark("guest-helped")
 	var hud := runner.touch_hud
@@ -308,6 +481,13 @@ func _guest_helps_at_lookout(level: FirstStepsValleyController, runner: ParkourC
 		"the connected guest sees the traveller begin at the waiting spot")
 	return _expect(await _until(func() -> bool: return traveller.global_position.distance_to(bench.global_position) < 0.7, 4),
 		"the connected guest sees the traveller finish at the bench")
+
+
+func _supply_bin_id(world: ColonyWorld) -> StringName:
+	for placement: Dictionary in world.placements_for_cell(Vector2i.ZERO):
+		if placement.get("definition_id") == &"colony.supply_bin":
+			return StringName(str(placement.get("object_id", "")))
+	return &""
 
 
 func _join() -> bool:
@@ -348,14 +528,29 @@ func _until(condition: Callable, seconds: int) -> bool:
 	return false
 
 
+func _push_key_action(key: Key) -> void:
+	for pressed in [true, false]:
+		var event := InputEventKey.new()
+		event.keycode = key
+		event.physical_keycode = key
+		event.pressed = pressed
+		root.push_input(event, true)
+		await process_frame
+
+
 func _file(name: String) -> String:
 	return _folder.path_join(name + ".marker")
 
 
-func _mark(name: String) -> void:
+func _mark(name: String, value: String = "") -> void:
 	var marker := FileAccess.open(_file(name), FileAccess.WRITE)
 	if marker != null:
-		marker.store_string(name)
+		marker.store_string(value if not value.is_empty() else name)
+
+
+func _read_marker(name: String) -> String:
+	var marker := FileAccess.open(_file(name), FileAccess.READ)
+	return marker.get_as_text() if marker != null else ""
 
 
 func _expect(passed: bool, description: String) -> bool:

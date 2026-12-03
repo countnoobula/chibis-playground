@@ -2,6 +2,13 @@ extends SceneTree
 
 const TRAVELLER_SCENE: PackedScene = preload("res://features/fairies/lookout_traveller.tscn")
 const WORKER_SCRIPT: Script = preload("res://features/fairies/fairy_gather_worker_view.gd")
+const BIN_COUNTER_SCRIPT: Script = preload("res://features/colony/supply_bin/supply_bin_counter.gd")
+const PICKUP_FEEDBACK_SCRIPT: Script = preload("res://ui/hud/pickup_feedback.gd")
+const COLONY_WORLD_SCRIPT: Script = preload("res://features/colony/colony_world.gd")
+const COLONY_SAVE_STORE_SCRIPT: Script = preload("res://features/colony/colony_save_store.gd")
+const BRANCH_WOOD_DEFINITION: ItemDefinition = preload("res://features/items/branch_wood/branch_wood.tres")
+const BRANCH_WOOD_ITEM := &"material.branch_wood"
+const CLEARING_BRANCH_WOOD_SOURCE := &"first_steps.clearing.branch_wood_01"
 const BENCH_SEAT_OFFSET := Vector3(0.0, 0.565, 0.02)
 
 var _failures := 0
@@ -18,10 +25,13 @@ func _run() -> void:
 	await process_frame
 	await _check_traveller_transition(host)
 	await _check_worker_delivery(host)
+	await _check_supply_bin_counter(host)
+	await _check_pickup_feedback()
+	_check_first_clearing_pickup_revision()
 	host.queue_free()
 	await process_frame
 	if _failures == 0:
-		print("PASS: First Steps ending presentation transition and delivery checks")
+		print("PASS: First Steps presentation, worker delivery, and Gear hint checks")
 		quit(0)
 	else:
 		push_error("FAIL: %d First Steps ending presentation checks" % _failures)
@@ -99,6 +109,22 @@ func _check_worker_delivery(host: Node3D) -> void:
 	worker.configure(Vector3(4.0, 1.0, 2.0))
 	host.add_child(worker)
 	await process_frame
+	var label := worker.get_node("NameAndOrderLabel") as Label3D
+	_check(label.text == "Fern · Gatherer\nReady for an order",
+		"Fern identifies her Gatherer role and readiness at the perch")
+	var outbound_record := {
+		"phase": &"outbound",
+		"job_id": &"presentation-moving-1",
+		"from_position": Vector3(4.0, 1.0, 2.0),
+		"to_position": Vector3(8.0, 1.0, 2.0),
+		"phase_start_tick": 10,
+		"phase_end_tick": 12,
+	}
+	worker.apply_order(outbound_record, 11, false)
+	await process_frame
+	_check(worker.global_position.x > 5.5 and worker.global_position.x < 6.5
+		and label.text == "Fern · Gatherer\nFlying to gather",
+		"Fern's outbound view moves along the saved route with a clear gather status")
 	var delivery_record := {
 		"phase": &"delivered",
 		"job_id": &"presentation-delivery-1",
@@ -111,10 +137,8 @@ func _check_worker_delivery(host: Node3D) -> void:
 	var target := worker.global_position + Vector3(0.0, 0.0, 1.1)
 	worker.show_accepted_deposit(target, 2)
 	var branch := worker.get_node("BranchCarryProp") as Node3D
-	var label := worker.get_node("NameAndOrderLabel") as Label3D
-	_check(branch.visible and label.text.contains("Accepted: 2 Branch Wood")
-		and label.text.contains("Supply Bin"),
-		"accepted deposit shows Fern's branch and names the Supply Bin")
+	_check(branch.visible and label.text == "Fern · Gatherer\nDelivered 2 Branch Wood",
+		"accepted deposit keeps Fern's live delivery title short and count-specific")
 	var first_tween := worker.get("_deposit_tween") as Tween
 	var first_tween_id := first_tween.get_instance_id()
 	await create_timer(0.35).timeout
@@ -131,7 +155,7 @@ func _check_worker_delivery(host: Node3D) -> void:
 	_check(not branch.visible and branch.scale.is_equal_approx(Vector3.ONE)
 		and not branch.top_level,
 		"accepted branch reaches the bin and restores its hidden carry state")
-	_check(label.text.contains("Accepted: 2 Branch Wood"),
+	_check(label.text == "Fern · Gatherer\nDelivered 2 Branch Wood",
 		"delivery confirmation remains readable after the branch lands")
 
 	var reopened_worker := WORKER_SCRIPT.new() as FairyGatherWorkerView
@@ -143,8 +167,174 @@ func _check_worker_delivery(host: Node3D) -> void:
 	var reopened_branch := reopened_worker.get_node("BranchCarryProp") as Node3D
 	var reopened_label := reopened_worker.get_node("NameAndOrderLabel") as Label3D
 	_check(not reopened_branch.visible and reopened_worker.get("_deposit_tween") == null
-		and reopened_label.text == "Fern\nDelivered",
-		"reopened delivered record stays settled without replaying the deposit cue")
+		and reopened_label.text == "Fern · Gatherer\nDelivered to Supply Bin"
+		and reopened_worker.global_position.is_equal_approx(Vector3(4.0, 1.0, 2.0)),
+		"reopened delivered record stays settled and names the bin without replaying its cue")
+
+
+func _check_supply_bin_counter(host: Node3D) -> void:
+	var counter := BIN_COUNTER_SCRIPT.new() as SupplyBinCounter
+	counter.name = "TestSupplyBinCounter"
+	var stock_label := Label3D.new()
+	stock_label.name = "WoodCountLabel"
+	counter.add_child(stock_label)
+	host.add_child(counter)
+	await process_frame
+	counter.set_wood_count(3)
+	_check(stock_label.text == "Branch Wood · 3"
+		and counter.find_child("FernDepositCue", false, false) == null,
+		"the restored Supply Bin shows its Branch Wood stock without replaying a cue")
+	counter.show_deposit_cue(3)
+	counter.show_deposit_cue(3)
+	var cues := counter.find_children("FernDepositCue", "Label3D", false, false)
+	_check(cues.size() == 1 and (cues[0] as Label3D).text == "Fern · +3 Branch Wood",
+		"a live delivery shows one clear Branch Wood cue even if notified twice")
+	await create_timer(1.35).timeout
+	_check(counter.find_child("FernDepositCue", false, false) == null,
+		"the live Supply Bin delivery cue fades away")
+	counter.show_deposit_cue(1, true)
+	cues = counter.find_children("FernDepositCue", "Label3D", false, false)
+	_check(cues.size() == 1 and (cues[0] as Label3D).text == "Fern · Reserve +1 Branch Wood",
+		"Fern's one-time reserve delivery stays identifiable as Branch Wood")
+
+
+func _check_pickup_feedback() -> void:
+	var feedback := PICKUP_FEEDBACK_SCRIPT.new() as PickupFeedback
+	feedback.name = "FirstBranchPickupFeedbackTest"
+	root.add_child(feedback)
+	await process_frame
+	var inventory := PlayerInventory.new()
+	feedback.bind_inventory(inventory)
+	_check(inventory.try_add(BRANCH_WOOD_DEFINITION, 6) == 6,
+		"the pickup feedback fixture accepts the clearing Branch Wood")
+	var card := feedback.find_child("PickupFeedbackCard", true, false) as Control
+	var toast := feedback.find_child("PickupFeedbackText", true, false) as Label
+	var hint := feedback.find_child("PickupContextHint", true, false) as Label
+	var initial_time := float(feedback.get("_toast_time"))
+	_check(card.visible and toast.text == "+6 Branch Wood" and not hint.visible
+		and is_equal_approx(initial_time, PickupFeedback.ACCEPTED_SECONDS),
+		"generic successful pickup feedback keeps its message and ordinary timing")
+	var first_pickup_result := {
+		"ok": true,
+		"replayed": false,
+		"source_id": CLEARING_BRANCH_WOOD_SOURCE,
+		"item_id": BRANCH_WOOD_ITEM,
+		"accepted_count": 6,
+		"source_revision": 1,
+	}
+	feedback.show_first_steps_gear_hint_for_pickup(first_pickup_result, true)
+	_check(not hint.visible,
+		"the first-pickup hint stays hidden when Branch Wood already has a shortcut")
+	var rejected_receipts: Array[Dictionary] = [
+		{"ok": true, "replayed": false, "source_id": &"first_steps.other.wood",
+			"item_id": BRANCH_WOOD_ITEM, "accepted_count": 6, "source_revision": 1},
+		{"ok": true, "replayed": true, "source_id": CLEARING_BRANCH_WOOD_SOURCE,
+			"item_id": BRANCH_WOOD_ITEM, "accepted_count": 6, "source_revision": 1},
+		{"ok": true, "replayed": false, "source_id": CLEARING_BRANCH_WOOD_SOURCE,
+			"item_id": BRANCH_WOOD_ITEM, "accepted_count": 1, "source_revision": 2},
+		{"ok": false, "replayed": false, "source_id": CLEARING_BRANCH_WOOD_SOURCE,
+			"item_id": BRANCH_WOOD_ITEM, "accepted_count": 0, "source_revision": 1},
+	]
+	for receipt in rejected_receipts:
+		feedback.show_first_steps_gear_hint_for_pickup(receipt)
+	_check(not hint.visible,
+		"other sources, replays, later source revisions, and rejected pickups do not show the hint")
+	var ordinary_card_height := card.size.y
+	feedback.show_first_steps_gear_hint_for_pickup(first_pickup_result)
+	_check(hint.visible and hint.text == "In Gear, assign wood to a shortcut."
+		and toast.text == "+6 Branch Wood"
+		and is_equal_approx(float(feedback.get("_toast_time")), PickupFeedback.FIRST_GEAR_HINT_SECONDS)
+		and card.size.y > ordinary_card_height,
+		"the one-time Gear hint adds context without replacing the generic pickup toast")
+	feedback.show_first_steps_gear_hint_for_pickup(first_pickup_result)
+	_check(is_equal_approx(float(feedback.get("_toast_time")), PickupFeedback.FIRST_GEAR_HINT_SECONDS),
+		"a duplicate receipt does not restart the contextual hint")
+	var touch_action_rect := Rect2(Vector2(160.0, 120.0), Vector2(200.0, 80.0))
+	feedback.set_safe_bounds(Rect2(Vector2.ZERO, Vector2(520.0, 292.0)))
+	feedback.set_touch_controls_visible(true)
+	feedback.set_touch_action_rect(touch_action_rect)
+	await process_frame
+	var hint_font := hint.get_theme_font("font")
+	var hint_text_width := hint_font.get_string_size(
+		hint.text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 12
+	).x
+	_check(hint.size.x >= hint_text_width
+		and not card.get_global_rect().intersects(touch_action_rect),
+		"the short Gear hint fits a narrow landscape card above the touch pickup action")
+	inventory.try_add(BRANCH_WOOD_DEFINITION, 1)
+	_check(toast.text == "+1 Branch Wood" and not hint.visible,
+		"later Branch Wood pickups keep generic feedback without replaying the hint")
+	feedback.queue_free()
+	await process_frame
+	var reopened_feedback := PICKUP_FEEDBACK_SCRIPT.new() as PickupFeedback
+	reopened_feedback.name = "ReopenedBranchPickupFeedbackTest"
+	root.add_child(reopened_feedback)
+	await process_frame
+	var reopened_inventory := PlayerInventory.new()
+	_check(reopened_inventory.restore_snapshot({"version": 1, "revision": 1,
+		"quantities": {BRANCH_WOOD_ITEM: 6}}, [BRANCH_WOOD_DEFINITION], false),
+		"the pickup feedback reload fixture restores its saved inventory")
+	reopened_feedback.bind_inventory(reopened_inventory)
+	_check(not reopened_feedback.find_child("PickupFeedbackCard", true, false).visible
+		and float(reopened_feedback.get("_toast_time")) == 0.0,
+		"restoring inventory after reload does not replay a pickup or Gear hint")
+	reopened_feedback.queue_free()
+
+
+func _check_first_clearing_pickup_revision() -> void:
+	var save_path := "user://test-first-clearing-wood-revision-%d.save" % OS.get_process_id()
+	_cleanup_test_save(save_path)
+	var world := COLONY_WORLD_SCRIPT.new() as ColonyWorld
+	var inventory := PlayerInventory.new()
+	var hotbar := PlayerHotbar.new()
+	var actor_body := Node3D.new()
+	actor_body.set_meta("pickup_reachable", true)
+	root.add_child(actor_body)
+	var configured := world.configure(COLONY_SAVE_STORE_SCRIPT.new(save_path))
+	var actor_registered := configured and world.register_actor(
+		&"local_player", inventory, actor_body, hotbar
+	)
+	var source_registered := actor_registered and world.register_pickup_source(
+		CLEARING_BRANCH_WOOD_SOURCE,
+		BRANCH_WOOD_DEFINITION,
+		6,
+		Callable(self, "_validate_pickup_reach"),
+		Vector2i.ZERO
+	)
+	var before := world.pickup_sources_for_cell(Vector2i.ZERO)
+	var receipt: Dictionary = {}
+	if source_registered and before.size() == 1:
+		receipt = world.request_pickup(
+			&"local_player", &"first-clearing-wood", CLEARING_BRANCH_WOOD_SOURCE, inventory.revision
+		)
+	_check(source_registered and before.size() == 1 and before[0].revision == 0
+		and receipt.get("ok", false) and receipt.get("source_revision", 0) == 1
+		and not receipt.get("replayed", true)
+		and world.pickup_sources_for_cell(Vector2i.ZERO)[0].revision == 1
+		and world.source_remaining_count(CLEARING_BRANCH_WOOD_SOURCE) == 0
+		and inventory.get_quantity(BRANCH_WOOD_ITEM) == 6,
+		"the local clearing pickup commits source revision 0 to 1 with all six Branch Wood")
+	if source_registered:
+		var replay := world.request_pickup(
+			&"local_player", &"first-clearing-wood", CLEARING_BRANCH_WOOD_SOURCE, 0
+		)
+		_check(replay.get("ok", false) and replay.get("replayed", false)
+			and replay.get("source_revision", 0) == 1,
+			"the saved clearing pickup receipt replays at revision 1 without another take")
+	world.free()
+	actor_body.queue_free()
+	_cleanup_test_save(save_path)
+
+
+func _validate_pickup_reach(actor_body: Node3D) -> bool:
+	return bool(actor_body.get_meta("pickup_reachable", false))
+
+
+func _cleanup_test_save(path: String) -> void:
+	for suffix in ["", ".previous", ".pending"]:
+		var candidate: String = path + suffix
+		if FileAccess.file_exists(candidate):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(candidate))
 
 
 func _check(condition: bool, description: String) -> void:

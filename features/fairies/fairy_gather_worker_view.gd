@@ -84,7 +84,7 @@ func _ready() -> void:
 	_status_label.name = "NameAndOrderLabel"
 	_status_label.position = Vector3(0.0, 0.86, 0.0)
 	_status_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	_status_label.font_size = 24
+	_status_label.font_size = 22
 	_status_label.pixel_size = 0.004
 	_status_label.outline_size = 6
 	_status_label.modulate = Color(1.0, 0.96, 0.82, 1.0)
@@ -194,8 +194,8 @@ func show_accepted_deposit(target: Vector3, count: int, recovery_delivery: bool 
 	_branch.scale = Vector3.ONE
 	_deposit_status_time = 3.2
 	if _status_label != null:
-		_status_label.text = "Fern\nAccepted: one-time wood\nin the Supply Bin" if recovery_delivery \
-			else "Fern\nAccepted: %d Branch Wood\nin the Supply Bin" % count
+		_status_label.text = "Fern · Gatherer\nReserve: %d Branch Wood" % count if recovery_delivery \
+			else "Fern · Gatherer\nDelivered %d Branch Wood" % count
 	var start_position := _branch.global_position
 	var end_position := target + Vector3.UP * 0.12
 	var update_deposit := func(progress: float) -> void:
@@ -242,20 +242,22 @@ func _update_status() -> void:
 		return
 	if _deposit_status_time > 0.0:
 		return
-	var detail := "Waiting for an order"
+	var detail := "Ready for an order"
 	match _phase:
 		&"pending":
 			detail = "Order accepted"
 		&"outbound":
-			detail = "One-time recovery flight" if bool(_record.get("recovery_delivery", false)) else "Flying to gather"
+			detail = "Flying reserve wood" if bool(_record.get("recovery_delivery", false)) else "Flying to gather"
 		&"working":
-			detail = "Gathering recovery wood" if bool(_record.get("recovery_delivery", false)) else "Gathering branch wood"
+			detail = "Gathering reserve wood" if bool(_record.get("recovery_delivery", false)) else "Gathering Branch Wood"
 		&"delivering":
-			detail = "Delivering recovery wood" if bool(_record.get("recovery_delivery", false)) else "Delivering branch wood"
+			detail = "Delivering reserve to Supply Bin" if bool(_record.get("recovery_delivery", false)) \
+				else "Delivering to Supply Bin"
 		&"delivered":
-			detail = "One-time wood delivered" if bool(_record.get("recovery_delivery", false)) else "Delivered"
+			detail = "Reserve delivered to Supply Bin" if bool(_record.get("recovery_delivery", false)) \
+				else "Delivered to Supply Bin"
 		&"cancelled":
 			detail = "Order cancelled"
 		&"rejected":
 			detail = "Order rejected"
-	_status_label.text = "Fern\n%s" % detail
+	_status_label.text = "Fern · Gatherer\n%s" % detail

@@ -44,6 +44,8 @@ var _status_lock_text := ""
 var _owned_touch_index := -1
 var _owned_touch_action := TouchAction.NONE
 var _submit_placement: Callable
+var _pending_remote_placements: Dictionary[StringName, Dictionary] = {}
+var _resolved_remote_placements: Dictionary[StringName, bool] = {}
 
 
 func bind(player_runner: ParkourController, colony_world: ColonyWorld, player_actor_id: StringName,
@@ -164,9 +166,23 @@ func _layout_hud() -> void:
 	_plant_button.size = button_size
 	_cancel_button.position = Vector2(center_x + gap * 0.5, top)
 	_cancel_button.size = button_size
-	_status_card.position = Vector2(center_x - minf(280.0, bounds.size.x * 0.42), top - 62.0 * scale)
-	_status_card.size = Vector2(minf(560.0, bounds.size.x * 0.84), 56.0 * scale)
-	_status.add_theme_font_size_override("font_size", 18 if scale > 0.86 else 15)
+	var card_width := minf(560.0, maxf(1.0, bounds.size.x - 24.0))
+	var needs_two_lines := is_instance_valid(_status) and _needs_two_lines(_status.text)
+	var card_height := (82.0 if needs_two_lines else 56.0) * scale
+	_status_card.position = Vector2(center_x - card_width * 0.5, top - card_height - 8.0 * scale)
+	_status_card.size = Vector2(card_width, card_height)
+	_status.add_theme_font_size_override("font_size", 17 if scale > 0.86 else 15)
+
+
+func _resize_status_card_if_needed(previous_text: String) -> void:
+	if not is_instance_valid(_status):
+		return
+	if _needs_two_lines(previous_text) != _needs_two_lines(_status.text):
+		_layout_hud()
+
+
+func _needs_two_lines(value: String) -> bool:
+	return value.contains("\n") or value.length() > 72 or value.begins_with("Couldn't place:")
 
 
 func _physics_process(delta: float) -> void:
@@ -204,6 +220,7 @@ func _refresh_selection(force: bool) -> void:
 	var next_enabled := next_definition != null and _is_unlocked(next_definition)
 	if not force and selected_id == _selected_item_id and next_definition == _definition and next_enabled == _preview_enabled:
 		return
+	var previous_status := _status.text if is_instance_valid(_status) else ""
 	if selected_id != _selected_item_id or next_definition != _definition or next_enabled != _preview_enabled:
 		_status_lock_timer = 0.0
 		_last_placed_tile = Vector2.INF
@@ -221,6 +238,7 @@ func _refresh_selection(force: bool) -> void:
 		_last_preview.clear()
 		_ghost_root.visible = false
 	_sync_hud_visibility()
+	_resize_status_card_if_needed(previous_status)
 
 
 func _is_unlocked(definition: ColonyPlaceableDefinition) -> bool:
@@ -275,6 +293,7 @@ func _find_mesh_instance(node: Node) -> MeshInstance3D:
 func _update_preview() -> void:
 	if runner == null or runner.camera_ctrl == null or _definition == null:
 		return
+	var previous_status := _status.text
 	var forward := runner.camera_ctrl.get_forward_xz().normalized()
 	if forward.is_zero_approx():
 		forward = Vector3.FORWARD
@@ -287,6 +306,7 @@ func _update_preview() -> void:
 		if _status_lock_timer <= 0.0:
 			_status.text = "Aim at another spot to place again"
 		_update_plant_button()
+		_resize_status_card_if_needed(previous_status)
 		return
 	_last_preview = world.preview_placement(actor_id, _selected_item_id, _target)
 	var resolved_position: Vector3 = _last_preview.get("position", _target)
@@ -302,17 +322,20 @@ func _update_preview() -> void:
 	if _status_lock_timer > 0.0:
 		_status.text = _status_lock_text
 	elif valid:
-		var bindings := _hint.for_device(
-			" · %s F · Cancel Q" % _confirm_caption(),
-			" · %s North · Cancel Right shoulder" % _confirm_caption(), "")
-		_status.text = "%s · %s%s" % [_placeable_name(), _cost_caption(), bindings]
+		_status.text = "%s · %s%s" % [_placeable_name(), _cost_caption(), _action_hint()]
 	else:
 		var reason := StringName(str(_last_preview.get("reason", "placement_rejected")))
 		var supplied_text := String(_last_preview.get("reason_text", ""))
-		_status.text = "Can't %s here: %s" % [
-			_confirm_caption().to_lower(), supplied_text if not supplied_text.is_empty() else _reason_text(reason)
+		var reason_caption := supplied_text if not supplied_text.is_empty() else _reason_text(reason)
+		if reason == &"outside_clearing":
+			reason_caption = _reason_text(reason)
+		elif reason == &"insufficient_materials":
+			reason_caption = _insufficient_cost_caption(_definition, _selected_item_id)
+		_status.text = "%s · %s\nCan't %s here: %s%s" % [
+			_placeable_name(), _cost_caption(), _confirm_caption().to_lower(), reason_caption, _action_hint()
 		]
 	_update_plant_button()
+	_resize_status_card_if_needed(previous_status)
 
 
 func _on_hotbar_selection_changed(_slot: int, _item_id: StringName) -> void:
@@ -362,37 +385,56 @@ func _plant_action() -> void:
 	var attempted_definition := _definition
 	_request_counter += 1
 	var request_id := StringName("%s/place/%d/%d" % [actor_id, Time.get_ticks_usec(), _request_counter])
+	if not _pending_remote_placements.is_empty():
+		return
 	if _submit_placement.is_valid():
 		var remote_result: Dictionary = _submit_placement.call(
 			request_id, attempted_item_id, _target, runner.inventory.revision
 		)
-		_finish_plant_action(remote_result, attempted_item_id, attempted_definition)
+		if bool(remote_result.get("pending", false)):
+			_pending_remote_placements[_request_key(request_id)] = {
+				"item_id": attempted_item_id,
+				"definition": attempted_definition,
+				"target": _target,
+			}
+		_finish_plant_action(remote_result, attempted_item_id, attempted_definition, _target)
 	else:
 		var local_result := world.request_placement(
 			actor_id, request_id, attempted_item_id, _target, runner.inventory.revision
 		)
-		_finish_plant_action(local_result, attempted_item_id, attempted_definition)
+		_finish_plant_action(local_result, attempted_item_id, attempted_definition, _target)
 
 
 func _finish_plant_action(
 		result: Variant,
 		attempted_item_id: StringName,
-		attempted_definition: ColonyPlaceableDefinition
+		attempted_definition: ColonyPlaceableDefinition,
+		attempted_target: Vector3
 ) -> void:
 	if result is Dictionary and bool(result.get("pending", false)):
-		_status_lock_text = "Waiting for host…"
-		_status_lock_timer = 1.0
+		_status_lock_text = "Waiting for the Valley host…"
+		_status_lock_timer = 30.0
 		_status.text = _status_lock_text
 	elif (result is ColonyPlacementResult and result.ok) \
 			or (result is Dictionary and bool(result.get("ok", false))):
-		_last_placed_tile = Vector2(_target.x, _target.z)
+		_last_placed_tile = Vector2(attempted_target.x, attempted_target.z)
 		if _ghost_root != null:
 			_ghost_root.hide()
 		_last_preview.clear()
 		var remaining := runner.inventory.get_quantity(attempted_item_id)
 		var item_name := _item_display_name(attempted_item_id)
 		var placeable_name := attempted_definition.display_name if not attempted_definition.display_name.is_empty() else item_name
-		if attempted_definition.activity_id == &"planting":
+		if result is Dictionary:
+			var replayed := bool(result.get("replayed", false))
+			if replayed:
+				_status_lock_text = "%s was already placed." % placeable_name
+			elif attempted_definition.activity_id == &"planting":
+				_status_lock_text = "Sapling planted."
+			elif attempted_definition.activity_id == &"building":
+				_status_lock_text = "%s built." % placeable_name
+			else:
+				_status_lock_text = "%s placed." % placeable_name
+		elif attempted_definition.activity_id == &"planting":
 			_status_lock_text = "Sapling planted · %d seed%s left" % [remaining, "" if remaining == 1 else "s"]
 		elif attempted_definition.activity_id == &"building":
 			_status_lock_text = "%s built · %d %s left" % [placeable_name, remaining, item_name]
@@ -412,10 +454,53 @@ func _finish_plant_action(
 		elif result is Dictionary:
 			reason = StringName(str(result.get("reason", "placement_rejected")))
 			supplied_text = String(result.get("reason_text", ""))
-		_status.text = "Couldn't place: %s" % (supplied_text if not supplied_text.is_empty() else _reason_text(reason))
+		if reason == &"outside_clearing":
+			supplied_text = "%s within the marked clearing." % _confirm_caption_for(attempted_definition)
+		elif reason == &"insufficient_materials":
+			supplied_text = _insufficient_cost_caption(attempted_definition, attempted_item_id)
+		var placeable_name := attempted_definition.display_name if not attempted_definition.display_name.is_empty() else _item_display_name(attempted_item_id)
+		var cost_caption := _cost_caption_for(attempted_definition)
+		_status_lock_text = "%s · %s\nCouldn't place: %s" % [
+			placeable_name, cost_caption,
+			supplied_text if not supplied_text.is_empty() else _reason_text(reason)
+		]
+		_status_lock_text += _action_hint_for(attempted_definition)
+		_status_lock_timer = 2.4
+		_status.text = _status_lock_text
 		_preview_timer = 0.0
 		_update_preview()
 	_update_plant_button()
+	_layout_hud()
+
+
+## Resolve a host receipt only when this view submitted its matching command.
+## The saved target and item keep later camera or hotbar changes out of feedback.
+func resolve_remote_result(request_id: StringName, result: Dictionary) -> bool:
+	var key := _request_key(request_id)
+	if _resolved_remote_placements.has(key):
+		return true
+	if not _pending_remote_placements.has(key):
+		return false
+	var attempt: Dictionary = _pending_remote_placements[key]
+	_pending_remote_placements.erase(key)
+	_remember_resolved_remote_placement(key)
+	_finish_plant_action(
+		result,
+		StringName(str(attempt.get("item_id", ""))),
+		attempt.get("definition") as ColonyPlaceableDefinition,
+		attempt.get("target", _target)
+	)
+	return true
+
+
+func _remember_resolved_remote_placement(key: StringName) -> void:
+	_resolved_remote_placements[key] = true
+	while _resolved_remote_placements.size() > 128:
+		_resolved_remote_placements.erase(_resolved_remote_placements.keys()[0])
+
+
+func _request_key(request_id: StringName) -> StringName:
+	return StringName(String(request_id).replace("/", "-").replace(":", "-"))
 
 
 func _on_cancel_pressed() -> void:
@@ -425,10 +510,13 @@ func _on_cancel_pressed() -> void:
 func _cancel_action() -> void:
 	if not _preview_enabled:
 		return
+	var previous_status := _status.text
 	_cancelled = true
 	_ghost_root.visible = false
 	_status.text = "Placement paused · Resume to preview this item"
 	_update_plant_button()
+	_resize_status_card_if_needed(previous_status)
+	_layout_hud()
 
 
 ## Called by TouchControlsHUD before it assigns a gameplay finger to MOVE/LOOK.
@@ -513,7 +601,9 @@ func _update_plant_button() -> void:
 	if _plant_button == null:
 		return
 	_plant_button.text = "Resume" if _cancelled else _confirm_caption()
-	_plant_button.disabled = not _cancelled and not bool(_last_preview.get("ok", false))
+	_plant_button.disabled = not _cancelled and (
+		not bool(_last_preview.get("ok", false)) or not _pending_remote_placements.is_empty()
+	)
 
 
 func _hud_is_visible() -> bool:
@@ -541,10 +631,46 @@ func _placeable_name() -> String:
 
 
 func _cost_caption() -> String:
+	return _cost_caption_for(_definition)
+
+
+func _cost_caption_for(definition: ColonyPlaceableDefinition) -> String:
 	var parts := PackedStringArray()
-	for item_id: StringName in _definition.material_costs:
-		parts.append("%d %s" % [_definition.material_costs[item_id], _item_display_name(item_id)])
-	return ", ".join(parts)
+	if definition == null:
+		return "No materials"
+	for item_id: StringName in definition.material_costs:
+		parts.append("%d %s" % [definition.material_costs[item_id], _item_display_name(item_id)])
+	return ", ".join(parts) if not parts.is_empty() else "No materials"
+
+
+func _insufficient_cost_caption(
+		definition: ColonyPlaceableDefinition = null,
+		item_id: StringName = &""
+) -> String:
+	var shortages := PackedStringArray()
+	var cost_definition := definition if definition != null else _definition
+	if cost_definition == null:
+		return "Gather the required materials first."
+	for cost_item_id: StringName in cost_definition.material_costs:
+		var required := int(cost_definition.material_costs[cost_item_id])
+		var have := runner.inventory.get_quantity(cost_item_id) if runner.inventory != null else 0
+		if have < required:
+			var name := _item_display_name(cost_item_id)
+			if cost_item_id == item_id and name.is_empty():
+				name = String(item_id)
+			shortages.append("Need %d %s; you have %d" % [required, name, have])
+	return "; ".join(shortages) if not shortages.is_empty() else "Gather the listed materials first."
+
+
+func _action_hint() -> String:
+	return _action_hint_for(_definition)
+
+
+func _action_hint_for(definition: ColonyPlaceableDefinition) -> String:
+	return _hint.for_device(
+		" · %s F · Cancel Q" % _confirm_caption_for(definition),
+		" · %s North · Cancel Right shoulder" % _confirm_caption_for(definition),
+		"")
 
 
 func _item_display_name(item_id: StringName) -> String:
@@ -559,6 +685,8 @@ func _reason_text(reason: StringName) -> String:
 	match reason:
 		&"ground_unavailable", &"invalid_ground", &"too_steep", &"steep_ground":
 			return "Choose firm, flatter ground."
+		&"too_close":
+			return "Step back to give the build some room."
 		&"water":
 			return "Choose dry ground away from water."
 		&"path_clearance":
@@ -577,5 +705,7 @@ func _reason_text(reason: StringName) -> String:
 			return "%s within the marked clearing." % _confirm_caption()
 		&"chunk_loading":
 			return "Wait for this part of the clearing to load."
+		&"invalid_target", &"definition_invalid", &"placement_validation_unavailable":
+			return "Choose another spot in the clearing."
 		_:
 			return String(reason).replace("_", " ").capitalize()

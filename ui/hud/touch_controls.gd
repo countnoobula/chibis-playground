@@ -599,6 +599,12 @@ func show_pickup_rejected(message: String) -> void:
 		_pickup_feedback.show_rejected(message)
 
 
+func show_first_steps_gear_hint_for_pickup(
+		result: Dictionary, already_assigned: bool = false) -> void:
+	if _pickup_feedback != null:
+		_pickup_feedback.show_first_steps_gear_hint_for_pickup(result, already_assigned)
+
+
 func _has_normal_jump_action(state_name: String) -> bool:
 	return state_name not in ["PoolSwim", "LedgeHang", "RopeLine", "ZipLine", "Climbing", "RopeSwing"]
 

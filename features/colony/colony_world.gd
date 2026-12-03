@@ -185,8 +185,10 @@ func apply_readonly_replica_state(state: Dictionary) -> bool:
 		var raw_sources: Variant = cell_state.get("sources", [])
 		var raw_bins: Variant = cell_state.get("bin_counts", {})
 		var raw_jobs: Variant = cell_state.get("jobs", {})
+		var raw_gather_patch_stock: Variant = cell_state.get("gather_patch_stock", {})
 		if not raw_placements is Array or not raw_sources is Array \
-				or not raw_bins is Dictionary or not raw_jobs is Dictionary:
+				or not raw_bins is Dictionary or not raw_jobs is Dictionary \
+				or not raw_gather_patch_stock is Dictionary:
 			return false
 		for raw_record: Variant in raw_placements:
 			if not raw_record is Dictionary:
@@ -245,6 +247,18 @@ func apply_readonly_replica_state(state: Dictionary) -> bool:
 			if job_id.is_empty() or StringName(str(job.get("worker_id", ""))) != worker_id:
 				return false
 			next_gather_jobs[job_id] = job.duplicate(true)
+		for raw_worker_id: Variant in raw_gather_patch_stock:
+			var worker_id := StringName(str(raw_worker_id))
+			var remaining: Variant = raw_gather_patch_stock[raw_worker_id]
+			if worker_id.is_empty() or typeof(remaining) != TYPE_INT or int(remaining) < 0:
+				return false
+			if not _gather_workers.has(worker_id):
+				continue
+			var worker: Dictionary = _gather_workers[worker_id]
+			var source_id := StringName(str(worker.get("source_id", "")))
+			if source_id.is_empty():
+				return false
+			next_source_counts[source_id] = int(remaining)
 	var bench_record: Variant = raw_bench.get("record", {})
 	var recovery_status: Variant = raw_bench.get("recovery_status", LOOKOUT_RECOVERY_AVAILABLE)
 	var first_withdrawal_recorded: Variant = raw_bench.get("first_withdrawal_recorded", false)
@@ -1624,6 +1638,15 @@ func gather_job_for_worker(worker_id: StringName) -> Dictionary:
 	return latest.duplicate(true)
 
 
+## Patch stock is shared world state. A read-only replica learns it only from
+## the host's scoped cell snapshot; it never invents or persists the count.
+func gather_worker_patch_stock(worker_id: StringName) -> int:
+	if not _configured or not _gather_workers.has(worker_id):
+		return -1
+	var worker: Dictionary = _gather_workers[worker_id]
+	return source_remaining_count(StringName(str(worker.get("source_id", ""))), -1)
+
+
 func gather_worker_position(worker_id: StringName, tick: int = -1) -> Vector3:
 	var job := gather_job_for_worker(worker_id)
 	if job.is_empty():
@@ -1878,6 +1901,8 @@ func _gather_order_readiness(
 		return _rejection(&"worker_busy")
 	var batch_count := int(worker.batch_count)
 	var remaining := source_remaining_count(worker.source_id)
+	if _readonly_replica and remaining < 0:
+		return _rejection(&"patch_stock_unavailable")
 	if remaining >= batch_count:
 		return {"ok": true, "recovery_delivery": false, "batch_count": batch_count}
 	if remaining > 0:

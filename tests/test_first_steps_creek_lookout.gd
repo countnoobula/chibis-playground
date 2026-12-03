@@ -392,7 +392,7 @@ func _build_traveller_project(level: FirstStepsValleyController, runner: Parkour
 	runner.reset_for_respawn(Vector3(34.25, 5.0, 18.0))
 	await _ticks(14)
 	var wood_before := runner.inventory.get_quantity(WOOD)
-	await _project_action(level, KEY_E, "FernOrderButton")
+	await _project_action(level, KEY_E, "FernWithdrawButton")
 	await _ticks(4)
 	if not _check(runner.inventory.get_quantity(WOOD) == wood_before + 1
 		and world.get_bin_delivered_count(bin_id) == 2, "the normal Take Wood input transfers one item to Chibi"):

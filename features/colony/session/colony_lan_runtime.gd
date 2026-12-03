@@ -501,10 +501,10 @@ func _rpc_guest_result(request_id: StringName, result: Dictionary) -> void:
 	if multiplayer.get_remote_sender_id() != 1 or not _is_guest_session \
 			or request_id.is_empty() or not _wire_value_valid(result):
 		return
-	if _recent_results.has(request_id):
-		return
 	if _pending_intents.has(request_id):
 		_pending_intents.erase(request_id)
+	if _recent_results.has(request_id):
+		return
 	_recent_results[request_id] = result.duplicate(true)
 	while _recent_results.size() > MAX_PENDING_INTENTS:
 		_recent_results.erase(_recent_results.keys()[0])

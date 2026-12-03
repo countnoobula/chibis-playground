@@ -52,6 +52,32 @@ func _run() -> void:
 		"Chibi gathers the six-wood source through the ordinary pickup")
 	runner.hotbar.assign(0, WOOD)
 	await _move_runner(runner, BUILD_APPROACH)
+	var placement := session.find_child("ColonyPlacementPreview", true, false) as ColonyPlacementPreview
+	var placement_status := placement.find_child("PlacementStatus", true, false) as Label
+	var terrain := level.get_node("CreekTerrain") as Terrain3D
+	var outside_start := Vector3(41.0, 0.0, 17.0)
+	outside_start.y = terrain.data.get_height(outside_start) + 0.1
+	await _move_runner(runner, outside_start)
+	runner.camera_ctrl.yaw = -PI * 0.5
+	runner.camera_ctrl.reset_after_teleport()
+	await _ticks(12)
+	_expect(placement._last_preview.get("reason", &"") == &"outside_clearing"
+		and placement_status.text.contains("Supply Bin · 3 Branch Wood")
+		and placement_status.text.contains("within the marked clearing"),
+		"an invalid bin target keeps its data-driven three-wood cost and explains where to build")
+	var build_button := placement.find_child("PlantButton", true, false) as Button
+	_expect(build_button.disabled, "an invalid bin target cannot be confirmed")
+	await _move_runner(runner, BUILD_APPROACH)
+	await _ticks(12)
+	_action(level, KEY_Q, JOY_BUTTON_RIGHT_SHOULDER, "CancelButton")
+	await _ticks(2)
+	_expect(build_button.text == "Resume" and not placement._ghost_root.visible,
+		"placement Cancel pauses the preview without spending wood")
+	_action(level, KEY_F, JOY_BUTTON_Y, "PlantButton")
+	await _ticks(12)
+	_expect(build_button.text == "Build" and placement._ghost_root.visible
+		and world.placements_for_cell(CELL).is_empty() and runner.inventory.get_quantity(WOOD) == 6,
+		"Resume restores the preview and leaves materials unchanged")
 	await _capture("bin-preview.png")
 	_action(level, KEY_F, JOY_BUTTON_Y, "PlantButton")
 	await _ticks(12)
@@ -69,6 +95,16 @@ func _run() -> void:
 
 	await _move_runner(runner, FERN_APPROACH)
 	await create_timer(0.2).timeout
+	var fern_controls := session.find_child("FernGatherControls", true, false) as FirstStepsGatherControls
+	var fern_panel := fern_controls.find_child("FernPrompt", true, false) as Control
+	var fern_status := fern_controls.find_child("FernStatus", true, false) as Label
+	var viewport_rect := root.get_viewport().get_visible_rect()
+	_expect(fern_panel.get_global_rect().position.x >= 0.0
+		and fern_panel.get_global_rect().end.x <= viewport_rect.end.x
+		and fern_panel.get_global_rect().position.y >= 42.0,
+		"Fern's prompt remains inside the viewport and below the LAN status line")
+	_expect(fern_status.text.contains("Fern · Gatherer · Ready to gather"),
+		"Fern is identified as the clearing's gatherer in the prompt")
 	var invalid := world.request_gather_order(PLAYER, &"missing-bin", FERN, &"missing")
 	_expect(not invalid.ok and world.gather_job_for_worker(FERN).is_empty(),
 		"a job with an invalid destination never starts")
@@ -109,6 +145,8 @@ func _run() -> void:
 		return
 	session = level.colony_session
 	world = session.world
+	fern_controls = session.find_child("FernGatherControls", true, false) as FirstStepsGatherControls
+	fern_status = fern_controls.find_child("FernStatus", true, false) as Label
 	world.set_process(false)
 	runner = level.get_node("ChibiRunner") as ParkourController
 	var recovered := world.gather_job_for_worker(FERN)
@@ -136,6 +174,9 @@ func _run() -> void:
 	await _capture("fern-delivered.png")
 	world.advance_ticks(20)
 	_expect(world.get_bin_delivered_count(bin_id) == 3, "later world ticks never repeat a settled delivery")
+	_expect(fern_status.text.contains(
+		"Fern delivered 3 Branch Wood to the Supply Bin."),
+		"the live delivery gets a short player-facing confirmation")
 	await _finish()
 
 

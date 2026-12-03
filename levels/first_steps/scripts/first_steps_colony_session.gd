@@ -107,14 +107,16 @@ func configure(
 	_placement_preview.name = "ColonyPlacementPreview"
 	add_child(_placement_preview)
 	_placement_preview.bind(runner, world, LOCAL_PLAYER_ID, _submit_lan_placement if _lan_guest else Callable())
-	if _lan_guest or world.configure_gather_worker(WORKER_ID, WORKER_HOME, WORKER_PATCH, 3, 6):
+	var worker_configured := world.configure_gather_worker(WORKER_ID, WORKER_HOME, WORKER_PATCH, 3, 6)
+	if worker_configured:
 		_last_worker_record = world.gather_job_for_worker(WORKER_ID)
 		_gather_controls = FirstStepsGatherControls.new()
 		_gather_controls.name = "FernGatherControls"
 		add_child(_gather_controls)
 		_gather_controls.configure(
-			runner, world, LOCAL_PLAYER_ID, WORKER_ID, WORKER_HOME, _request_withdraw_fern_wood,
-			_submit_lan_order if _lan_guest else Callable(), _submit_lan_cancel if _lan_guest else Callable()
+			runner, world, LOCAL_PLAYER_ID, WORKER_ID, WORKER_HOME, _request_fern_wood_withdrawal,
+			_submit_lan_order if _lan_guest else Callable(), _submit_lan_cancel if _lan_guest else Callable(),
+			StringName(str(_lan.get("guest_actor_id"))) if _lan_guest else LOCAL_PLAYER_ID
 		)
 		world.gather_order_updated.connect(_on_gather_order_updated)
 		world.bin_supplies_changed.connect(_on_bin_supplies_changed)
@@ -261,9 +263,12 @@ func withdraw_fern_wood(bin_id: StringName) -> Dictionary:
 
 
 func _request_withdraw_fern_wood(bin_id: StringName) -> Dictionary:
+	return _request_fern_wood_withdrawal(_next_lookout_request_id(&"withdraw"), bin_id)
+
+
+func _request_fern_wood_withdrawal(request_id: StringName, bin_id: StringName) -> Dictionary:
 	if not is_instance_valid(world):
 		return {"ok": false, "reason": &"world_unavailable"}
-	var request_id := _next_lookout_request_id(&"withdraw")
 	if _lan_guest:
 		return _submit_lan({"command": &"withdraw_fern_wood", "bin_id": bin_id}, request_id)
 	return world.request_withdraw_fern_wood(
@@ -429,7 +434,10 @@ func _on_gather_order_updated(record: Dictionary) -> void:
 	_last_worker_record = record.duplicate(true)
 	_queue_lookout_guidance()
 	if is_instance_valid(_worker_view):
-		_worker_view.apply_order(record, world.world_clock_tick)
+		# Only a live delivering -> delivered host patch announces completion.
+		# A first snapshot or reconnect can include a terminal result; reconstruct
+		# that state quietly while preserving the one live deposit cue.
+		_worker_view.apply_order(record, world.world_clock_tick, committed_delivery_transition)
 		if committed_delivery_transition:
 			var bin_id := StringName(str(record.get("bin_object_id", "")))
 			var delivery_position: Vector3 = record.get(
@@ -439,6 +447,11 @@ func _on_gather_order_updated(record: Dictionary) -> void:
 			var recovery_delivery := bool(record.get("recovery_delivery", false))
 			_worker_view.show_accepted_deposit(delivery_position, delivered_count, recovery_delivery)
 			_show_bin_deposit_cue(bin_id, delivered_count, recovery_delivery)
+	if committed_delivery_transition and is_instance_valid(_gather_controls):
+		_gather_controls.show_delivery_notice(
+			int(record.get("delivered_count", record.get("batch_count", 0))),
+			bool(record.get("recovery_delivery", false))
+		)
 
 
 func _on_clock_advanced(tick: int) -> void:
@@ -499,6 +512,10 @@ func _request_local_gather(picker: PhysicsBody3D, source_id: StringName) -> int:
 				_local_hud.show_pickup_rejected("Pack full")
 		elif StringName(str(result.get("reason", ""))) != &"pickup_out_of_reach":
 			_show_lan_status(str(result.get("reason_text", "Could not pick up that item.")))
+	elif not bool(result.get("replayed", false)) and is_instance_valid(_local_hud):
+		_local_hud.show_first_steps_gear_hint_for_pickup(
+			result, _local_runner.hotbar.slots.has(BRANCH_WOOD)
+		)
 	return int(result.get("accepted_count", 0)) if not result.get("replayed", false) else 0
 
 
@@ -626,15 +643,24 @@ func _on_lan_result(request_id: StringName, result: Dictionary) -> void:
 			# A fresh host result is the commit receipt. Its patch may arrive on either
 			# side, and neither a replayed receipt nor a snapshot plays another cue.
 			_local_runner.inventory.item_accepted.emit(item_id, accepted_count)
+			if is_instance_valid(_local_hud):
+				_local_hud.show_first_steps_gear_hint_for_pickup(
+					result, _local_runner.hotbar.slots.has(BRANCH_WOOD)
+				)
 		if result.get("award") is Dictionary:
 			_on_progression_awarded(LOCAL_PLAYER_ID, result.award)
+		return
+	var fresh_award := not bool(result.get("replayed", false)) and result.get("award") is Dictionary
+	if fresh_award:
+		_on_progression_awarded(LOCAL_PLAYER_ID, result.award)
+	if _placement_preview != null and _placement_preview.resolve_remote_result(request_id, result):
+		return
+	if _gather_controls != null and _gather_controls.resolve_remote_result(request_id, result):
 		return
 	if not bool(result.get("ok", false)):
 		var reason := str(result.get("reason", "Request rejected")).replace("_", " ").capitalize()
 		_show_lan_status(str(result.get("reason_text", reason)))
 		return
-	if not bool(result.get("replayed", false)) and result.get("award") is Dictionary:
-		_on_progression_awarded(LOCAL_PLAYER_ID, result.award)
 	_show_lan_status("Valley updated")
 
 

@@ -44,9 +44,11 @@ The world clock runs while the Valley is active. It stops in pause and when the 
 
 ## Fairy villager and animation handoff
 
-Fairy villagers share [Pip’s rig and hover](../../features/fairies/fairy_visual.tscn). Fern is the worker in the clearing. Gather six Branch Wood from the bundle near the trail sign, put it in the hotbar, then build a Supply Bin for three Branch Wood. The placement card shows the cost. The bin's label shows how much wood it holds.
+Fairy villagers share [Pip’s rig and hover](../../features/fairies/fairy_visual.tscn). Look for **Fern · Gatherer** at the clearing perch. Gather six Branch Wood from the bundle near the trail sign. The first accepted pickup from that bundle shows a Gear hint. Assign the wood to any of the six shortcuts, select it, and aim at a spot in the clearing. A Supply Bin costs three Branch Wood. The placement card shows the recipe and explains why a spot or the available materials may prevent building.
 
-Approach Fern’s perch and choose **Gather wood**. Use H on keyboard, the left shoulder button on controller, or tap the order button. Fern travels to her own wood patch, gathers a batch, and carries three wood to the bin. Repeating the request leaves the same accepted job. Cancel an order before the delivery flight begins. Delivery increments the bin’s stock and leaves Chibi’s pack unchanged. The loaded world saves work and delivery progress independently of the visible fairy. [Colony checkpoint](../../changelog/2026-12-02-colony-demo-07-colony.md)
+Approach Fern and choose **Gather wood** with H on keyboard, left shoulder on controller, or the touch order button. Fern flies to her patch, gathers a batch, and carries three wood to the bin. A resent request returns the original accepted order. The player who gave the order can choose **Cancel order** with the same input until Fern starts carrying the wood to the bin. Wait for her to return before giving the next order.
+
+The bin counts the delivered wood and Chibi’s pack keeps its current contents. After meeting the Lookout traveller, approach a stocked bin and choose **Withdraw 1 wood** with E, the controller’s west face button, or the touch withdrawal button. If the order and withdrawal are both in reach, each action has its own prompt. In LAN play, the host confirms orders and cancellations and saves the shared bin stock. The loaded world saves the job independently of Fern’s visible scene. [Colony checkpoint](../../changelog/2026-12-02-colony-demo-07-colony.md#reopened-review--2026-12-03)
 
 | Saved phase | Current presentation and Antigravity cue |
 | --- | --- |
@@ -54,7 +56,7 @@ Approach Fern’s perch and choose **Gather wood**. Use H on keyboard, the left 
 | `outbound` | Fern flies between the saved perch and patch positions. The view sends `traveling`. |
 | `working` | Fern holds position above her patch for three world ticks. The view sends `working`, where a gather or construction clip can be mapped. |
 | `delivering` | The wood prop is visible while Fern follows the saved patch-to-bin path. The view sends `carrying`. |
-| `delivered` | The accepted delivery plays the existing celebration once, then Fern returns to her perch. Reconstructing a saved terminal order settles her at the perch. |
+| `delivered` | The accepted delivery plays the existing celebration and moves the wood prop into the bin as its count updates. Fern returns to her perch. Reconstructing a saved terminal order settles her at the perch. |
 | `cancelled` | Fern follows the recorded return-to-perch segment and returns to hover. Retrying waits until this segment ends. |
 
 Antigravity can add building clips by mapping a new accepted behavior cue in [FairyVisual](../../features/fairies/fairy_visual.gd). The [Fern view](../../features/fairies/fairy_gather_worker_view.gd) reads the saved job phase and controls the label, prop, and movement. [ColonyWorld](../../features/colony/colony_world.gd) commits gathering and delivery. Pip follows Chibi through the Valley, keeps to the side of the camera, and rejoins her after a fall. Fern stays with the clearing and works on saved orders. Both use the same fairy model. [Follower checkpoint](../../changelog/2026-12-02-colony-demo-09-pip.md)

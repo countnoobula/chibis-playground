@@ -150,9 +150,13 @@ func _scoped_state(session: PeerSession) -> Dictionary:
 				var object_id := StringName(record.object_id)
 				bins[object_id] = _world.get_bin_delivered_count(object_id)
 		var jobs := {}
+		var gather_patch_stock := {}
 		for worker_id: StringName in _worker_cells:
 			if _worker_cells[worker_id] != cell:
 				continue
+			var patch_stock := _world.gather_worker_patch_stock(worker_id)
+			if patch_stock >= 0:
+				gather_patch_stock[worker_id] = patch_stock
 			var job := _world.gather_job_for_worker(worker_id)
 			if not job.is_empty():
 				jobs[worker_id] = job
@@ -161,6 +165,7 @@ func _scoped_state(session: PeerSession) -> Dictionary:
 			"sources": _world.pickup_sources_for_cell(cell),
 			"bin_counts": bins,
 			"jobs": jobs,
+			"gather_patch_stock": gather_patch_stock,
 		}
 	return {
 		"tick": _world.world_clock_tick,

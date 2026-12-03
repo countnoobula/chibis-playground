@@ -158,6 +158,8 @@ Add each active target here with its owner, status, and a short description. Che
 
 ## Completed work
 
+- **First Steps checkpoint 7 colony building and fairy villager work · 2026-12-03** · User-approved. The first Branch Wood pickup shows a Gear hint. Fern’s card shows the job and bin stock, and LAN guests can order and cancel their own work. Verified the Atlas route on desktop and simulated touch, save reopen, and a two-process ENet delivery, cancellation, retry, withdrawal, and reconnect. [Checkpoint approval and handoff](changelog/2026-12-02-colony-demo-07-colony.md#approval-and-handoff--2026-12-03)
+
 - **Six-slot gameplay hotbar · 2026-12-03** · User-approved. Gear keeps its 24-cell inventory grid and equipment. Six shortcuts support keys 1–6, controller cycling, and landscape touch. Legacy saves retain their assignments and selection. Verified with 405 gameplay checks, rendered desktop and simulated Fold5 layouts, save reopen, and LAN reconnect. [Plan, verification and approval](changelog/2026-12-03-six-slot-hotbar.md)
 
 - **First Steps checkpoint 5 gathering, Gear, and carry · 2026-12-03** · User-approved. Gathering shows the accepted quantity. Gear provides a separate Clear shortcut action, and spending a stack frees its shortcuts. Chibi lifts and carries items in a chest-high hover, with both palms up, and regains the pose after traversal. River Pebbles stay carry-only until the Trail Bench unlocks. Verified in the macOS Atlas route, simulated landscape touch, Rooftop traversal, and LAN and save fixtures. [Checkpoint verification and approval](changelog/2026-12-02-colony-demo-05-hotbar.md#approval-and-closeout--2026-12-03)
