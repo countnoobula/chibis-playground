@@ -8,9 +8,10 @@ The checked-in Scene Builder palette lists First Steps scenery in these collecti
 - **Flowers** contains 14 imported bloom and petal scenes from Valley Flora, Valley Understory, Valley Lotus, and the woodland forest kit.
 - **Plants & Leaves** contains 9 groundcover, shrub, grass, and leaf scenes. Autumn Leaf Bridge and Lotus Step are larger scenery pieces; place and align them deliberately.
 - **Strawberries** contains four decorative strawberry models. These are scenery items, separate from the collectible strawberry.
-- **Trees** contains the eight approved First Steps valley tree models. The palette entries do not change the tree placements authored in the valley.
+- **Trees** keeps the eight approved imported First Steps valley models available. The authored valley placements remain on those models until their later placement swap.
 - **Gameplay** contains the balance-beam preview item, which instantiates the shared [balance-beam scene](../../features/stations/balance_beam/parkour_balance_beam.tscn) at runtime.
-- **Gameplay** also contains a collidable [procedural Forked Birch](../../features/trees/procedural/procedural_tree.tscn) backed by a native mesh bake. The placed tree uses trunk dimensions stored on its mesh and does not load the editor generator.
+- **Gameplay** also retains the original collidable [procedural Forked Birch base scene](../../features/trees/procedural/procedural_tree.tscn) with its seed-29 default bake.
+- **Procedural Trees** contains one collidable entry for each approved species, backed by its seed-11 mature native mesh. The eight small [species scenes](../../features/trees/procedural/species/) inherit the shared base scene and override only its baked mesh; the imported models above remain available for later placement replacement.
 
 ## Water palette
 
@@ -24,3 +25,11 @@ In First Steps play, the moss boulder and mound variants, rooted flowers, and so
 If the collection changes, use **Reload all items** in the Scene Builder dock. Placement uses generated collision surfaces; on Terrain3D, generate or rebuild terrain collision in the editor after sculpting before placing props.
 
 Use the entry scene in `features/stations/` or `features/items/` when adding a reusable gameplay item. The collection owns the palette entry. Each level owns its placement and instance settings.
+
+## Procedural tree authoring
+
+Place a species from **Procedural Trees** or open a disposable scene with a `ProceduralTree3D` instance. Select its root in the Scene tree and use the Inspector's **Procedural Tree Authoring** section. It exposes **Species**, integer **Seed**, and **Stage** (Sapling, Young, or Mature), followed by a read-only **Baked Result Preview**. Use **Bake Mesh** to validate or generate a native `ArrayMesh` at `features/trees/procedural/baked/<species>_<seed>_<stage>.res`; the result appears in the preview, a valid existing bake is reused, and an invalid file at that path is not overwritten. Baking does not change the selected tree. Use **Apply Mesh** to assign the previewed bake to the selected instance through editor undo and redo. Applying also resets Birch age preview to **Use Baked Mesh**. Save the scene to keep that instance override.
+
+Season and wind previews remain on the tree's own Inspector properties. They update the placed instance while keeping shared baked mesh data unchanged. The editor authoring plugin is not a runtime dependency; gameplay uses the shared tree scene and script with native mesh bakes.
+
+To publish another reusable variant, save a small inherited entry under `features/trees/procedural/species/` with only its `baked_mesh` override. Add its display name and stable scene UID to **Procedural Trees** in `collection_names.tres` and `scene_builder_database.tres`. Keep the entry at authored scale with yaw-only random rotation and zero vertical offset, as for the existing eight species.
