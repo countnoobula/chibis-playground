@@ -40,7 +40,9 @@ The source maps are packed into `materials/*_albedo_height.png` and `materials/*
 
 Open First Steps Valley and select `CreekTerrain`. In Terrain3D’s **Textures** dock, select **Interactive Meadow** (the fifth swatch), then use **Paint Texture** (`B`) anywhere on the Valley’s terrain. The editor grows grass and small bellflowers from the painted surface, including across region boundaries. **Spray Texture** (`V`) gives lighter grass coverage at blended edges. Paint **Creek Earth** or another swatch over the meadow to clear the generated plants.
 
-Place a standard woodland stone from Scene Builder on painted ground. The preview clears instances beneath the stone’s footprint and restores them when the stone moves away or is removed. Add a custom stone’s root to the `meadow_vegetation_blocker` group to opt it in. Save the scene to store the paint in the terrain regions. Reopening the valley regenerates the preview from those regions. In play, Chibi bends the grass and flowers nearby.
+Place a standard woodland stone from Scene Builder on painted ground. The preview clears instances beneath the stone’s footprint and restores them when the stone moves away or is removed. Add a custom stone’s root to the `meadow_vegetation_blocker` group to opt it in. Save the scene to store the paint in the terrain regions. Reopening the valley regenerates the preview from those regions. In play, grass parts and painted bellflowers bend and rebound around Chibi. The valley breeze also moves the bellflowers.
+
+The First Steps palette’s moss boulders, cushions, and rooted flowers carry their in-game response to new Scene Builder placements. Place flowers with the stem base at the ground. Add the matching fitted collision shape to a boulder that needs to support feet or climbing grips. The rock stays solid underfoot while the moss surface moves. [Fitted boulder collision shapes](../../../assets/environment/woodland/boulder_variants/collision/) · [Scene Builder collection guide](../../../Data/scene_builder/README.md)
 
 ## Local grass and dirt relief
 

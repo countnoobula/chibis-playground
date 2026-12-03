@@ -173,6 +173,18 @@ anti_aliasing/quality/msaa_3d=1
 
 [shader_globals]
 
+first_steps_breeze_vector_world={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
+}
+first_steps_breeze_strength={
+"type": "float",
+"value": 0.0
+}
+first_steps_breeze_phase={
+"type": "float",
+"value": 0.0
+}
 sgt_legacy_renderer={
 "type": "int",
 "value": 0

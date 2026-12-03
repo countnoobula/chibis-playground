@@ -6,6 +6,7 @@ const ROUTE := [Vector2(-18.38, -8.0), Vector2(-20.72, -8.0),
 	Vector2(-23.22, -8.0), Vector2(-20.72, -8.0)]
 const HOLD_TICKS := [30, 37, 31, 37]
 const SAMPLE_USEC := 30000000
+const DESKTOP_ACTIONS: Array[StringName] = [&"move_left", &"move_right", &"move_forward", &"move_back"]
 
 var _runner: ParkourController
 var _prototype: Node3D
@@ -14,6 +15,7 @@ var _rest_ticks := 0
 var _route_ticks := 0
 var _waypoints := 0
 var _dry := true
+var _desktop_route := false
 var _peaks := PackedFloat32Array([0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
 
 
@@ -26,6 +28,8 @@ func _run() -> void:
 	var capture := arguments.has("--capture")
 	var smoke := arguments.has("--smoke")
 	var active := not arguments.has("--vegetation-response=off")
+	var breeze_enabled := not arguments.has("--wind=off")
+	_desktop_route = arguments.has("--desktop-route")
 	var output := ""
 	for argument in arguments:
 		if argument.begins_with("--output="):
@@ -37,6 +41,8 @@ func _run() -> void:
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	Engine.max_fps = 0
 	var valley := current_scene
+	var breeze := valley.get_node("AmbientBreeze") as FirstStepsAmbientBreeze
+	breeze.set_breeze_enabled(breeze_enabled)
 	if smoke and not FileAccess.file_exists("res://addons/simplegrasstextured/LICENSE"):
 		_fail("The bundled grass license is missing.")
 		return
@@ -52,7 +58,7 @@ func _run() -> void:
 	_runner.reset_for_respawn(spawn)
 	_runner.camera_ctrl.yaw = 0.0
 	_runner.camera_ctrl.reset_after_teleport()
-	_runner.chibi_input.set_touch_mode(true)
+	_runner.chibi_input.set_touch_mode(not _desktop_route)
 	_runner.touch_hud.hide()
 	root.scaling_3d_scale = 1.0
 	if smoke and not await _check_player_camera(output, arguments.has("--capture-player-camera"), active):
@@ -87,12 +93,13 @@ func _run() -> void:
 	if plant_material == null or shrub_material == null:
 		_fail("The flower or shrub lost its woodland material.")
 		return
-	var breeze_ok: bool = plant_material.get_shader_parameter("wind_amplitude") > 0.0 \
-		and shrub_material.get_shader_parameter("wind_amplitude") > 0.0
+	var breeze_ok: bool = (plant_material.get_shader_parameter("wind_amplitude") > 0.0) == breeze_enabled \
+		and (shrub_material.get_shader_parameter("wind_amplitude") > 0.0) == breeze_enabled
 	if not breeze_ok:
-		_fail("The original wind must be active in both modes.")
+		_fail("Flowers and shrubs did not follow the requested breeze mode.")
 		return
-	print("SETUP response=", active, " breeze=", breeze_ok, " grass=", meadow.grass_positions.size(),
+	print("SETUP response=", active, " breeze=", breeze_enabled, " grass=", meadow.grass_positions.size(),
+		" flowers=", meadow.flower_positions.size(),
 		" grass_interactive=", grass_system.is_interactive(), " size=", root.size,
 		" scale=", root.scaling_3d_scale, " vsync=", DisplayServer.window_get_vsync_mode(),
 		" cap=", Engine.max_fps, " spawn=", _runner.global_position, " camera=", root.get_camera_3d() == camera)
@@ -105,6 +112,7 @@ func _run() -> void:
 	else:
 		await _measure(output)
 	physics_frame.disconnect(_drive)
+	_set_route_move(Vector2.ZERO)
 	print("ROUTE waypoints=", _waypoints, " dry=", _dry)
 	print("RESPONSE flower=", _peaks[0], " shrub=", _peaks[1], " sole=", _peaks[2],
 		" depress=", _peaks[3], " lean=", _peaks[4], " rebound=", _peaks[5])
@@ -185,14 +193,32 @@ func _drive() -> void:
 	var movement := destination - Vector2(player.x, player.z)
 	if _rest_ticks > 0:
 		_rest_ticks -= 1
-		_runner.chibi_input.set_touch_move(Vector2.ZERO)
+		_set_route_move(Vector2.ZERO)
 	elif movement.length() < 0.14:
 		_rest_ticks = HOLD_TICKS[_target]
 		_target = (_target + 1) % ROUTE.size()
 		_waypoints += 1
-		_runner.chibi_input.set_touch_move(Vector2.ZERO)
+		_set_route_move(Vector2.ZERO)
 	else:
-		_runner.chibi_input.set_touch_move(movement.normalized() * 0.42)
+		_set_route_move(movement.normalized() * 0.42)
+
+
+func _set_route_move(movement: Vector2) -> void:
+	if not _desktop_route:
+		_runner.chibi_input.set_touch_move(movement)
+		return
+	# Undo Input.get_vector's circular deadzone so both replays use the same speed.
+	if movement != Vector2.ZERO:
+		var deadzone := InputMap.action_get_deadzone(&"move_right")
+		movement = movement.normalized() * lerpf(deadzone, 1.0, movement.length())
+	var strengths := [-movement.x, movement.x, -movement.y, movement.y]
+	for index in DESKTOP_ACTIONS.size():
+		var action := DESKTOP_ACTIONS[index]
+		var strength: float = strengths[index]
+		if strength > 0.0:
+			Input.action_press(action, strength)
+		else:
+			Input.action_release(action)
 
 
 func _measure(output: String) -> void:
@@ -219,8 +245,9 @@ func _capture(output: String) -> void:
 	var frame := 0
 	var route := FileAccess.open(output.path_join("route.csv"), FileAccess.WRITE)
 	var response := FileAccess.open(output.path_join("response.csv"), FileAccess.WRITE)
+	var moss := current_scene.get_node("BoulderMossResponse")
 	route.store_line("frame,x,y,z")
-	response.store_line("frame,flower,shrub,sole_left,sole_right,cushion_x,cushion_y,cushion_z")
+	response.store_line("frame,flower,shrub,sole_left,sole_right,cushion_x,cushion_y,cushion_z,active_plants,active_moss_contacts")
 	while _route_ticks < 690:
 		await RenderingServer.frame_post_draw
 		if _route_ticks < frame * 4:
@@ -229,15 +256,27 @@ func _capture(output: String) -> void:
 		var player := _runner.global_position
 		route.store_line("%d,%.5f,%.5f,%.5f" % [frame, player.x, player.y, player.z])
 		var pose: Vector3 = _prototype.cushion_pose
-		response.store_line("%d,%.5f,%.5f,%.5f,%.5f,%.5f,%.5f,%.5f" % [frame,
+		response.store_line("%d,%.5f,%.5f,%.5f,%.5f,%.5f,%.5f,%.5f,%d,%d" % [frame,
 			_prototype.flower.bend.length(), _prototype.shrub.bend.length(),
-			_prototype.sole_contacts[0].z, _prototype.sole_contacts[1].z, pose.x, pose.y, pose.z])
+			_prototype.sole_contacts[0].z, _prototype.sole_contacts[1].z, pose.x, pose.y, pose.z,
+			_prototype.get_active_plant_count(), moss.get_active_contact_count()])
 		frame += 1
 
 
 func _launch_from_title() -> bool:
-	change_scene_to_file(TITLE_SCENE_PATH)
-	await scene_changed
+	ProjectSettings.set_setting("chibi/lan/port", 31000 + OS.get_process_id() % 20000)
+	ProjectSettings.set_setting("chibi/colony/save_path_override", "")
+	if current_scene == null:
+		change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
+		var title_deadline := Time.get_ticks_msec() + 15000
+		while current_scene == null or current_scene.scene_file_path != TITLE_SCENE_PATH:
+			if Time.get_ticks_msec() >= title_deadline:
+				return false
+			await process_frame
+	elif current_scene.scene_file_path != TITLE_SCENE_PATH:
+		change_scene_to_file(TITLE_SCENE_PATH)
+		await scene_changed
+	await process_frame
 	var title := current_scene
 	var play := title.get_node("ArtworkCanvas/TitleControls/PlayButton") as BaseButton
 	play.pressed.emit()

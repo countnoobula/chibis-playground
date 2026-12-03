@@ -6,6 +6,8 @@ uniform float roughness : hint_range(0.0, 1.0) = 0.7;
 uniform float shininess : hint_range(0.0, 1.0) = 0.4;
 uniform float plant_height = 0.5;
 uniform float wind_amplitude = 0.0;
+uniform bool use_ambient_wind_phase = false;
+global uniform float first_steps_breeze_phase;
 uniform bool foliage_visible = true;
 uniform bool use_vertex_wind_weight = false;
 uniform float vertex_tint : hint_range(0.0, 1.0) = 0.0;
@@ -28,9 +30,12 @@ void vertex() {
 	float vertex_weight = use_vertex_wind_weight ? COLOR.a : 1.0;
 	float anchor = clamp(VERTEX.y / plant_height, 0.0, 1.0) * vertex_weight;
 	vec2 base_world = MODEL_MATRIX[3].xz;
-	float phase = TIME * 1.122 + dot(base_world, vec2(1.2, 0.74));
+	float phase_origin = use_ambient_wind_phase ? first_steps_breeze_phase : TIME * 1.122;
+	float phase = phase_origin + dot(base_world, vec2(1.2, 0.74));
 	vec3 wind = vec3(sin(phase), 0.0, 0.62 * sin(phase + 1.1));
-	VERTEX += (wind * wind_amplitude + creek_contact_bend) * anchor * anchor;
+	float anchored_weight = anchor * anchor;
+	VERTEX += wind * wind_amplitude * anchored_weight;
+	VERTEX += creek_contact_bend * anchored_weight;
 }
 
 void fragment() {

@@ -136,6 +136,8 @@ Add each active target here with its owner, status, and a short description. Che
 
 ## Completed work
 
+- **First Steps Valley foliage jiggle · 2026-12-03** · User-approved. Painted and placed blooms sway in the breeze and spring back after Chibi brushes past. Moss on boulders and cushions responds to wind, brushing, and supported contact. Passed 155 foliage checks, 396 gameplay checks, and desktop and simulated landscape-touch routes in Forward Mobile. [Plan, verification and approval](changelog/2026-12-03-first-steps-foliage-jiggle.md)
+
 - **In-game menu shortcuts · 2026-12-03** · User-approved. From First Steps Valley or Rooftop Gym, M opens Map, J opens Journal, I opens Inventory, and K opens Skills. Esc or Resume returns to play. Verified through the rendered macOS route and simulated landscape touch. All 396 gameplay checks passed. [Plan, verification and approval](changelog/2026-12-03-ingame-menu-shortcuts.md)
 
 - **First Light at the Creek startup screen · 2026-12-03** · User-approved. The dawn-lit creek carries from the boot splash into the live stitched progress ribbon. Verified launch, keyboard and touch Retry, both Fold5 display shapes in simulation, and both export data packs on macOS. All 396 gameplay checks passed. [Plan, verification and approval](changelog/2026-12-03-first-light-startup-screen.md)

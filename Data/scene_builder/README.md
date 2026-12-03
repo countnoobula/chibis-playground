@@ -19,6 +19,8 @@ The checked-in Scene Builder palette lists First Steps scenery in these collecti
 
 Vegetation, strawberries, and trees keep their authored scale and receive a random yaw from 0 to 360 degrees when placed. Vertical offsets and random scaling are disabled. The leaf bridge and lotus step keep their authored orientation so they can be positioned to fit the terrain.
 
+In First Steps play, the moss boulder and mound variants, rooted flowers, and soft groundcover respond to wind and Chibi’s nearby movement. Collidable moss boulders also respond to supported feet and climbing grips. Place stem bases and moss rims at the surface so the jiggle reads as movement from an anchored prop. [Interactive Meadow authoring](../../levels/first_steps/terrain/README.md#painting-interactive-meadow)
+
 If the collection changes, use **Reload all items** in the Scene Builder dock. Placement uses generated collision surfaces; on Terrain3D, generate or rebuild terrain collision in the editor after sculpting before placing props.
 
 Use the entry scene in `features/stations/` or `features/items/` when adding a reusable gameplay item. The collection owns the palette entry. Each level owns its placement and instance settings.
