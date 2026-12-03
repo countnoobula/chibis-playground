@@ -6,6 +6,7 @@ const LANDSCAPE_SIZES := {
 	"fold5-inner": Vector2i(2176, 1812),
 	"tab-s11-ultra": Vector2i(2960, 1848),
 }
+const HOTBAR_KEYS := [KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6]
 const SAFE_AREA := preload("res://ui/layout/safe_area.gd")
 const TITLE_SCENE_PATH := "res://ui/menu/main_menu.tscn"
 const SettingsStore := preload("res://settings/game_settings.gd")
@@ -685,16 +686,37 @@ func _verify_inventory_flow(runner: ParkourController, touch_input: bool) -> boo
 	_click(_center(gear_tab), touch_input)
 	await process_frame
 	var inventory_grid := hud.find_child("InventoryGrid", true, false) as Control
-	var assignment_slot := hud.find_child("GearHotbarSlot2", true, false) as InventorySlotButton
+	var assignment_slot := hud.find_child("GearHotbarSlot6", true, false) as InventorySlotButton
 	var clear_shortcut := hud.find_child("ClearShortcutButton", true, false) as Button
 	var snorkel := hud.find_child("EquipmentSlot1", true, false) as BaseButton
 	var scarf := hud.find_child("EquipmentSlot0", true, false) as Button
-	var last_hotbar_slot := hud.find_child("GearHotbarSlot3", true, false) as InventorySlotButton
+	var last_hotbar_slot := hud.find_child("GearHotbarSlot6", true, false) as InventorySlotButton
 	var equipment_title := hud.find_child("GearDetailsTitle", true, false) as Label
 	if not _check(inventory_grid != null and inventory_grid.get_child_count() == 24
 			and assignment_slot != null and clear_shortcut != null and snorkel != null and scarf != null
 			and last_hotbar_slot != null and equipment_title != null,
 			"Gear should show a 24-slot grid, shortcut assignment, explicit clear, and equipment."):
+		return false
+	var cell_size := inventory_grid.size / Vector2(6.0, 4.0)
+	var first_cell := inventory_grid.get_child(0) as Control
+	var sixth_cell := inventory_grid.get_child(5) as Control
+	var next_row_cell := inventory_grid.get_child(6) as Control
+	var final_cell := inventory_grid.get_child(23) as Control
+	if not _check(first_cell.position == Vector2.ZERO
+			and sixth_cell.position == Vector2(5.0 * cell_size.x, 0.0)
+			and next_row_cell.position == Vector2(0.0, cell_size.y)
+			and final_cell.position == Vector2(5.0 * cell_size.x, 3.0 * cell_size.y)
+			and first_cell.size == cell_size - Vector2(3.0, 3.0),
+			"Gear keeps the exact 6×4 inventory grid and 24 stack slots."):
+		return false
+	var gear_hotbar_buttons: Array[InventorySlotButton] = []
+	for slot in PlayerHotbar.SLOT_COUNT:
+		var button := hud.find_child("GearHotbarSlot%d" % (slot + 1), true, false) as InventorySlotButton
+		if button != null:
+			gear_hotbar_buttons.append(button)
+	if not _check(gear_hotbar_buttons.size() == PlayerHotbar.SLOT_COUNT
+			and gear_hotbar_buttons[5].slot_number == 6,
+			"Gear shows six numbered assignment buttons in its existing left column."):
 		return false
 	var clear_page_rect := clear_shortcut.get_rect()
 	var gear_page := clear_shortcut.get_parent() as Control
@@ -725,30 +747,30 @@ func _verify_inventory_flow(runner: ParkourController, touch_input: bool) -> boo
 	_click(_center(assignment_slot), touch_input)
 	await process_frame
 	var hint := hud.find_child("InventoryHint", true, false) as Label
-	if not _check(runner.hotbar.slots[1] == strawberry.id and pebble.id not in runner.hotbar.slots,
+	if not _check(runner.hotbar.slots[5] == strawberry.id and pebble.id not in runner.hotbar.slots,
 			"Gear assigns the item as a shortcut (slots %s, hint %s, item rect %s, shortcut rect %s)."
 			% [runner.hotbar.slots, hint.text, berry_item.get_global_rect(), assignment_slot.get_global_rect()]):
 		return false
 	if not _check(assignment_slot.assignment_target and not assignment_slot.selected
-			and clear_shortcut.accessibility_name == "Clear shortcut 2"
+			and clear_shortcut.accessibility_name == "Clear shortcut 6"
 			and not clear_shortcut.disabled,
 			"Gear separates the gold assignment target, active shortcut marker, and enabled Clear action."):
 		return false
 	_click(_center(assignment_slot), touch_input)
 	await process_frame
-	if not _check(runner.hotbar.slots[1] == strawberry.id and assignment_slot.assignment_target,
+	if not _check(runner.hotbar.slots[5] == strawberry.id and assignment_slot.assignment_target,
 			"Choosing an occupied shortcut without a pending item only targets it for Clear."):
 		return false
 	_click(_center(berry_item), touch_input)
 	await process_frame
 	_click(_center(assignment_slot), touch_input)
 	await process_frame
-	if not _check(runner.hotbar.slots[1] == strawberry.id and runner.inventory.get_quantity(strawberry.id) == 2,
+	if not _check(runner.hotbar.slots[5] == strawberry.id and runner.inventory.get_quantity(strawberry.id) == 2,
 			"Reassigning the same item to the same shortcut does not clear it."):
 		return false
 	_click(_center(clear_shortcut), touch_input)
 	await process_frame
-	if not _check(runner.hotbar.slots[1].is_empty() and clear_shortcut.disabled
+	if not _check(runner.hotbar.slots[5].is_empty() and clear_shortcut.disabled
 			and runner.inventory.get_quantity(strawberry.id) == 2,
 			"The separate Clear action removes the shortcut and preserves the inventory stack."):
 		return false
@@ -766,7 +788,7 @@ func _verify_inventory_flow(runner: ParkourController, touch_input: bool) -> boo
 			return false
 		_gamepad_button(JOY_BUTTON_A)
 		await process_frame
-		if not _check(runner.hotbar.slots[1].is_empty() and assignment_slot.has_focus()
+		if not _check(runner.hotbar.slots[5].is_empty() and assignment_slot.has_focus()
 				and clear_shortcut.disabled and runner.inventory.get_quantity(strawberry.id) == 2,
 				"Controller Clear removes the target, preserves inventory, and restores shortcut focus."):
 			return false
@@ -776,13 +798,13 @@ func _verify_inventory_flow(runner: ParkourController, touch_input: bool) -> boo
 			return false
 		_gamepad_button(JOY_BUTTON_DPAD_LEFT)
 		await process_frame
-		if not _check(last_hotbar_slot.has_focus(), "Equipment navigation returns left to the final shortcut."):
+		if not _check(last_hotbar_slot.has_focus(), "Equipment navigation returns left to the sixth shortcut."):
 			return false
 		_gamepad_button(JOY_BUTTON_DPAD_RIGHT)
 		await process_frame
 		_gamepad_button(JOY_BUTTON_DPAD_RIGHT)
 		await process_frame
-		if not _check(snorkel.has_focus(), "Shortcut navigation reaches equipment horizontally without Clear in the row."):
+		if not _check(snorkel.has_focus(), "Slot six navigates horizontally through equipment without Clear in the row."):
 			return false
 		_gamepad_button(JOY_BUTTON_A)
 	await process_frame
@@ -817,8 +839,27 @@ func _verify_inventory_flow(runner: ParkourController, touch_input: bool) -> boo
 	var resume := hud.find_child("ResumeButton", true, false) as BaseButton
 	_click(_center(resume), touch_input)
 	await process_frame
+	var slot_six := hotbar_view.get_node("HotbarSlot6") as InventorySlotButton
+	var slot_one := hotbar_view.get_node("HotbarSlot1") as InventorySlotButton
 	var slot_two := hotbar_view.get_node("HotbarSlot2") as InventorySlotButton
+	var hotbar_gap := Vector2(
+		(slot_one.get_global_rect().end.x + slot_two.get_global_rect().position.x) * 0.5,
+		slot_one.get_global_rect().get_center().y
+	)
+	if not _check(hud._role_at(hotbar_gap) == TouchControlsHUD.Role.NONE,
+			"A visible gap between hotbar buttons has no phantom touch slot."):
+		return false
 	if touch_input:
+		for slot in PlayerHotbar.SLOT_COUNT:
+			var touch_slot := hotbar_view.get_node("HotbarSlot%d" % (slot + 1)) as InventorySlotButton
+			_click(_center(touch_slot), true)
+			if not _check(runner.hotbar.selected_slot == slot,
+					"Landscape touch button %d selects hotbar slot %d." % [slot + 1, slot + 1]):
+				return false
+		_click(_center(slot_one), true)
+		if not _check(runner.hotbar.selected_slot == 0,
+				"Touching slot 1 changes selection before the slot 6 multitouch check."):
+			return false
 		var viewport_size := root.get_visible_rect().size
 		var move_origin := viewport_size * Vector2(0.13, 0.70)
 		var look_origin := viewport_size * Vector2(0.72, 0.41)
@@ -826,45 +867,69 @@ func _verify_inventory_flow(runner: ParkourController, touch_input: bool) -> boo
 		_touch(9, look_origin, true)
 		_drag_touch(8, move_origin, Vector2(28, 0))
 		_drag_touch(9, look_origin, Vector2(15, -4))
-		_click(_center(slot_two), true)
+		_click(_center(slot_six), true)
 		runner.chibi_input.poll(1.0 / 60.0)
 		var simultaneous := runner.chibi_input.move_vec.length() > 0.15 and runner.chibi_input.look_delta.length() > 0.0
 		_touch(8, move_origin, false)
 		_touch(9, look_origin, false)
-		if not _check(simultaneous, "A third touch selects a shortcut while movement and look keep their original fingers."):
+		if not _check(runner.hotbar.selected_slot == 5,
+				"A third touch selects slot 6 while movement and look are owned."):
+			return false
+		if not _check(simultaneous,
+				"Movement and look remain active through the slot 6 touch."):
 			return false
 	elif DisplayServer.get_name() != "headless":
 		_key_event(KEY_ALT, true)
 		if not _check(Input.mouse_mode == Input.MOUSE_MODE_VISIBLE, "Holding Alt should release the gameplay pointer."):
 			return false
-		_click(_center(slot_two), false)
+		_click(_center(slot_six), false)
 		_key_event(KEY_ALT, false)
 		if not _check(Input.mouse_mode == Input.MOUSE_MODE_CAPTURED, "Releasing Alt should restore camera mouse capture."):
 			return false
 	else:
-		_key_event(KEY_2, true)
-		_key_event(KEY_2, false)
+		_key_event(KEY_6, true)
+		_key_event(KEY_6, false)
 	await process_frame
-	if not _check(hotbar_view.visible and runner.hotbar.selected_item_id == strawberry.id,
-			"The gameplay hotbar selects the same item after resuming."):
+	if not _check(hotbar_view.visible and runner.hotbar.selected_slot == 5
+			and runner.hotbar.selected_item_id == strawberry.id,
+			"Slot 6 selects its item after resuming, and the gameplay hotbar is visible."):
 		return false
-	if not _check(slot_two.selected and assignment_slot.selected
-			and assignment_slot.get_node("ItemIcon").texture == slot_two.get_node("ItemIcon").texture
-			and assignment_slot.get_node("SlotNumber").text == slot_two.get_node("SlotNumber").text
-			and assignment_slot.get_node("Quantity").text == slot_two.get_node("Quantity").text,
+	if not _check(slot_six.selected and assignment_slot.selected
+			and assignment_slot.get_node("ItemIcon").texture == slot_six.get_node("ItemIcon").texture
+			and assignment_slot.get_node("SlotNumber").text == slot_six.get_node("SlotNumber").text
+			and assignment_slot.get_node("Quantity").text == slot_six.get_node("Quantity").text,
 			"Gear and gameplay show the same icon, number, quantity, and selected marker."):
 		return false
 	await create_timer(1.20).timeout
 	await _capture_inventory("hotbar", touch_input)
 	_gamepad_button(JOY_BUTTON_DPAD_RIGHT)
 	await process_frame
-	if not _check(runner.hotbar.selected_slot == 2, "Gamepad D-pad cycles the gameplay shortcut."):
+	if not _check(runner.hotbar.selected_slot == 0, "Gamepad D-pad wraps from slot 6 to slot 1."):
 		return false
-	_key_event(KEY_2, true)
-	_key_event(KEY_2, false)
+	_gamepad_button(JOY_BUTTON_DPAD_LEFT)
 	await process_frame
-	return _check(runner.hotbar.selected_slot == 1 and runner.inventory.get_quantity(strawberry.id) == 2
-		and runner.inventory.get_quantity(pebble.id) == 3, "Number keys select without changing either item quantity.")
+	if not _check(runner.hotbar.selected_slot == 5, "Gamepad D-pad wraps from slot 1 to slot 6."):
+		return false
+	for slot in HOTBAR_KEYS.size():
+		var key: Key = HOTBAR_KEYS[slot]
+		_key_event(key, true)
+		_key_event(key, false)
+		await process_frame
+		if not _check(runner.hotbar.selected_slot == slot,
+				"Unmodified number key %d selects matching hotbar slot %d." % [slot + 1, slot + 1]):
+			return false
+	_key_event(KEY_1, true, true)
+	_key_event(KEY_1, false, true)
+	await process_frame
+	if not _check(runner.hotbar.selected_slot == 5, "Number-key echoes do not change hotbar selection."):
+		return false
+	_key_event(KEY_1, true, false, false, true)
+	_key_event(KEY_1, false, false, false, true)
+	await process_frame
+	return _check(runner.hotbar.selected_slot == 5
+		and runner.inventory.get_quantity(strawberry.id) == 2
+		and runner.inventory.get_quantity(pebble.id) == 3,
+		"Shift+1 remains independent from hotbar selection and number keys do not consume items.")
 
 
 func _touch(index: int, position: Vector2, pressed: bool) -> void:
@@ -884,13 +949,20 @@ func _drag_touch(index: int, origin: Vector2, delta: Vector2) -> void:
 	root.push_input(event, true)
 
 
-func _key_event(key: Key, pressed: bool, echo: bool = false, alt_pressed: bool = false) -> void:
+func _key_event(
+		key: Key,
+		pressed: bool,
+		echo: bool = false,
+		alt_pressed: bool = false,
+		shift_pressed: bool = false
+	) -> void:
 	var event := InputEventKey.new()
 	event.keycode = key
 	event.physical_keycode = key
 	event.pressed = pressed
 	event.echo = echo
 	event.alt_pressed = alt_pressed
+	event.shift_pressed = shift_pressed
 	root.push_input(event, true)
 
 
@@ -982,10 +1054,24 @@ func _review_gameplay_layouts(hud: TouchControlsHUD) -> bool:
 	var jump := hud.find_child("Jump", true, false) as Control
 	var slide := hud.find_child("Slide", true, false) as Control
 	var expression_picker := current_scene.find_child("ExpressionsButton", true, false) as Control
+	var gameplay_hotbar := hud.find_child("InventoryHotbarHUD", true, false) as Control
+	var gear_shortcuts: Array[Control] = []
+	for slot in PlayerHotbar.SLOT_COUNT:
+		var button := hud.find_child("GearHotbarSlot%d" % (slot + 1), true, false) as Control
+		if button != null:
+			gear_shortcuts.append(button)
 	for profile: String in LANDSCAPE_SIZES:
 		if not await _resize_for_review(LANDSCAPE_SIZES[profile]):
 			return false
-		if not _check_controls_fit([gear, jump, slide, expression_picker], profile + " HUD"):
+		if not _check_controls_fit([gear, jump, slide, expression_picker, gameplay_hotbar], profile + " HUD"):
+			return false
+		if not _check(gear_shortcuts.size() == PlayerHotbar.SLOT_COUNT,
+				profile + " Gear exposes all six shortcut buttons."):
+			return false
+		var hotbar_rect := _viewport_rect(gameplay_hotbar)
+		if not _check(not hotbar_rect.intersects(_viewport_rect(jump))
+				and not hotbar_rect.intersects(_viewport_rect(slide)),
+				profile + " gameplay hotbar stays clear of Jump and Slide."):
 			return false
 		var safe_bounds := SAFE_AREA.view_bounds(root)
 		var gear_rect := _viewport_rect(gear)
@@ -1020,6 +1106,12 @@ func _review_gameplay_layouts(hud: TouchControlsHUD) -> bool:
 			return false
 		if not _check(_viewport_rect(inventory_heading).end.y <= _viewport_rect(inventory_grid).position.y,
 			profile + " Inventory heading should have its own space above the slots."):
+			return false
+		var inventory_hint := hud.find_child("InventoryHint", true, false) as Control
+		var clear_shortcut := hud.find_child("ClearShortcutButton", true, false) as Control
+		var gear_controls: Array[Control] = [inventory_hint, clear_shortcut]
+		gear_controls.append_array(gear_shortcuts)
+		if not _check_controls_fit(gear_controls, profile + " Gear shortcut row and Clear"):
 			return false
 		if not await _capture_layout(profile, "journal-gear"):
 			return false

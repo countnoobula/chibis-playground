@@ -293,7 +293,7 @@ func _build_gear_page() -> void:
 	_update_inventory_guidance()
 	_inventory_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_inventory_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	for slot in 3:
+	for slot in PlayerHotbar.SLOT_COUNT:
 		var slot_button := InventorySlotButton.new()
 		slot_button.name = "GearHotbarSlot%d" % (slot + 1)
 		slot_button.slot_number = slot + 1
@@ -653,10 +653,15 @@ func _layout_controls() -> void:
 		_inventory_item_buttons[slot_index].position = Vector2(slot_index % 6, slot_index / 6) * cell
 		_inventory_item_buttons[slot_index].size = cell - Vector2(3, 3)
 	_layout_label(_inventory_hint, Rect2(142, 291, 310, 28) if _mobile else Rect2(180, 477, 420, 29), 13 if _mobile else 16)
+	var hotbar_button_width := 46.0 if _mobile else 64.0
+	var hotbar_button_height := 43.0 if _mobile else 49.0
+	var hotbar_gap := 4.0
+	var hotbar_width := PlayerHotbar.SLOT_COUNT * hotbar_button_width + (PlayerHotbar.SLOT_COUNT - 1) * hotbar_gap
+	var hotbar_start_x := _inventory_grid.position.x + (_inventory_grid.size.x - hotbar_width) * 0.5
 	for slot in _hotbar_slot_buttons.size():
 		var button := _hotbar_slot_buttons[slot]
-		button.position = Vector2(142 + slot * 104, 319) if _mobile else Vector2(180 + slot * 140, 510)
-		button.size = Vector2(100, 43) if _mobile else Vector2(130, 49)
+		button.position = Vector2(hotbar_start_x + slot * (hotbar_button_width + hotbar_gap), 319 if _mobile else 510)
+		button.size = Vector2(hotbar_button_width, hotbar_button_height)
 	_clear_shortcut_button.position = Vector2(207, 364) if _mobile else Vector2(180, 564)
 	_clear_shortcut_button.size = Vector2(180, 42) if _mobile else Vector2(190, 42)
 	_clear_shortcut_button.add_theme_font_size_override("font_size", 14 if _mobile else 17)

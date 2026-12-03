@@ -73,7 +73,7 @@ The local `placement_committed` event carries the committed record with stable I
 ## Existing Chibi seams
 
 - `FirstStepsValleyController` passes a level-owned area heading through `TouchControlsHUD.bind_journal_level_progress()`. The loaded `ColonyWorld` records each authored source's remaining quantity alongside player inventory. `FirstStepsColonySession` rebuilds pickup and placement views when a chunk returns.
-- `ParkourController` owns a per-actor inventory and three shortcuts. Gear, the gameplay hotbar, and carry visuals read those records. A world pickup offers its items to the actor inventory, subtracts the accepted count, and reports the accepted pickup. The First Steps save boundary includes the inventory revision, quantities and shortcut IDs.
+- `ParkourController` owns a per-actor inventory and six shortcuts. Gear, the gameplay hotbar, and carry visuals read those records. A world pickup offers its items to the actor inventory, subtracts the accepted count, and reports the accepted pickup. The First Steps save boundary includes the inventory revision, quantities and shortcut IDs.
 - `ParkourController` owns motion and exposes typed request methods such as `request_jump()`. Keep movement state transitions and physics inside that controller.
 - `ExpressionDirector` owns request handles, priority arbitration, and timed release for runner expressions. Level presentation can request an expression without taking over the director's state.
 - `GameSettings` is an app-lifetime Autoload for preferences and wardrobe records. Do not put per-world mutable state there just because it is globally reachable.

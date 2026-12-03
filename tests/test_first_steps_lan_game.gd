@@ -158,6 +158,29 @@ func _run_guest() -> void:
 		var slots: Array = shared.get("player", {}).get("hotbar", {}).get("slots", [])
 		return not slots.is_empty() and slots[0] == PEBBLE
 	_expect(await _until(assigned, 8), "the shortcut was accepted and echoed by the host")
+	var sixth_slot_quantity := runner.inventory.get_quantity(PEBBLE)
+	_expect(runner.hotbar.assign(5, PEBBLE) and runner.hotbar.select(5),
+		"the guest can assign and select the sixth shortcut")
+	var sixth_assigned := func() -> bool:
+		var shared: Dictionary = _lan.call("guest_snapshot")
+		var saved_hotbar: Dictionary = shared.get("player", {}).get("hotbar", {})
+		var slots: Array = saved_hotbar.get("slots", [])
+		return slots.size() == PlayerHotbar.SLOT_COUNT and slots[5] == PEBBLE \
+			and int(saved_hotbar.get("selected_slot", -1)) == 5
+	_expect(await _until(sixth_assigned, 8),
+		"the host accepts and saves the guest's sixth-slot assignment and selection")
+	_expect(runner.hotbar.clear(5), "the guest can explicitly clear the sixth shortcut")
+	var sixth_cleared := func() -> bool:
+		var shared: Dictionary = _lan.call("guest_snapshot")
+		var saved_hotbar: Dictionary = shared.get("player", {}).get("hotbar", {})
+		var slots: Array = saved_hotbar.get("slots", [])
+		return slots.size() == PlayerHotbar.SLOT_COUNT and str(slots[5]).is_empty() \
+			and int(saved_hotbar.get("selected_slot", -1)) == 5
+	_expect(await _until(sixth_cleared, 8)
+		and runner.inventory.get_quantity(PEBBLE) == sixth_slot_quantity,
+		"clearing the sixth shortcut is host-authoritative and does not consume the guest item")
+	_expect(runner.hotbar.assign(5, PEBBLE), "the guest can reassign the sixth shortcut before reconnect")
+	_expect(await _until(sixth_assigned, 8), "the host saves the reassigned sixth shortcut for reconnect")
 	_mark("guest-collected")
 	_expect(await _until(func() -> bool: return FileAccess.file_exists(_file("host-observed")), 10),
 		"the host saw a guest and retained its separate inventory")
@@ -173,7 +196,10 @@ func _run_guest() -> void:
 	runner = level.get_node("ChibiRunner") as ParkourController
 	_expect(runner.inventory.get_quantity(PEBBLE) == 3
 		and level.colony_session.world.progression_snapshot(HOST_PLAYER).xp == 4
-		and runner.hotbar.slots[0] == PEBBLE, "reconnect restores the same guest inventory, XP and shortcut")
+		and runner.hotbar.slots.size() == PlayerHotbar.SLOT_COUNT
+		and runner.hotbar.slots[0] == PEBBLE and runner.hotbar.slots[5] == PEBBLE
+		and runner.hotbar.selected_slot == 5,
+		"reconnect restores the guest's private inventory, six shortcuts, and sixth-slot selection")
 	if _project:
 		_expect(level.colony_session.world.lookout_traveller_stage() == &"resting"
 			and runner.inventory.get_quantity(WOOD) == 1, "reconnect restores the shared project and the guest's private wood")

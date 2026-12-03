@@ -9,10 +9,11 @@ const DEBUGGER_SCENE := preload("res://addons/godot_state_charts/utilities/state
 const TOUCH_PALETTE := preload("res://ui/hud/touch_hud_palette.gd")
 const TITLE_SCENE_PATH := "res://ui/menu/main_menu.tscn"
 
-enum Role { NONE, MOVE, LOOK, JUMP, SLIDE, PICKUP, GEAR, HOTBAR_1, HOTBAR_2, HOTBAR_3 }
+enum Role { NONE, MOVE, LOOK, JUMP, SLIDE, PICKUP, GEAR, HOTBAR_1, HOTBAR_2, HOTBAR_3, HOTBAR_4, HOTBAR_5, HOTBAR_6 }
 
 const STICK_RANGE := 48.0
 const STICK_DEADZONE := 7.0
+const HOTBAR_ACTION_PREFIX := "hotbar_slot_"
 const ACTION_ROLES := [Role.JUMP, Role.SLIDE, Role.PICKUP]
 const Journal := preload("res://ui/menu/journal/pause_journal.gd")
 const LevelProgressProvider := preload("res://ui/hud/journal_level_progress_provider.gd")
@@ -635,15 +636,16 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			return
 	if not menu_open and _hotbar_hud != null:
-		var number_key := -1
 		if event is InputEventKey:
-			number_key = event.physical_keycode - KEY_1 if event.physical_keycode in [KEY_1, KEY_2, KEY_3] else event.keycode - KEY_1
-		if event is InputEventKey and event.pressed and not event.echo \
-				and number_key in [0, 1, 2] \
-				and not (event.shift_pressed or event.alt_pressed or event.ctrl_pressed or event.meta_pressed):
-			_hotbar_hud.select_slot(number_key)
-			get_viewport().set_input_as_handled()
-			return
+			var key_event := event as InputEventKey
+			if key_event.pressed and not key_event.echo \
+					and not (key_event.shift_pressed or key_event.alt_pressed or key_event.ctrl_pressed or key_event.meta_pressed):
+				for slot in PlayerHotbar.SLOT_COUNT:
+					var action := StringName(HOTBAR_ACTION_PREFIX + str(slot + 1))
+					if key_event.is_action_pressed(action, false, true):
+						_hotbar_hud.select_slot(slot)
+						get_viewport().set_input_as_handled()
+						return
 		if event is InputEventJoypadButton and event.pressed and event.button_index in [JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT]:
 			if _hotbar_hud.hotbar != null:
 				_hotbar_hud.hotbar.cycle(-1 if event.button_index == JOY_BUTTON_DPAD_LEFT else 1)
@@ -707,9 +709,12 @@ func _handle_touch(event: InputEventScreenTouch) -> bool:
 
 
 func _role_at(point: Vector2) -> int:
-	if _hotbar_hud != null and _hotbar_hud.is_visible_in_tree() and _hotbar_hud.get_global_rect().has_point(point):
-		var slot_width := _hotbar_hud.size.x / 3.0
-		return Role.HOTBAR_1 + clampi(int((point.x - _hotbar_hud.global_position.x) / slot_width), 0, 2)
+	if _hotbar_hud != null and _hotbar_hud.is_visible_in_tree() \
+			and _hotbar_hud.get_global_rect().has_point(point):
+		var hotbar_slot := _hotbar_hud.slot_at(point)
+		if hotbar_slot >= 0:
+			return Role.HOTBAR_1 + hotbar_slot
+		return Role.NONE
 	if _circles[Role.GEAR].contains_point(point):
 		return Role.GEAR
 	if not touch_visible or not _bounds.has_point(point):
@@ -734,13 +739,14 @@ func _press_role(role: int, point: Vector2) -> void:
 		_stick_origin = point
 		_place_circle(_stick, point, 144.0)
 		_stick.show()
+	if role >= Role.HOTBAR_1 and role <= Role.HOTBAR_6:
+		if _hotbar_hud.hotbar != null:
+			_hotbar_hud.hotbar.select(role - Role.HOTBAR_1)
+			_hotbar_hud.refresh()
+		return
 	if chibi_input == null:
 		return
 	match role:
-		Role.HOTBAR_1, Role.HOTBAR_2, Role.HOTBAR_3:
-			if _hotbar_hud.hotbar != null:
-				_hotbar_hud.hotbar.select(role - Role.HOTBAR_1)
-				_hotbar_hud.refresh()
 		Role.JUMP:
 			if not _circles[Role.JUMP].inactive:
 				chibi_input.set_touch_jump(true)

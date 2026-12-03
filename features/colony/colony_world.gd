@@ -2271,16 +2271,8 @@ func _is_supported_snapshot(snapshot_data: Dictionary) -> bool:
 				return false
 		if player_record.has("hotbar"):
 			var hotbar_data: Variant = player_record.hotbar
-			if not hotbar_data is Dictionary or int(hotbar_data.get("version", 0)) != PlayerHotbar.SNAPSHOT_VERSION:
+			if not PlayerHotbar.is_valid_snapshot_shape(hotbar_data, true):
 				return false
-			if not hotbar_data.get("slots", null) is Array or hotbar_data.slots.size() != PlayerHotbar.SLOT_COUNT:
-				return false
-			var selected_slot: Variant = hotbar_data.get("selected_slot", null)
-			if typeof(selected_slot) != TYPE_INT or int(selected_slot) < 0 or int(selected_slot) >= PlayerHotbar.SLOT_COUNT:
-				return false
-			for raw_slot: Variant in hotbar_data.slots:
-				if typeof(raw_slot) not in [TYPE_STRING, TYPE_STRING_NAME]:
-					return false
 	return true
 
 
@@ -2367,7 +2359,8 @@ func _material_costs(definition: Resource, selected_item_id: StringName) -> Dict
 
 
 func _empty_hotbar_snapshot() -> Dictionary:
-	return {"version": 1, "slots": [&"", &"", &""], "selected_slot": 0}
+	return {"version": PlayerHotbar.SNAPSHOT_VERSION,
+		"slots": PlayerHotbar.empty_slots(), "selected_slot": 0}
 
 
 func _replica_item_definition(item_id: StringName, inventory: PlayerInventory) -> ItemDefinition:

@@ -73,9 +73,14 @@ func _run() -> void:
 	seed_definition.placeable_definition = placeable_definition
 	_check(inventory.register_definition(seed_definition) and inventory.register_definition(fiber_definition)
 		and first_world.register_actor(&"test_player", inventory, actor_body, hotbar)
-		and inventory.get_quantity(&"seed.birch") == 3,
-		"A newly registered actor receives and saves three starter birch seeds once")
-	_check(inventory.try_add(seed_definition, 1) == 1 and hotbar.assign(0, seed_definition.id),
+		and inventory.get_quantity(&"seed.birch") == 3
+		and hotbar.slots == PlayerHotbar.empty_slots()
+		and first_world.snapshot().players[&"test_player"].hotbar.slots == PlayerHotbar.empty_slots(),
+		"A new actor receives starter seeds and saves a six-slot empty hotbar once")
+	_check(inventory.try_add(seed_definition, 1) == 1
+		and hotbar.assign(0, seed_definition.id)
+		and hotbar.assign(PlayerHotbar.SLOT_COUNT - 1, seed_definition.id)
+		and hotbar.select(PlayerHotbar.SLOT_COUNT - 1),
 		"An actor can gather a placeable seed and assign it to a shortcut")
 	var preview_position := Vector3(4, 0, 7)
 	var material_preview := first_world.preview_placement(&"test_player", seed_definition.id, Vector3(8, 0, 8))
@@ -155,11 +160,26 @@ func _run() -> void:
 		and restored_inventory.get_quantity(&"seed.birch") == 3
 		and restored_inventory.get_quantity(seed_definition.id) == 0
 		and restored_inventory.get_quantity(&"material.river_pebble") == 2
-		and restored_hotbar.slots[0].is_empty(),
-		"Reopening restores exact private inventory and clears a shortcut for its depleted seed")
+		and restored_hotbar.slots == PlayerHotbar.empty_slots()
+		and restored_hotbar.selected_slot == PlayerHotbar.SLOT_COUNT - 1,
+		"Reopening restores private inventory and clears all depleted shortcuts while preserving selection")
+	var malformed_hotbar_path := "user://test-colony-world-malformed-hotbar.save"
+	_cleanup_save(malformed_hotbar_path)
+	var malformed_hotbar_snapshot := reopened_world.snapshot()
+	malformed_hotbar_snapshot.players[&"test_player"]["hotbar"] = {
+		"version": PlayerHotbar.SNAPSHOT_VERSION,
+		"slots": [&"", &"", &"", &"", &""],
+		"selected_slot": 0,
+	}
+	var malformed_hotbar_world := ColonyWorldScript.new()
+	_check(ColonySaveStoreScript.new(malformed_hotbar_path).write(malformed_hotbar_snapshot) == OK
+		and not malformed_hotbar_world.configure(ColonySaveStoreScript.new(malformed_hotbar_path)),
+		"World startup rejects a malformed five-slot hotbar before registering an actor")
+	malformed_hotbar_world.free()
 	reopened_world.free()
 	actor_body.queue_free()
 	_cleanup_save(save_path)
+	_cleanup_save(malformed_hotbar_path)
 
 	var corrupt_path := "user://test-colony-world-corrupt.save"
 	_cleanup_save(corrupt_path)

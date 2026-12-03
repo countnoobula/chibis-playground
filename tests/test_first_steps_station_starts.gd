@@ -10,6 +10,7 @@ const DEVELOPER_STARTS := [
 	{"key": KEY_3, "action": &"debug_zone_3", "path": "CanopyGap", "name": "Canopy Gap"},
 	{"key": KEY_4, "action": &"debug_zone_4", "path": "WindOverlook", "name": "Wind Overlook"},
 ]
+const HOTBAR_KEYS := [KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6]
 
 var _passed := 0
 var _failed := 0
@@ -50,6 +51,13 @@ func _run() -> void:
 	_check(hud.find_child("SectionRetryPrompt", true, false) == null
 		and hud.find_child("RetryButton", true, false) == null,
 		"the desktop or touch HUD has no player-facing section Retry control")
+	for slot in HOTBAR_KEYS.size():
+		var before_key := runner.global_position
+		await _tap_key(HOTBAR_KEYS[slot])
+		var key_position_error := runner.global_position.distance_to(before_key)
+		_check(runner.hotbar.selected_slot == slot and key_position_error < 0.10,
+			"plain physical %d selects hotbar slot %d without starting a debug teleport (Δ %.3f m)"
+			% [slot + 1, slot + 1, key_position_error])
 
 	for start in DEVELOPER_STARTS:
 		var marker := level.get_node_or_null(String(start["path"]) + "/DeveloperStart") as Marker3D
@@ -62,6 +70,7 @@ func _run() -> void:
 			and InputMap.has_action(action),
 			"Shift+%d maps directly to the %s DeveloperStart marker" % [int(start["key"]) - KEY_0, start["name"]])
 		runner.chibi_input.clear_touch_input()
+		var selected_slot_before_debug := runner.hotbar.selected_slot
 		await _tap_key(int(start["key"]), 3, true)
 		await _ticks(4)
 		var position_error := runner.global_position.distance_to(marker.global_position)
@@ -70,8 +79,9 @@ func _run() -> void:
 		var expected_pitch := float(marker.get_meta("camera_pitch", -0.22))
 		_check(position_error < 0.18 and yaw_error < 0.035
 			and camera_yaw_error < 0.035 and absf(runner.camera_ctrl.pitch - expected_pitch) < 0.035
+			and runner.hotbar.selected_slot == selected_slot_before_debug
 			and String(runner.current_state) == "Locomotion" and runner.is_on_floor(),
-			"Shift+%d seeds grounded %s movement and its authored camera (Δ %.3f m)"
+			"Shift+%d seeds grounded %s and its camera without changing the selected shortcut (Δ %.3f m)"
 			% [int(start["key"]) - KEY_0, start["name"], position_error])
 
 		var before_move := runner.global_position

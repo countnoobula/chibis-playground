@@ -50,8 +50,10 @@ func _run() -> void:
 	root.add_child(body_a)
 	root.add_child(body_b)
 	_check(world.register_actor(&"player_a", inventory_a, body_a, hotbar_a)
-		and world.register_actor(&"player_b", inventory_b, body_b, hotbar_b),
-		"Two independent actors register private inventories")
+		and world.register_actor(&"player_b", inventory_b, body_b, hotbar_b)
+		and hotbar_a.slots.size() == PlayerHotbar.SLOT_COUNT
+		and hotbar_a.slots == PlayerHotbar.empty_slots(),
+		"Two independent actors register private inventories with six empty shortcuts")
 	var signal_awards: Array[Dictionary] = []
 	var pickup_events: Array[Dictionary] = []
 	var accepted_items_a: Array[Dictionary] = []
@@ -125,6 +127,22 @@ func _run() -> void:
 	legacy_snapshot.world.erase("pickup_sources")
 	for player_id: StringName in legacy_snapshot.players:
 		legacy_snapshot.players[player_id].erase("pickup_receipts")
+	legacy_snapshot.players[&"player_a"]["hotbar"] = {
+		"version": PlayerHotbar.SNAPSHOT_VERSION,
+		"slots": [PebbleDefinition.id, &"", PebbleDefinition.id],
+		"selected_slot": 2,
+	}
+	legacy_snapshot.players[&"player_a"]["hotbar_receipts"] = {
+		"player_a/legacy-replay": {
+			"payload": {"operation": &"assign", "slot": 0, "item_id": PebbleDefinition.id},
+			"result": {"ok": true, "hotbar": legacy_snapshot.players[&"player_a"].hotbar, "replayed": false},
+		}
+	}
+	legacy_snapshot.players[&"player_b"]["hotbar"] = {
+		"version": PlayerHotbar.SNAPSHOT_VERSION,
+		"slots": [&"", &"", &""],
+		"selected_slot": 2,
+	}
 	var legacy_store := ColonySaveStoreScript.new(legacy_path)
 	_check(legacy_store.write(legacy_snapshot) == OK,
 		"A pre-CP11 snapshot fixture retains its actor inventories and source ledger")
@@ -154,17 +172,51 @@ func _run() -> void:
 
 	var legacy_world := ColonyWorldScript.new()
 	var legacy_inventory := PlayerInventory.new()
+	var legacy_hotbar := PlayerHotbar.new()
 	var legacy_body := Node3D.new()
 	root.add_child(legacy_body)
 	_check(legacy_world.configure(ColonySaveStoreScript.new(legacy_path))
-		and legacy_world.register_actor(&"player_a", legacy_inventory, legacy_body)
+		and legacy_world.register_actor(&"player_a", legacy_inventory, legacy_body, legacy_hotbar)
 		and legacy_inventory.get_quantity(PebbleDefinition.id) == 1
+		and legacy_hotbar.slots == [PebbleDefinition.id, &"", PebbleDefinition.id, &"", &"", &""]
+		and legacy_hotbar.selected_slot == 2
 		and legacy_world.source_remaining_count(source_id) == 0
 		and legacy_world.register_pickup_source(source_id, PebbleDefinition, 1,
 			Callable(self, "_validate_reach"), Vector2i(2, 3))
 		and legacy_world.pickup_sources_for_cell(Vector2i(2, 3))[0].remaining_count == 0,
-		"Old snapshots default new receipt/catalog fields while preserving inventory and source counts")
+		"Opening a legacy three-slot save preserves its IDs and selection and defaults new source fields")
+	var replayed_legacy := legacy_world.request_hotbar_change(&"player_a", &"legacy-replay",
+		&"assign", 0, PebbleDefinition.id)
+	_check(replayed_legacy.get("ok", false) and replayed_legacy.get("replayed", false)
+		and replayed_legacy.get("hotbar", {}).get("slots", []).size() == PlayerHotbar.LEGACY_SLOT_COUNT,
+		"A prior hotbar receipt replays its original three-slot result unchanged")
+	var legacy_assign := legacy_world.request_hotbar_change(&"player_a", &"legacy-slot-six",
+		&"assign", 5, PebbleDefinition.id)
+	var legacy_selection := legacy_world.request_hotbar_change(&"player_a", &"legacy-select-six",
+		&"select", 5)
+	var legacy_clear := legacy_world.request_hotbar_change(&"player_a", &"legacy-clear-six",
+		&"clear", 5)
+	var migrated_record: Dictionary = legacy_world.snapshot().players[&"player_a"].hotbar
+	var migrated_disk: Dictionary = legacy_store.read().get("snapshot", {}).get("players", {}).get(&"player_a", {}).get("hotbar", {})
+	_check(legacy_assign.get("ok", false) and legacy_selection.get("ok", false)
+		and legacy_clear.get("ok", false)
+		and migrated_record.slots.size() == PlayerHotbar.SLOT_COUNT
+		and migrated_record.slots == [PebbleDefinition.id, &"", PebbleDefinition.id, &"", &"", &""]
+		and migrated_record.selected_slot == 5
+		and migrated_record.slots[5].is_empty()
+		and migrated_disk.slots.size() == PlayerHotbar.SLOT_COUNT
+		and migrated_disk.selected_slot == 5
+		and legacy_world.snapshot().players[&"player_b"].hotbar.slots.size() == PlayerHotbar.LEGACY_SLOT_COUNT,
+		"An active legacy actor writes six slots on its next save while an untouched offline actor stays legacy-shaped")
+	var dormant_inventory := PlayerInventory.new()
+	var dormant_hotbar := PlayerHotbar.new()
+	var dormant_body := Node3D.new()
+	root.add_child(dormant_body)
+	_check(legacy_world.register_actor(&"player_b", dormant_inventory, dormant_body, dormant_hotbar)
+		and dormant_hotbar.slots == PlayerHotbar.empty_slots() and dormant_hotbar.selected_slot == 2,
+		"An untouched offline legacy actor pads its shortcuts and preserves selection when it rejoins")
 	legacy_world.free()
+	dormant_body.queue_free()
 	restored_body_a.queue_free()
 	restored_body_b.queue_free()
 	legacy_body.queue_free()
@@ -198,20 +250,22 @@ func _test_staged_hotbar_debit_save() -> void:
 	var seed_count := inventory.get_quantity(BirchSeedDefinition.id)
 	if seed_count > 1:
 		inventory.try_remove(BirchSeedDefinition.id, seed_count - 1)
-	var assigned := hotbar.assign(0, BirchSeedDefinition.id) \
-		and hotbar.assign(1, BirchSeedDefinition.id) \
-		and hotbar.assign(2, BirchSeedDefinition.id)
-	hotbar.select(2)
-	_check(assigned and hotbar.snapshot().slots == [BirchSeedDefinition.id, BirchSeedDefinition.id, BirchSeedDefinition.id]
-		and hotbar.selected_slot == 2,
-		"Three shortcuts can reference the final seed while preserving the selected index")
+	var assigned := true
+	var expected_seed_slots: Array[StringName] = []
+	for slot in PlayerHotbar.SLOT_COUNT:
+		assigned = hotbar.assign(slot, BirchSeedDefinition.id) and assigned
+		expected_seed_slots.append(BirchSeedDefinition.id)
+	hotbar.select(PlayerHotbar.SLOT_COUNT - 1)
+	_check(assigned and hotbar.snapshot().slots == expected_seed_slots
+		and hotbar.selected_slot == PlayerHotbar.SLOT_COUNT - 1,
+		"All six shortcuts can reference the final seed while preserving selection")
 	store.fail_writes = true
 	var failed := world.request_placement(&"debit_player", &"plant-save-failure",
 		BirchSeedDefinition.id, Vector3(1.0, 0.0, 1.0), inventory.revision)
 	_check(not failed.ok and failed.reason == &"save_failed"
 		and inventory.get_quantity(BirchSeedDefinition.id) == 1
-		and hotbar.snapshot().slots == [BirchSeedDefinition.id, BirchSeedDefinition.id, BirchSeedDefinition.id]
-		and hotbar.selected_slot == 2,
+		and hotbar.snapshot().slots == expected_seed_slots
+		and hotbar.selected_slot == PlayerHotbar.SLOT_COUNT - 1,
 		"A failed planting save preserves the last seed and all assigned shortcut duplicates")
 	store.fail_writes = false
 	var planted := world.request_placement(&"debit_player", &"plant-last-seed",
@@ -221,11 +275,12 @@ func _test_staged_hotbar_debit_save() -> void:
 	var saved_player: Dictionary = saved_snapshot.get("players", {}).get(&"debit_player", {})
 	var saved_hotbar: Dictionary = saved_player.get("hotbar", {})
 	_check(planted.ok and inventory.get_quantity(BirchSeedDefinition.id) == 0
-		and hotbar.slots == [&"", &"", &""] and hotbar.selected_slot == 2
+		and hotbar.slots == PlayerHotbar.empty_slots()
+		and hotbar.selected_slot == PlayerHotbar.SLOT_COUNT - 1
 		and saved_result.get("error", ERR_FILE_NOT_FOUND) == OK
 		and saved_player.get("inventory", {}).get("quantities", {}).get(BirchSeedDefinition.id, 0) == 0
-		and saved_hotbar.get("slots", []) == [&"", &"", &""]
-		and saved_hotbar.get("selected_slot", -1) == 2,
+		and saved_hotbar.get("slots", []) == PlayerHotbar.empty_slots()
+		and saved_hotbar.get("selected_slot", -1) == PlayerHotbar.SLOT_COUNT - 1,
 		"The successful debit saves normalized shortcuts with inventory and keeps the selected index")
 	world.free()
 	var reopened := ColonyWorldScript.new()
@@ -236,7 +291,8 @@ func _test_staged_hotbar_debit_save() -> void:
 	_check(reopened.configure(ColonySaveStoreScript.new(save_path))
 		and reopened.register_actor(&"debit_player", restored_inventory, restored_body, restored_hotbar)
 		and restored_inventory.get_quantity(BirchSeedDefinition.id) == 0
-		and restored_hotbar.slots == [&"", &"", &""] and restored_hotbar.selected_slot == 2,
+		and restored_hotbar.slots == PlayerHotbar.empty_slots()
+		and restored_hotbar.selected_slot == PlayerHotbar.SLOT_COUNT - 1,
 		"Reopening reads the debit and cleared shortcuts without a later save call")
 	reopened.free()
 	body.queue_free()
