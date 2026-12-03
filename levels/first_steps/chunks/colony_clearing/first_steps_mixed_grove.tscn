@@ -11,14 +11,14 @@
 
 [sub_resource type="MultiMesh" id="MultiMesh_shwdf"]
 transform_format = 1
-custom_aabb = AABB(45.29468, 4.692387, 21.430542, 12.728935, 9.355289, 13.60685)
+custom_aabb = AABB(45.06424, 4.683434, 23.056864, 11.976551, 9.682951, 11.732275)
 instance_count = 2
 mesh = ExtResource("1_h7xfx")
 buffer = PackedFloat32Array(0.81410307, 0, 0.09816401, 49, 0, 0.82, 0, 5.947012, -0.09816401, 0, 0.81410307, 26, -0.29962575, 0, 0.65469414, 53.8, 0, 0.72, 0, 5.6948404, -0.65469414, 0, -0.29962575, 31)
 
 [sub_resource type="MultiMesh" id="MultiMesh_hityg"]
 transform_format = 1
-custom_aabb = AABB(53.88702, 4.110562, 17.701824, 11.334377, 9.347406, 12.466324)
+custom_aabb = AABB(53.344296, 4.0986342, 17.25217, 12.28252, 9.152287, 13.259865)
 instance_count = 2
 mesh = ExtResource("2_8vmgl")
 buffer = PackedFloat32Array(0.33495972, 0, 0.74846643, 58, 0, 0.82, 0, 5.226212, -0.74846643, 0, 0.33495972, 26, 0.57773495, 0, -0.39524972, 61.5, 0, 0.7, 0, 5.111701, 0.39524972, 0, 0.57773495, 21.5)
@@ -39,7 +39,7 @@ buffer = PackedFloat32Array(0.58128005, 0, 0.48960543, 58.5, 0, 0.76, 0, 5.16406
 
 [sub_resource type="MultiMesh" id="MultiMesh_ykmu6"]
 transform_format = 1
-custom_aabb = AABB(43.92213, 4.731925, 2.7164726, 11.287285, 7.2777033, 10.87919)
+custom_aabb = AABB(44.15685, 4.7074738, 3.078967, 10.1243515, 7.1045723, 10.371976)
 instance_count = 1
 mesh = ExtResource("5_aqo4h")
 buffer = PackedFloat32Array(-0.58417785, 0, 0.20769268, 49.5, 0, 0.62, 0, 5.734706, -0.20769268, 0, -0.58417785, 8)

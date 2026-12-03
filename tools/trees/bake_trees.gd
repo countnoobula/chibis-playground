@@ -3,6 +3,12 @@ extends SceneTree
 ## Godot --headless --path . --script res://tools/trees/bake_trees.gd -- --preset res://tools/trees/presets/forked_birch.json --stage mature --seed 11 --output res://features/trees/procedural/baked/forked_birch_11_mature.res
 
 const FOLIAGE_SHADER := "res://assets/environment/woodland/foliage.gdshader"
+const TREE_CANOPY_GEOMETRY := preload("res://tools/trees/tree_canopy_geometry.gd")
+const TREE_WOOD_GEOMETRY := preload("res://tools/trees/tree_wood_geometry.gd")
+const BARK_BASE_COLOR := "res://assets/environment/woodland/textures/valley_root/T_ValleyRootBark_BaseColor.png"
+const BARK_NORMAL := "res://assets/environment/woodland/textures/valley_root/T_ValleyRootBark_NormalGL.png"
+const BARK_ROUGHNESS := "res://assets/environment/woodland/textures/valley_root/T_ValleyRootBark_Roughness.png"
+const DETAIL_SPECIES := ["forked_birch", "hollow_oak", "woodland_fir"]
 const STAGES := {"sapling": 0.34, "young": 0.68, "mature": 1.0}
 var rng := RandomNumberGenerator.new()
 var height := 1.0
@@ -36,11 +42,12 @@ func _run() -> void:
 	rng.seed = seed_value
 	wood.begin(Mesh.PRIMITIVE_TRIANGLES)
 	foliage.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_setup_materials(preset)
-	_generate(preset, stage, scale)
+	_setup_materials(preset, seed_value)
+	var generation := _generate(preset, stage, scale, seed_value)
 	var mesh := ArrayMesh.new()
 	wood.index()
-	wood.generate_normals()
+	if not bool(generation.get("uses_authored_normals", false)):
+		wood.generate_normals()
 	wood.commit(mesh)
 	foliage.index()
 	foliage.generate_normals()
@@ -58,6 +65,22 @@ func _run() -> void:
 	mesh.set_meta("seed", seed_value)
 	mesh.set_meta("preset_version", int(preset.get("preset_version", 1)))
 	mesh.set_meta("season_colors", preset.get("foliage", {}).get("palette", {}))
+	var species := String(preset.get("species", preset.get("id", "")))
+	if _uses_detail_path(preset):
+		mesh.set_meta("wood_geometry_version", 2)
+		mesh.set_meta("wood_triangle_count", _triangle_count(mesh, 0))
+		mesh.set_meta("wood_attachment_count", (generation.get("attachments", []) as Array).size())
+		if species == "hollow_oak":
+			mesh.set_meta("cavity_facing_local", "positive_z")
+			var trunk_data: Dictionary = preset.get("trunk", {})
+			var hollow: Dictionary = trunk_data.get("hollow", {})
+			var live_radius := float(dimensions.get("trunk_radius", 0.68)) * scale
+			var cavity_height := clampf(live_radius * float(hollow.get("height_radius_ratio", 1.75)), 0.92, height * 0.22)
+			var cavity_center_ratio := (float(hollow.get("floor_height_m", 0.08)) + cavity_height * 0.5) / maxf(height, 0.01)
+			var top_profile := maxf(0.16, 0.18 + float(trunk_data.get("taper", 0.56)) * 0.12)
+			var trunk_profile := lerpf(float(trunk_data.get("root_flare", 1.23)), top_profile, pow(clampf(cavity_center_ratio, 0.0, 1.0), 0.80))
+			var recess_depth := live_radius * (trunk_profile + float(hollow.get("recess_depth_ratio", 0.82)))
+			mesh.set_meta("cavity_recess_depth_m", recess_depth)
 	if preset.get("foliage", {}).has("fruit_palette"):
 		mesh.set_meta("fruit_palette", preset.foliage.fruit_palette)
 	var error := ResourceSaver.save(mesh, output)
@@ -121,7 +144,29 @@ func _validate_bake(mesh: ArrayMesh, preset: Dictionary, stage: String, seed_val
 	if not mesh.surface_get_material(0) is StandardMaterial3D or not mesh.surface_get_material(1) is ShaderMaterial:
 		push_error("Baked tree is missing the expected wood/foliage material pair: " + path)
 		return false
+	var species := String(preset.get("species", preset.get("id", "")))
+	if _uses_detail_path(preset):
+		var material := mesh.surface_get_material(0) as StandardMaterial3D
+		if (material.albedo_texture == null or material.normal_texture == null or material.roughness_texture == null
+				or not material.normal_enabled or not material.uv1_triplanar or not material.vertex_color_use_as_albedo):
+			push_error("Baked detail species is missing its authored bark material: " + path)
+			return false
+		if int(mesh.get_meta("wood_geometry_version", 0)) != 2 or _triangle_count(mesh, 0) > 6000:
+			push_error("Baked detailed wood is missing its version or exceeds the per-tree triangle ceiling: " + path)
+			return false
+		if species == "hollow_oak" and String(mesh.get_meta("cavity_facing_local", "")) != "positive_z":
+			push_error("Hollow Oak is missing its authored +Z recessed cavity metadata: " + path)
+			return false
 	return true
+
+
+func _triangle_count(mesh: ArrayMesh, surface_index: int) -> int:
+	var arrays := mesh.surface_get_arrays(surface_index)
+	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	if not indices.is_empty():
+		return indices.size() / 3
+	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	return vertices.size() / 3
 
 func _options(args: PackedStringArray) -> Dictionary:
 	var result := {}
@@ -131,13 +176,29 @@ func _options(args: PackedStringArray) -> Dictionary:
 		i += 2
 	return result
 
-func _setup_materials(preset: Dictionary) -> void:
+func _uses_detail_path(preset: Dictionary) -> bool:
+	var species := String(preset.get("species", preset.get("id", "")))
+	return DETAIL_SPECIES.has(species) and int(preset.get("preset_version", 1)) >= 2
+
+
+func _setup_materials(preset: Dictionary, seed_value: int) -> void:
 	var trunk: Dictionary = preset.get("trunk", {})
 	var bark: Array = trunk.get("bark_palette", ["#806044"])
 	wood_mat.albedo_color = Color.html(String(bark[0]))
 	wood_mat.vertex_color_use_as_albedo = true
 	wood_mat.roughness = 0.88
 	wood_mat.resource_name = String(preset.id) + "_wood"
+	var species := String(preset.get("species", preset.get("id", "")))
+	if _uses_detail_path(preset):
+		var bark_detail: Dictionary = preset.get("bark", {})
+		wood_mat.albedo_texture = _make_bark_texture(species, seed_value, bark_detail)
+		wood_mat.normal_texture = _make_bark_normal_texture(int(bark_detail.get("texture_resolution", 128)))
+		wood_mat.roughness_texture = _make_bark_roughness_texture(int(bark_detail.get("texture_resolution", 128)))
+		wood_mat.normal_enabled = wood_mat.normal_texture != null
+		wood_mat.normal_scale = float(bark_detail.get("normal_scale", 0.40))
+		wood_mat.uv1_triplanar = bool(bark_detail.get("triplanar", true))
+		wood_mat.uv1_scale = Vector3.ONE * float(bark_detail.get("triplanar_scale", 0.65))
+		wood_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	foliage_mat.shader = load(FOLIAGE_SHADER)
 	var colors: Dictionary = preset.get("foliage", {}).get("palette", {})
 	foliage_mat.set_shader_parameter("base_color", Color.html(String(colors.get("summer", "#78934b"))))
@@ -149,11 +210,108 @@ func _setup_materials(preset: Dictionary) -> void:
 	foliage_mat.set_shader_parameter("transmission", 0.1)
 	foliage_mat.resource_name = String(preset.id) + "_foliage"
 
-func _generate(preset: Dictionary, stage: String, scale: float) -> void:
+func _make_bark_texture(species: String, seed_value: int, bark_detail: Dictionary) -> Texture2D:
+	var resolution := clampi(int(bark_detail.get("texture_resolution", 128)), 64, 256)
+	var image := Image.create(resolution, resolution, false, Image.FORMAT_RGBA8)
+	var texture_seed := RandomNumberGenerator.new()
+	texture_seed.seed = _species_seed(species, seed_value)
+	var source_texture := load(BARK_BASE_COLOR) as Texture2D
+	var source_image := source_texture.get_image() if source_texture != null else null
+	if source_image != null and source_image.is_compressed():
+		source_image.decompress()
+	var birch := String(bark_detail.get("style", "")) == "silver_lenticel"
+	var style := String(bark_detail.get("style", "furrowed_root_bark"))
+	var source_size := Vector2i.ONE
+	if source_image != null and not source_image.is_empty():
+		source_size = source_image.get_size()
+	for y in resolution:
+		for x in resolution:
+			var tone := 0.89
+			if birch:
+				var fiber := sin(float(x) * 0.11 + sin(float(y) * 0.055) * 0.6 + 0.4) * 0.028
+				var grain := sin(float(x) * 0.36 + cos(float(y) * 0.09) * 0.45) * 0.016
+				tone = 0.91 + fiber + grain + texture_seed.randf_range(-0.035, 0.035)
+			else:
+				var source_color := Color(0.5, 0.5, 0.5)
+				if source_image != null and not source_image.is_empty():
+					# Rotate the source furrows so the visible ridges follow the tree's
+					# growth axis instead of stacking into horizontal rings.
+					var source_pixel := Vector2i(y * source_size.x / resolution, source_size.y - 1 - x * source_size.y / resolution)
+					source_color = source_image.get_pixel(source_pixel.x, source_pixel.y)
+				var luminance := source_color.r * 0.299 + source_color.g * 0.587 + source_color.b * 0.114
+				var contrast := 1.62 if style == "furrowed_root_bark" else 1.30
+				var base_tone := 0.52 if style == "furrowed_root_bark" else 0.62
+				tone = clampf(base_tone + luminance * contrast + texture_seed.randf_range(-0.015, 0.015), 0.62, 1.0)
+			image.set_pixel(x, y, Color(tone, tone * 0.99, tone * 0.96, 1.0))
+	image.generate_mipmaps()
+	var texture := ImageTexture.create_from_image(image)
+	texture.resource_name = species + "_seeded_bark_detail"
+	return texture
+
+
+func _make_bark_normal_texture(resolution: int) -> Texture2D:
+	var source_texture := load(BARK_NORMAL) as Texture2D
+	var source_image := source_texture.get_image() if source_texture != null else null
+	if source_image == null or source_image.is_empty():
+		return null
+	if source_image.is_compressed():
+		source_image.decompress()
+	var source_size := source_image.get_size()
+	var image := Image.create(resolution, resolution, false, Image.FORMAT_RGBA8)
+	for y in resolution:
+		for x in resolution:
+			var sx := y * source_size.x / resolution
+			var sy := source_size.y - 1 - x * source_size.y / resolution
+			var source_normal := source_image.get_pixel(sx, sy)
+			var tangent_x := source_normal.r * 2.0 - 1.0
+			var tangent_y := source_normal.g * 2.0 - 1.0
+			# The texel pattern is rotated clockwise with its tangent-space vector.
+			var normal := Vector3(tangent_y, -tangent_x, source_normal.b * 2.0 - 1.0).normalized()
+			image.set_pixel(x, y, Color(normal.x * 0.5 + 0.5, normal.y * 0.5 + 0.5, normal.z * 0.5 + 0.5, 1.0))
+	image.generate_mipmaps(true)
+	var texture := ImageTexture.create_from_image(image)
+	texture.resource_name = "growth_aligned_bark_normal"
+	return texture
+
+
+func _make_bark_roughness_texture(resolution: int) -> Texture2D:
+	var source_texture := load(BARK_ROUGHNESS) as Texture2D
+	var source_image := source_texture.get_image() if source_texture != null else null
+	if source_image == null or source_image.is_empty():
+		return null
+	if source_image.is_compressed():
+		source_image.decompress()
+	var source_size := source_image.get_size()
+	var image := Image.create(resolution, resolution, false, Image.FORMAT_RGBA8)
+	for y in resolution:
+		for x in resolution:
+			var sx := y * source_size.x / resolution
+			var sy := source_size.y - 1 - x * source_size.y / resolution
+			var source_pixel := source_image.get_pixel(sx, sy)
+			var roughness := clampf(0.82 + (source_pixel.r - 0.5) * 0.24, 0.72, 0.96)
+			image.set_pixel(x, y, Color(roughness, roughness, roughness, 1.0))
+	image.generate_mipmaps()
+	var texture := ImageTexture.create_from_image(image)
+	texture.resource_name = "growth_aligned_bark_roughness"
+	return texture
+
+
+func _species_seed(species: String, seed_value: int) -> int:
+	var mixed := seed_value ^ 2166136261
+	for byte in species.to_ascii_buffer():
+		mixed = int((mixed ^ int(byte)) * 16777619) & 0x7fffffff
+	return maxi(mixed, 1)
+
+
+func _generate(preset: Dictionary, stage: String, scale: float, seed_value: int) -> Dictionary:
 	var d: Dictionary = preset.get("dimensions_m", {})
 	var trunk: Dictionary = preset.get("trunk", {})
 	var branching: Dictionary = preset.get("branching", {})
 	var species := String(preset.get("species", "forked_birch"))
+	if _uses_detail_path(preset):
+		var wood_data: Dictionary = TREE_WOOD_GEOMETRY.append_wood(wood, preset, stage, scale, seed_value)
+		TREE_CANOPY_GEOMETRY.append_canopy(foliage, preset, stage, height, scale, wood_data.get("attachments", []), seed_value)
+		return wood_data
 	var h := float(d.get("height", 5.0)) * scale
 	var radius := float(d.get("trunk_radius", 0.16)) * scale
 	var width := float(d.get("crown_width", 3.0)) * scale
@@ -186,6 +344,7 @@ func _generate(preset: Dictionary, stage: String, scale: float) -> void:
 	else:
 		tips = _birch_branches(top, radius, width, count, branching, bark_a, bark_b)
 		_birch_crown(preset, tips, h, width, stage)
+	return {"uses_authored_normals": false}
 
 func _rowan_branches(top: Vector3, radius: float, width: float, data: Dictionary, a: Color, b: Color) -> Array[Vector3]:
 	var tips: Array[Vector3] = []

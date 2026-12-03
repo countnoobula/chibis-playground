@@ -8,10 +8,22 @@ class_name ProceduralTree3D
 const DEFAULT_TRUNK_RADIUS_M := 0.18
 const DEFAULT_TRUNK_HEIGHT_M := 2.0
 const FOLIAGE_SURFACE := 1
+const BIRCH_PREVIEW_MESHES := {
+	"Sapling": preload("res://features/trees/procedural/baked/forked_birch_11_sapling.res"),
+	"Young": preload("res://features/trees/procedural/baked/forked_birch_11_young.res"),
+	"Mature": preload("res://features/trees/procedural/baked/forked_birch_11_mature.res"),
+}
 
 @export var baked_mesh: ArrayMesh:
 	set(value):
 		baked_mesh = value
+		_apply_baked_mesh()
+
+@export_group("Scene Builder Preview")
+## Preview a baked Forked Birch age without changing the authored baked mesh override.
+@export_enum("Use Baked Mesh", "Sapling", "Young", "Mature") var birch_age_preview := "Use Baked Mesh":
+	set(value):
+		birch_age_preview = value
 		_apply_baked_mesh()
 
 var stage: String = "mature"
@@ -42,6 +54,14 @@ func set_wind_preview(strength: float) -> void:
 	wind_preview_strength = strength
 
 
+func _effective_mesh() -> ArrayMesh:
+	if birch_age_preview != "Use Baked Mesh":
+		var preview_mesh: ArrayMesh = BIRCH_PREVIEW_MESHES.get(birch_age_preview)
+		if preview_mesh != null:
+			return preview_mesh
+	return baked_mesh
+
+
 ## Switches the baked foliage palette without modifying the shared ArrayMesh material.
 func set_season(season_id: StringName) -> void:
 	if season_id not in [&"summer", &"autumn", &"winter"]:
@@ -57,11 +77,12 @@ func _apply_baked_mesh() -> void:
 	var old_surface_count := mesh_instance.mesh.get_surface_count() if mesh_instance.mesh else 0
 	for surface_index in range(old_surface_count):
 		mesh_instance.set_surface_override_material(surface_index, null)
-	mesh_instance.mesh = baked_mesh
+	var active_mesh := _effective_mesh()
+	mesh_instance.mesh = active_mesh
 	_foliage_material = null
 	_base_wind_amplitude = 0.0
 	var collision := get_node_or_null("TrunkCollision") as CollisionShape3D
-	if baked_mesh == null or baked_mesh.get_surface_count() == 0:
+	if active_mesh == null or active_mesh.get_surface_count() == 0:
 		stage = ""
 		if collision:
 			collision.disabled = true
@@ -69,9 +90,9 @@ func _apply_baked_mesh() -> void:
 	if collision:
 		collision.disabled = false
 
-	trunk_radius_m = float(baked_mesh.get_meta("trunk_radius_m", trunk_radius_m))
-	trunk_height_m = float(baked_mesh.get_meta("trunk_height_m", trunk_height_m))
-	var baked_stage: Variant = baked_mesh.get_meta("stage", null)
+	trunk_radius_m = float(active_mesh.get_meta("trunk_radius_m", trunk_radius_m))
+	trunk_height_m = float(active_mesh.get_meta("trunk_height_m", trunk_height_m))
+	var baked_stage: Variant = active_mesh.get_meta("stage", null)
 	if baked_stage != null:
 		stage = str(baked_stage)
 	if collision and collision.shape is CylinderShape3D:
@@ -81,8 +102,8 @@ func _apply_baked_mesh() -> void:
 		collision.position.y = trunk_height_m * 0.5
 
 	var foliage: ShaderMaterial
-	if baked_mesh.get_surface_count() > FOLIAGE_SURFACE:
-		foliage = baked_mesh.surface_get_material(FOLIAGE_SURFACE) as ShaderMaterial
+	if active_mesh.get_surface_count() > FOLIAGE_SURFACE:
+		foliage = active_mesh.surface_get_material(FOLIAGE_SURFACE) as ShaderMaterial
 	if foliage:
 		_foliage_material = foliage.duplicate(false) as ShaderMaterial
 		_base_wind_amplitude = float(foliage.get_shader_parameter("wind_amplitude"))
@@ -94,7 +115,7 @@ func _apply_foliage_parameters() -> void:
 	if _foliage_material == null:
 		return
 	_foliage_material.set_shader_parameter("wind_amplitude", _base_wind_amplitude * wind_preview_strength)
-	var mesh := baked_mesh
+	var mesh := _effective_mesh()
 	if mesh == null:
 		return
 	var palettes: Variant = mesh.get_meta("season_colors", {})

@@ -136,6 +136,8 @@ Add each active target here with its owner, status, and a short description. Che
 
 ## Completed work
 
+- **First Steps checkpoint 4 tree polish · 2026-12-03** · User-approved. Refreshed Forked Birch, Hollow Oak and Woodland Fir across seven reproducible bakes. The oak has a visible recess and solid trunk. Existing planted birches kept their saved placements and growth. Verified on Apple M1 in Forward Mobile and in fresh Windows and Android data packs. Native device runs remain pending. [Checkpoint plan and evidence](changelog/2026-12-01-procedural-trees.md#2026-12-03--checkpoint-4-art-and-authoring-revision)
+
 - **First Steps streamed clearing and fall recovery · 2026-12-03** · User-approved. A worn trail from the root arch leads uphill past the berry rowan to the clearing. The Valley now recovers out-of-world falls at the entrance, with colony progress intact. Verified Atlas arrival, collision, walking unload and return, save compatibility, and Windows and Android package resources. [Checkpoint 3 plan, verification and approval](changelog/2026-12-02-first-steps-streaming-02-valley.md#reopened-review--2026-12-03)
 
 - **First Steps Valley foliage jiggle · 2026-12-03** · User-approved. Painted and placed blooms sway in the breeze and spring back after Chibi brushes past. Moss on boulders and cushions responds to wind, brushing, and supported contact. Passed 155 foliage checks, 396 gameplay checks, and desktop and simulated landscape-touch routes in Forward Mobile. [Plan, verification and approval](changelog/2026-12-03-first-steps-foliage-jiggle.md)

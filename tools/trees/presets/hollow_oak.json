@@ -1,5 +1,5 @@
 {
-  "preset_version": 1,
+  "preset_version": 2,
   "id": "hollow_oak",
   "display_name": "Hollow Oak",
   "species": "hollow_oak",
@@ -12,15 +12,40 @@
     "trunk_radius": 0.68,
     "root_spread": 3.1
   },
+  "growth": {
+    "crown_exponent": 1.0
+  },
+  "bark": {
+    "style": "furrowed_root_bark",
+    "texture_resolution": 128,
+    "normal_scale": 0.23,
+    "triplanar": true,
+    "triplanar_scale": 0.65
+  },
   "trunk": {
     "taper": 0.56,
     "lean_degrees": 1.5,
-    "bark_palette": ["#78472A", "#9B6035", "#4D3427"]
+    "bark_palette": ["#99613B", "#BC8656", "#543725"],
+    "root_flare": 1.23,
+    "curve_ratio": 0.024,
+    "root_buttress_count": 7,
+    "root_reach_factor": 0.48,
+    "moss_coverage": 0.62,
+    "hollow": {
+      "floor_height_m": 0.08,
+      "width_radius_ratio": 1.42,
+      "height_radius_ratio": 1.95,
+      "arch_ratio": 0.68,
+      "recess_depth_ratio": 0.82,
+      "rim_radius_ratio": 0.14,
+      "rim_offset_m": 0.012
+    }
   },
   "branching": {
-    "primary_count": 4,
-    "fork_height_ratio": 0.42,
+    "primary_count": 5,
+    "fork_height_ratio": 0.39,
     "spread_degrees": 67.0,
+    "secondary_per_bough": 2,
     "min_length_ratio": 0.7,
     "max_length_ratio": 1.0,
     "vertical_bias": 0.08

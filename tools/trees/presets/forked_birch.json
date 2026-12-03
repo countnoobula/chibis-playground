@@ -1,5 +1,5 @@
 {
-  "preset_version": 1,
+  "preset_version": 2,
   "id": "forked_birch",
   "display_name": "Forked Birch",
   "species": "forked_birch",
@@ -12,15 +12,32 @@
     "trunk_radius": 0.31,
     "root_spread": 1.55
   },
+  "growth": {
+    "crown_exponent": 1.12
+  },
+  "bark": {
+    "style": "silver_lenticel",
+    "texture_resolution": 128,
+    "normal_scale": 0.20,
+    "triplanar": true,
+    "triplanar_scale": 0.65
+  },
   "trunk": {
     "taper": 0.72,
     "lean_degrees": -2.5,
-    "bark_palette": ["#E7D3B3", "#F5E8D1", "#8C6446"]
+    "bark_palette": ["#D9D8CF", "#EEE9D7", "#725F4B"],
+    "root_flare": 1.22,
+    "curve_ratio": 0.006,
+    "root_buttress_count": 5,
+    "root_reach_factor": 0.46,
+    "moss_coverage": 0.24
   },
   "branching": {
     "primary_count": 2,
     "fork_height_ratio": 0.34,
     "spread_degrees": 43.0,
+    "fork_spread_multiplier": 1.35,
+    "lateral_count": 4,
     "min_length_ratio": 0.59,
     "max_length_ratio": 0.84,
     "vertical_bias": 0.48

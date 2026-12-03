@@ -1,5 +1,5 @@
 {
-  "preset_version": 1,
+  "preset_version": 2,
   "id": "woodland_fir",
   "display_name": "Woodland Fir",
   "species": "woodland_fir",
@@ -12,14 +12,29 @@
     "trunk_radius": 0.37,
     "root_spread": 1.85
   },
+  "growth": {
+    "crown_exponent": 1.08
+  },
+  "bark": {
+    "style": "fir_furrow",
+    "texture_resolution": 128,
+    "normal_scale": 0.22,
+    "triplanar": true,
+    "triplanar_scale": 0.65
+  },
   "trunk": {
     "taper": 0.67,
     "lean_degrees": -1.0,
-    "bark_palette": ["#71503A", "#98704C", "#4E3A2F"]
+    "bark_palette": ["#815E43", "#A57B55", "#4E392C"],
+    "root_flare": 1.35,
+    "curve_ratio": 0.005,
+    "root_buttress_count": 5,
+    "root_reach_factor": 0.46,
+    "moss_coverage": 0.16
   },
   "branching": {
-    "primary_count": 5,
-    "fork_height_ratio": 0.12,
+    "primary_count": 6,
+    "fork_height_ratio": 0.22,
     "spread_degrees": 37.0,
     "min_length_ratio": 0.44,
     "max_length_ratio": 0.72,
