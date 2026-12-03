@@ -411,7 +411,7 @@ func _shadow_filter_for_quality(high_quality: int) -> int:
 
 
 func _apply_scene_shadow_quality(node: Node) -> void:
-	if node is Light3D:
+	if node is Light3D and not node.is_in_group(&"preview_shadow_light"):
 		var light := node as Light3D
 		var instance_id := light.get_instance_id()
 		if not _light_shadow_defaults.has(instance_id):

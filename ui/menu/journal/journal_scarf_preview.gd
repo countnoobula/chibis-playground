@@ -8,6 +8,7 @@ const CHIBI_MODEL: PackedScene = preload("res://assets/characters/chibi_runner.g
 const IDLE_ANIMATION: StringName = &"Anim_Chibi_Idle"
 const SWIM_ANIMATION: StringName = &"Anim_Chibi_Swim"
 const DIVE_GEAR_SCRIPT: Script = preload("res://features/runner/gear/chibi_dive_gear.gd")
+const CAST_SHADOW_SHADER: Shader = preload("res://ui/menu/journal/journal_gear_shadow.gdshader")
 
 const PREVIEW_MARGIN := 1.24
 const MIN_PREVIEW_SIZE := Vector2(140.0, 190.0)
@@ -16,6 +17,8 @@ const MODEL_YAW_DEGREES := -8.0
 const SWIM_YAW_OFFSET := -52.0
 const PREVIEW_RENDER_SCALE := 2.0
 const PREVIEW_MAX_RENDER_DIMENSION := 1024
+const SHADOW_RECEIVER_LAYER := 1 << 1
+const CAST_SHADOW_DIRECTION := Vector3(0.16, -0.70, -0.71)
 
 var _preview_container: TextureRect
 var _preview_viewport: SubViewport
@@ -24,6 +27,8 @@ var _chibi_model: Node3D
 var _dive_gear: ChibiDiveGear
 var _animation_player: AnimationPlayer
 var _glide_pose: ChibiPoseModifier
+var _scarf_spring: SpringBoneSimulator3D
+var _ahoge_spring: SpringBoneSimulator3D
 var _gliding := false
 var _shadow: GradientTexture2D
 var _dragging := false
@@ -92,6 +97,7 @@ func _create_preview_world() -> void:
 	key_light.light_color = Color("#fff0df")
 	key_light.light_energy = 1.05
 	key_light.rotation_degrees = Vector3(-34.0, -26.0, 0.0)
+	key_light.light_cull_mask &= ~SHADOW_RECEIVER_LAYER
 	key_light.shadow_enabled = false
 	world_root.add_child(key_light)
 
@@ -100,8 +106,10 @@ func _create_preview_world() -> void:
 	fill_light.light_color = Color("#dfeefa")
 	fill_light.light_energy = 0.42
 	fill_light.rotation_degrees = Vector3(-15.0, 145.0, 0.0)
+	fill_light.light_cull_mask &= ~SHADOW_RECEIVER_LAYER
 	fill_light.shadow_enabled = false
 	world_root.add_child(fill_light)
+	_create_cast_shadow(world_root)
 
 	_preview_camera = Camera3D.new()
 	_preview_camera.name = "PortraitCamera"
@@ -111,6 +119,34 @@ func _create_preview_world() -> void:
 	_preview_camera.far = 20.0
 	_preview_camera.current = true
 	world_root.add_child(_preview_camera)
+
+
+func _create_cast_shadow(world_root: Node3D) -> void:
+	var light := DirectionalLight3D.new()
+	light.name = "GearShadowLight"
+	light.add_to_group(&"preview_shadow_light")
+	light.light_cull_mask = SHADOW_RECEIVER_LAYER
+	light.shadow_enabled = true
+	light.shadow_bias = 0.02
+	light.shadow_normal_bias = 0.5
+	light.shadow_blur = 4.5
+	light.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+	light.directional_shadow_max_distance = 8.0
+	world_root.add_child(light)
+	light.look_at(CAST_SHADOW_DIRECTION, Vector3.UP)
+
+	var floor := PlaneMesh.new()
+	floor.size = Vector2(6.0, 6.0)
+	var material := ShaderMaterial.new()
+	material.shader = CAST_SHADOW_SHADER
+	var catcher := MeshInstance3D.new()
+	catcher.name = "GearShadowReceiver"
+	catcher.layers = SHADOW_RECEIVER_LAYER
+	catcher.position.y = -0.012
+	catcher.mesh = floor
+	catcher.material_override = material
+	catcher.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	world_root.add_child(catcher)
 
 
 func _create_chibi() -> void:
@@ -148,6 +184,7 @@ func _create_chibi() -> void:
 			push_warning("The journal Chibi preview could not attach its gameplay dive goggles.")
 		_create_lantern_preview(skeleton)
 		_create_glide_preview(skeleton, mesh)
+		_create_preview_springs(skeleton)
 	else:
 		push_warning("The journal Chibi preview model has no skeleton for gear attachments.")
 
@@ -166,8 +203,35 @@ func _create_glide_preview(skeleton: Skeleton3D, mesh: MeshInstance3D) -> void:
 	skeleton.add_child(_glide_pose)
 
 
+func _create_preview_springs(skeleton: Skeleton3D) -> void:
+	skeleton.modifier_callback_mode_process = Skeleton3D.MODIFIER_CALLBACK_MODE_PROCESS_IDLE
+	_scarf_spring = ChibiRigBinder.create_spring_simulator(
+		skeleton, "GearScarfSpring", ChibiRigBinder.SCARF_SPRING_CHAINS
+	)
+	_ahoge_spring = ChibiRigBinder.create_spring_simulator(
+		skeleton, "GearAhogeSpring", [ChibiRigBinder.AHOGE_SPRING_CHAIN]
+	)
+	_scarf_spring.influence = 0.22
+	_ahoge_spring.influence = 0.43
+	# Keep the spring reference fixed as the model turns inside the preview.
+	for spring in [_scarf_spring, _ahoge_spring]:
+		for index in spring.setting_count:
+			spring.set_center_from(index, SpringBoneSimulator3D.CENTER_FROM_WORLD_ORIGIN)
+
+
+func _reset_preview_springs() -> void:
+	if _scarf_spring == null or _ahoge_spring == null:
+		return
+	var shown := is_visible_in_tree()
+	_scarf_spring.active = shown and not _gliding
+	_ahoge_spring.active = shown
+	_scarf_spring.reset()
+	_ahoge_spring.reset()
+
+
 ## Show the selected gameplay gear on the same runner model used in the game.
 func set_selected_item(item_index: int, glide_requested: bool = false) -> void:
+	var was_gliding := _gliding
 	_gliding = glide_requested and item_index == 0 and _glide_pose != null
 	if _glide_pose != null:
 		_glide_pose.scarf_preview_gliding = _gliding
@@ -188,6 +252,8 @@ func set_selected_item(item_index: int, glide_requested: bool = false) -> void:
 			_animation_player.play(clip, 0.18)
 	if _lantern_preview != null:
 		_lantern_preview.visible = _selected_item == 2
+	if was_gliding != _gliding or was_swimming != is_swimming:
+		_reset_preview_springs()
 	if _preview_viewport != null and _preview_viewport.size.x > 0:
 		_fit_camera_to_preview(_preview_viewport.size)
 
@@ -237,6 +303,7 @@ func _sync_render_mode() -> void:
 		_touch_index = -1
 		if _chibi_model != null:
 			_chibi_model.rotation_degrees.y = MODEL_YAW_DEGREES + (SWIM_YAW_OFFSET if _selected_item == 1 else 0.0)
+	_reset_preview_springs()
 	if _preview_viewport == null:
 		return
 	_preview_viewport.render_target_update_mode = (
@@ -465,6 +532,7 @@ func _build_lantern() -> Node3D:
 	glow.light_color = Color("#ffd77a")
 	glow.light_energy = 0.35
 	glow.omni_range = 0.28
+	glow.light_cull_mask &= ~SHADOW_RECEIVER_LAYER
 	glow.shadow_enabled = false
 	glow.position = Vector3(0.0, -0.005, 0.0)
 	lantern.add_child(glow)

@@ -136,6 +136,8 @@ Add each active target here with its owner, status, and a short description. Che
 
 ## Completed work
 
+- **Gear preview shadow and motion · 2026-12-03** · User-approved. Chibi’s shadow stays aimed back-right as she turns, and her scarf tails and ahoge trail the turn and settle after release. Verified with mouse and simulated landscape touch, including Low graphics. [Plan, verification and approval](changelog/2026-12-03-gear-preview-shadow-and-motion.md)
+
 - **Rooftop Gym swing rope physics · 2026-12-03** · User-approved. The rope flexes under load and carries momentum after release. Verified moving catches and jump-off timing with simulated landscape touch, and a keyboard landing on the far pad. [Plan, verification and approval](changelog/2026-12-03-rooftop-swing-rope-physics.md)
 
 - **Rooftop Gym balance rope · 2026-12-03** · User-approved. Chibi grips the corner post while walking the rope in either direction. Scene Builder previews spans, reuses existing posts, and chains spans with Ctrl+click. The gym fixture uses white posts with matching teal rings. [Plan, verification and approval](changelog/2026-12-03-rooftop-balance-rope.md)

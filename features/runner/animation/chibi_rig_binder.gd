@@ -11,6 +11,11 @@ const SCARF_TAIL_MIN_STOW_OPEN := 0.72
 const SCARF_WIND_FORCE_SCALE := 0.28
 const SCARF_WIND_FORCE_MAX := 2.6
 const SCARF_WIND_RESPONSE := 8.0
+const SCARF_SPRING_CHAINS := [
+	["scarf_01", "scarf_05", 0.55, 0.35, 0.45],
+	["scarf_b_01", "scarf_b_03", 0.60, 0.38, 0.40],
+]
+const AHOGE_SPRING_CHAIN := ["ahoge_01", "ahoge_01", 1.20, 0.32, 0.15]
 const HAIR_SWAY_SHAPES: Array[StringName] = [
 	&"HairSway_PosX",
 	&"HairSway_NegX",
@@ -327,27 +332,17 @@ func _mesh_has_blend_shapes(mesh: Mesh, required_shapes: Array[StringName]) -> b
 
 
 func _setup_spring_bones(skel: Skeleton3D) -> void:
-	var chains := [
-		["scarf_01", "scarf_05", 0.55, 0.35, 0.45],
-		["scarf_b_01", "scarf_b_03", 0.60, 0.38, 0.40],
-		["ahoge_01", "ahoge_01", 1.20, 0.32, 0.15],
+	var other_chains := [
+		AHOGE_SPRING_CHAIN,
 		["hood_01", "hood_01", 1.40, 0.45, 0.25],
 		["cheek_jiggle_l", "cheek_jiggle_l", 2.00, 0.55, 0.05],
 		["cheek_jiggle_r", "cheek_jiggle_r", 2.00, 0.55, 0.05],
 	]
-	var scarf_chains: Array = []
-	var other_chains: Array = []
-	for ch in chains:
-		if str(ch[0]).begins_with("scarf_"):
-			scarf_chains.append(ch)
-		else:
-			other_chains.append(ch)
-
-	spring_sim = _create_spring_simulator(skel, "SpringBoneSimulator3D", other_chains)
-	scarf_spring_sim = _create_spring_simulator(skel, "ScarfSpringBoneSimulator3D", scarf_chains)
+	spring_sim = create_spring_simulator(skel, "SpringBoneSimulator3D", other_chains)
+	scarf_spring_sim = create_spring_simulator(skel, "ScarfSpringBoneSimulator3D", SCARF_SPRING_CHAINS)
 
 
-func _create_spring_simulator(
+static func create_spring_simulator(
 	skel: Skeleton3D, simulator_name: String, chains: Array
 ) -> SpringBoneSimulator3D:
 	var simulator := SpringBoneSimulator3D.new()
