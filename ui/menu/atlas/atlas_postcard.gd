@@ -19,10 +19,10 @@ class StitchOverlay extends Control:
 
 const AtlasCatalog := preload("res://ui/menu/atlas/atlas_catalog.gd")
 const TitleControls := preload("res://ui/menu/title/title_controls.gd")
+const PicnicButtonStyle := preload("res://ui/menu/picnic_button_style.gd")
 const CharacterPicker := preload("res://ui/menu/atlas/atlas_character_picker.gd")
 const Wardrobe := preload("res://features/runner/appearance/runner_appearance.gd")
 const Thumbnail := preload("res://ui/menu/character/chibi_thumbnail.gd")
-const BUTTON_BASE := preload("res://ui/menu/art/buttons/patch_base.png")
 const CARD_FONT := preload("res://ui/menu/berry_journal_font.tres")
 
 @onready var _hero_art: TextureRect = $HeroFrame/HeroArt
@@ -35,7 +35,6 @@ const CARD_FONT := preload("res://ui/menu/berry_journal_font.tres")
 @onready var _character_button: Button = $CharacterPortrait
 @onready var _character_art: TextureRect = $CharacterPortrait/Face
 var _launch_hovered := false
-var _launch_stitching: StitchedBorder
 var _highlight_scale := TitleControls.FOCUS_SCALE
 var _launch_error_label: Label
 var _join_button: Button
@@ -74,13 +73,9 @@ func _ready() -> void:
 		_highlight_scale = TitleControls.MOBILE_FOCUS_SCALE
 	_launch_button.resized.connect(_center_launch_pivot)
 	_center_launch_pivot()
-	_launch_button.texture_normal = BUTTON_BASE
-	_launch_button.texture_hover = BUTTON_BASE
-	_launch_button.texture_pressed = BUTTON_BASE
-	_launch_button.texture_disabled = BUTTON_BASE
 	_launch_button.ignore_texture_size = true
 	_launch_button.stretch_mode = TextureButton.STRETCH_KEEP_ASPECT_CENTERED
-	_launch_stitching = StitchedBorder.attach(_launch_button, StitchedBorder.Profile.PATCH, BUTTON_BASE)
+	PicnicButtonStyle.attach(_launch_button, PicnicButtonStyle.FrameSize.MEDIUM)
 	_launch_button.pressed.connect(_on_launch_pressed)
 	_launch_button.focus_entered.connect(_update_launch_highlight)
 	_launch_button.focus_exited.connect(_update_launch_highlight)
@@ -235,8 +230,7 @@ func present(record: Dictionary) -> void:
 	_launch_button.accessibility_name = "%s %s" % [_launch_label.text, title]
 	_launch_button.accessibility_description = "Launch %s." % title if _launch_is_available else "%s is coming soon." % title
 	_launch_button.tooltip_text = _launch_button.accessibility_description
-	_launch_button.modulate = Color.WHITE if _launch_is_available else Color("#D9D0C8")
-	_launch_label.add_theme_color_override("font_color", Color("#642044") if _launch_is_available else Color("#8D706D"))
+	_launch_label.add_theme_color_override("font_color", Color("#642044") if _launch_is_available else PicnicButtonStyle.DISABLED_LABEL_COLOR)
 	_join_button.visible = _current_destination == &"first_steps" and _launch_is_available
 	_update_join_button()
 	_update_launch_highlight()
@@ -258,6 +252,7 @@ func set_launch_pending(pending: bool) -> void:
 		_launch_button.disabled = true
 		_update_launch_highlight()
 		_launch_label.text = "Loading…"
+		_launch_label.add_theme_color_override("font_color", PicnicButtonStyle.DISABLED_LABEL_COLOR)
 		_launch_button.accessibility_name = "Loading %s" % _title_label.text
 		_launch_button.accessibility_description = "Loading %s." % _title_label.text
 		_launch_button.tooltip_text = _launch_button.accessibility_description
@@ -265,6 +260,7 @@ func set_launch_pending(pending: bool) -> void:
 	_launch_button.disabled = false
 	_update_launch_highlight()
 	_launch_label.text = "Retry" if _launch_error_label.visible else "Play"
+	_launch_label.add_theme_color_override("font_color", Color("#642044"))
 	_launch_button.accessibility_name = "%s %s" % [_launch_label.text, _title_label.text]
 	_launch_button.accessibility_description = (
 		"%s Activate to try again." % _launch_error_label.text
@@ -282,6 +278,7 @@ func show_launch_error(message: String) -> void:
 	_launch_button.disabled = false
 	_update_launch_highlight()
 	_launch_label.text = "Retry"
+	_launch_label.add_theme_color_override("font_color", Color("#642044"))
 	_launch_button.accessibility_name = "Retry %s" % _title_label.text
 	_launch_button.accessibility_description = "%s Activate to try again." % message
 	_launch_button.tooltip_text = _launch_button.accessibility_description
@@ -449,7 +446,6 @@ func _update_launch_highlight() -> void:
 	var highlighted := not _launch_button.disabled and (_launch_hovered or _launch_button.has_focus())
 	_launch_button.scale = _highlight_scale if highlighted else Vector2.ONE
 	_focus_berry.visible = highlighted
-	_launch_stitching.queue_redraw()
 
 
 func _on_launch_pressed() -> void:

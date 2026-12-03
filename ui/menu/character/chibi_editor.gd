@@ -7,7 +7,7 @@ const Wardrobe := preload("res://features/runner/appearance/runner_appearance.gd
 const Thumbnail := preload("res://ui/menu/character/chibi_thumbnail.gd")
 const CHIBI_MODEL: PackedScene = preload("res://assets/characters/chibi_runner.glb")
 const FONT: Font = preload("res://ui/menu/berry_journal_font.tres")
-const PATCH_TEXTURE: Texture2D = preload("res://ui/menu/art/buttons/patch_base.png")
+const PICNIC_BUTTON_STYLE := preload("res://ui/menu/picnic_button_style.gd")
 const BUTTON_CLOTH: Texture2D = preload("res://ui/menu/art/buttons/journal_cloth.png")
 const CHARACTER_ART_DIRECTORY := "res://ui/menu/art/atlas/characters/"
 
@@ -307,11 +307,11 @@ func _create_ui() -> void:
 	_error_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_error_label.visible = false
 
-	var cancel := _button(panel, "CancelButton", "Cancel", Rect2(39, 585, 210, 64), 26)
-	_apply_patch_style(cancel)
+	var cancel := _button(panel, "CancelButton", "Cancel", Rect2(39, 585, 210, 64), 26,
+		false, true)
 	cancel.pressed.connect(cancelled.emit)
-	var apply := _button(panel, "ApplyButton", "Apply", Rect2(875, 585, 210, 64), 26)
-	_apply_patch_style(apply)
+	var apply := _button(panel, "ApplyButton", "Apply", Rect2(875, 585, 210, 64), 26,
+		false, true)
 	apply.pressed.connect(_on_apply_pressed)
 
 
@@ -1055,7 +1055,8 @@ func _on_apply_pressed() -> void:
 	applied.emit(draft)
 
 
-func _button(parent: Control, node_name: String, caption: String, rect: Rect2, font_size: int, selected := false) -> Button:
+func _button(parent: Control, node_name: String, caption: String, rect: Rect2, font_size: int,
+		selected := false, picnic_frame: bool = false) -> Button:
 	var button := Button.new()
 	button.name = node_name
 	button.text = caption
@@ -1067,8 +1068,12 @@ func _button(parent: Control, node_name: String, caption: String, rect: Rect2, f
 	button.add_theme_color_override("font_color", INK)
 	button.add_theme_color_override("font_hover_color", INK)
 	button.add_theme_color_override("font_pressed_color", INK)
-	_apply_button_style(button, selected)
-	parent.add_child(button)
+	if picnic_frame:
+		parent.add_child(button)
+		PICNIC_BUTTON_STYLE.attach(button, PICNIC_BUTTON_STYLE.FrameSize.SMALL)
+	else:
+		_apply_button_style(button, selected)
+		parent.add_child(button)
 	return button
 
 
@@ -1126,20 +1131,6 @@ func _draw_fabric_flourishes(button: Button) -> void:
 			for dy in [-7.0, 0.0, 7.0]:
 				button.draw_line(Vector2(x, middle + dy * 0.55),
 					Vector2(x + side * 5.0, middle + dy), Color("#b34d84"), 2.5, true)
-
-
-func _apply_patch_style(button: Button) -> void:
-	var patch := StyleBoxTexture.new()
-	patch.texture = PATCH_TEXTURE
-	var hovered := patch.duplicate() as StyleBoxTexture
-	hovered.modulate_color = Color("#fff1f3")
-	var pressed := patch.duplicate() as StyleBoxTexture
-	pressed.modulate_color = Color("#e7c7c4")
-	button.add_theme_stylebox_override("normal", patch)
-	button.add_theme_stylebox_override("hover", hovered)
-	button.add_theme_stylebox_override("pressed", pressed)
-	button.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-	StitchedBorder.attach(button, StitchedBorder.Profile.PATCH, PATCH_TEXTURE)
 
 
 func _label(parent: Control, node_name: String, caption: String, rect: Rect2, font_size: int, color := INK) -> Label:

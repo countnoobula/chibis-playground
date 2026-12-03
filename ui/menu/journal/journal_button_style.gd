@@ -9,27 +9,32 @@ const PLUM := Color("#795c9f")
 const THEME: Theme = preload("res://ui/menu/berry_journal_theme.tres")
 const PEACH_TAB := preload("res://ui/menu/art/pause_journal/tab_peach.png")
 const PLUM_TAB := preload("res://ui/menu/art/pause_journal/tab_plum.png")
-const PATCH := preload("res://ui/menu/art/buttons/patch_base.png")
+const PICNIC_BUTTON_STYLE := preload("res://ui/menu/picnic_button_style.gd")
 const FABRIC := preload("res://ui/menu/art/buttons/journal_cloth.png")
 
 static var _styles: Dictionary = {}
 
 
-static func apply(button: Button, role: Role, selected: bool = false) -> void:
-	var key := Vector2i(role, int(selected))
-	if not _styles.has(key):
-		_styles[key] = _build_styles(role, selected)
-	var states: Dictionary = _styles[key]
-	for state: StringName in states:
-		button.add_theme_stylebox_override(state, states[state])
+static func apply(button: Button, role: Role, selected: bool = false,
+		picnic_frame_size: PICNIC_BUTTON_STYLE.FrameSize = PICNIC_BUTTON_STYLE.FrameSize.SMALL) -> void:
+	if role == Role.RESUME:
+		PICNIC_BUTTON_STYLE.attach(button, picnic_frame_size)
+	else:
+		var key := Vector2i(role, int(selected))
+		if not _styles.has(key):
+			_styles[key] = _build_styles(role, selected)
+		var states: Dictionary = _styles[key]
+		for state: StringName in states:
+			button.add_theme_stylebox_override(state, states[state])
 	button.add_theme_font_override(&"font", THEME.default_font)
 	for state in [&"font_color", &"font_hover_color", &"font_pressed_color", &"font_hover_pressed_color", &"font_focus_color"]:
 		button.add_theme_color_override(state, THEME.get_color(&"font_color", &"Button"))
-	button.add_theme_color_override(&"font_disabled_color", Color("#8c7381"))
+	var disabled_font_color := Color("#8c7381")
+	if role == Role.RESUME:
+		disabled_font_color = PICNIC_BUTTON_STYLE.DISABLED_LABEL_COLOR
+	button.add_theme_color_override(&"font_disabled_color", disabled_font_color)
 	if role == Role.TAB:
 		StitchedBorder.attach(button, StitchedBorder.Profile.BOOK_TAB)
-	elif role == Role.RESUME:
-		StitchedBorder.attach(button, StitchedBorder.Profile.PATCH, PATCH)
 	elif role == Role.ACTION:
 		StitchedBorder.attach(button, StitchedBorder.Profile.PLAIN)
 	elif role == Role.INDEX:
@@ -41,16 +46,10 @@ static func _build_styles(role: Role, selected: bool) -> Dictionary:
 	if role == Role.TAB:
 		var cloth: Texture2D = PLUM_TAB if selected else PEACH_TAB
 		return _states(
-			_texture(cloth, Color.WHITE, false),
-			_texture(cloth, Color("#fff2f6"), false),
-			_texture(PLUM_TAB, Color("#e1c7df"), false),
-			_texture(cloth, Color("#beaeb1"), false), StyleBoxEmpty.new())
-	if role == Role.RESUME:
-		return _states(
-			_texture(PATCH, Color.WHITE, true),
-			_texture(PATCH, Color("#fff3f8"), true),
-			_texture(PATCH, Color("#dfbcd9"), true),
-			_texture(PATCH, Color("#c7b8b5"), true), StyleBoxEmpty.new())
+			_texture(cloth, Color.WHITE),
+			_texture(cloth, Color("#fff2f6")),
+			_texture(PLUM_TAB, Color("#e1c7df")),
+			_texture(cloth, Color("#beaeb1")), StyleBoxEmpty.new())
 	if role == Role.CATEGORY:
 		var fill := Color("#ad78ce65") if selected else Color.TRANSPARENT
 		var cloth := _flat(fill, Color.TRANSPARENT, 0, 19)
@@ -96,14 +95,13 @@ static func _flat(fill: Color, edge: Color, width: int, radius: int) -> StyleBox
 	return style
 
 
-static func _texture(texture: Texture2D, tint: Color, patch: bool) -> StyleBoxTexture:
+static func _texture(texture: Texture2D, tint: Color) -> StyleBoxTexture:
 	var style := StyleBoxTexture.new()
 	style.texture = texture
 	style.modulate_color = tint
-	if not patch:
-		style.texture_margin_left = 22.0
-		style.texture_margin_right = 22.0
-		style.texture_margin_top = 21.0
+	style.texture_margin_left = 22.0
+	style.texture_margin_right = 22.0
+	style.texture_margin_top = 21.0
 	for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
 		style.set_content_margin(side, 7.0)
 	return style

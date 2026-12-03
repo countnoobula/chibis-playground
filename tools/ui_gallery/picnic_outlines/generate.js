@@ -17,13 +17,28 @@ const STITCH_RADIUS = 3.25;
 const CHECK_ALONG_TARGET = 16;
 const CHECK_DEPTH = 4;
 
-const COLORS = {
-  cream: [0xFF, 0xF0, 0xDA],
-  coral: [0xEA, 0xA4, 0x8F],
-  berry: [0xC9, 0x6B, 0x6A],
-  seam: [0xD4, 0xA7, 0x95],
-  plum: [0x9C, 0x42, 0x7E],
-  edge: [0x78, 0x42, 0x49],
+const STATE_PALETTES = {
+  default: {
+    cream: [0xFE, 0xEF, 0xE5],
+    coral: [0xEB, 0xAF, 0xA9],
+    berry: [0xD8, 0x8F, 0x90],
+    seam: [0xD5, 0xA1, 0x9A],
+    edge: [0x99, 0x5F, 0x63],
+  },
+  disabled: {
+    cream: [0xE6, 0xE6, 0xE6],
+    coral: [0xC4, 0xC4, 0xC4],
+    berry: [0xAA, 0xAA, 0xAA],
+    seam: [0xA3, 0xA3, 0xA3],
+    edge: [0x77, 0x77, 0x77],
+  },
+  highlight: {
+    cream: [0xFF, 0xF0, 0xDA],
+    coral: [0xEA, 0xA4, 0x8F],
+    berry: [0xC9, 0x6B, 0x6A],
+    seam: [0x9C, 0x42, 0x7E],
+    edge: [0x78, 0x42, 0x49],
+  },
 };
 
 const SIZES = [
@@ -110,15 +125,15 @@ function roundedPerimeterCoordinates(x, y, width, height, radius) {
   return { tangent, depth: clamp(depth, 0, FRAME_INSET - 0.000001) };
 }
 
-function fabricColor(x, y, width, height, tangentCellWidth) {
+function fabricColor(x, y, width, height, tangentCellWidth, palette) {
   const mapped = roundedPerimeterCoordinates(x, y, width, height, OUTER_RADIUS);
   const col = Math.floor(mapped.tangent / tangentCellWidth);
   const row = Math.floor(mapped.depth / CHECK_DEPTH);
   const colStripe = (col & 1) !== 0;
   const rowStripe = (row & 1) !== 0;
-  let base = COLORS.cream;
-  if (colStripe && rowStripe) base = COLORS.berry;
-  else if (colStripe || rowStripe) base = COLORS.coral;
+  let base = palette.cream;
+  if (colStripe && rowStripe) base = palette.berry;
+  else if (colStripe || rowStripe) base = palette.coral;
 
   // Low-contrast cross-grain and a soft, top-left fabric sheen.
   const weave = 0.989
@@ -214,7 +229,7 @@ function drawLine(buffer, pixelWidth, pixelHeight, ax, ay, bx, by, color, alpha,
   }
 }
 
-function drawStitches(buffer, pixelWidth, pixelHeight, size, highlighted) {
+function drawStitches(buffer, pixelWidth, pixelHeight, size, palette) {
   const path = makeRoundRectPath(
     STITCH_INSET,
     STITCH_INSET,
@@ -225,7 +240,7 @@ function drawStitches(buffer, pixelWidth, pixelHeight, size, highlighted) {
   const total = pathLength(path);
   const dashLength = 3;
   const dashPeriod = 5;
-  const color = highlighted ? COLORS.plum : COLORS.seam;
+  const color = palette.seam;
   const alpha = 1;
   for (let d = 0.45; d < total; d += dashPeriod) {
     const start = pointAt(path, d);
@@ -234,7 +249,7 @@ function drawStitches(buffer, pixelWidth, pixelHeight, size, highlighted) {
   }
 }
 
-function render(size, highlighted) {
+function render(size, palette) {
   const pixelWidth = size.width * SCALE;
   const pixelHeight = size.height * SCALE;
   const buffer = new Uint8Array(pixelWidth * pixelHeight * 4);
@@ -265,17 +280,17 @@ function render(size, highlighted) {
       }
       if (coverage === 0) continue;
 
-      let color = fabricColor(x, y, size.width, size.height, tangentCellWidth);
+      let color = fabricColor(x, y, size.width, size.height, tangentCellWidth, palette);
       const edgeShadow = 0.13 * (1 - smoothstep(0.25, 1.65, outerDistance));
       const innerRim = 0.10 * (1 - smoothstep(0.1, 1.25, innerDistance));
-      color = mix(color, COLORS.edge, clamp(edgeShadow + innerRim, 0, 0.2));
+      color = mix(color, palette.edge, clamp(edgeShadow + innerRim, 0, 0.2));
       const topLight = 0.025 * (1 - y / size.height);
       color = color.map((channel) => Math.round(clamp(channel * (1 + topLight), 0, 255)));
       blendPixel(buffer, pixelWidth, px, py, color, coverage, 1);
     }
   }
 
-  drawStitches(buffer, pixelWidth, pixelHeight, size, highlighted);
+  drawStitches(buffer, pixelWidth, pixelHeight, size, palette);
   return { width: pixelWidth, height: pixelHeight, data: buffer };
 }
 
@@ -329,13 +344,30 @@ function encodePng(image) {
   ]);
 }
 
-const outputDirectory = __dirname;
-fs.mkdirSync(outputDirectory, { recursive: true });
-for (const size of SIZES) {
-  for (const [state, highlighted] of [["default", false], ["highlight", true]]) {
-    const name = size.key + "_" + state + ".png";
-    const output = path.join(outputDirectory, name);
-    fs.writeFileSync(output, encodePng(render(size, highlighted)));
-    process.stdout.write(name + "  " + (size.width * SCALE) + "x" + (size.height * SCALE) + "\n");
+function writeIfChanged(output, image) {
+  const pngBytes = encodePng(image);
+  try {
+    if (fs.readFileSync(output).equals(pngBytes)) return false;
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+  }
+  fs.writeFileSync(output, pngBytes);
+  return true;
+}
+
+const outputDirectories = [
+  __dirname,
+  path.resolve(__dirname, "../../../ui/menu/art/buttons/picnic"),
+];
+for (const outputDirectory of outputDirectories) {
+  fs.mkdirSync(outputDirectory, { recursive: true });
+  for (const [state, palette] of Object.entries(STATE_PALETTES)) {
+    for (const size of SIZES) {
+      const name = size.key + "_" + state + ".png";
+      const output = path.join(outputDirectory, name);
+      const changed = writeIfChanged(output, render(size, palette));
+      process.stdout.write(output + "  " + (size.width * SCALE) + "x" + (size.height * SCALE)
+        + (changed ? " written" : " unchanged") + "\n");
+    }
   }
 }

@@ -18,6 +18,7 @@ const SETTINGS_SCENE := preload("res://ui/menu/options/options_content.tscn")
 const SettingsStore := preload("res://settings/game_settings.gd")
 const SKILLS_PAGE_SCRIPT := preload("res://ui/menu/journal/colony_skills_page.gd")
 const LevelProgressProvider := preload("res://ui/hud/journal_level_progress_provider.gd")
+const PICNIC_BUTTON_STYLE := preload("res://ui/menu/picnic_button_style.gd")
 
 const DESKTOP_MAP_ART := preload("res://ui/menu/art/pause_journal/desktop_map.png")
 const MOBILE_MAP_ART := preload("res://ui/menu/art/pause_journal/mobile_map.png")
@@ -521,7 +522,6 @@ func _build_navigation() -> void:
 		_tab_buttons.append(tab)
 	_resume_button = _new_button("ResumeButton", _design_canvas, "Resume game")
 	_resume_button.text = "Resume"
-	BUTTON_STYLE.apply(_resume_button, BUTTON_STYLE.Role.RESUME)
 	_resume_button.pressed.connect(_on_resume_pressed)
 
 	var navigation: Array[Button] = _tab_buttons.duplicate()
@@ -678,6 +678,8 @@ func _layout_controls() -> void:
 	_resume_button.add_theme_font_size_override("font_size", 23 if _mobile else 28)
 	_resume_button.position = Vector2(739, 345) if _mobile else Vector2(950, 610)
 	_resume_button.size = Vector2(174, 65) if _mobile else Vector2(292, 83)
+	BUTTON_STYLE.apply(_resume_button, BUTTON_STYLE.Role.RESUME, false,
+		PICNIC_BUTTON_STYLE.FrameSize.SMALL if _mobile else PICNIC_BUTTON_STYLE.FrameSize.LARGE)
 	_settings_control.size = design_size
 	_update_hotbar_slot_buttons()
 	_update_gear_details()

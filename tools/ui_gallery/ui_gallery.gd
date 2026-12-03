@@ -1,8 +1,8 @@
 extends MarginContainer
 
 const BUTTON_STYLE := preload("res://ui/menu/journal/journal_button_style.gd")
+const PICNIC_BUTTON_STYLE := preload("res://ui/menu/picnic_button_style.gd")
 const AUDIO_PATCH := preload("res://ui/menu/art/mobile_options/tab_audio_inactive.png")
-const PATCH := preload("res://ui/menu/art/buttons/patch_base.png")
 const OPTIONS_BOOK := preload("res://ui/menu/options/options.tscn")
 const OptionsBook := preload("res://ui/menu/options/options.gd")
 const JoinDialog := preload("res://ui/menu/atlas/atlas_join_dialog.gd")
@@ -11,6 +11,13 @@ const STATES: Array[String] = ["Resting", "Hovered", "Focused", "Selected", "Sel
 const SECTIONS := ["Audio", "Camera", "Graphics"]
 
 class StatePreview extends StitchedBorder:
+	var highlighted := false
+
+	func is_highlighted() -> bool:
+		return highlighted
+
+
+class PicnicStatePreview extends PicnicButtonStyle.PicnicVisual:
 	var highlighted := false
 
 	func is_highlighted() -> bool:
@@ -44,7 +51,7 @@ func _ready() -> void:
 	_build_interactive_previews(body)
 	_build_samples(body, "Journal tabs", BUTTON_STYLE.Role.TAB)
 	_build_samples(body, "Options category patches", BUTTON_STYLE.Role.CATEGORY)
-	_build_samples(body, "Fabric actions", BUTTON_STYLE.Role.RESUME)
+	_build_samples(body, "Picnic button states", BUTTON_STYLE.Role.RESUME)
 	_build_samples(body, "Paper buttons", BUTTON_STYLE.Role.ACTION)
 	_live_tabs[0].grab_focus.call_deferred()
 
@@ -196,7 +203,10 @@ func _build_samples(parent: Control, title: String, role: BUTTON_STYLE.Role) -> 
 				_preview_seam(sample, StitchedBorder.Profile.AUDIO_PATCH, state, AUDIO_PATCH)
 			BUTTON_STYLE.Role.RESUME:
 				sample.text = "Resume"
-				_preview_seam(sample, StitchedBorder.Profile.PATCH, state, PATCH)
+				var state_visual := PicnicStatePreview.new()
+				state_visual.name = "PicnicVisual"
+				state_visual.highlighted = state in ["Hovered", "Focused", "Selected + focus"]
+				sample.add_child(state_visual)
 			_:
 				sample.text = "View Controls"
 				_preview_seam(sample, StitchedBorder.Profile.PLAIN, state)
@@ -205,7 +215,10 @@ func _build_samples(parent: Control, title: String, role: BUTTON_STYLE.Role) -> 
 			sample.set_pressed_no_signal(true)
 		frame.add_child(sample)
 		sample.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-		BUTTON_STYLE.apply(sample, role, selected)
+		if role == BUTTON_STYLE.Role.RESUME:
+			BUTTON_STYLE.apply(sample, role, selected, PICNIC_BUTTON_STYLE.FrameSize.SMALL)
+		else:
+			BUTTON_STYLE.apply(sample, role, selected)
 
 
 func _preview_seam(button: Button, profile: StitchedBorder.Profile, state: String,

@@ -12,6 +12,7 @@ enum Section { AUDIO, CAMERA, GRAPHICS }
 
 const MENU_THEME: Theme = preload("res://ui/menu/berry_journal_theme.tres")
 const BUTTON_STYLE := preload("res://ui/menu/journal/journal_button_style.gd")
+const PICNIC_BUTTON_STYLE := preload("res://ui/menu/picnic_button_style.gd")
 const SettingsStore := preload("res://settings/game_settings.gd")
 const THUMB: Texture2D = preload("res://ui/menu/art/mobile_options/slider_thumb.png")
 const PREVIEW_SOUND := preload("res://assets/audio/SFX_Jump.wav")
@@ -261,6 +262,8 @@ func _layout() -> void:
 		_footer.add_theme_font_size_override(&"font_size", 22 if compact else 26)
 		_footer.position = Vector2(739, 344) if compact else Vector2(950, 610)
 		_footer.size = Vector2(174, 63) if compact else Vector2(283, 83)
+		BUTTON_STYLE.apply(_footer, BUTTON_STYLE.Role.RESUME, false,
+			PICNIC_BUTTON_STYLE.FrameSize.SMALL if compact else PICNIC_BUTTON_STYLE.FrameSize.LARGE)
 
 
 func _select_section(next: Section) -> void:
@@ -414,7 +417,8 @@ func _button(parent: Control, control_name: String, caption: String, role: BUTTO
 	button.custom_minimum_size.y = 41.0
 	button.add_theme_font_size_override(&"font_size", 17)
 	parent.add_child(button)
-	BUTTON_STYLE.apply(button, role)
+	if role != BUTTON_STYLE.Role.RESUME:
+		BUTTON_STYLE.apply(button, role)
 	return button
 
 

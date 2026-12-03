@@ -11,6 +11,7 @@ enum MenuAction {
 
 const JOURNAL_FONT := preload("res://ui/menu/berry_journal_font.tres")
 const SafeArea := preload("res://ui/layout/safe_area.gd")
+const PicnicButtonStyle := preload("res://ui/menu/picnic_button_style.gd")
 const ACTION_LABELS: Array[String] = ["Play", "Options", "Quit"]
 const ENABLED_ACTIONS: Array[int] = [MenuAction.PLAY, MenuAction.OPTIONS, MenuAction.QUIT]
 const MOBILE_LAYOUT_ARGUMENT := "--mobile-menu"
@@ -28,7 +29,6 @@ const MOBILE_POSITIONS: Array[Vector2] = [
 ]
 const MOBILE_BUTTON_SIZE := Vector2(290.0, 112.0)
 
-const IDLE_RIM := preload("res://ui/menu/title/title_idle_rim.gdshader")
 const FOCUS_SCALE := Vector2(1.055, 1.055)
 const FOCUS_LIFT := 7.0
 const MOBILE_FOCUS_SCALE := Vector2(1.08, 1.08)
@@ -43,7 +43,6 @@ const MOBILE_COVER_GAP := 16.0
 const MOBILE_COVER_CENTER_FRACTION := 0.522
 
 var _buttons: Array[TextureButton] = []
-var _idle_material := ShaderMaterial.new()
 var _base_positions: Array[Vector2] = []
 var _lower_decoration_band := Rect2()
 var _lower_band_row_active := false
@@ -60,7 +59,6 @@ func _ready() -> void:
 		$QuitButton as TextureButton,
 	]
 	_base_positions.resize(MenuAction.size())
-	_idle_material.shader = IDLE_RIM
 
 	for action in MenuAction.size():
 		var button := _buttons[action]
@@ -87,9 +85,8 @@ func _ready() -> void:
 
 
 func _dress_button(button: TextureButton, action: int) -> void:
-	button.texture_normal = preload("res://ui/menu/art/buttons/patch_base.png") if mobile_layout else preload("res://ui/menu/art/buttons/ribbon_base.png")
-	var seam := StitchedBorder.Profile.PATCH if mobile_layout else StitchedBorder.Profile.RIBBON
-	StitchedBorder.attach(button, seam, button.texture_normal)
+	var frame_size := PicnicButtonStyle.FrameSize.LARGE if mobile_layout else PicnicButtonStyle.FrameSize.MEDIUM
+	PicnicButtonStyle.attach(button, frame_size)
 	var caption := Label.new()
 	caption.name = "Caption"
 	caption.text = ACTION_LABELS[action]
@@ -320,7 +317,6 @@ func _set_button_focus(action: int, focused: bool) -> void:
 	button.position = _base_positions[action]
 	button.scale = Vector2.ONE
 	button.z_index = int(focused)
-	button.material = null if focused else _idle_material
 	button.get_node("FocusBerry").visible = focused
 	if focused:
 		button.position.y -= MOBILE_FOCUS_LIFT if mobile_layout else FOCUS_LIFT
