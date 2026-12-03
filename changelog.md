@@ -2,6 +2,28 @@
 
 ## In progress
 
+### Picnic button outlines
+
+**Owner** Codex · **Current checkpoint** Game integration · **Status** Outline artwork approved. Artwork checkpoint recorded. Integration authorized · **Approved checkpoints** 1 of 2
+
+#### Checkpoint 1 · Outline preview
+
+- [x] Trace the current checkered art and state colors and record the [preview plan](changelog/2026-12-03-picnic-button-outlines.md).
+- [x] Generate three text-free sizes with default and hover/focus artwork and assemble the gallery comparison.
+- [x] Check the preview in Forward Mobile and capture the [comparison and live focus](changelog/2026-12-03-picnic-button-outlines.md#2026-12-03--preview-and-verification).
+- [x] Widen the checks at the player's request and repeat the matched Forward Mobile captures. [Check size revision](changelog/2026-12-03-picnic-button-outlines.md#2026-12-03--wider-checks)
+- [x] Double the check width again and capture the revised preview. [Second width revision](changelog/2026-12-03-picnic-button-outlines.md#2026-12-03--double-the-check-width-again)
+- [x] Review the captures with the user and apply the requested revisions. The player approved the 16-pixel checks.
+
+**Player-visible check.** The six samples show evenly sized checks, clean corners, and a visible plum stitch on hover/focus across all three sizes.
+
+#### Checkpoint 2 · Game integration
+
+- [ ] Fit the approved frames to the checkered controls and size the dynamic labels using the existing font and controls. [Integration plan](changelog/2026-12-03-picnic-button-integration.md)
+- [ ] Verify the normal menus and input paths, capture the result, and confirm that the art loads from an export. After review and approval, commit and push the checkpoint.
+
+**Player-visible check.** The approved frames and game-drawn labels fit the desktop and landscape-touch menus. Hover, focus, and activation are clear in the normal controls.
+
 ### First Steps fresh-save polish
 
 **Owner** Codex · **Status** Verified headlessly and approved for commit and push. Physical UI and animation review pending · [Plan and evidence](changelog/2026-12-02-first-steps-route-polish.md)
