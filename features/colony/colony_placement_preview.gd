@@ -9,6 +9,7 @@ enum TouchAction { NONE, PLANT, CANCEL }
 const AIM_DISTANCE_M := 3.25
 const GRID_STEP_M := 0.25
 const PREVIEW_INTERVAL_S := 0.12
+const UNLOCK_REFRESH_INTERVAL_S := 0.35
 const SAFE_AREA := preload("res://ui/layout/safe_area.gd")
 const GOOD_TINT := Color(0.40, 0.95, 0.62, 0.55)
 const BAD_TINT := Color(1.0, 0.36, 0.37, 0.58)
@@ -35,6 +36,8 @@ var _last_preview: Dictionary = {}
 var _preview_enabled := false
 var _cancelled := false
 var _preview_timer := 0.0
+var _unlock_refresh_timer := 0.0
+var _feedback_timer := 0.0
 var _request_counter := 0
 var _status_lock_timer := 0.0
 var _status_lock_text := ""
@@ -168,10 +171,18 @@ func _layout_hud() -> void:
 
 func _physics_process(delta: float) -> void:
 	if runner == null or world == null or _is_modal_open():
+		_feedback_timer = maxf(0.0, _feedback_timer - delta)
 		_sync_hud_visibility()
 		return
 	_status_lock_timer = maxf(0.0, _status_lock_timer - delta)
-	_refresh_selection(false)
+	_feedback_timer = maxf(0.0, _feedback_timer - delta)
+	if runner.hotbar != null and runner.hotbar.selected_item_id != _selected_item_id:
+		_refresh_selection(true)
+	elif _definition != null and not _preview_enabled and not _definition.required_unlock.is_empty():
+		_unlock_refresh_timer -= delta
+		if _unlock_refresh_timer <= 0.0:
+			_unlock_refresh_timer = UNLOCK_REFRESH_INTERVAL_S
+			_refresh_selection(false)
 	if not _preview_enabled or _cancelled:
 		_sync_hud_visibility()
 		return
@@ -188,17 +199,21 @@ func _refresh_selection(force: bool) -> void:
 		_set_inactive()
 		return
 	var selected_id := runner.hotbar.selected_item_id
-	if not force and selected_id == _selected_item_id:
+	var item_definition := runner.inventory.get_definition(selected_id)
+	var next_definition := item_definition.get_placeable_definition() if item_definition != null else null
+	var next_enabled := next_definition != null and _is_unlocked(next_definition)
+	if not force and selected_id == _selected_item_id and next_definition == _definition and next_enabled == _preview_enabled:
 		return
-	if selected_id != _selected_item_id:
+	if selected_id != _selected_item_id or next_definition != _definition or next_enabled != _preview_enabled:
 		_status_lock_timer = 0.0
 		_last_placed_tile = Vector2.INF
+		_feedback_timer = 0.0
 	_selected_item_id = selected_id
-	var item_definition := runner.inventory.get_definition(selected_id)
-	_definition = item_definition.get_placeable_definition() if item_definition != null else null
-	_preview_enabled = _definition != null
+	_definition = next_definition
+	_preview_enabled = next_enabled
 	_cancelled = false
 	_preview_timer = 0.0
+	_unlock_refresh_timer = UNLOCK_REFRESH_INTERVAL_S
 	if _preview_enabled:
 		_prepare_ghost()
 		_status.text = "%s · aim at a spot in the clearing" % _placeable_name()
@@ -206,6 +221,17 @@ func _refresh_selection(force: bool) -> void:
 		_last_preview.clear()
 		_ghost_root.visible = false
 	_sync_hud_visibility()
+
+
+func _is_unlocked(definition: ColonyPlaceableDefinition) -> bool:
+	if definition == null or definition.required_unlock.is_empty():
+		return definition != null
+	if world == null or actor_id.is_empty():
+		return false
+	var progress := world.progression_snapshot(actor_id)
+	var unlocked_ids: Variant = progress.get("unlocked_ids", [])
+	return (unlocked_ids is Array or unlocked_ids is PackedStringArray) \
+		and unlocked_ids.has(definition.required_unlock)
 
 
 func _prepare_ghost() -> void:
@@ -283,12 +309,14 @@ func _update_preview() -> void:
 	else:
 		var reason := StringName(str(_last_preview.get("reason", "placement_rejected")))
 		var supplied_text := String(_last_preview.get("reason_text", ""))
-		_status.text = "Can't plant here: %s" % (supplied_text if not supplied_text.is_empty() else _reason_text(reason))
+		_status.text = "Can't %s here: %s" % [
+			_confirm_caption().to_lower(), supplied_text if not supplied_text.is_empty() else _reason_text(reason)
+		]
 	_update_plant_button()
 
 
 func _on_hotbar_selection_changed(_slot: int, _item_id: StringName) -> void:
-	_refresh_selection(false)
+	_refresh_selection(true)
 
 
 func _input(event: InputEvent) -> void:
@@ -330,21 +358,27 @@ func _plant_action() -> void:
 	if not bool(_last_preview.get("ok", false)):
 		_update_preview()
 		return
+	var attempted_item_id := _selected_item_id
+	var attempted_definition := _definition
 	_request_counter += 1
-	var request_id := StringName("%s/plant/%d/%d" % [actor_id, Time.get_ticks_usec(), _request_counter])
+	var request_id := StringName("%s/place/%d/%d" % [actor_id, Time.get_ticks_usec(), _request_counter])
 	if _submit_placement.is_valid():
 		var remote_result: Dictionary = _submit_placement.call(
-			request_id, _selected_item_id, _target, runner.inventory.revision
+			request_id, attempted_item_id, _target, runner.inventory.revision
 		)
-		_finish_plant_action(remote_result)
+		_finish_plant_action(remote_result, attempted_item_id, attempted_definition)
 	else:
 		var local_result := world.request_placement(
-			actor_id, request_id, _selected_item_id, _target, runner.inventory.revision
+			actor_id, request_id, attempted_item_id, _target, runner.inventory.revision
 		)
-		_finish_plant_action(local_result)
+		_finish_plant_action(local_result, attempted_item_id, attempted_definition)
 
 
-func _finish_plant_action(result: Variant) -> void:
+func _finish_plant_action(
+		result: Variant,
+		attempted_item_id: StringName,
+		attempted_definition: ColonyPlaceableDefinition
+) -> void:
 	if result is Dictionary and bool(result.get("pending", false)):
 		_status_lock_text = "Waiting for host…"
 		_status_lock_timer = 1.0
@@ -352,16 +386,23 @@ func _finish_plant_action(result: Variant) -> void:
 	elif (result is ColonyPlacementResult and result.ok) \
 			or (result is Dictionary and bool(result.get("ok", false))):
 		_last_placed_tile = Vector2(_target.x, _target.z)
-		_ghost_root.hide()
+		if _ghost_root != null:
+			_ghost_root.hide()
 		_last_preview.clear()
-		var remaining := runner.inventory.get_quantity(_selected_item_id)
-		if _definition.activity_id == &"planting":
+		var remaining := runner.inventory.get_quantity(attempted_item_id)
+		var item_name := _item_display_name(attempted_item_id)
+		var placeable_name := attempted_definition.display_name if not attempted_definition.display_name.is_empty() else item_name
+		if attempted_definition.activity_id == &"planting":
 			_status_lock_text = "Sapling planted · %d seed%s left" % [remaining, "" if remaining == 1 else "s"]
+		elif attempted_definition.activity_id == &"building":
+			_status_lock_text = "%s built · %d %s left" % [placeable_name, remaining, item_name]
 		else:
-			_status_lock_text = "%s built · %d %s left" % [_placeable_name(), remaining, _item_display_name(_selected_item_id)]
-		_status_lock_timer = 1.8
+			_status_lock_text = "%s placed · %d %s left" % [placeable_name, remaining, item_name]
+		_status_lock_timer = 1.8 if remaining > 0 else 0.0
+		_feedback_timer = 1.8 if remaining <= 0 else 0.0
 		_status.text = _status_lock_text
 		_preview_timer = 0.0
+		_sync_hud_visibility()
 	else:
 		var reason: StringName = &"placement_rejected"
 		var supplied_text := ""
@@ -457,8 +498,14 @@ func _set_inactive() -> void:
 func _sync_hud_visibility() -> void:
 	if _hud_root == null:
 		return
-	var visible_now := _preview_enabled and not _is_modal_open()
+	var modal_visible := not _is_modal_open()
+	var preview_visible := _preview_enabled and modal_visible
+	var feedback_visible := _feedback_timer > 0.0 and modal_visible
+	var visible_now := preview_visible or feedback_visible
 	_hud_root.visible = visible_now
+	_plant_button.visible = preview_visible
+	_cancel_button.visible = preview_visible
+	_status_card.visible = preview_visible or feedback_visible
 	_update_plant_button()
 
 
@@ -478,7 +525,13 @@ func _is_modal_open() -> bool:
 
 
 func _confirm_caption() -> String:
-	return "Build" if _definition != null and _definition.activity_id == &"building" else "Plant"
+	return _confirm_caption_for(_definition)
+
+
+func _confirm_caption_for(definition: ColonyPlaceableDefinition) -> String:
+	if definition != null and definition.activity_id == &"planting":
+		return "Plant"
+	return "Build" if definition != null and definition.activity_id == &"building" else "Place"
 
 
 func _placeable_name() -> String:
@@ -512,12 +565,16 @@ func _reason_text(reason: StringName) -> String:
 			return "Leave the walking path clear."
 		&"occupied", &"object_id_reclaimed":
 			return "This spot is already occupied."
-		&"insufficient_materials", &"selected_item_not_a_cost":
-			return "No seed available in your inventory."
+		&"insufficient_materials":
+			return "Gather the listed materials."
+		&"selected_item_not_a_cost":
+			return "Select one of the listed materials."
+		&"required_unlock_missing":
+			return "Earn the required Colony Craft unlock."
 		&"out_of_reach":
-			return "Move closer to plant here."
+			return "Move closer to %s here." % _confirm_caption().to_lower()
 		&"outside_clearing":
-			return "Plant within the marked clearing."
+			return "%s within the marked clearing." % _confirm_caption()
 		&"chunk_loading":
 			return "Wait for this part of the clearing to load."
 		_:

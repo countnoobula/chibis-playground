@@ -254,7 +254,10 @@ func _ready() -> void:
 
 
 func accept_pickup(definition: ItemDefinition, count: int) -> int:
-	return inventory.try_add(definition, count)
+	var accepted_count := inventory.try_add(definition, count)
+	if accepted_count <= 0 and definition != null and count > 0 and touch_hud != null:
+		touch_hud.show_pickup_rejected("Pack full")
+	return accepted_count
 
 
 func get_capsule_center() -> Vector3:
@@ -581,7 +584,8 @@ func _physics_process(delta: float) -> void:
 		var nearest_pickup := _nearest_pickup()
 		touch_hud.set_pickup_available(
 			nearest_pickup != null,
-			nearest_pickup.item_definition.icon if nearest_pickup != null and nearest_pickup.item_definition != null else null
+			nearest_pickup.item_definition.icon if nearest_pickup != null and nearest_pickup.item_definition != null else null,
+			nearest_pickup.item_definition.display_name if nearest_pickup != null and nearest_pickup.item_definition != null else ""
 		)
 
 

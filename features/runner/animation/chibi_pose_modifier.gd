@@ -20,6 +20,12 @@ const TOWER_HANGING_IDLE_RESET_BLEND := 0.04
 const WIND_POSE_BLEND_RATE := 9.0
 const WIND_RECOIL_BLEND_RATE := 12.0
 const WIND_SUPPORT_WEIGHT_THRESHOLD := 0.55
+const CARRY_CLAVICLE_RAISE_DEGREES := 14.0
+const CARRY_CLAVICLE_LIFT := 0.02
+const CARRY_MAX_CHAIN_EXTENSION := 0.03
+const CARRY_HAND_SIDE_OFFSET := 0.105
+const CARRY_HAND_BELOW_PROP_BOTTOM := 0.035
+const CARRY_HAND_BACK_OFFSET := 0.05
 
 ## Post-AnimationTree SkeletonModifier3D porting:
 ## 1. ChibiLedgeAnimInstance.cpp: per-hand 2-stage FindGrip raycast, LedgeShimmy alternating lift arc,
@@ -1298,23 +1304,106 @@ func _process_modification_with_delta(_delta: float) -> void:
 		var head_pose := skel.get_bone_global_pose(_head_bone)
 		head_pose.origin += skel.global_transform.basis.inverse() * Vector3.DOWN * SLOTH_HEAD_CLEARANCE
 		skel.set_bone_global_pose(_head_bone, head_pose)
-func _apply_carry_pose(skel: Skeleton3D, target_world: Vector3, weight: float) -> void:
+
+
+func get_carry_hand_targets(
+	skel: Skeleton3D,
+	prop_bottom_world: Vector3
+) -> PackedVector3Array:
+	var targets := PackedVector3Array()
+	if not _bones_ready:
+		_init_bones()
+	if skel == null or runner_body == null or not _bones_ready:
+		return targets
+
+	var actor_basis := runner_body.global_basis.orthonormalized()
+	var skel_world := skel.global_transform
+	var wrist_y := prop_bottom_world.y - CARRY_HAND_BELOW_PROP_BOTTOM
+	for side in _arms.size():
+		var arm := _arms[side]
+		var upper := skel_world * skel.get_bone_global_pose(arm.bones[0])
+		var shoulder_local := actor_basis.inverse() * (upper.origin - runner_body.global_position)
+		var side_sign := signf(shoulder_local.x)
+		if is_zero_approx(side_sign):
+			side_sign = -1.0 if side == 0 else 1.0
+		var target := prop_bottom_world \
+			+ actor_basis.x * side_sign * CARRY_HAND_SIDE_OFFSET \
+			+ actor_basis.z * CARRY_HAND_BACK_OFFSET
+		target.y = wrist_y
+		targets.append(target)
+	return targets
+
+
+func _apply_carry_pose(skel: Skeleton3D, targets: PackedVector3Array, weight: float) -> void:
+	if targets.size() != _arms.size():
+		return
 	var skel_world := skel.global_transform
 	var skel_inverse := skel_world.affine_inverse()
-	for side in 2:
+	var actor_basis := runner_body.global_basis.orthonormalized()
+	var side_signs: Array[float] = []
+	for side in _arms.size():
+		var arm := _arms[side]
+		var upper := skel_world * skel.get_bone_global_pose(arm.bones[0])
+		var shoulder_local := actor_basis.inverse() * (upper.origin - runner_body.global_position)
+		var side_sign := signf(shoulder_local.x)
+		if is_zero_approx(side_sign):
+			side_sign = -1.0 if side == 0 else 1.0
+		side_signs.append(side_sign)
+		var clavicle_bone := _clavicle_bones[side]
+		if clavicle_bone < 0:
+			continue
+		var clavicle := skel_world * skel.get_bone_global_pose(clavicle_bone)
+		var raised_basis := (
+			Basis(Quaternion(actor_basis.z, deg_to_rad(side_sign * CARRY_CLAVICLE_RAISE_DEGREES)))
+			* clavicle.basis
+		).orthonormalized()
+		clavicle.basis = Basis(
+			clavicle.basis.get_rotation_quaternion().slerp(raised_basis.get_rotation_quaternion(), weight)
+		).orthonormalized()
+		clavicle.origin += Vector3.UP * CARRY_CLAVICLE_LIFT * weight
+		skel.set_bone_global_pose(clavicle_bone, skel_inverse * clavicle)
+
+	for side in _arms.size():
 		var arm := _arms[side]
 		var upper := skel_world * skel.get_bone_global_pose(arm.bones[0])
 		var elbow := skel_world * skel.get_bone_global_pose(arm.bones[1])
 		var wrist := skel_world * skel.get_bone_global_pose(arm.bones[2])
-		var side_sign := -1.0 if side == 0 else 1.0
-		var target := target_world + runner_body.global_basis.x * side_sign * 0.05
-		var pole := runner_body.global_basis.x * side_sign * 0.8 - runner_body.global_basis.z * 0.45
-		var solved := TwoBoneIK.solve_chain(upper, elbow, wrist, target, pole.normalized(), true, 0.08)
-		var fingers := (Vector3.UP - runner_body.global_basis.z * 0.25).normalized()
+		var side_sign: float = side_signs[side]
+		var target: Vector3 = targets[side]
+		var reach := upper.origin.distance_to(elbow.origin) + elbow.origin.distance_to(wrist.origin)
+		var pole := actor_basis.x * side_sign * 0.15 - actor_basis.y * 0.42 - actor_basis.z * 0.55
+		var upper_segment := elbow.origin - upper.origin
+		var lower_segment := wrist.origin - elbow.origin
+		var extension := clampf(
+			upper.origin.distance_to(target) - reach + 0.015,
+			0.0,
+			CARRY_MAX_CHAIN_EXTENSION
+		)
+		var reach_elbow := elbow
+		reach_elbow.origin += upper_segment.normalized() * (extension * 0.48)
+		var reach_wrist := wrist
+		reach_wrist.origin += reach_elbow.origin - elbow.origin + lower_segment.normalized() * (extension * 0.52)
+		var solved := TwoBoneIK.solve_chain(
+			upper, reach_elbow, reach_wrist, target, pole.normalized()
+		)
 		var hand: Transform3D = solved["tip"]
-		hand.basis = TwoBoneIK.basis_from_forward_up(fingers, runner_body.global_basis.z) * arm.rest_basis.inverse()
-		skel.set_bone_global_pose(arm.bones[0], skel_inverse * _blend_world_pose(upper, solved["upper"] as Transform3D, weight))
-		skel.set_bone_global_pose(arm.bones[1], skel_inverse * _blend_world_pose(elbow, solved["lower"] as Transform3D, weight))
+		var fingers := (
+			-actor_basis.x * side_sign * 0.58 + actor_basis.y * 0.12 - actor_basis.z * 0.80
+		).normalized()
+		var palm_back := (-actor_basis.y + actor_basis.x * side_sign * 0.16).normalized()
+		var desired_palm_world := TwoBoneIK.basis_from_forward_up(fingers, palm_back)
+		var desired_palm_local := (
+			skel_world.basis.orthonormalized().inverse() * desired_palm_world
+		).orthonormalized()
+		var hand_local := skel_inverse * hand
+		hand_local.basis = desired_palm_local * arm.rest_basis.inverse()
+		hand = skel_world * hand_local
+		skel.set_bone_global_pose(
+			arm.bones[0], skel_inverse * _blend_world_pose(upper, solved["upper"] as Transform3D, weight)
+		)
+		skel.set_bone_global_pose(
+			arm.bones[1], skel_inverse * _blend_world_pose(elbow, solved["lower"] as Transform3D, weight)
+		)
 		skel.set_bone_global_pose(arm.bones[2], skel_inverse * _blend_world_pose(wrist, hand, weight))
 
 

@@ -8,6 +8,9 @@ const SNAPSHOT_VERSION := 1
 
 signal changed
 signal selection_changed(slot: int, item_id: StringName)
+## Presentation changes use `changed`; this signal is reserved for an explicit
+## player assignment or clear so inventory reconciliation cannot become a LAN intent.
+signal shortcut_user_changed(operation: StringName, slot: int, item_id: StringName)
 
 var slots: Array[StringName] = [&"", &"", &""]
 var selected_slot: int = 0
@@ -40,6 +43,7 @@ func assign(slot: int, item_id: StringName, inventory: PlayerInventory = null) -
 		return true
 	slots[slot] = item_id
 	changed.emit()
+	shortcut_user_changed.emit(&"assign", slot, item_id)
 	if slot == selected_slot:
 		selection_changed.emit(selected_slot, selected_item_id)
 	return true
@@ -52,6 +56,7 @@ func clear(slot: int) -> bool:
 		return true
 	slots[slot] = &""
 	changed.emit()
+	shortcut_user_changed.emit(&"clear", slot, &"")
 	if slot == selected_slot:
 		selection_changed.emit(selected_slot, &"")
 	return true
@@ -81,6 +86,22 @@ func snapshot() -> Dictionary:
 	}
 
 
+## Returns an ID-only shortcut snapshot reconciled against a staged inventory
+## snapshot, without mutating live state or emitting presentation/network signals.
+func snapshot_for_inventory(inventory_snapshot: Dictionary) -> Dictionary:
+	var result := snapshot()
+	var quantities: Variant = inventory_snapshot.get("quantities", {})
+	if not quantities is Dictionary:
+		return result
+	var normalized_slots: Array = result.slots.duplicate()
+	for slot in SLOT_COUNT:
+		var item_id := StringName(str(normalized_slots[slot]))
+		if not item_id.is_empty() and int(quantities.get(item_id, 0)) <= 0:
+			normalized_slots[slot] = &""
+	result["slots"] = normalized_slots
+	return result
+
+
 func restore_snapshot(data: Dictionary, inventory: PlayerInventory, emit_changed: bool = true) -> bool:
 	if int(data.get("version", SNAPSHOT_VERSION)) != SNAPSHOT_VERSION or inventory == null:
 		return false
@@ -94,8 +115,11 @@ func restore_snapshot(data: Dictionary, inventory: PlayerInventory, emit_changed
 		if typeof(raw_id) not in [TYPE_STRING, TYPE_STRING_NAME]:
 			return false
 		restored[slot] = StringName(str(raw_id))
-		if not restored[slot].is_empty() and inventory.get_definition(restored[slot]) == null:
-			return false
+		if not restored[slot].is_empty():
+			if inventory.get_definition(restored[slot]) == null:
+				return false
+			if inventory.get_quantity(restored[slot]) <= 0:
+				restored[slot] = &""
 	var new_selected := int(raw_selected)
 	if new_selected < 0 or new_selected >= SLOT_COUNT:
 		return false
@@ -118,7 +142,11 @@ func _reconcile() -> void:
 	var previous_selected_item := selected_item_id
 	var slots_changed := false
 	for slot in SLOT_COUNT:
-		if not slots[slot].is_empty() and (_inventory == null or _inventory.get_definition(slots[slot]) == null):
+		if not slots[slot].is_empty() and (
+				_inventory == null
+				or _inventory.get_definition(slots[slot]) == null
+				or _inventory.get_quantity(slots[slot]) <= 0
+		):
 			slots[slot] = &""
 			slots_changed = true
 	if slots_changed:

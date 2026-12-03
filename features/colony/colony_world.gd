@@ -152,6 +152,9 @@ func apply_readonly_replica_state(state: Dictionary) -> bool:
 	hotbar_probe.bind_inventory(inventory_probe)
 	if not hotbar_probe.restore_snapshot(hotbar_data, inventory_probe, false):
 		return false
+	var previous_inventory_snapshot := inventory.snapshot()
+	var previous_hotbar_snapshot := hotbar.snapshot()
+	var previous_selected_item := hotbar.selected_item_id
 	var previous_tick := world_clock_tick
 	var previous_stage := lookout_traveller_stage()
 	var previous_bench := lookout_bench_snapshot()
@@ -289,9 +292,16 @@ func apply_readonly_replica_state(state: Dictionary) -> bool:
 	_pending_bin_events.clear()
 	_pending_progression_events.clear()
 	_pending_lookout_bench_state_event = false
-	inventory.changed.emit()
-	hotbar.changed.emit()
-	hotbar.selection_changed.emit(hotbar.selected_slot, hotbar.selected_item_id)
+	var inventory_changed: bool = previous_inventory_snapshot != inventory.snapshot()
+	var hotbar_slots_changed: bool = previous_hotbar_snapshot.get("slots", []) != hotbar.slots
+	var hotbar_selection_changed: bool = int(previous_hotbar_snapshot.get("selected_slot", 0)) != hotbar.selected_slot \
+		or previous_selected_item != hotbar.selected_item_id
+	if inventory_changed:
+		inventory.changed.emit()
+	if hotbar_slots_changed:
+		hotbar.changed.emit()
+	if hotbar_selection_changed:
+		hotbar.selection_changed.emit(hotbar.selected_slot, hotbar.selected_item_id)
 	if previous_tick != world_clock_tick:
 		clock_advanced.emit(world_clock_tick)
 	for record: Dictionary in next_placements:
@@ -982,6 +992,7 @@ func request_build_lookout_bench(actor_id: StringName, request_id: StringName) -
 	var staged_players: Dictionary = staged.players.duplicate(true)
 	var player_record: Dictionary = staged_players.get(actor_id, {}).duplicate(true)
 	player_record["inventory"] = staged_inventory
+	player_record["hotbar"] = _hotbar_snapshot_for_inventory(actor_data, staged_inventory)
 	var progression_result := _apply_progression_to_record(
 		actor_id, player_record, bench_definition.activity_id, completion_id
 	)
@@ -1111,6 +1122,7 @@ func request_placement(
 	staged_inventory["quantities"] = staged_quantities
 	staged_inventory["revision"] = inventory.revision + 1
 	player_record["inventory"] = staged_inventory
+	player_record["hotbar"] = _hotbar_snapshot_for_inventory(actor_data, staged_inventory)
 	var progression_result := _apply_progression_to_record(
 		actor_id, player_record, placeable_definition.activity_id,
 		StringName("placement:%s" % object_id)
@@ -1695,6 +1707,13 @@ func _sync_registered_actor_records(target_snapshot: Dictionary) -> void:
 			player_record["hotbar"] = hotbar.snapshot()
 		players[actor_id] = player_record
 	target_snapshot["players"] = players
+
+
+func _hotbar_snapshot_for_inventory(actor_data: Dictionary, inventory_snapshot: Dictionary) -> Dictionary:
+	var hotbar := actor_data.get("hotbar") as PlayerHotbar
+	if hotbar == null:
+		return _empty_hotbar_snapshot()
+	return hotbar.snapshot_for_inventory(inventory_snapshot)
 
 
 func _on_actor_inventory_changed(actor_id: StringName) -> void:

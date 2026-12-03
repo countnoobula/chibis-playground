@@ -1,14 +1,16 @@
 class_name ChibiCarryPresenter
 extends Node3D
-## Shows inventory carry visuals above Chibi and asks the pose modifier to support them.
+## Shows inventory carry visuals in front of Chibi's chest and asks the pose modifier to support them.
 
-const DISPLAY_HEIGHT := 0.75
 const CARRY_VISUAL_MAX_DIMENSION := 0.28
-const PICKUP_LIFT_START := 0.04
-const PICKUP_LIFT_END := DISPLAY_HEIGHT
+const CARRY_CHEST_RAISE := 0.20
+const CARRY_FORWARD_OFFSET := 0.41
+const CARRY_BOB_AMPLITUDE := 0.012
+const CARRY_BOB_FREQUENCY_HZ := 0.72
+const PICKUP_LIFT_START := -0.18
+const PICKUP_LIFT_END := 0.0
 const PICKUP_LIFT_DURATION := 0.62
 const PICKUP_HOLD_DURATION := 0.22
-const PICKUP_RETURN_DURATION := 0.18
 const COMPATIBLE_STATES: Array[String] = ["Locomotion"]
 
 var runner: ParkourController
@@ -17,15 +19,15 @@ var hotbar: PlayerHotbar
 var pose_modifier: ChibiPoseModifier
 var carry_pose_modifier: ChibiCarryPoseModifier
 var skeleton: Skeleton3D
-var head_bone := -1
+var chest_bone := -1
 var selected_root: Node3D
 var acknowledgement_root: Node3D
 var selected_item_id := &""
 var _ack_elapsed := -1.0
 var _ack_lift := 0.0
-var _ack_center_world := Vector3.ZERO
 var _pose_weight := 0.0
-var _hand_target_world := Vector3.ZERO
+var _hand_targets_world := PackedVector3Array()
+var _bob_elapsed := 0.0
 
 
 func bind(
@@ -38,7 +40,7 @@ func bind(
 	pose_modifier = modifier
 	carry_pose_modifier = carry_modifier
 	skeleton = rig
-	head_bone = skeleton.find_bone("head") if skeleton != null else -1
+	chest_bone = skeleton.find_bone("spine_01") if skeleton != null else -1
 	if runner == null:
 		return
 	_bind_inventory()
@@ -65,15 +67,15 @@ func _bind_hotbar() -> void:
 
 
 func _process(delta: float) -> void:
-	if not is_instance_valid(runner) or skeleton == null or head_bone < 0:
+	if not is_instance_valid(runner) or skeleton == null or chest_bone < 0:
 		return
-	_update_anchor()
-	var eligible := _can_carry()
-	var active_acknowledgement := acknowledgement_root
-	if active_acknowledgement != null:
+	_bob_elapsed += maxf(delta, 0.0)
+	if acknowledgement_root != null:
 		_advance_acknowledgement(delta)
-		if active_acknowledgement == acknowledgement_root and is_instance_valid(active_acknowledgement):
-			active_acknowledgement.visible = eligible
+	var eligible := _can_carry()
+	_update_anchor(eligible)
+	if acknowledgement_root != null:
+		acknowledgement_root.visible = eligible
 	var has_selected_item := selected_root != null and inventory.get_quantity(selected_item_id) > 0
 	if selected_root != null:
 		selected_root.visible = eligible and has_selected_item and acknowledgement_root == null
@@ -81,19 +83,34 @@ func _process(delta: float) -> void:
 	var target_weight := 1.0 if eligible and has_carry_visual else 0.0
 	_pose_weight = move_toward(_pose_weight, target_weight, maxf(delta, 0.0) * 8.0)
 	if carry_pose_modifier != null:
-		carry_pose_modifier.target_world = _hand_target_world
+		carry_pose_modifier.target_worlds = _hand_targets_world
 		carry_pose_modifier.pose_weight = _pose_weight
+		carry_pose_modifier.pose_enabled = eligible
 
 
-func _update_anchor() -> void:
-	var head := skeleton.global_transform * skeleton.get_bone_global_pose(head_bone)
-	var forward := -runner.global_basis.z
-	_hand_target_world = head.origin + Vector3.UP * 0.20 + forward * 0.06
-	if acknowledgement_root != null:
-		_ack_center_world = head.origin + Vector3.UP * (0.06 + _ack_lift) + forward * 0.08
-		_place_visual_center(acknowledgement_root, _ack_center_world)
-	elif selected_root != null:
-		_place_visual_center(selected_root, head.origin + Vector3.UP * DISPLAY_HEIGHT + forward * 0.08)
+func _update_anchor(eligible: bool) -> void:
+	var item_root := acknowledgement_root if acknowledgement_root != null else selected_root
+	if item_root == null or (item_root == selected_root and
+		(inventory == null or inventory.get_quantity(selected_item_id) <= 0)):
+		_hand_targets_world.clear()
+		return
+
+	var chest := skeleton.global_transform * skeleton.get_bone_global_pose(chest_bone)
+	var actor_basis := runner.global_basis.orthonormalized()
+	var bob := 0.0
+	if eligible:
+		bob = sin(_bob_elapsed * TAU * CARRY_BOB_FREQUENCY_HZ) * CARRY_BOB_AMPLITUDE
+	var lift := _ack_lift if item_root == acknowledgement_root else 0.0
+	var chest_forward_offset := (chest.origin - runner.global_position).dot(actor_basis.z)
+	var center := chest.origin + Vector3.UP * (CARRY_CHEST_RAISE + bob + lift) \
+		- actor_basis.z * (CARRY_FORWARD_OFFSET + chest_forward_offset)
+	var half_height := _carry_visual_half_height(item_root)
+	_place_visual_center(item_root, center)
+	var bottom := center - Vector3.UP * half_height
+	if pose_modifier != null:
+		_hand_targets_world = pose_modifier.get_carry_hand_targets(skeleton, bottom)
+	else:
+		_hand_targets_world.clear()
 
 
 func _can_carry() -> bool:
@@ -102,7 +119,14 @@ func _can_carry() -> bool:
 	if not runner.is_on_floor() or runner.has_balance_footing():
 		return false
 	if pose_modifier != null and (
-		pose_modifier.wade_weight_target > 0.02
+		pose_modifier.parkour_state != "Locomotion"
+		or (pose_modifier.slide_dive_active and pose_modifier.slide_dive_phase < 1.0)
+		or pose_modifier._wall_pose_blend > 0.03
+		or pose_modifier._ledge_weight > 0.03
+		or pose_modifier._swim_pose_weight > 0.02
+		or pose_modifier._wade_weight > 0.02
+		or pose_modifier._scarf_pose_blend > 0.03
+		or pose_modifier.wade_weight_target > 0.02
 		or pose_modifier.wind_pose_brace_blend > 0.08
 		or pose_modifier.wind_pose_recoil_blend > 0.08
 		or (pose_modifier.dive_gear != null and pose_modifier.dive_gear.gesture_weight > 0.02)
@@ -131,6 +155,8 @@ func _on_item_accepted(item_id: StringName, accepted_count: int) -> void:
 
 
 func _on_selection_changed(_slot: int, item_id: StringName) -> void:
+	if selected_item_id == item_id:
+		return
 	selected_item_id = item_id
 	_refresh_selected_item()
 
@@ -176,6 +202,12 @@ func _fit_carry_visual(item_root: Node3D) -> void:
 		var fit := CARRY_VISUAL_MAX_DIMENSION / size
 		item_root.scale *= fit
 	item_root.set_meta("carry_visual_center", bounds.position + bounds.size * 0.5)
+	item_root.set_meta("carry_visual_size", bounds.size)
+
+
+func _carry_visual_half_height(item_root: Node3D) -> float:
+	var visual_size: Vector3 = item_root.get_meta("carry_visual_size", Vector3.ZERO)
+	return visual_size.y * item_root.global_basis.y.length() * 0.5
 
 
 func _place_visual_center(item_root: Node3D, center_world: Vector3) -> void:
@@ -187,15 +219,11 @@ func _advance_acknowledgement(delta: float) -> void:
 	_ack_elapsed += maxf(delta, 0.0)
 	var lift_end := PICKUP_LIFT_DURATION
 	var hold_end := lift_end + PICKUP_HOLD_DURATION
-	var total := hold_end + PICKUP_RETURN_DURATION
 	if _ack_elapsed <= lift_end:
 		var t := smoothstep(0.0, 1.0, _ack_elapsed / PICKUP_LIFT_DURATION)
 		_ack_lift = lerpf(PICKUP_LIFT_START, PICKUP_LIFT_END, t)
 	elif _ack_elapsed <= hold_end:
 		_ack_lift = PICKUP_LIFT_END
-	elif _ack_elapsed < total:
-		var t := smoothstep(0.0, 1.0, (_ack_elapsed - hold_end) / PICKUP_RETURN_DURATION)
-		_ack_lift = lerpf(PICKUP_LIFT_END, DISPLAY_HEIGHT, t)
 	else:
 		_clear_acknowledgement()
 

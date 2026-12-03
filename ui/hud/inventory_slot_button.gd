@@ -5,9 +5,11 @@ class_name InventorySlotButton
 const STYLE := preload("res://ui/menu/journal/journal_button_style.gd")
 var slot_number := 0
 var selected := false
+var assignment_target := false
 var _item_icon: TextureRect
 var _count: Label
 var _number: Label
+var _target_outline: Panel
 
 
 func _ready() -> void:
@@ -39,6 +41,14 @@ func _ready() -> void:
 		_number.text = str(slot_number)
 		_number.position = Vector2(6, 2)
 	STYLE.apply(self, STYLE.Role.SLOT)
+	if slot_number > 0:
+		_target_outline = Panel.new()
+		_target_outline.name = "AssignmentTargetOutline"
+		_target_outline.mouse_filter = MOUSE_FILTER_IGNORE
+		_target_outline.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+		_target_outline.add_theme_stylebox_override("panel", _target_style())
+		_target_outline.visible = assignment_target
+		add_child(_target_outline)
 	display_item("", null, 0)
 
 
@@ -59,7 +69,14 @@ func set_selected_marker(value: bool) -> void:
 	if selected != value:
 		selected = value
 		STYLE.apply(self, STYLE.Role.SLOT, selected)
-	accessibility_description = "Selected" if selected else ""
+	_sync_accessibility_description()
+
+
+func set_assignment_target_marker(value: bool) -> void:
+	assignment_target = value
+	if _target_outline != null:
+		_target_outline.visible = assignment_target
+	_sync_accessibility_description()
 
 
 func display_shortcut(inventory: PlayerInventory, hotbar: PlayerHotbar, index: int) -> void:
@@ -69,6 +86,8 @@ func display_shortcut(inventory: PlayerInventory, hotbar: PlayerHotbar, index: i
 	var count := inventory.get_quantity(item_id) if inventory != null and item_id != &"" else 0
 	display_item(title, definition.icon if definition != null else null, count)
 	set_selected_marker(hotbar != null and hotbar.selected_slot == index)
+	if slot_number == 0:
+		set_assignment_target_marker(false)
 
 
 func _make_label(node_name: String, font_size: int) -> Label:
@@ -80,3 +99,21 @@ func _make_label(node_name: String, font_size: int) -> Label:
 	label.add_theme_font_size_override(&"font_size", font_size)
 	add_child(label)
 	return label
+
+
+func _sync_accessibility_description() -> void:
+	var states := PackedStringArray()
+	if selected:
+		states.append("Selected item stack" if slot_number == 0 else "Active shortcut")
+	if assignment_target:
+		states.append("Assignment target")
+	accessibility_description = ", ".join(states)
+
+
+func _target_style() -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0, 0, 0, 0)
+	style.border_color = Color("#d28b40")
+	style.set_border_width_all(3)
+	style.set_corner_radius_all(10)
+	return style

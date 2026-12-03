@@ -686,11 +686,22 @@ func _verify_inventory_flow(runner: ParkourController, touch_input: bool) -> boo
 	await process_frame
 	var inventory_grid := hud.find_child("InventoryGrid", true, false) as Control
 	var assignment_slot := hud.find_child("GearHotbarSlot2", true, false) as InventorySlotButton
+	var clear_shortcut := hud.find_child("ClearShortcutButton", true, false) as Button
 	var snorkel := hud.find_child("EquipmentSlot1", true, false) as BaseButton
+	var scarf := hud.find_child("EquipmentSlot0", true, false) as Button
+	var last_hotbar_slot := hud.find_child("GearHotbarSlot3", true, false) as InventorySlotButton
 	var equipment_title := hud.find_child("GearDetailsTitle", true, false) as Label
 	if not _check(inventory_grid != null and inventory_grid.get_child_count() == 24
-			and assignment_slot != null and snorkel != null and equipment_title != null,
-			"Gear should show a 24-slot grid, shortcuts, and the equipment panel."):
+			and assignment_slot != null and clear_shortcut != null and snorkel != null and scarf != null
+			and last_hotbar_slot != null and equipment_title != null,
+			"Gear should show a 24-slot grid, shortcut assignment, explicit clear, and equipment."):
+		return false
+	var clear_page_rect := clear_shortcut.get_rect()
+	var gear_page := clear_shortcut.get_parent() as Control
+	if not _check(gear_page != null and clear_shortcut.size.y >= 40.0
+			and clear_page_rect.position.x >= 0.0 and clear_page_rect.position.y >= 0.0
+			and clear_page_rect.end.x <= gear_page.size.x and clear_page_rect.end.y <= gear_page.size.y,
+			"The Clear action keeps a 42px tap target inside the illustrated Gear page."):
 		return false
 	var berry_item: Button
 	var pebble_item: Button
@@ -718,21 +729,60 @@ func _verify_inventory_flow(runner: ParkourController, touch_input: bool) -> boo
 			"Gear assigns the item as a shortcut (slots %s, hint %s, item rect %s, shortcut rect %s)."
 			% [runner.hotbar.slots, hint.text, berry_item.get_global_rect(), assignment_slot.get_global_rect()]):
 		return false
-	_click(_center(assignment_slot), touch_input)
-	await process_frame
-	if not _check(runner.hotbar.slots[1].is_empty() and runner.inventory.get_quantity(strawberry.id) == 2,
-			"Clearing the shortcut should preserve the original stack."):
+	if not _check(assignment_slot.assignment_target and not assignment_slot.selected
+			and clear_shortcut.accessibility_name == "Clear shortcut 2"
+			and not clear_shortcut.disabled,
+			"Gear separates the gold assignment target, active shortcut marker, and enabled Clear action."):
 		return false
 	_click(_center(assignment_slot), touch_input)
+	await process_frame
+	if not _check(runner.hotbar.slots[1] == strawberry.id and assignment_slot.assignment_target,
+			"Choosing an occupied shortcut without a pending item only targets it for Clear."):
+		return false
+	_click(_center(berry_item), touch_input)
+	await process_frame
+	_click(_center(assignment_slot), touch_input)
+	await process_frame
+	if not _check(runner.hotbar.slots[1] == strawberry.id and runner.inventory.get_quantity(strawberry.id) == 2,
+			"Reassigning the same item to the same shortcut does not clear it."):
+		return false
+	_click(_center(clear_shortcut), touch_input)
+	await process_frame
+	if not _check(runner.hotbar.slots[1].is_empty() and clear_shortcut.disabled
+			and runner.inventory.get_quantity(strawberry.id) == 2,
+			"The separate Clear action removes the shortcut and preserves the inventory stack."):
+		return false
 	if touch_input:
 		_click(_center(snorkel), true)
 	else:
-		berry_item.grab_focus()
-		for action in [&"ui_down", &"ui_right", &"ui_right", &"ui_right", &"ui_right"]:
-			_action(action, true)
-			_action(action, false)
-			await process_frame
-		if not _check(snorkel.has_focus(), "Direction controls should move from the inventory to equipment."):
+		_click(_center(berry_item), false)
+		await process_frame
+		_click(_center(assignment_slot), false)
+		await process_frame
+		assignment_slot.grab_focus()
+		_gamepad_button(JOY_BUTTON_DPAD_DOWN)
+		await process_frame
+		if not _check(clear_shortcut.has_focus(), "Controller navigation reaches occupied Clear below the shortcut row."):
+			return false
+		_gamepad_button(JOY_BUTTON_A)
+		await process_frame
+		if not _check(runner.hotbar.slots[1].is_empty() and assignment_slot.has_focus()
+				and clear_shortcut.disabled and runner.inventory.get_quantity(strawberry.id) == 2,
+				"Controller Clear removes the target, preserves inventory, and restores shortcut focus."):
+			return false
+		_gamepad_button(JOY_BUTTON_DPAD_DOWN)
+		await process_frame
+		if not _check(scarf.has_focus(), "Disabled Clear is skipped so Down reaches equipment."):
+			return false
+		_gamepad_button(JOY_BUTTON_DPAD_LEFT)
+		await process_frame
+		if not _check(last_hotbar_slot.has_focus(), "Equipment navigation returns left to the final shortcut."):
+			return false
+		_gamepad_button(JOY_BUTTON_DPAD_RIGHT)
+		await process_frame
+		_gamepad_button(JOY_BUTTON_DPAD_RIGHT)
+		await process_frame
+		if not _check(snorkel.has_focus(), "Shortcut navigation reaches equipment horizontally without Clear in the row."):
 			return false
 		_gamepad_button(JOY_BUTTON_A)
 	await process_frame
@@ -745,7 +795,6 @@ func _verify_inventory_flow(runner: ParkourController, touch_input: bool) -> boo
 	await _capture_inventory("gear", touch_input)
 	var preview := hud.find_child("ScarfPreview", true, false) as Control
 	var lantern := hud.find_child("EquipmentSlot2", true, false) as Button
-	var scarf := hud.find_child("EquipmentSlot0", true, false) as Button
 	if not _check(preview != null and int(preview.get("_selected_item")) == 1 and
 			lantern != null and lantern.icon != null and scarf != null and scarf.icon != null,
 			"Gear has illustrated selectors and the snorkel swim preview is active."):
@@ -761,6 +810,10 @@ func _verify_inventory_flow(runner: ParkourController, touch_input: bool) -> boo
 	if not _check(equipment_title.text == "Peach Scarf" and bool(preview.get("_gliding")) and not lamp.visible,
 			"Scarf selection switches to Chibi's gliding pose."):
 		return false
+	_click(_center(berry_item), touch_input)
+	await process_frame
+	_click(_center(assignment_slot), touch_input)
+	await process_frame
 	var resume := hud.find_child("ResumeButton", true, false) as BaseButton
 	_click(_center(resume), touch_input)
 	await process_frame

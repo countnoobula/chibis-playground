@@ -19,6 +19,7 @@ const LevelProgressProvider := preload("res://ui/hud/journal_level_progress_prov
 const HotbarHUD := preload("res://ui/hud/inventory_hotbar_hud.gd")
 const ColonyAward := preload("res://ui/hud/colony_xp_notification.gd")
 const PaperStatusCard := preload("res://ui/hud/paper_status_card.gd")
+const PickupFeedbackScript := preload("res://ui/hud/pickup_feedback.gd")
 
 @export var chibi_input: ChibiInput
 @export var state_chart: StateChart
@@ -35,6 +36,7 @@ var _pause_backdrop: TextureRect
 var _pause_backdrop_scrim: ColorRect
 var _journal: Journal
 var _hotbar_hud: InventoryHotbarHUD
+var _pickup_feedback: PickupFeedback
 var _colony_award_layer: Control
 var _colony_award: ColonyXPNotification
 var _chunk_unavailable_alert: PaperStatusCard
@@ -66,6 +68,9 @@ var _state_name := ""
 var _wall_climb_active := false
 var _scarf_available := false
 var _scarf_active := false
+var _pickup_available := false
+var _pickup_icon: Texture2D
+var _pickup_name := ""
 
 
 func _ready() -> void:
@@ -80,6 +85,12 @@ func _ready() -> void:
 	_circles[Role.JUMP] = _make_circle(_touch_root, "Jump", "Jump", "jump", TOUCH_PALETTE.MINT)
 	_circles[Role.SLIDE] = _make_circle(_touch_root, "Slide", "Slide", "slide", TOUCH_PALETTE.LAVENDER)
 	_circles[Role.PICKUP] = _make_circle(_touch_root, "Pickup", "Pick Up", "pickup", TOUCH_PALETTE.PEACH)
+	_circles[Role.PICKUP].hide()
+	_circles[Role.PICKUP].hit_padding = 10.0
+	_circles[Role.PICKUP].focus_mode = Control.FOCUS_NONE
+	_pickup_feedback = PickupFeedbackScript.new() as PickupFeedback
+	_pickup_feedback.name = "PickupFeedback"
+	_root.add_child(_pickup_feedback)
 	set_pickup_available(false)
 	_circles[Role.GEAR] = _make_circle(_root, "PauseGear", "", "gear", TOUCH_PALETTE.LAVENDER)
 	_circles[Role.GEAR].hit_padding = 14.0
@@ -286,6 +297,8 @@ func bind_journal_level_progress(provider: LevelProgressProvider) -> void:
 
 func bind_player_inventory(inventory: PlayerInventory, hotbar: PlayerHotbar) -> void:
 	_hotbar_hud.bind_data(inventory, hotbar)
+	if _pickup_feedback != null:
+		_pickup_feedback.bind_inventory(inventory)
 	if _journal != null:
 		_journal.bind_player_inventory(inventory, hotbar)
 
@@ -350,14 +363,20 @@ func _layout() -> void:
 
 	_layout_scale = clampf(minf(_bounds.size.x / 520.0, _bounds.size.y / 450.0), 0.55, 1.0)
 	_hotbar_hud.layout_slots(_bounds)
+	if _pickup_feedback != null:
+		_pickup_feedback.set_safe_bounds(_bounds)
 	_colony_award.set_safe_bounds(_bounds)
 	_position_chunk_unavailable_alert()
 	_position_colony_award()
 	var corner := _bounds.end
 	_place_circle(_circles[Role.JUMP], corner + Vector2(-85, -85) * _layout_scale, 110.0)
 	_place_circle(_circles[Role.SLIDE], corner + Vector2(-214, -79) * _layout_scale, 92.0)
-	_circles[Role.PICKUP].hit_padding = 7.0
+	_circles[Role.PICKUP].hit_padding = 12.0
 	_place_circle(_circles[Role.PICKUP], corner + Vector2(-78, -206) * _layout_scale, 90.0)
+	if _pickup_feedback != null:
+		_pickup_feedback.set_touch_action_rect(_circles[Role.PICKUP].get_global_rect().grow(
+			_circles[Role.PICKUP].hit_padding
+		))
 	var gear_center := Vector2(corner.x, _bounds.position.y) + Vector2(-56.0, 52.0) * _layout_scale
 	_place_circle(_circles[Role.GEAR], gear_center, 72.0)
 	_status_label.position = _bounds.position + Vector2(16, 16)
@@ -387,6 +406,8 @@ func set_touch_visible(show_controls: bool) -> void:
 	touch_visible = show_controls
 	if chibi_input != null:
 		chibi_input.set_touch_mode(touch_visible)
+	if _pickup_feedback != null:
+		_pickup_feedback.set_touch_controls_visible(touch_visible)
 	_sync_visibility()
 	_refresh_menu_labels()
 
@@ -434,6 +455,8 @@ func _sync_visibility() -> void:
 	_touch_root.visible = touch_visible and not menu_open
 	_circles[Role.GEAR].visible = (_mobile or touch_visible) and not menu_open
 	_hotbar_hud.visible = not menu_open
+	if _pickup_feedback != null:
+		_pickup_feedback.set_enabled(not menu_open)
 	_colony_award_layer.visible = not menu_open
 	if _chunk_unavailable_alert != null:
 		_chunk_unavailable_alert.visible = not menu_open and _chunk_alert_timer != null \
@@ -549,13 +572,30 @@ func update_hud(state_name: String, flow_level: float, speed_mps: float, wall_cl
 	_circles[Role.SLIDE].visible = wall_climb or state_name not in ["Climbing", "RopeSwing"]
 
 
-func set_pickup_available(available: bool, icon: Texture2D = null) -> void:
+func set_pickup_available(available: bool, icon: Texture2D = null, item_name: String = "") -> void:
+	if _pickup_available == available and _pickup_icon == icon and _pickup_name == item_name:
+		return
+	_pickup_available = available
+	_pickup_icon = icon
+	_pickup_name = item_name
 	var button: Circle = _circles.get(Role.PICKUP)
 	if button != null:
 		button.visible = available
 		if button.item_icon != icon:
 			button.item_icon = icon
-			button.queue_redraw()
+		button.queue_redraw()
+		var readable_name := item_name if not item_name.is_empty() else "item"
+		button.accessibility_name = "Pick up %s" % readable_name if available else "Pick up"
+		button.accessibility_description = "Within reach. Tap the highlighted item icon to pick it up." \
+			if available else ""
+		button.tooltip_text = button.accessibility_name if available else ""
+	if _pickup_feedback != null:
+		_pickup_feedback.set_pickup_available(available, icon, item_name)
+
+
+func show_pickup_rejected(message: String) -> void:
+	if _pickup_feedback != null:
+		_pickup_feedback.show_rejected(message)
 
 
 func _has_normal_jump_action(state_name: String) -> bool:

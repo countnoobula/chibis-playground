@@ -84,13 +84,73 @@ func _run() -> void:
 	_expect(not unavailable.ok and world.progression_snapshot(ACTOR).xp == 8
 		and not world.progression_snapshot(ACTOR).unlocked,
 		"supporting materials alone cannot place the still-locked bench or earn more XP")
+	var placement_preview := level.find_child("ColonyPlacementPreview", true, false) as ColonyPlacementPreview
+	var placement_action := level.find_child("PlantButton", true, false) as Button
+	var placement_ghost := placement_preview.find_child("PlacementGhost", true, false) as Node3D if placement_preview != null else null
+	var carry_view := runner.find_child("ChibiCarryPresenter", true, false) as ChibiCarryPresenter
+	runner.hotbar.assign(0, PEBBLE)
+	runner.hotbar.select(0)
+	await _ticks(60)
+	_expect(placement_preview != null and placement_preview._selected_item_id == PEBBLE
+		and not placement_preview._preview_enabled and placement_ghost != null and not placement_ghost.visible
+		and placement_action != null and not placement_action.is_visible_in_tree(),
+		"the selected locked River Pebble keeps its inventory item but shows no placement card, ghost, or action")
+	_expect(carry_view != null and carry_view.selected_item_id == PEBBLE
+		and carry_view.selected_root != null and carry_view.selected_root.visible,
+		"the locked Trail Bench item still lifts the selected River Pebble overhead")
+	var placements_before_locked_input := world.placements_for_cell(CLEARING_CELL).size()
+	_key(KEY_F)
+	await _ticks(2)
+	_expect(runner.inventory.get_quantity(PEBBLE) == 3
+		and world.placements_for_cell(CLEARING_CELL).size() == placements_before_locked_input,
+		"pressing the desktop placement key while locked cannot place or spend the carried Pebbles")
+	var replica_world := ColonyWorld.new()
+	replica_world.name = "UnlockedProgressionSnapshotFixture"
+	root.add_child(replica_world)
+	var player_snapshot := world.private_player_snapshot(ACTOR)
+	var snapshot_progression: Dictionary = player_snapshot.progression.duplicate(true)
+	var unlocked_ids: Array = snapshot_progression.get("unlocked_ids", []).duplicate()
+	if not unlocked_ids.has(BENCH):
+		unlocked_ids.append(BENCH)
+	snapshot_progression["unlocked_ids"] = unlocked_ids
+	player_snapshot["progression"] = snapshot_progression
+	var replica_configured := replica_world.configure_readonly_replica(
+		ACTOR, runner.inventory, runner, runner.hotbar, world.placement_validator
+	)
+	var replica_applied := replica_world.apply_readonly_replica_state({
+		"tick": world.world_clock_tick,
+		"cells": {},
+		"player": player_snapshot,
+		"lookout_bench": world.lookout_bench_snapshot(),
+		"lookout_traveller_stage": world.lookout_traveller_stage(),
+	}) if replica_configured else false
+	if placement_preview != null:
+		placement_preview.world = replica_world
+	await _ticks(30)
+	_expect(replica_applied and runner.hotbar.selected_item_id == PEBBLE
+		and placement_preview != null and placement_preview._preview_enabled
+		and placement_action != null and placement_action.is_visible_in_tree()
+		and placement_action.text == "Build",
+		"a host progression snapshot unlocks the preview and Build action without changing the selected Pebble")
+	if placement_preview != null:
+		placement_preview.world = world
+		placement_preview._refresh_selection(true)
+	replica_world.queue_free()
 
+	_expect(runner.inventory.try_remove(SEED, 2) == 2 and runner.inventory.get_quantity(SEED) == 1,
+		"the one-seed preview case keeps a single valid selected seed")
 	runner.hotbar.assign(0, SEED)
 	await _position(runner, Vector3(31.5, 4.35, 15.25), PI)
 	_confirm(level)
 	await _ticks(12)
 	_expect(_award_totals() == [4, 4, 6] and world.progression_snapshot(ACTOR).xp == 14,
 		"a successful planting grants six XP")
+	_expect(placement_preview != null and placement_preview._feedback_timer > 1.0
+		and placement_preview._status.text == "Sapling planted · 0 seeds left"
+		and placement_preview._hud_root.visible and placement_preview._status_card.visible
+		and placement_action != null and not placement_action.is_visible_in_tree()
+		and placement_ghost != null and not placement_ghost.visible,
+		"the final selected seed places cleanly and keeps its zero-seed confirmation visible")
 
 	runner.hotbar.assign(0, WOOD)
 	await _position(runner, Vector3(34.25, 4.79, 15.5), PI)
@@ -136,6 +196,14 @@ func _run() -> void:
 	runner.hotbar.assign(0, PEBBLE)
 	runner.hotbar.select(0)
 	await _position(runner, Vector3(34.0, 4.70, 14.25), 0.0)
+	_expect(runner.inventory.try_remove(PEBBLE, 1) == 1 and runner.inventory.try_remove(WOOD, 2) == 2
+		and runner.inventory.get_quantity(PEBBLE) == 2 and runner.inventory.get_quantity(WOOD) == 1,
+		"the Trail Bench preview receives exactly its last two Pebbles and one Branch Wood")
+	await _ticks(4)
+	_expect(placement_preview != null and placement_preview._preview_enabled
+		and placement_action != null and placement_action.is_visible_in_tree()
+		and placement_action.text == "Build",
+		"the unlocked Trail Bench presents a Build action when the same player has its costs")
 	_confirm(level)
 	await _ticks(12)
 	var placements := world.placements_for_cell(Vector2i.ZERO)
@@ -143,8 +211,14 @@ func _run() -> void:
 	for record: Dictionary in placements:
 		if record.definition_id == BENCH:
 			built_bench = level.colony_session.get_placement_view(record.object_id) != null
-	_expect(built_bench and runner.inventory.get_quantity(PEBBLE) == 1 and runner.inventory.get_quantity(WOOD) == 2,
-		"the unlocked bench places in the Valley for two pebbles and one wood")
+	_expect(built_bench and runner.inventory.get_quantity(PEBBLE) == 0 and runner.inventory.get_quantity(WOOD) == 0,
+		"the unlocked bench places in the Valley and consumes both final material stacks")
+	_expect(placement_preview != null and placement_preview._feedback_timer > 1.0
+		and placement_preview._status.text == "Trail Bench built · 0 River Pebble left"
+		and placement_preview._hud_root.visible and placement_preview._status_card.visible
+		and placement_action != null and not placement_action.is_visible_in_tree()
+		and placement_ghost != null and not placement_ghost.visible,
+		"the final selected Bench cost builds without a runtime error and keeps its feedback visible")
 	_expect(world.progression_snapshot(ACTOR).xp == 34 and not _awards.back().unlocked, "later building earns XP without re-announcing the bench")
 	await _capture("trail-bench.png")
 	if _full_loop:

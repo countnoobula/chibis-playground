@@ -46,23 +46,59 @@ func _run() -> void:
 	var hotbar := Hotbar.new()
 	hotbar.bind_inventory(first)
 	var selection_events: Array[StringName] = []
+	var shortcut_events: Array[Array] = []
 	hotbar.selection_changed.connect(func(_slot: int, _item_id: StringName) -> void:
 		selection_events.append(_item_id)
+	)
+	hotbar.shortcut_user_changed.connect(func(operation: StringName, slot: int, item_id: StringName) -> void:
+		shortcut_events.append([operation, slot, item_id])
 	)
 	var before := first.get_quantity(definition.id)
 	_check(hotbar.assign(1, definition.id) and hotbar.select(1)
 		and hotbar.selected_item_id == definition.id and first.get_quantity(definition.id) == before,
 		"A hotbar shortcut selects an owned item ID without duplicating or consuming it")
+	_check(hotbar.assign(1, definition.id) and hotbar.slots[1] == definition.id
+		and shortcut_events.size() == 1,
+		"Reassigning an item to its existing shortcut leaves it assigned and sends no clear action")
 	first.try_add(definition, 1)
 	var after_unrelated_add := first.get_quantity(definition.id)
 	_check(selection_events.size() == 1 and selection_events[0] == definition.id,
 		"Unrelated inventory quantity changes do not restart the selected carry visual")
 	_check(hotbar.clear(1) and hotbar.selected_item_id.is_empty()
-		and first.get_quantity(definition.id) == after_unrelated_add,
-		"Clearing a shortcut leaves inventory quantities unchanged")
+		and first.get_quantity(definition.id) == after_unrelated_add
+		and shortcut_events.back() == [&"clear", 1, &""],
+		"An explicit shortcut clear leaves inventory quantities unchanged")
+	hotbar.assign(0, definition.id)
+	hotbar.assign(1, definition.id)
+	hotbar.assign(2, definition.id)
+	hotbar.select(1)
+	var shortcut_events_before_depletion := shortcut_events.size()
+	var staged := hotbar.snapshot_for_inventory({"quantities": {}})
+	_check(staged.slots == [&"", &"", &""] and hotbar.slots == [definition.id, definition.id, definition.id]
+		and shortcut_events.size() == shortcut_events_before_depletion,
+		"A staged inventory snapshot normalizes every depleted shortcut without mutating live state")
+	var remaining := first.get_quantity(definition.id)
+	_check(first.try_remove(definition.id, remaining) == remaining
+		and hotbar.slots == [&"", &"", &""] and hotbar.selected_item_id.is_empty()
+		and shortcut_events.size() == shortcut_events_before_depletion,
+		"Consuming the final item clears every duplicate shortcut without a user clear event")
+	var legacy_hotbar := {
+		"version": 1,
+		"slots": [definition.id, definition.id, &""],
+		"selected_slot": 0,
+	}
+	_check(hotbar.restore_snapshot(legacy_hotbar, first)
+		and hotbar.slots == [&"", &"", &""] and hotbar.selected_item_id.is_empty(),
+		"A legacy ID-only save normalizes depleted known items to empty shortcuts")
+	_check(not hotbar.restore_snapshot({"version": 1, "slots": [&"unknown.item", &"", &""], "selected_slot": 0}, first),
+		"A shortcut save with an unknown item ID remains invalid")
+	first.try_add(definition, 1)
+	_check(hotbar.slots == [&"", &"", &""] and hotbar.selected_item_id.is_empty(),
+		"Gathering the same item later does not restore cleared shortcuts")
 	_check(not hotbar.assign(0, &"missing.item") and not hotbar.select(3),
 		"Hotbar rejects missing inventory items and out-of-range slots")
 
+	first.try_add(definition, 25)
 	_check(first.try_remove(definition.id, 22) == 22 and first.get_quantity(definition.id) == 4,
 		"Inventory removal clamps to available quantity")
 	_check(first.try_remove(definition.id, 10) == 4 and first.get_item_ids().is_empty(),

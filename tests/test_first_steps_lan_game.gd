@@ -4,6 +4,7 @@ extends SceneTree
 const TITLE := "res://ui/menu/main_menu.tscn"
 const VALLEY := "res://levels/first_steps/first_steps_valley.tscn"
 const PEBBLE := &"material.river_pebble"
+const PEBBLE_DEFINITION: ItemDefinition = preload("res://features/items/inventory/river_pebble.tres")
 const WOOD := &"material.branch_wood"
 const SEED := &"seed.birch"
 const HOST_PLAYER := &"local_player"
@@ -84,15 +85,72 @@ func _run_guest() -> void:
 	_expect(snapshot.get("cells", {}).has(Vector2i(0, -1)),
 		"the guest snapshot includes the Lookout from the Valley spawn")
 	var runner := level.get_node("ChibiRunner") as ParkourController
+	var accepted_pickups: Array[Dictionary] = []
+	runner.inventory.item_accepted.connect(func(item_id: StringName, count: int) -> void:
+		accepted_pickups.append({"item_id": item_id, "count": count}))
+	var replica_signals := {"inventory": 0, "hotbar": 0, "selection": 0}
+	runner.inventory.changed.connect(func() -> void: replica_signals.inventory += 1)
+	runner.hotbar.changed.connect(func() -> void: replica_signals.hotbar += 1)
+	runner.hotbar.selection_changed.connect(func(_slot: int, _item_id: StringName) -> void:
+		replica_signals.selection += 1)
+	var repeated_snapshot: Dictionary = _lan.call("guest_snapshot")
+	var applied_identical_snapshot := level.colony_session.world.apply_readonly_replica_state(repeated_snapshot)
+	_expect(applied_identical_snapshot and accepted_pickups.is_empty()
+		and replica_signals.inventory == 0 and replica_signals.hotbar == 0 and replica_signals.selection == 0,
+		"an identical reconnect snapshot does not announce a pickup or refresh unchanged Gear state")
 	_expect(await _until(func() -> bool: return not level.find_children("LanAvatar*", "", true, false).is_empty(), 8),
 		"the guest sees the host Chibi")
 	_expect(await level.ensure_streamed_cell_ready(Vector2i.ZERO), "the guest clearing streams before gathering")
 	runner.reset_for_respawn(Vector3(32.4, 4.53, 16.0))
+	runner.touch_hud.set_touch_visible(true)
+	var pickup_button := runner.touch_hud.get_node("HUDRoot/TouchRoot/Pickup") as Control
+	_expect(await _until(func() -> bool: return pickup_button.visible, 8),
+		"the landscape touch pickup cue appears only while a source is reachable")
+	_expect(pickup_button.get("item_icon") == PEBBLE_DEFINITION.icon
+		and pickup_button.get("accessibility_name") == "Pick up River Pebble"
+		and float(pickup_button.get("hit_padding")) >= 12.0,
+		"the touch cue keeps the source icon, spoken item action, and forgiving hit area")
+	var pickup_feedback := runner.touch_hud.find_child("PickupFeedback", true, false) as Control
+	var pickup_feedback_card := pickup_feedback.find_child("PickupFeedbackCard", true, false) as Control
+	var pickup_feedback_text := pickup_feedback.find_child("PickupFeedbackText", true, false) as Label
+	var pickup_hint := pickup_feedback.get_node("PickupInputHint") as HudInputHint
+	runner.touch_hud.set_touch_visible(false)
+	await process_frame
+	_expect(pickup_feedback_card.visible and "E" in pickup_feedback_text.text,
+		"desktop reach feedback names the mapped pickup key")
+	var controller_activity := InputEventJoypadButton.new()
+	controller_activity.button_index = JOY_BUTTON_X
+	controller_activity.pressed = true
+	pickup_hint._input(controller_activity)
+	_expect(pickup_feedback_card.visible and "West" in pickup_feedback_text.text,
+		"gamepad reach feedback changes to the mapped pickup button")
+	runner.touch_hud.set_touch_visible(true)
 	await create_timer(2.0).timeout
 	runner.chibi_input.trigger_touch_pickup()
-	if not _expect(await _until(func() -> bool: return runner.inventory.get_quantity(PEBBLE) == 3, 10),
+	var pickup_applied := func() -> bool:
+		return runner.inventory.get_quantity(PEBBLE) == 3 and accepted_pickups.size() == 1
+	if not _expect(await _until(pickup_applied, 10),
 		"the guest's normal pickup travels through ENet and uses the host inventory"):
 		return
+	_expect(accepted_pickups[0].item_id == PEBBLE and accepted_pickups[0].count == 3,
+		"the guest receives one item/count cue after the fresh host receipt")
+	var session := level.colony_session
+	var resolved_pickups: Dictionary = session.get("_resolved_pickup_requests")
+	if not resolved_pickups.is_empty():
+		var duplicate_id := StringName(str(resolved_pickups.keys()[0]))
+		session.call("_on_lan_result", duplicate_id, {"ok": true, "item_id": PEBBLE,
+			"accepted_count": 3, "source_id": &"first_steps.clearing.river_pebble_01"})
+	var pending_pickups: Dictionary = session.get("_pending_pickups")
+	pending_pickups[&"replayed-pickup-check"] = &"first_steps.clearing.river_pebble_01"
+	session.call("_on_lan_result", &"replayed-pickup-check", {"ok": true, "replayed": true,
+		"item_id": PEBBLE, "accepted_count": 3, "source_id": &"first_steps.clearing.river_pebble_01"})
+	_expect(accepted_pickups.size() == 1,
+		"duplicate and replayed pickup receipts never repeat the guest carry cue")
+	pending_pickups[&"full-pickup-check"] = &"first_steps.clearing.river_pebble_01"
+	session.call("_on_lan_result", &"full-pickup-check", {"ok": false, "reason": &"inventory_full"})
+	_expect(pickup_feedback_text != null and pickup_feedback_text.text == "Pack full"
+		and accepted_pickups.size() == 1,
+		"a host full-pack rejection explains the block without showing a false acceptance")
 	_expect(level.colony_session.world.progression_snapshot(HOST_PLAYER).xp == 4, "the guest receives their own gather XP")
 	_expect(runner.hotbar.assign(0, PEBBLE), "the guest can assign the gathered pebble")
 	var assigned := func() -> bool:

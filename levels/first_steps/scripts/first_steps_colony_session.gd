@@ -52,7 +52,9 @@ var _lan_status_time := 0.0
 var _applying_lan_state := false
 var _observing_live_lan_patch := false
 var _lan_has_clearing_state := false
-var _last_hotbar: Dictionary = {}
+var _last_hotbar_selected_slot := -1
+var _pending_pickups: Dictionary[StringName, StringName] = {}
+var _resolved_pickup_requests: Dictionary[StringName, bool] = {}
 
 
 func configure(
@@ -480,11 +482,23 @@ func _request_local_gather(picker: PhysicsBody3D, source_id: StringName) -> int:
 		return 0
 	var revision := _local_runner.inventory.revision
 	if _lan_guest:
-		_submit_lan({"command": &"pickup", "source_id": source_id, "inventory_revision": revision},
-			_next_lookout_request_id(&"pickup"))
+		var request_id := _next_lookout_request_id(&"pickup")
+		var request_key := _normalized_lan_request_id(request_id)
+		_pending_pickups[request_key] = source_id
+		var result := _submit_lan({"command": &"pickup", "source_id": source_id,
+			"inventory_revision": revision}, request_id)
+		if not bool(result.get("pending", false)):
+			_pending_pickups.erase(request_key)
+			_show_lan_status(str(result.get("reason_text", "Waiting for the Valley host.")))
 		return 0
 	var request_id := StringName("solo-gather/%s/%d" % [source_id, revision])
 	var result := world.request_pickup(LOCAL_PLAYER_ID, request_id, source_id, revision)
+	if not bool(result.get("ok", false)):
+		if StringName(str(result.get("reason", ""))) == &"inventory_full":
+			if is_instance_valid(_local_hud):
+				_local_hud.show_pickup_rejected("Pack full")
+		elif StringName(str(result.get("reason", ""))) != &"pickup_out_of_reach":
+			_show_lan_status(str(result.get("reason_text", "Could not pick up that item.")))
 	return int(result.get("accepted_count", 0)) if not result.get("replayed", false) else 0
 
 
@@ -504,8 +518,9 @@ func _start_lan() -> void:
 		_lan.connect(&"guest_result", _on_lan_result)
 		_lan.connect(&"connection_state_changed", _on_lan_connection_state_changed)
 		_on_lan_state_packet({})
-		_local_runner.hotbar.changed.connect(_on_guest_hotbar_changed)
+		_local_runner.hotbar.shortcut_user_changed.connect(_on_guest_shortcut_user_changed)
 		_local_runner.hotbar.selection_changed.connect(_on_guest_hotbar_selection_changed)
+		_last_hotbar_selected_slot = _local_runner.hotbar.selected_slot
 		_show_lan_status("Connected to the Valley host")
 		return
 	var level := _local_runner.get_parent() as Node3D
@@ -537,7 +552,7 @@ func _process(delta: float) -> void:
 
 
 func _submit_lan(intent: Dictionary, request_id: StringName) -> Dictionary:
-	intent["request_id"] = StringName(String(request_id).replace("/", "-").replace(":", "-"))
+	intent["request_id"] = _normalized_lan_request_id(request_id)
 	if StringName(str(_lan.call("submit_guest", intent))).is_empty():
 		return {"ok": false, "reason": &"lan_unavailable", "reason_text": "Waiting for the Valley host."}
 	return {"ok": false, "pending": true}
@@ -563,7 +578,7 @@ func _on_lan_state_packet(packet: Dictionary) -> void:
 	_observing_live_lan_patch = packet.get("kind") == &"patch"
 	var applied := _lan_replica.apply_state(state)
 	_observing_live_lan_patch = false
-	_last_hotbar = _local_runner.hotbar.snapshot()
+	_last_hotbar_selected_slot = _local_runner.hotbar.selected_slot
 	_applying_lan_state = false
 	if not applied:
 		return
@@ -582,7 +597,38 @@ func _on_lan_state_packet(packet: Dictionary) -> void:
 		_local_hud.set_colony_skills_snapshot(world.progression_snapshot(LOCAL_PLAYER_ID))
 
 
-func _on_lan_result(_request_id: StringName, result: Dictionary) -> void:
+func _on_lan_result(request_id: StringName, result: Dictionary) -> void:
+	if _resolved_pickup_requests.has(request_id):
+		return
+	var is_pickup_result := _pending_pickups.has(request_id)
+	if is_pickup_result:
+		var expected_source_id: StringName = _pending_pickups[request_id]
+		_pending_pickups.erase(request_id)
+		_resolved_pickup_requests[request_id] = true
+		while _resolved_pickup_requests.size() > 128:
+			_resolved_pickup_requests.erase(_resolved_pickup_requests.keys()[0])
+		if not bool(result.get("ok", false)):
+			if StringName(str(result.get("reason", ""))) == &"inventory_full":
+				if is_instance_valid(_local_hud):
+					_local_hud.show_pickup_rejected("Pack full")
+			else:
+				var reason := str(result.get("reason", "Request rejected")).replace("_", " ").capitalize()
+				_show_lan_status(str(result.get("reason_text", reason)))
+			return
+		if bool(result.get("replayed", false)):
+			return
+		if StringName(str(result.get("source_id", ""))) != expected_source_id:
+			push_warning("Pickup receipt source does not match its pending request.")
+			return
+		var item_id := StringName(str(result.get("item_id", "")))
+		var accepted_count := int(result.get("accepted_count", 0))
+		if not item_id.is_empty() and accepted_count > 0 and _local_runner.inventory != null:
+			# A fresh host result is the commit receipt. Its patch may arrive on either
+			# side, and neither a replayed receipt nor a snapshot plays another cue.
+			_local_runner.inventory.item_accepted.emit(item_id, accepted_count)
+		if result.get("award") is Dictionary:
+			_on_progression_awarded(LOCAL_PLAYER_ID, result.award)
+		return
 	if not bool(result.get("ok", false)):
 		var reason := str(result.get("reason", "Request rejected")).replace("_", " ").capitalize()
 		_show_lan_status(str(result.get("reason_text", reason)))
@@ -592,24 +638,22 @@ func _on_lan_result(_request_id: StringName, result: Dictionary) -> void:
 	_show_lan_status("Valley updated")
 
 
-func _on_guest_hotbar_changed() -> void:
+func _on_guest_shortcut_user_changed(operation: StringName, slot: int, item_id: StringName) -> void:
 	if _applying_lan_state:
 		return
-	var current := _local_runner.hotbar.snapshot()
-	var previous_slots: Array = _last_hotbar.get("slots", [])
-	for slot in current.slots.size():
-		var item_id: StringName = current.slots[slot]
-		if slot < previous_slots.size() and item_id == previous_slots[slot]:
-			continue
-		var operation := &"clear" if item_id.is_empty() else &"assign"
-		_submit_lan({"command": &"hotbar", "operation": operation, "slot": slot, "item_id": item_id},
-			_next_lookout_request_id(&"shortcut"))
-	_last_hotbar = current
+	_submit_lan({"command": &"hotbar", "operation": operation, "slot": slot, "item_id": item_id},
+		_next_lookout_request_id(&"shortcut"))
 
 
 func _on_guest_hotbar_selection_changed(slot: int, _item_id: StringName) -> void:
-	if not _applying_lan_state:
-		_submit_lan({"command": &"hotbar", "operation": &"select", "slot": slot}, _next_lookout_request_id(&"select"))
+	if _applying_lan_state or slot == _last_hotbar_selected_slot:
+		return
+	_last_hotbar_selected_slot = slot
+	_submit_lan({"command": &"hotbar", "operation": &"select", "slot": slot}, _next_lookout_request_id(&"select"))
+
+
+func _normalized_lan_request_id(request_id: StringName) -> StringName:
+	return StringName(String(request_id).replace("/", "-").replace(":", "-"))
 
 
 func _on_lan_connection_state_changed(state: StringName, _reason: StringName) -> void:

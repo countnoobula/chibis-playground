@@ -155,8 +155,8 @@ func _run() -> void:
 		and restored_inventory.get_quantity(&"seed.birch") == 3
 		and restored_inventory.get_quantity(seed_definition.id) == 0
 		and restored_inventory.get_quantity(&"material.river_pebble") == 2
-		and restored_hotbar.slots[0] == seed_definition.id,
-		"Reopening restores exact private inventory and ID-only shortcut state")
+		and restored_hotbar.slots[0].is_empty(),
+		"Reopening restores exact private inventory and clears a shortcut for its depleted seed")
 	reopened_world.free()
 	actor_body.queue_free()
 	_cleanup_save(save_path)

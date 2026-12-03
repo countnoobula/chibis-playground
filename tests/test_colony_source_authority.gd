@@ -3,6 +3,7 @@ extends SceneTree
 const ColonyWorldScript := preload("res://features/colony/colony_world.gd")
 const ColonySaveStoreScript := preload("res://features/colony/colony_save_store.gd")
 const PebbleDefinition: ItemDefinition = preload("res://features/items/inventory/river_pebble.tres")
+const BirchSeedDefinition: ItemDefinition = preload("res://features/items/inventory/birch_seed.tres")
 
 class FailingStore extends ColonySaveStore:
 	var fail_writes := false
@@ -171,12 +172,92 @@ func _run() -> void:
 	body_b.queue_free()
 	_cleanup_save(save_path)
 	_cleanup_save(legacy_path)
+	_test_staged_hotbar_debit_save()
 	print("=== COLONY SOURCE AUTHORITY: %d passed, %d failed ===" % [_passed, _failed])
 	quit(0 if _failed == 0 else 1)
 
 
+func _test_staged_hotbar_debit_save() -> void:
+	var save_path := "user://test-colony-hotbar-debit.save"
+	_cleanup_save(save_path)
+	var store := FailingStore.new(save_path)
+	var world := ColonyWorldScript.new()
+	var inventory := PlayerInventory.new()
+	var hotbar := PlayerHotbar.new()
+	var body := Node3D.new()
+	root.add_child(body)
+	var configured := world.configure(store, Callable(self, "_validate_test_placement"))
+	var registered := configured and world.register_actor(&"debit_player", inventory, body, hotbar)
+	_check(registered and inventory.get_quantity(BirchSeedDefinition.id) > 0,
+		"A planting fixture registers the authoritative starter seed inventory")
+	if not registered:
+		world.free()
+		body.queue_free()
+		_cleanup_save(save_path)
+		return
+	var seed_count := inventory.get_quantity(BirchSeedDefinition.id)
+	if seed_count > 1:
+		inventory.try_remove(BirchSeedDefinition.id, seed_count - 1)
+	var assigned := hotbar.assign(0, BirchSeedDefinition.id) \
+		and hotbar.assign(1, BirchSeedDefinition.id) \
+		and hotbar.assign(2, BirchSeedDefinition.id)
+	hotbar.select(2)
+	_check(assigned and hotbar.snapshot().slots == [BirchSeedDefinition.id, BirchSeedDefinition.id, BirchSeedDefinition.id]
+		and hotbar.selected_slot == 2,
+		"Three shortcuts can reference the final seed while preserving the selected index")
+	store.fail_writes = true
+	var failed := world.request_placement(&"debit_player", &"plant-save-failure",
+		BirchSeedDefinition.id, Vector3(1.0, 0.0, 1.0), inventory.revision)
+	_check(not failed.ok and failed.reason == &"save_failed"
+		and inventory.get_quantity(BirchSeedDefinition.id) == 1
+		and hotbar.snapshot().slots == [BirchSeedDefinition.id, BirchSeedDefinition.id, BirchSeedDefinition.id]
+		and hotbar.selected_slot == 2,
+		"A failed planting save preserves the last seed and all assigned shortcut duplicates")
+	store.fail_writes = false
+	var planted := world.request_placement(&"debit_player", &"plant-last-seed",
+		BirchSeedDefinition.id, Vector3(1.0, 0.0, 1.0), inventory.revision)
+	var saved_result := store.read()
+	var saved_snapshot: Dictionary = saved_result.get("snapshot", {})
+	var saved_player: Dictionary = saved_snapshot.get("players", {}).get(&"debit_player", {})
+	var saved_hotbar: Dictionary = saved_player.get("hotbar", {})
+	_check(planted.ok and inventory.get_quantity(BirchSeedDefinition.id) == 0
+		and hotbar.slots == [&"", &"", &""] and hotbar.selected_slot == 2
+		and saved_result.get("error", ERR_FILE_NOT_FOUND) == OK
+		and saved_player.get("inventory", {}).get("quantities", {}).get(BirchSeedDefinition.id, 0) == 0
+		and saved_hotbar.get("slots", []) == [&"", &"", &""]
+		and saved_hotbar.get("selected_slot", -1) == 2,
+		"The successful debit saves normalized shortcuts with inventory and keeps the selected index")
+	world.free()
+	var reopened := ColonyWorldScript.new()
+	var restored_inventory := PlayerInventory.new()
+	var restored_hotbar := PlayerHotbar.new()
+	var restored_body := Node3D.new()
+	root.add_child(restored_body)
+	_check(reopened.configure(ColonySaveStoreScript.new(save_path))
+		and reopened.register_actor(&"debit_player", restored_inventory, restored_body, restored_hotbar)
+		and restored_inventory.get_quantity(BirchSeedDefinition.id) == 0
+		and restored_hotbar.slots == [&"", &"", &""] and restored_hotbar.selected_slot == 2,
+		"Reopening reads the debit and cleared shortcuts without a later save call")
+	reopened.free()
+	body.queue_free()
+	restored_body.queue_free()
+	_cleanup_save(save_path)
+
+
 func _validate_reach(actor_body: Node3D) -> bool:
 	return bool(actor_body.get_meta("pickup_reachable", false))
+
+
+func _validate_test_placement(_actor_position: Vector3, target: Vector3,
+		definition: ColonyPlaceableDefinition, _placements: Array) -> Dictionary:
+	return {
+		"ok": true,
+		"position": target,
+		"transform": Transform3D(Basis.IDENTITY, target),
+		"cell": Vector2i.ZERO,
+		"chunk_id": &"authority_test",
+		"footprint_radius_m": definition.footprint_radius_m if definition != null else 0.0,
+	}
 
 
 func _cleanup_save(path: String) -> void:
