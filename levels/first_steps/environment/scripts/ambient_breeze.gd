@@ -155,6 +155,8 @@ func _bind_foliage_materials(root: Node) -> void:
 
 
 func _bind_mesh_foliage(mesh_instance: MeshInstance3D) -> void:
+	if _uses_first_steps_breeze(mesh_instance):
+		return
 	if mesh_instance.mesh == null:
 		return
 	var lotus_instance := _is_lotus_bloom_instance(mesh_instance)
@@ -171,6 +173,16 @@ func _bind_mesh_foliage(mesh_instance: MeshInstance3D) -> void:
 		var clone := _get_foliage_clone(source, lotus_instance)
 		if clone != null:
 			mesh_instance.set_surface_override_material(surface, clone)
+
+
+func _uses_first_steps_breeze(mesh_instance: MeshInstance3D) -> bool:
+	var node := mesh_instance.get_parent()
+	while node != null:
+		var tree := node as ProceduralTree3D
+		if tree != null:
+			return tree.use_first_steps_breeze
+		node = node.get_parent()
+	return false
 
 
 func _get_foliage_clone(source: Material, allow_lotus_fallback := false) -> ShaderMaterial:

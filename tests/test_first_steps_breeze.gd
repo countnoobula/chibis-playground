@@ -285,7 +285,9 @@ func _collect_foliage(node: Node, out: Array[Dictionary]) -> void:
 func _find_wind_sample(samples: Array[Dictionary]) -> Dictionary:
 	for sample in samples:
 		var material := sample["material"] as ShaderMaterial
-		if material != null and float(material.get_shader_parameter("wind_amplitude")) > 0.0:
+		if material != null \
+			and material.get_shader_parameter("use_first_steps_breeze") != true \
+			and float(material.get_shader_parameter("wind_amplitude")) > 0.0:
 			return sample
 	return {}
 

@@ -1,9 +1,9 @@
 [gd_scene load_steps=23 format=3]
 
-[ext_resource type="PackedScene" path="res://assets/environment/woodland/valley_trees/approved/forked_birch.glb" id="1_birch"]
-[ext_resource type="PackedScene" path="res://assets/environment/woodland/valley_trees/approved/tiered_hazel.glb" id="2_hazel"]
-[ext_resource type="PackedScene" path="res://assets/environment/woodland/valley_trees/approved/berry_rowan.glb" id="3_rowan"]
-[ext_resource type="PackedScene" path="res://assets/environment/woodland/valley_trees/approved/woodland_fir.glb" id="4_fir"]
+[ext_resource type="PackedScene" path="res://features/trees/procedural/species/forked_birch.tscn" id="1_birch"]
+[ext_resource type="PackedScene" path="res://features/trees/procedural/species/tiered_hazel.tscn" id="2_hazel"]
+[ext_resource type="PackedScene" path="res://features/trees/procedural/species/berry_rowan.tscn" id="3_rowan"]
+[ext_resource type="PackedScene" path="res://features/trees/procedural/species/woodland_fir.tscn" id="4_fir"]
 [ext_resource type="PackedScene" path="res://assets/environment/woodland/valley_understory/painted_mixed_blooms.glb" id="5_blooms"]
 [ext_resource type="PackedScene" path="res://assets/environment/woodland/valley_understory/painted_clover.glb" id="6_clover"]
 [ext_resource type="PackedScene" path="res://features/items/river_pebble/river_pebble_pickup.tscn" id="7_pebbles"]
@@ -125,6 +125,9 @@ position = Vector3(0, 1.2, 0)
 shape = SubResource("CylinderShape3D_tree_small")
 
 [node name="Tree" parent="Trees/WestBirch" instance=ExtResource("1_birch")]
+collision_layer = 0
+collision_mask = 0
+use_first_steps_breeze = true
 
 [node name="NorthHazel" type="StaticBody3D" parent="Trees"]
 position = Vector3(36, 5.04, 22)
@@ -136,6 +139,10 @@ position = Vector3(0, 1.5, 0)
 shape = SubResource("CylinderShape3D_tree_small")
 
 [node name="Tree" parent="Trees/NorthHazel" instance=ExtResource("2_hazel")]
+position = Vector3(0, 0.2083, 0)
+collision_layer = 0
+collision_mask = 0
+use_first_steps_breeze = true
 
 [node name="EastRowan" type="StaticBody3D" parent="Trees"]
 position = Vector3(42, 5.86, 14)
@@ -147,6 +154,9 @@ position = Vector3(0, 1.5, 0)
 shape = SubResource("CylinderShape3D_tree_large")
 
 [node name="Tree" parent="Trees/EastRowan" instance=ExtResource("3_rowan")]
+collision_layer = 0
+collision_mask = 0
+use_first_steps_breeze = true
 
 [node name="SouthFir" type="StaticBody3D" parent="Trees"]
 position = Vector3(29, 3.82, 7)
@@ -158,6 +168,10 @@ position = Vector3(0, 1.5, 0)
 shape = SubResource("CylinderShape3D_tree_small")
 
 [node name="Tree" parent="Trees/SouthFir" instance=ExtResource("4_fir")]
+position = Vector3(0, -0.0784, 0)
+collision_layer = 0
+collision_mask = 0
+use_first_steps_breeze = true
 
 [node name="Understory" type="Node3D" parent="."]
 

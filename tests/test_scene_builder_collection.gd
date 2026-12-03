@@ -19,7 +19,7 @@ const PROCEDURAL_TREES := {
 	"Weeping Willow": {"uid": "uid://bc2eaic4h4id7", "id": "weeping_willow"},
 	"Woodland Fir": {"uid": "uid://ca3oqnk4gbl70", "id": "woodland_fir"},
 }
-const EXPECTED_COLLECTIONS := [STONES_AND_MOSS, "Flowers", "Plants & Leaves", "Strawberries", "Trees", "Gameplay", "Procedural Trees"]
+const EXPECTED_COLLECTIONS := [STONES_AND_MOSS, "Flowers", "Plants & Leaves", "Strawberries", "Gameplay", "Procedural Trees"]
 const WATER_ITEMS := {
 	"Still Water": ["Still Water", "res://Data/scene_builder/items/still_water.tscn"],
 	"Rooftop Pool": ["Rooftop Pool Fixture - Open Area", "res://levels/rooftop_gym/stations/chibi_pool.tscn"],
@@ -44,12 +44,6 @@ const NEW_SCENERY := {
 	"Strawberries": [
 		"forest/strawberry_plant.glb", "forest/strawberry_plant_v2.glb",
 		"valley_flora/crossing_dimpled_strawberry.glb", "valley_flora/valley_strawberry.glb",
-	],
-	"Trees": [
-		"valley_trees/approved/berry_rowan.glb", "valley_trees/approved/broad_elder.glb",
-		"valley_trees/approved/forked_birch.glb", "valley_trees/approved/hollow_oak.glb",
-		"valley_trees/approved/leaning_creek_tree.glb", "valley_trees/approved/tiered_hazel.glb",
-		"valley_trees/approved/weeping_willow.glb", "valley_trees/approved/woodland_fir.glb",
 	],
 }
 const WOODLAND_VARIANTS := {
@@ -87,6 +81,8 @@ func _run() -> void:
 		"Scene Builder has the expected First Steps and Water collections")
 	for category: String in EXPECTED_COLLECTIONS:
 		_assert(database.has_collection(category), "%s has placeable items" % category)
+	_assert(not database.has_collection("Trees"), "the imported Trees collection is retired")
+	_verify_tree_export_filters()
 	var water_categories := WATER_ITEMS.keys()
 	for index in water_categories.size():
 		var category: String = water_categories[index]
@@ -127,7 +123,7 @@ func _run() -> void:
 			if packed:
 				var instance := packed.instantiate()
 				_assert(instance is Node3D, "%s/%s has a Node3D root" % [collection_name, item_name])
-				if collection_name == "Trees" or collection_name == "Strawberries":
+				if collection_name == "Strawberries":
 					_assert(instance.find_children("*", "CollisionObject3D", true, false).is_empty(),
 						"%s is decorative scenery" % item_name)
 				if collection_name == "Still Water":
@@ -162,6 +158,19 @@ func _assert(condition: bool, message: String) -> void:
 	else:
 		_failure_count += 1
 		push_error("FAIL: " + message)
+
+
+func _verify_tree_export_filters() -> void:
+	const FILTER := "assets/environment/woodland/valley_trees/approved/*"
+	var presets := ConfigFile.new()
+	var error := presets.load("res://export_presets.cfg")
+	_assert(error == OK, "the checked-in export presets load")
+	if error != OK:
+		return
+	for section: String in ["preset.0", "preset.1"]:
+		var exclusions := str(presets.get_value(section, "exclude_filter", ""))
+		_assert(exclusions.split(",", false).has(FILTER),
+			"%s excludes imported tree references from the game pack" % str(presets.get_value(section, "name", section)))
 
 
 func _verify_procedural_tree_entries(database: SceneBuilderDatabase) -> void:

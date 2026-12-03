@@ -2,7 +2,7 @@
 
 [ext_resource type="PackedScene" path="res://features/scenery/woodland_footbridge/woodland_footbridge.tscn" id="1_bridge"]
 [ext_resource type="PackedScene" path="res://features/scenery/woodland_waymark/woodland_waymark.tscn" id="2_waymark"]
-[ext_resource type="PackedScene" path="res://assets/environment/woodland/valley_trees/approved/hollow_oak.glb" id="3_oak"]
+[ext_resource type="PackedScene" path="res://features/trees/procedural/species/hollow_oak.tscn" id="3_oak"]
 [ext_resource type="PackedScene" path="res://features/colony/trail_bench/trail_bench.tscn" id="4_bench"]
 [ext_resource type="PackedScene" path="res://assets/environment/woodland/valley_flora/mixed_bellflower_cluster.glb" id="5_blooms"]
 [ext_resource type="PackedScene" path="res://assets/environment/woodland/boulder_variants/olive_cushion.glb" id="6_boulder"]
@@ -31,6 +31,9 @@ shape = SubResource("OakTrunk")
 [node name="Crown" parent="Oak" instance=ExtResource("3_oak")]
 rotation = Vector3(0, 0.40, 0)
 scale = Vector3(1.45, 1.45, 1.45)
+collision_layer = 0
+collision_mask = 0
+use_first_steps_breeze = true
 
 [node name="LookoutTraveller" parent="." instance=ExtResource("7_traveller")]
 position = Vector3(25, 5.52, 14)

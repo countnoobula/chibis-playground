@@ -8,10 +8,10 @@ The checked-in Scene Builder palette lists First Steps scenery in these collecti
 - **Flowers** contains 14 imported bloom and petal scenes from Valley Flora, Valley Understory, Valley Lotus, and the woodland forest kit.
 - **Plants & Leaves** contains 9 groundcover, shrub, grass, and leaf scenes. Autumn Leaf Bridge and Lotus Step are larger scenery pieces; place and align them deliberately.
 - **Strawberries** contains four decorative strawberry models. These are scenery items, separate from the collectible strawberry.
-- **Trees** keeps the eight approved imported First Steps valley models available. The authored valley placements remain on those models until their later placement swap.
 - **Gameplay** contains the balance-beam preview item, which instantiates the shared [balance-beam scene](../../features/stations/balance_beam/parkour_balance_beam.tscn) at runtime.
 - **Gameplay** also retains the original collidable [procedural Forked Birch base scene](../../features/trees/procedural/procedural_tree.tscn) with its seed-29 default bake.
-- **Procedural Trees** contains one collidable entry for each approved species, backed by its seed-11 mature native mesh. The eight small [species scenes](../../features/trees/procedural/species/) inherit the shared base scene and override only its baked mesh; the imported models above remain available for later placement replacement.
+- **Procedural Trees** contains one collidable entry for each approved species, backed by its seed-11 mature native mesh. The eight small [species scenes](../../features/trees/procedural/species/) inherit the shared base scene and override only its baked mesh.
+- The eight approved imported tree references remain under [`assets/environment/woodland/valley_trees/approved/`](../../assets/environment/woodland/valley_trees/approved/) for authoring presets and source-side comparisons. They are excluded from the Windows Desktop and Android resource packs.
 
 ## Water palette
 

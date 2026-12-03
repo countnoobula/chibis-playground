@@ -2,16 +2,6 @@
 
 ## In progress
 
-### First Steps procedural woodland replacement
-
-**Owner** Codex · **Current checkpoint** 2 of 3 · **Status** Scene Builder authoring verified and approved · **Checkpoints approved after review** 2 of 3
-
-- [x] [1. Review the five remaining procedural trees](changelog/2026-12-03-woodland-roster-01-five-models.md). The user approved Berry Rowan, Broad Elder, Leaning Creek Tree, Tiered Hazel, and Weeping Willow after reviewing the matched captures.
-- [x] [2. Expose the eight species through Scene Builder](changelog/2026-12-03-woodland-roster-02-tree-authoring.md) with editor-side seed selection, previews, and native runtime bakes. Verified in the Godot editor and both runtime data packs, then approved by the user.
-- [ ] 3. Replace the 18 imported First Steps placements, verify the route and device exports, and retire the eight imported models from the runtime palette and game exports.
-
-**Player-visible check.** All eight trees read as distinct species in First Steps. The terrain contact, trunk collision, route clearance, existing planted birches, and Lookout bench still work after the replacement.
-
 ### First Steps fresh-save polish
 
 **Owner** Codex · **Status** Verified headlessly and approved for commit and push. Physical UI and animation review pending · [Plan and evidence](changelog/2026-12-02-first-steps-route-polish.md)
@@ -145,6 +135,8 @@ The player meets a tired traveller at Creek Lookout, discovers the need through 
 Add each active target here with its owner, status, and a short description. Check the current project and reread this file before editing. Update your own entry and preserve edits from other agents. When work is verified, move it to the relevant section below with the date and the checks that ran.
 
 ## Completed work
+
+- **First Steps procedural woodland replacement · 2026-12-03** · All three checkpoints verified and user-approved. Eight species are editable through Scene Builder, and 18 imported placements now use the native trees. Verified the 11 authored blockers, a pre-migration planted-birch save, the Lookout bench, and both runtime data packs. Native Windows and physical Android checks remain open. [Five-model review](changelog/2026-12-03-woodland-roster-01-five-models.md) · [Scene Builder authoring](changelog/2026-12-03-woodland-roster-02-tree-authoring.md) · [Placement verification](changelog/2026-12-03-woodland-roster-03-first-steps-placements.md) · [Demo handoff](changelog/2026-12-02-chibi-expansion-execution.md#woodland-tree-handoff)
 
 - **First Steps checkpoint 4 tree polish · 2026-12-03** · User-approved. Refreshed Forked Birch, Hollow Oak and Woodland Fir across seven reproducible bakes. The oak has a visible recess and solid trunk. Existing planted birches kept their saved placements and growth. Verified on Apple M1 in Forward Mobile and in fresh Windows and Android data packs. Native device runs remain pending. [Checkpoint plan and evidence](changelog/2026-12-01-procedural-trees.md#2026-12-03--checkpoint-4-art-and-authoring-revision)
 

@@ -38,14 +38,14 @@
 [ext_resource type="Script" path="res://features/water/river/river_waterfall_3d.gd" id="river_waterfall"]
 [ext_resource type="Script" uid="uid://5whsjyvhmga2" path="res://features/water/river/river_placement_3d.gd" id="river_placement"]
 [ext_resource type="Script" uid="uid://bywhyop6s7thq" path="res://features/water/river/river_section_3d.gd" id="river_section"]
-[ext_resource type="PackedScene" uid="uid://ci0gsvxu4hd6j" path="res://assets/environment/woodland/valley_trees/approved/berry_rowan.glb" id="tree_berry_rowan"]
-[ext_resource type="PackedScene" uid="uid://g6fwnjmc8tt8" path="res://assets/environment/woodland/valley_trees/approved/broad_elder.glb" id="tree_broad_elder"]
-[ext_resource type="PackedScene" uid="uid://dpqpr3jlgdqie" path="res://assets/environment/woodland/valley_trees/approved/forked_birch.glb" id="tree_forked_birch"]
-[ext_resource type="PackedScene" uid="uid://4rhhspo15wud" path="res://assets/environment/woodland/valley_trees/approved/hollow_oak.glb" id="tree_hollow_oak"]
-[ext_resource type="PackedScene" uid="uid://rpq54vaef03i" path="res://assets/environment/woodland/valley_trees/approved/leaning_creek_tree.glb" id="tree_leaning_creek_tree"]
-[ext_resource type="PackedScene" uid="uid://c56hrilowlay4" path="res://assets/environment/woodland/valley_trees/approved/tiered_hazel.glb" id="tree_tiered_hazel"]
-[ext_resource type="PackedScene" uid="uid://ofwcfy6qqw2k" path="res://assets/environment/woodland/valley_trees/approved/weeping_willow.glb" id="tree_weeping_willow"]
-[ext_resource type="PackedScene" uid="uid://dcw8picp2chkd" path="res://assets/environment/woodland/valley_trees/approved/woodland_fir.glb" id="tree_woodland_fir"]
+[ext_resource type="PackedScene" uid="uid://dmso2dkrowf2f" path="res://features/trees/procedural/species/berry_rowan.tscn" id="tree_berry_rowan"]
+[ext_resource type="PackedScene" uid="uid://cncpp12w8fbxo" path="res://features/trees/procedural/species/broad_elder.tscn" id="tree_broad_elder"]
+[ext_resource type="PackedScene" uid="uid://c0v3bl542cq7b" path="res://features/trees/procedural/species/forked_birch.tscn" id="tree_forked_birch"]
+[ext_resource type="PackedScene" uid="uid://m278e437wwm4" path="res://features/trees/procedural/species/hollow_oak.tscn" id="tree_hollow_oak"]
+[ext_resource type="PackedScene" uid="uid://b2x718hopdekp" path="res://features/trees/procedural/species/leaning_creek_tree.tscn" id="tree_leaning_creek_tree"]
+[ext_resource type="PackedScene" uid="uid://bmn0w7yai7e0x" path="res://features/trees/procedural/species/tiered_hazel.tscn" id="tree_tiered_hazel"]
+[ext_resource type="PackedScene" uid="uid://bc2eaic4h4id7" path="res://features/trees/procedural/species/weeping_willow.tscn" id="tree_weeping_willow"]
+[ext_resource type="PackedScene" uid="uid://ca3oqnk4gbl70" path="res://features/trees/procedural/species/woodland_fir.tscn" id="tree_woodland_fir"]
 
 [sub_resource type="ProceduralSkyMaterial" id="SkyMaterial_summer"]
 sky_top_color = Color(0.29803923, 0.56078434, 0.6901961, 1)
@@ -471,6 +471,9 @@ shape = SubResource("CylinderShape3D_tree_forked_birch")
 [node name="Trunk" type="Node3D" parent="Dressing/Trailhead/TrailheadWestForkedBirch" unique_id=1744771898]
 
 [node name="ForkedBirch" parent="Dressing/Trailhead/TrailheadWestForkedBirch/Trunk" unique_id=291077801 instance=ExtResource("tree_forked_birch")]
+collision_layer = 0
+collision_mask = 0
+use_first_steps_breeze = true
 
 [node name="TrailheadEastBerryRowan" type="StaticBody3D" parent="Dressing/Trailhead" unique_id=866872891]
 transform = Transform3D(-0.366209, 0, -0.800182, 0, 0.88, 0, 0.800182, 0, -0.366209, 15, 3.08156, 24)
@@ -482,6 +485,9 @@ shape = SubResource("CylinderShape3D_tree_berry_rowan")
 [node name="Trunk" type="Node3D" parent="Dressing/Trailhead/TrailheadEastBerryRowan" unique_id=980838029]
 
 [node name="BerryRowan" parent="Dressing/Trailhead/TrailheadEastBerryRowan/Trunk" unique_id=1739310952 instance=ExtResource("tree_berry_rowan")]
+collision_layer = 0
+collision_mask = 0
+use_first_steps_breeze = true
 
 [node name="TrailStrawberry" parent="Dressing/Trailhead" unique_id=496543898 instance=ExtResource("16_strawberry")]
 transform = Transform3D(0.87202114, 0, -0.22266357, 0, 0.9, 0, 0.22266357, 0, 0.87202114, -7.5, 3.81, 14)
@@ -554,6 +560,9 @@ shape = SubResource("CylinderShape3D_tree_leaning_creek_tree")
 [node name="Trunk" type="Node3D" parent="Dressing/Bend/BendTreeWest" unique_id=1954366635]
 
 [node name="LeaningCreekTree" parent="Dressing/Bend/BendTreeWest/Trunk" unique_id=1653946244 instance=ExtResource("tree_leaning_creek_tree")]
+collision_layer = 0
+collision_mask = 0
+use_first_steps_breeze = true
 
 [node name="BendMiddleWestTieredHazel" type="StaticBody3D" parent="Dressing/Bend" unique_id=1367900849]
 transform = Transform3D(0.65852, 0, -0.613475, 0, 0.9, 0, 0.613475, 0, 0.65852, -27, 3.6013, 4)
@@ -565,6 +574,9 @@ shape = SubResource("CylinderShape3D_tree_tiered_hazel")
 [node name="Trunk" type="Node3D" parent="Dressing/Bend/BendMiddleWestTieredHazel" unique_id=746721728]
 
 [node name="TieredHazel" parent="Dressing/Bend/BendMiddleWestTieredHazel/Trunk" unique_id=1546948168 instance=ExtResource("tree_tiered_hazel")]
+collision_layer = 0
+collision_mask = 0
+use_first_steps_breeze = true
 
 [node name="BendMiddleEastWeepingWillow" type="StaticBody3D" parent="Dressing/Bend" unique_id=2089817239]
 transform = Transform3D(0.326122, 0, 0.838835, 0, 0.9, 0, -0.838835, 0, 0.326122, 27, 3.6643, -9)
@@ -576,6 +588,9 @@ shape = SubResource("CylinderShape3D_tree_weeping_willow")
 [node name="Trunk" type="Node3D" parent="Dressing/Bend/BendMiddleEastWeepingWillow" unique_id=987248414]
 
 [node name="WeepingWillow" parent="Dressing/Bend/BendMiddleEastWeepingWillow/Trunk" unique_id=564968732 instance=ExtResource("tree_weeping_willow")]
+collision_layer = 0
+collision_mask = 0
+use_first_steps_breeze = true
 
 [node name="BendEastWoodlandFir" type="StaticBody3D" parent="Dressing/Bend" unique_id=357064396]
 transform = Transform3D(-0.504846, 0, -0.863209, 0, 1, 0, 0.863209, 0, -0.504846, 30, 4.185, -20)
@@ -587,6 +602,9 @@ shape = SubResource("CylinderShape3D_tree_woodland_fir")
 [node name="Trunk" type="Node3D" parent="Dressing/Bend/BendEastWoodlandFir" unique_id=70574843]
 
 [node name="WoodlandFir" parent="Dressing/Bend/BendEastWoodlandFir/Trunk" unique_id=377035054 instance=ExtResource("tree_woodland_fir")]
+collision_layer = 0
+collision_mask = 0
+use_first_steps_breeze = true
 
 [node name="BankRockWest" type="StaticBody3D" parent="Dressing/Bend" unique_id=35090648 groups=["compressible_moss_boulder"]]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -23.7, 3.1714, -13.8)
@@ -788,6 +806,9 @@ transform = Transform3D(1.078073, 0, -0.218536, 0, 1.1, 0, 0.218536, 0, 1.078073
 [node name="Trunk" type="Node3D" parent="Dressing/BackGrove/GroveWestTallBroadElder" unique_id=1045340255]
 
 [node name="BroadElder" parent="Dressing/BackGrove/GroveWestTallBroadElder/Trunk" unique_id=56068684 instance=ExtResource("tree_broad_elder")]
+collision_layer = 0
+collision_mask = 0
+use_first_steps_breeze = true
 
 [node name="GroveWestMidHollowOak" type="Node3D" parent="Dressing/BackGrove" unique_id=92107002]
 transform = Transform3D(0.559449, 0, -0.704994, 0, 0.9, 0, 0.704994, 0, 0.559449, -40, 6.2303, -44)
@@ -795,6 +816,9 @@ transform = Transform3D(0.559449, 0, -0.704994, 0, 0.9, 0, 0.704994, 0, 0.559449
 [node name="Trunk" type="Node3D" parent="Dressing/BackGrove/GroveWestMidHollowOak" unique_id=1657613957]
 
 [node name="HollowOak" parent="Dressing/BackGrove/GroveWestMidHollowOak/Trunk" unique_id=1560461117 instance=ExtResource("tree_hollow_oak")]
+collision_layer = 0
+collision_mask = 0
+use_first_steps_breeze = true
 
 [node name="GroveInnerWestForkedBirch" type="Node3D" parent="Dressing/BackGrove" unique_id=54553731]
 transform = Transform3D(0.664969, 0, 0.407696, 0, 0.78, 0, -0.407696, 0, 0.664969, -28, 4.43086, -38)
@@ -802,6 +826,9 @@ transform = Transform3D(0.664969, 0, 0.407696, 0, 0.78, 0, -0.407696, 0, 0.66496
 [node name="Trunk" type="Node3D" parent="Dressing/BackGrove/GroveInnerWestForkedBirch" unique_id=1278622138]
 
 [node name="ForkedBirch" parent="Dressing/BackGrove/GroveInnerWestForkedBirch/Trunk" unique_id=169568119 instance=ExtResource("tree_forked_birch")]
+collision_layer = 0
+collision_mask = 0
+use_first_steps_breeze = true
 
 [node name="GroveCenterWestBerryRowan" type="Node3D" parent="Dressing/BackGrove" unique_id=686682152]
 transform = Transform3D(0.939373, 0, -0.342898, 0, 1, 0, 0.342898, 0, 0.939373, -16, 4.548, -45)
@@ -809,6 +836,9 @@ transform = Transform3D(0.939373, 0, -0.342898, 0, 1, 0, 0.342898, 0, 0.939373, 
 [node name="Trunk" type="Node3D" parent="Dressing/BackGrove/GroveCenterWestBerryRowan" unique_id=1952979210]
 
 [node name="BerryRowan" parent="Dressing/BackGrove/GroveCenterWestBerryRowan/Trunk" unique_id=1854082922 instance=ExtResource("tree_berry_rowan")]
+collision_layer = 0
+collision_mask = 0
+use_first_steps_breeze = true
 
 [node name="GroveCenterLeaningCreekTree" type="Node3D" parent="Dressing/BackGrove" unique_id=283242053]
 transform = Transform3D(-0.170184, 0, 0.842993, 0, 0.86, 0, -0.842993, 0, -0.170184, -4, 3.77182, -38)
@@ -816,6 +846,9 @@ transform = Transform3D(-0.170184, 0, 0.842993, 0, 0.86, 0, -0.842993, 0, -0.170
 [node name="Trunk" type="Node3D" parent="Dressing/BackGrove/GroveCenterLeaningCreekTree" unique_id=577731074]
 
 [node name="LeaningCreekTree" parent="Dressing/BackGrove/GroveCenterLeaningCreekTree/Trunk" unique_id=1854482967 instance=ExtResource("tree_leaning_creek_tree")]
+collision_layer = 0
+collision_mask = 0
+use_first_steps_breeze = true
 
 [node name="GroveEastTieredHazel" type="Node3D" parent="Dressing/BackGrove" unique_id=35283411]
 transform = Transform3D(0.803084, 0, -0.676429, 0, 1.05, 0, 0.676429, 0, 0.803084, 10, 4.66035, -46)
@@ -823,6 +856,9 @@ transform = Transform3D(0.803084, 0, -0.676429, 0, 1.05, 0, 0.676429, 0, 0.80308
 [node name="Trunk" type="Node3D" parent="Dressing/BackGrove/GroveEastTieredHazel" unique_id=664398517]
 
 [node name="TieredHazel" parent="Dressing/BackGrove/GroveEastTieredHazel/Trunk" unique_id=1366228073 instance=ExtResource("tree_tiered_hazel")]
+collision_layer = 0
+collision_mask = 0
+use_first_steps_breeze = true
 
 [node name="BackBankCover" type="Node3D" parent="Dressing" unique_id=37414015]
 
@@ -972,6 +1008,9 @@ scale = Vector3(0.88, 0.88, 0.88)
 position = Vector3(43.5, 4.39, -54.3)
 rotation_degrees = Vector3(0, -34, 0)
 scale = Vector3(0.53, 0.53, 0.53)
+collision_layer = 0
+collision_mask = 0
+use_first_steps_breeze = true
 
 [node name="LipBankShrub" parent="Dressing/WaterfallDressing" instance=ExtResource("15_leaf_shrub")]
 position = Vector3(45.25, 0.22, -52.6)

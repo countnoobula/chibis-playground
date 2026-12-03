@@ -7,7 +7,9 @@ uniform float shininess : hint_range(0.0, 1.0) = 0.4;
 uniform float plant_height = 0.5;
 uniform float wind_amplitude = 0.0;
 uniform bool use_ambient_wind_phase = false;
+uniform bool use_first_steps_breeze = false;
 global uniform float first_steps_breeze_phase;
+global uniform float first_steps_breeze_strength;
 uniform bool foliage_visible = true;
 uniform bool use_vertex_wind_weight = false;
 uniform float vertex_tint : hint_range(0.0, 1.0) = 0.0;
@@ -34,7 +36,8 @@ void vertex() {
 	float phase = phase_origin + dot(base_world, vec2(1.2, 0.74));
 	vec3 wind = vec3(sin(phase), 0.0, 0.62 * sin(phase + 1.1));
 	float anchored_weight = anchor * anchor;
-	VERTEX += wind * wind_amplitude * anchored_weight;
+	float breeze_strength = use_first_steps_breeze ? first_steps_breeze_strength : 1.0;
+	VERTEX += wind * wind_amplitude * breeze_strength * anchored_weight;
 	VERTEX += creek_contact_bend * anchored_weight;
 }
 

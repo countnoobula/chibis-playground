@@ -28,6 +28,13 @@ const BIRCH_PREVIEW_MESHES := {
 
 var stage: String = "mature"
 
+## Use First Steps' shared ambient strength globals for valley-authored trees.
+## Defaults off so standalone trees retain their normal wind preview behavior.
+@export var use_first_steps_breeze := false:
+	set(value):
+		use_first_steps_breeze = value
+		_apply_foliage_parameters()
+
 @export_enum("summer", "autumn", "winter") var season: String = "summer":
 	set(value):
 		season = value
@@ -43,6 +50,8 @@ var stage: String = "mature"
 
 var _foliage_material: ShaderMaterial
 var _base_wind_amplitude := 0.0
+var _base_use_ambient_wind_phase := false
+var _base_use_vertex_wind_weight := false
 
 
 func _ready() -> void:
@@ -107,6 +116,8 @@ func _apply_baked_mesh() -> void:
 	if foliage:
 		_foliage_material = foliage.duplicate(false) as ShaderMaterial
 		_base_wind_amplitude = float(foliage.get_shader_parameter("wind_amplitude"))
+		_base_use_ambient_wind_phase = foliage.get_shader_parameter("use_ambient_wind_phase") == true
+		_base_use_vertex_wind_weight = foliage.get_shader_parameter("use_vertex_wind_weight") == true
 		mesh_instance.set_surface_override_material(FOLIAGE_SURFACE, _foliage_material)
 	_apply_foliage_parameters()
 
@@ -115,6 +126,11 @@ func _apply_foliage_parameters() -> void:
 	if _foliage_material == null:
 		return
 	_foliage_material.set_shader_parameter("wind_amplitude", _base_wind_amplitude * wind_preview_strength)
+	_foliage_material.set_shader_parameter("use_first_steps_breeze", use_first_steps_breeze)
+	_foliage_material.set_shader_parameter("use_ambient_wind_phase",
+		_base_use_ambient_wind_phase or use_first_steps_breeze)
+	_foliage_material.set_shader_parameter("use_vertex_wind_weight",
+		_base_use_vertex_wind_weight or use_first_steps_breeze)
 	var mesh := _effective_mesh()
 	if mesh == null:
 		return
