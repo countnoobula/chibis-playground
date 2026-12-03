@@ -18,6 +18,7 @@ const Journal := preload("res://ui/menu/journal/pause_journal.gd")
 const LevelProgressProvider := preload("res://ui/hud/journal_level_progress_provider.gd")
 const HotbarHUD := preload("res://ui/hud/inventory_hotbar_hud.gd")
 const ColonyAward := preload("res://ui/hud/colony_xp_notification.gd")
+const PaperStatusCard := preload("res://ui/hud/paper_status_card.gd")
 
 @export var chibi_input: ChibiInput
 @export var state_chart: StateChart
@@ -36,6 +37,8 @@ var _journal: Journal
 var _hotbar_hud: InventoryHotbarHUD
 var _colony_award_layer: Control
 var _colony_award: ColonyXPNotification
+var _chunk_unavailable_alert: PaperStatusCard
+var _chunk_alert_timer: Timer
 var _checkpoint_card: Control
 var _colony_skills_snapshot: Dictionary = {}
 var _lookout_traveller_stage: StringName = &"undiscovered"
@@ -90,6 +93,7 @@ func _ready() -> void:
 	_colony_award = ColonyAward.new()
 	_colony_award.name = "ColonyXPNotification"
 	_colony_award_layer.add_child(_colony_award)
+	_build_chunk_unavailable_alert()
 	get_viewport().size_changed.connect(_layout)
 	SAFE_AREA_SCRIPT.watch(self, _layout)
 	_layout()
@@ -314,6 +318,17 @@ func show_colony_award(award: Dictionary) -> void:
 	set_colony_skills_snapshot(award.get("snapshot", {}))
 	if _colony_award != null:
 		_colony_award.show_award(award)
+		_position_colony_award()
+
+
+## Show one short, non-modal alert after the Valley confirms a missing chunk asset.
+func show_chunk_unavailable_alert() -> void:
+	if _chunk_unavailable_alert == null or _chunk_alert_timer == null or _chunk_alert_timer.time_left > 0.0:
+		return
+	_chunk_alert_timer.start()
+	_sync_visibility()
+	_position_chunk_unavailable_alert()
+	_position_colony_award()
 
 
 func bind_checkpoint_card(card: Control) -> void:
@@ -324,6 +339,7 @@ func bind_checkpoint_card(card: Control) -> void:
 	if is_instance_valid(card):
 		card.item_rect_changed.connect(_position_colony_award)
 		card.visibility_changed.connect(_position_colony_award)
+	_position_chunk_unavailable_alert()
 	_position_colony_award()
 
 
@@ -332,6 +348,9 @@ func _position_colony_award() -> void:
 	if is_instance_valid(_checkpoint_card) and _checkpoint_card.is_visible_in_tree():
 		var bottom := _checkpoint_card.get_global_rect().end.y
 		offset = maxf(offset, bottom - _bounds.position.y + 12.0)
+	if is_instance_valid(_chunk_unavailable_alert) and _chunk_unavailable_alert.is_visible_in_tree():
+		var alert_bottom := _chunk_unavailable_alert.get_global_rect().end.y
+		offset = maxf(offset, alert_bottom - _bounds.position.y + 12.0)
 	_colony_award.set_safe_top_offset(offset)
 
 
@@ -344,6 +363,7 @@ func _layout() -> void:
 	_layout_scale = clampf(minf(_bounds.size.x / 520.0, _bounds.size.y / 450.0), 0.55, 1.0)
 	_hotbar_hud.layout_slots(_bounds)
 	_colony_award.set_safe_bounds(_bounds)
+	_position_chunk_unavailable_alert()
 	_position_colony_award()
 	var corner := _bounds.end
 	_place_circle(_circles[Role.JUMP], corner + Vector2(-85, -85) * _layout_scale, 110.0)
@@ -353,6 +373,7 @@ func _layout() -> void:
 	var gear_center := Vector2(corner.x, _bounds.position.y) + Vector2(-56.0, 52.0) * _layout_scale
 	_place_circle(_circles[Role.GEAR], gear_center, 72.0)
 	_status_label.position = _bounds.position + Vector2(16, 16)
+	_position_chunk_unavailable_alert()
 	var inspector_width := minf(350.0, _bounds.size.x * 0.46)
 	var inspector_height := minf(298.0, _bounds.size.y * 0.43)
 	_state_debugger.position = Vector2(corner.x - inspector_width - 16.0, _bounds.position.y + 96.0)
@@ -424,7 +445,55 @@ func _sync_visibility() -> void:
 	_circles[Role.GEAR].visible = (_mobile or touch_visible) and not menu_open
 	_hotbar_hud.visible = not menu_open
 	_colony_award_layer.visible = not menu_open
+	if _chunk_unavailable_alert != null:
+		_chunk_unavailable_alert.visible = not menu_open and _chunk_alert_timer != null \
+			and _chunk_alert_timer.time_left > 0.0
 	_menu_root.visible = menu_open
+	if _colony_award != null and _colony_award.visible:
+		_position_colony_award()
+
+
+func _build_chunk_unavailable_alert() -> void:
+	_chunk_unavailable_alert = PaperStatusCard.new()
+	_chunk_unavailable_alert.name = "ChunkUnavailableAlert"
+	_chunk_unavailable_alert.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_chunk_unavailable_alert.focus_mode = Control.FOCUS_NONE
+	_root.add_child(_chunk_unavailable_alert)
+	var content := VBoxContainer.new()
+	content.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	content.add_theme_constant_override("separation", 2)
+	_chunk_unavailable_alert.add_child(content)
+	var heading := Label.new()
+	heading.text = "Trail unavailable"
+	heading.custom_minimum_size = Vector2(0.0, 20.0)
+	heading.add_theme_font_size_override("font_size", 15)
+	heading.add_theme_color_override("font_color", PaperStatusCard.status_color(true))
+	heading.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	content.add_child(heading)
+	var detail := Label.new()
+	detail.text = "You can keep exploring nearby."
+	detail.custom_minimum_size = Vector2(0.0, 18.0)
+	detail.add_theme_font_size_override("font_size", 13)
+	detail.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	detail.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	content.add_child(detail)
+	_chunk_alert_timer = Timer.new()
+	_chunk_alert_timer.name = "ChunkUnavailableAlertTimer"
+	_chunk_alert_timer.one_shot = true
+	_chunk_alert_timer.wait_time = 4.5
+	_chunk_alert_timer.timeout.connect(_sync_visibility)
+	add_child(_chunk_alert_timer)
+	_chunk_unavailable_alert.hide()
+
+
+func _position_chunk_unavailable_alert() -> void:
+	if _chunk_unavailable_alert == null:
+		return
+	var top_offset := 16.0
+	if is_instance_valid(_checkpoint_card) and _checkpoint_card.is_visible_in_tree():
+		top_offset = maxf(top_offset, _checkpoint_card.get_global_rect().end.y - _bounds.position.y + 10.0)
+	_chunk_unavailable_alert.position = _bounds.position + Vector2(16.0, top_offset)
+	_chunk_unavailable_alert.size = Vector2(maxf(180.0, minf(330.0, _bounds.size.x - 32.0)), 70.0)
 
 
 func _toggle_state_debugger() -> void:

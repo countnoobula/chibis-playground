@@ -14,3 +14,7 @@ shape = SubResource("BoxShape3D_floor")
 
 [node name="AuthoredStone" type="Marker3D" parent="."]
 metadata/object_id = "stable-stone-02"
+
+[node name="AuthoredWestSeedling" type="Marker3D" parent="."]
+metadata/object_id = "stable-west-seedling-01"
+metadata/planted_at = 80

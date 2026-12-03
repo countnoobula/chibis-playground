@@ -58,6 +58,10 @@ func _run() -> void:
 	var terrain := level.get_node("CreekTerrain") as Terrain3D
 	_check(terrain.data.get_regions_active().size() == 4, "the Valley loads the original four resident terrain regions")
 	runner.chibi_input.set_touch_mode(true)
+	if OS.get_cmdline_user_args().has("--failure-probe"):
+		await _run_chunk_failure_probe(level, runner, terrain)
+		await _finish()
+		return
 	if not await _follow(level, runner, APPROACH, 0.8, "the normal trail reaches the clearing"):
 		await _finish()
 		return
@@ -147,6 +151,7 @@ func _run() -> void:
 	_check(level.get_streamed_chunk(LOOKOUT) == null and not is_instance_valid(chunk)
 		and level.active_checkpoint_id == "creek_lookout", "the lookout releases its scene and retains the Retry record")
 	level.retry_section()
+	level.retry_section() # Repeated Retry while the cold load is in flight must coalesce.
 	for frame in range(360):
 		await physics_frame
 		if level.get_streamed_chunk(LOOKOUT) != null and runner.global_position.distance_to(Vector3(22, 5.34, -50)) < 0.6:
@@ -202,6 +207,131 @@ func _run() -> void:
 					and resting_traveller.global_position.distance_to(bench.global_position) < 0.7,
 					"the saved bench and seated traveller are reconstructed at the oak")
 	await _finish()
+
+
+func _run_chunk_failure_probe(
+		level: FirstStepsValleyController,
+		runner: ParkourController,
+		terrain: Terrain3D
+) -> void:
+	var streamer := level.get("_chunk_streamer") as WorldChunkStreamer
+	if not _check(streamer != null, "normal Valley launch creates the production chunk streamer"):
+		return
+	if not _check(await level.ensure_streamed_cell_ready(LOOKOUT), "failure probe starts with a physics-ready Lookout"):
+		return
+	var lookout := level.get_streamed_chunk(LOOKOUT)
+	var checkpoint_area := lookout.get_node_or_null("CheckpointArea") as Area3D if lookout != null else null
+	if not _check(checkpoint_area != null, "the Lookout exposes its production checkpoint trigger"):
+		return
+	checkpoint_area.body_entered.emit(runner)
+	_check(level.active_checkpoint_id == "creek_lookout" and level.active_checkpoint_cell == LOOKOUT,
+		"the Lookout checkpoint record survives before its scene retires")
+
+	var outside := Vector3(-45.0, 0.0, 34.0)
+	outside.y = terrain.data.get_height(outside) + 0.08
+	runner.reset_for_respawn(outside)
+	await _ticks(20)
+	_check(level.get_streamed_chunk(LOOKOUT) == null and level.get_streamed_chunk(CLEARING) != null,
+		"cold retirement removes the Lookout while the nearby clearing stays available")
+	var paths: Dictionary = streamer.get("_scene_paths")
+	var real_path := String(paths.get(LOOKOUT, ""))
+	if not _check(real_path.begins_with("res://"), "the production Lookout path is available for repair"):
+		return
+	paths[LOOKOUT] = "res://tests/fixtures/chunk_streaming/missing_lookout_for_probe.tscn"
+	streamer.set("_scene_paths", paths)
+	var unavailable_observations: Array[bool] = []
+	var failure_callback: Callable = func(cell: Vector2i, _reason: String) -> void:
+		if cell == LOOKOUT:
+			unavailable_observations.append(streamer.is_chunk_unavailable(cell))
+	streamer.chunk_failed.connect(failure_callback)
+	var safe_position := runner.global_position
+	level.retry_section()
+	var position_during_first_retry := runner.global_position
+	level.retry_section()
+	_check(runner.global_position.is_equal_approx(position_during_first_retry),
+		"a repeated Retry leaves Chibi on safe ground during the failed destination load")
+	for _frame in range(120):
+		if not bool(level.get("_retry_pending")):
+			break
+		await process_frame
+	_check(not unavailable_observations.is_empty() and unavailable_observations[0],
+		"a confirmed missing scene path fails promptly as unavailable")
+	_check(level.active_checkpoint_id == "creek_lookout"
+		and runner.global_position.distance_to(safe_position) < 0.6
+		and runner.is_physics_processing(),
+		"manual Retry preserves the current safe position, checkpoint, and runner controls")
+	var hud := runner.touch_hud
+	var alert := hud.find_child("ChunkUnavailableAlert", true, false) as Control
+	_check(alert != null and alert.is_visible_in_tree(),
+		"the HUD shows a short non-modal alert for confirmed missing content")
+	if alert != null:
+		print("CHUNK_ALERT_SIZE=%s" % str(alert.get_global_rect().size))
+	_check(alert != null and alert.get_global_rect().size.y <= 100.0,
+		"the two-line streaming alert stays compact on the HUD")
+	hud.show_colony_award({
+		"amount": 3,
+		"activity_label": "Gathering",
+		"snapshot": {"skill_name": "Colony Craft", "level": 1, "xp": 6,
+			"next_threshold": 20, "unlock_name": "Trail Bench"},
+	})
+	await process_frame
+	var award_card := hud.find_child("ColonyXPAwardCard", true, false) as Control
+	_check(alert != null and award_card != null and alert.is_visible_in_tree()
+		and award_card.is_visible_in_tree()
+		and not alert.get_global_rect().intersects(award_card.get_global_rect()),
+		"the missing-trail alert stacks cleanly with the colony XP award")
+	level.retry_section()
+	await process_frame
+	_check(alert != null and alert.is_visible_in_tree()
+		and hud.find_children("ChunkUnavailableAlert", "Control", true, false).size() == 1,
+		"a repeated failed Retry does not duplicate the alert")
+	var movement_start := runner.global_position
+	runner.chibi_input.set_touch_move(Vector2(0.0, 0.8))
+	await _ticks(45)
+	runner.chibi_input.set_touch_move(Vector2.ZERO)
+	_check(Vector2(runner.global_position.x - movement_start.x,
+		runner.global_position.z - movement_start.z).length() > 0.6 and runner.is_on_floor(),
+		"nearby touch locomotion remains available while the Lookout is missing")
+	_check(level.get_streamed_chunk(CLEARING) != null,
+		"the source clearing remains resident while Retry waits for the missing destination")
+	var safe_spawn := level.get_node("SafeSpawn") as Marker3D
+	var fall_position := runner.global_position
+	fall_position.y = level.fall_limit_y - 1.0
+	runner.global_position = fall_position
+	runner.velocity = Vector3.ZERO
+	await _ticks(4)
+	_check(runner.global_position.distance_to(safe_spawn.global_position) < 1.0
+		and level.active_checkpoint_id == "creek_lookout" and not bool(level.get("_retry_pending")),
+		"a real fall with an unavailable target recovers at Trailhead without discarding the checkpoint")
+
+	var lookout_activations: Array[Node3D] = []
+	var activation_callback: Callable = func(cell: Vector2i, chunk: Node3D) -> void:
+		if cell == LOOKOUT:
+			lookout_activations.append(chunk)
+	streamer.chunk_activated.connect(activation_callback)
+	paths[LOOKOUT] = real_path
+	streamer.set("_scene_paths", paths)
+	level.retry_section()
+	var recovered := false
+	for _frame in range(360):
+		await physics_frame
+		if level.get_streamed_chunk(LOOKOUT) != null \
+				and runner.global_position.distance_to(Vector3(22, 5.34, -50)) < 0.6:
+			recovered = true
+			break
+	var recovered_chunk := level.get_streamed_chunk(LOOKOUT)
+	await _ticks(6)
+	_check(recovered and runner.is_on_floor(),
+		"repairing the scene path lets a new Retry restore collision and grounded footing")
+	_check(level.active_checkpoint_id == "creek_lookout" and level.get_streamed_chunk(CLEARING) != null,
+		"the recovered destination and safe source coexist without losing checkpoint progress")
+	_check(lookout_activations.size() == 1 and is_instance_valid(recovered_chunk)
+		and level.get_streamed_chunk(LOOKOUT) == recovered_chunk,
+		"the ready destination stays active after Retry releases its retention lease")
+	if streamer.chunk_failed.is_connected(failure_callback):
+		streamer.chunk_failed.disconnect(failure_callback)
+	if streamer.chunk_activated.is_connected(activation_callback):
+		streamer.chunk_activated.disconnect(activation_callback)
 
 
 func _build_traveller_project(level: FirstStepsValleyController, runner: ParkourController) -> bool:

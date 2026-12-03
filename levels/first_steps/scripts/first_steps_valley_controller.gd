@@ -44,11 +44,11 @@ var _journal_progress_provider: LevelProgressProvider
 var _chunk_root: Node3D
 var _chunk_streamer: WorldChunkStreamer
 var _chunk_paths: Dictionary[Vector2i, String] = {}
-var _chunk_cell_size := 64.0
 var _bound_checkpoint_areas: Dictionary[Area3D, bool] = {}
 var colony_session: FirstStepsColonySession
-var _stream_interest_override_cell: Variant = null
 var _retry_pending := false
+var _retry_requested_by_fall := false
+var _unavailable_chunk_alerted_cells: Dictionary[Vector2i, bool] = {}
 var _active_checkpoint_id := "trailhead"
 var _active_checkpoint_cell := Vector2i.ZERO
 var _active_checkpoint_is_streamed := false
@@ -221,21 +221,28 @@ func _physics_process(_delta: float) -> void:
 				start_at_developer_section(action)
 				break
 	if _chunk_streamer != null:
-		var interest_position: Vector3 = _cell_center(_stream_interest_override_cell) if _stream_interest_override_cell is Vector2i else _runner.global_position
-		_chunk_streamer.update_interest(interest_position)
+		_chunk_streamer.update_interest(_runner.global_position)
 	if _runner.global_position.y > fall_limit_y:
 		return
-	retry_section()
+	_request_checkpoint_retry(true)
 
 
 ## Teleport to the current section checkpoint and clear movement, traversal, and camera state.
 func retry_section() -> void:
+	_request_checkpoint_retry(false)
+
+
+func _request_checkpoint_retry(from_fall: bool) -> void:
 	if _runner == null:
+		return
+	if _retry_pending:
+		_retry_requested_by_fall = _retry_requested_by_fall or from_fall
 		return
 	if _active_checkpoint_is_streamed and _chunk_streamer != null \
 			and not _chunk_streamer.is_chunk_ready(_active_checkpoint_cell):
-		if not _retry_pending:
-			_retry_to_streamed_checkpoint()
+		_retry_pending = true
+		_retry_requested_by_fall = from_fall
+		_retry_to_streamed_checkpoint()
 		return
 	_teleport_runner(_active_checkpoint_transform, _active_checkpoint_camera_pitch)
 
@@ -364,7 +371,6 @@ func _setup_chunk_streaming() -> void:
 			or load_distance <= 0.0 or unload_distance <= load_distance:
 		push_error("First Steps chunk distances must satisfy 0 < load_distance_m < unload_distance_m.")
 		return
-	_chunk_cell_size = maxf(chunk_size, 0.001)
 	var chunk_values: Variant = config.get("gameplay_chunks", {})
 	if not (chunk_values is Dictionary):
 		push_error("First Steps chunk index has no gameplay_chunks map.")
@@ -444,6 +450,13 @@ func _on_chunk_retiring(cell: Vector2i, chunk: Node3D) -> void:
 
 func _on_chunk_failed(cell: Vector2i, reason: String) -> void:
 	push_warning("First Steps Valley could not activate chunk %s: %s" % [cell, reason])
+	if _chunk_streamer == null or not _chunk_streamer.is_chunk_unavailable(cell):
+		return
+	if _unavailable_chunk_alerted_cells.has(cell):
+		return
+	_unavailable_chunk_alerted_cells[cell] = true
+	if _runner != null and _runner.touch_hud != null:
+		_runner.touch_hud.show_chunk_unavailable_alert()
 
 
 func _cell_for_checkpoint(area: Area3D) -> Vector2i:
@@ -454,48 +467,82 @@ func _area_is_streamed(area: Area3D) -> bool:
 	return is_instance_valid(_chunk_root) and _chunk_root.is_ancestor_of(area)
 
 
-func _cell_center(cell: Vector2i) -> Vector3:
-	return Vector3((float(cell.x) + 0.5) * _chunk_cell_size, _runner.global_position.y if _runner != null else 0.0,
-		(float(cell.y) + 0.5) * _chunk_cell_size)
-
-
 func _retry_to_streamed_checkpoint() -> void:
-	_retry_pending = true
-	_runner.velocity = Vector3.ZERO
-	_runner.set_physics_process(false)
-	var ready := await ensure_streamed_cell_ready(_active_checkpoint_cell, 240, true)
+	var destination_cell := _active_checkpoint_cell
+	var destination_transform := _active_checkpoint_transform
+	var destination_camera_pitch := _active_checkpoint_camera_pitch
+	var source_cell := _chunk_streamer.cell_for_position(_runner.global_position)
+	var retained_source_cells: Array[Vector2i] = []
+	for nearby_cell in get_streamed_chunk_cells():
+		if nearby_cell == destination_cell:
+			continue
+		_chunk_streamer.retain_cell(nearby_cell)
+		retained_source_cells.append(nearby_cell)
+	var retained_source_cell := _chunk_paths.has(source_cell) and not retained_source_cells.has(source_cell)
+	var retained_destination := _chunk_paths.has(destination_cell)
+	if retained_source_cell:
+		_chunk_streamer.retain_cell(source_cell)
+		retained_source_cells.append(source_cell)
+	if retained_destination:
+		_chunk_streamer.retain_cell(destination_cell)
+	_chunk_streamer.update_interest(_runner.global_position)
+
+	# A Retry action is an explicit new attempt after a prior failed request.
+	# The streamer coalesces in-flight work and rejects a path that is still invalid.
+	if _chunk_streamer.has_chunk_failed(destination_cell):
+		_chunk_streamer.retry_failed_cell(destination_cell)
+	var ready := await _wait_for_streamed_cell_ready(destination_cell, 240)
 	if not is_inside_tree() or not is_instance_valid(_runner):
+		if is_instance_valid(_chunk_streamer):
+			if is_instance_valid(_runner):
+				_chunk_streamer.update_interest(_runner.global_position)
+			if retained_destination:
+				_chunk_streamer.release_cell(destination_cell)
+			for retained_cell in retained_source_cells:
+				_chunk_streamer.release_cell(retained_cell)
 		return
 	if ready:
-		_teleport_runner(_active_checkpoint_transform, _active_checkpoint_camera_pitch)
+		_teleport_runner(destination_transform, destination_camera_pitch)
+	elif _retry_requested_by_fall:
+		# A fall cannot leave the runner below the world while a missing section is
+		# being repaired. Keep the selected checkpoint record for a later Retry.
+		_teleport_runner(_safe_spawn.global_transform, DEFAULT_CAMERA_PITCH)
 	else:
 		push_warning("Retry checkpoint %s is unavailable; Chibi remains at the current position." % _active_checkpoint_id)
-	_runner.set_physics_process(true)
+	# Reconcile the new runner position while the destination is still leased.
+	# Releasing a lease reconciles immediately, so it must not see stale interest.
+	_chunk_streamer.update_interest(_runner.global_position)
+	if retained_destination:
+		_chunk_streamer.release_cell(destination_cell)
+	for retained_cell in retained_source_cells:
+		_chunk_streamer.release_cell(retained_cell)
 	_retry_pending = false
-	if _chunk_streamer != null:
-		_stream_interest_override_cell = null
-		_chunk_streamer.update_interest(_runner.global_position)
+	_retry_requested_by_fall = false
 
 
 ## Wait until a streamed cell has been attached and confirmed by the physics server.
-func ensure_streamed_cell_ready(cell: Vector2i, max_frames: int = 240, keep_interest_override: bool = false) -> bool:
+func ensure_streamed_cell_ready(cell: Vector2i, max_frames: int = 240) -> bool:
 	if _chunk_streamer == null or not _chunk_paths.has(cell):
 		return false
-	_stream_interest_override_cell = cell
-	_chunk_streamer.update_interest(_cell_center(cell))
-	var ready := false
+	_chunk_streamer.retain_cell(cell)
+	_chunk_streamer.update_interest(_runner.global_position if _runner != null else global_position)
+	var ready := await _wait_for_streamed_cell_ready(cell, max_frames)
+	_chunk_streamer.release_cell(cell)
+	if _runner != null:
+		_chunk_streamer.update_interest(_runner.global_position)
+	return ready
+
+
+func _wait_for_streamed_cell_ready(cell: Vector2i, max_frames: int) -> bool:
+	if _chunk_streamer == null or not _chunk_paths.has(cell):
+		return false
 	for _frame in range(max_frames):
 		if _chunk_streamer.is_chunk_ready(cell):
-			ready = true
-			break
+			return true
+		if _chunk_streamer.has_chunk_failed(cell):
+			return false
 		await get_tree().process_frame
-	if not ready:
-		ready = _chunk_streamer.is_chunk_ready(cell)
-	if not keep_interest_override:
-		_stream_interest_override_cell = null
-		if _chunk_streamer != null and _runner != null:
-			_chunk_streamer.update_interest(_runner.global_position)
-	return ready
+	return _chunk_streamer.is_chunk_ready(cell)
 
 
 func get_streamed_chunk_cells() -> Array[Vector2i]:
