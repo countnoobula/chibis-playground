@@ -228,6 +228,40 @@ func _test_touch_hud() -> void:
 	await _tap_journal_button(journal, "ResumeButton")
 	_assert_true(not paused and not hud.menu_open, "A touch can resume the paused scene")
 
+	var previous_quit_policy := quit_on_go_back
+	quit_on_go_back = true
+	hud.set_menu_open(true)
+	await process_frame
+	await _tap_journal_button(journal, "ViewControlsButton")
+	root.propagate_notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+	root.propagate_notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+	await process_frame
+	root.propagate_notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+	await process_frame
+	_assert_true(hud.menu_open and paused and not guide.visible and not quit_on_go_back
+		and root.gui_get_focus_owner() == journal.find_child("ViewControlsButton", true, false),
+		"Duplicate Android Back notifications close only the guide and restore focus")
+
+	await create_timer(TouchControlsHUD.SYSTEM_BACK_INTERVAL + 0.05).timeout
+	root.propagate_notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+	await process_frame
+	root.propagate_notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+	_assert_true(not hud.menu_open and not paused and not quit_on_go_back,
+		"A separate Android Back resumes once and suppresses automatic exit during duplicate delivery")
+	await create_timer(TouchControlsHUD.SYSTEM_BACK_INTERVAL + 0.05).timeout
+	_assert_true(quit_on_go_back, "The Android Back guard restores the prior quit policy after resuming")
+
+	hud.set_menu_open(true)
+	root.propagate_notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+	hud.set_menu_open(true)
+	root.propagate_notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+	await create_timer(TouchControlsHUD.SYSTEM_BACK_INTERVAL + 0.05).timeout
+	_assert_true(hud.menu_open and paused and not quit_on_go_back,
+		"Reopening during Android Back suppression keeps the journal paused and the quit override owned")
+	hud.set_menu_open(false)
+	_assert_true(quit_on_go_back, "Closing a reopened journal restores the original policy")
+	quit_on_go_back = previous_quit_policy
+
 	hud._mobile = true
 	hud.set_touch_visible(false)
 	_assert_true(gear.visible, "The mobile gear stays available when touch controls are turned off")
@@ -262,7 +296,16 @@ func _test_touch_hud() -> void:
 	_assert_true(controls.jump_held, "Desktop jump works again after the menu key is released")
 	Input.action_release("jump")
 
+	var quit_policy_before_teardown := quit_on_go_back
+	quit_on_go_back = true
+	hud.set_menu_open(true)
+	root.propagate_notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+	_assert_true(not hud.menu_open and not quit_on_go_back,
+		"Resuming through Android Back leaves the temporary quit override active during its guard")
 	hud.queue_free()
+	await process_frame
+	_assert_true(quit_on_go_back, "Removing the HUD during the guard restores its saved quit policy")
+	quit_on_go_back = quit_policy_before_teardown
 	controls.queue_free()
 	await process_frame
 

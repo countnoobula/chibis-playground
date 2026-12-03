@@ -356,7 +356,7 @@ func _fit_design_canvas() -> void:
 	_map_scroll_x = clampf(_map_scroll_x, MAP_SCROLL_MIN_X, _map_scroll_max_x)
 	_apply_map_layout()
 	_apply_map_scroll()
-	if map_geometry_changed and (selected_pin_was_visible or selected_pin_was_focused):
+	if map_geometry_changed and (not _layout_initialized or selected_pin_was_visible or selected_pin_was_focused):
 		_reveal_focused_pin(selected_destination_id)
 	_layout_modal(_character_picker)
 	_layout_modal(_character_editor)

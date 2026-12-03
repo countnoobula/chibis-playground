@@ -8,6 +8,7 @@ const SAFE_AREA_SCRIPT := preload("res://ui/layout/safe_area.gd")
 const DEBUGGER_SCENE := preload("res://addons/godot_state_charts/utilities/state_chart_debugger.tscn")
 const TOUCH_PALETTE := preload("res://ui/hud/touch_hud_palette.gd")
 const TITLE_SCENE_PATH := "res://ui/menu/main_menu.tscn"
+const SYSTEM_BACK_INTERVAL := 0.2
 
 enum Role { NONE, MOVE, LOOK, JUMP, SLIDE, PICKUP, GEAR, HOTBAR_1, HOTBAR_2, HOTBAR_3, HOTBAR_4, HOTBAR_5, HOTBAR_6 }
 
@@ -51,6 +52,8 @@ var _placement_cancel_touches: Callable
 var journal_level_progress_provider: LevelProgressProvider
 var _journal_pointer := preload("res://ui/hud/menu_touch_pointer.gd").new()
 var _prior_quit_on_back := true
+var _owns_quit_on_back := false
+var _system_back_guard: Timer
 var _pause_capture_generation := 0
 var _pause_capture_pending := false
 var _pause_capture_root_was_visible := true
@@ -77,6 +80,12 @@ var _pickup_name := ""
 func _ready() -> void:
 	layer = 20
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	_system_back_guard = Timer.new()
+	_system_back_guard.one_shot = true
+	_system_back_guard.ignore_time_scale = true
+	_system_back_guard.wait_time = SYSTEM_BACK_INTERVAL
+	_system_back_guard.timeout.connect(_on_system_back_guard_elapsed)
+	add_child(_system_back_guard)
 	_mobile = OS.has_feature("mobile") or OS.get_cmdline_user_args().has("--mobile-menu")
 	_root = _full_control(self, "HUDRoot")
 	_touch_root = _full_control(_root, "TouchRoot")
@@ -116,11 +125,13 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	if menu_open:
 		get_tree().paused = _previously_paused
-		get_tree().quit_on_go_back = _prior_quit_on_back
+	_restore_quit_on_back()
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_WM_GO_BACK_REQUEST and menu_open:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST and menu_open and _system_back_guard.is_stopped():
+		# Android can deliver one Back press through both native input paths.
+		_system_back_guard.start()
 		_handle_menu_back()
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
 		_reset_touches()
@@ -424,7 +435,9 @@ func set_menu_open(open_menu: bool) -> void:
 	if menu_open:
 		_previously_paused = get_tree().paused
 		get_tree().paused = true
-		_prior_quit_on_back = get_tree().quit_on_go_back
+		if not _owns_quit_on_back:
+			_prior_quit_on_back = get_tree().quit_on_go_back
+			_owns_quit_on_back = true
 		get_tree().quit_on_go_back = false
 		_prepare_journal()
 		_pause_focus_after_capture = DisplayServer.get_name() != "headless"
@@ -434,10 +447,23 @@ func set_menu_open(open_menu: bool) -> void:
 		_cancel_pause_capture()
 		_recapture_after_focus = false
 		_journal.close_guide()
-		get_tree().quit_on_go_back = _prior_quit_on_back
+		# SceneTree checks its quit policy after the HUD receives the notification.
+		if _system_back_guard.is_stopped():
+			_restore_quit_on_back()
 		get_tree().paused = _previously_paused
 	if _placement_menu_state.is_valid():
 		_placement_menu_state.call(menu_open)
+
+
+func _on_system_back_guard_elapsed() -> void:
+	if not menu_open:
+		_restore_quit_on_back()
+
+
+func _restore_quit_on_back() -> void:
+	if _owns_quit_on_back:
+		get_tree().quit_on_go_back = _prior_quit_on_back
+		_owns_quit_on_back = false
 
 
 func _quit_to_main_menu() -> void:

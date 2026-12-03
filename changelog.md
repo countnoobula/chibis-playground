@@ -136,6 +136,8 @@ Add each active target here with its owner, status, and a short description. Che
 
 ## Completed work
 
+- **Android Back and Atlas pin label · 2026-12-04** · Android Back dismisses one pause layer per press. The Atlas opens with the entire First Steps Valley ribbon visible. Verified the upstream integration on Windows and simulated landscape touch, and verified the signed Android APK. The user approved publication. [Plan and verification](changelog/2026-12-02-android-back-atlas-pin.md)
+
 - **Picnic button frames and states · 2026-12-04** · User-approved. Applied three sizes with dynamic labels, faded pink-red at rest, the approved coral and plum on hover or focus, and gray when disabled. Verified desktop and simulated landscape-touch menus and loading all nine textures from a Windows release. [Approved artwork](changelog/2026-12-03-picnic-button-outlines.md) · [Game integration, verification and approval](changelog/2026-12-03-picnic-button-integration.md)
 
 - **Chibi’s right-shoulder scarf · 2026-12-03** · User-approved. Both scarf tails join the collar and drape over Chibi’s right shoulder. Verified the resting fit and the run and ordinary-jump clearance in the Windows release. The glide stow still has brief contact with the hoodie and sleeve. [Plan, verification and approval](changelog/2026-12-03-scarf-hood-clearance.md)

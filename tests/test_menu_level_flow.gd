@@ -75,6 +75,10 @@ func _run() -> void:
 		return
 	if not _check(StringName(postcard.get("current_destination")) == &"first_steps" and not launch_button.disabled, "First Steps should open with a playable postcard."):
 		return
+	if not _check_first_steps_ribbon(map_viewport, "On first Atlas open"):
+		return
+	if review_layouts and not await _capture_layout("tab-s11-ultra", "atlas-first-open"):
+		return
 	if review_layouts and not await _review_atlas_layouts(atlas, map_viewport, postcard, launch_button):
 		return
 
@@ -1019,7 +1023,7 @@ func _review_title_layouts(main_menu: Node, play: BaseButton) -> bool:
 		if not _check(play.is_visible_in_tree(), profile + " Options Back should return to Title."):
 			return false
 	play.grab_focus()
-	return await _resize_for_review(LANDSCAPE_SIZES["reference"])
+	return await _resize_for_review(LANDSCAPE_SIZES["tab-s11-ultra"])
 
 
 func _review_atlas_layouts(atlas: Control, map: Control, postcard: Control, launch: BaseButton) -> bool:
@@ -1042,19 +1046,20 @@ func _review_atlas_layouts(atlas: Control, map: Control, postcard: Control, laun
 		if not _check(StringName(atlas.get("selected_destination_id")) == &"first_steps" and launch.has_focus(),
 			profile + " Atlas resize should preserve the selected pin and Play focus."):
 			return false
-		if not _check(map_rect.has_point(_pin_center(atlas, &"first_steps")),
-			profile + " Atlas resize should keep the selected and previously visible pin in view."):
+		if not _check_first_steps_ribbon(map, profile + " Atlas after resize"):
 			return false
 		if not await _capture_layout(profile, "atlas"):
 			return false
 	if not await _resize_for_review(LANDSCAPE_SIZES["fold5-inner"]):
 		return false
 	var original_scroll := float(atlas.get("map_scroll_x"))
+	var postcard_before_drag := _viewport_rect(postcard)
 	var map_midpoint := float(atlas.get("map_scroll_max_x")) * 0.5
 	await _drag_map(map, 1.0 if original_scroll > map_midpoint else -1.0, true)
 	if not _check(not is_equal_approx(float(atlas.get("map_scroll_x")), original_scroll)
+			and _viewport_rect(postcard) == postcard_before_drag
 			and StringName(atlas.get("selected_destination_id")) == &"first_steps",
-		"The inner Fold5 map should pan without changing the selected destination."):
+		"The inner Fold5 map should pan without moving the postcard or changing the selected destination."):
 		return false
 	if not await _resize_for_review(LANDSCAPE_SIZES["reference"]):
 		return false
@@ -1195,6 +1200,15 @@ func _resize_for_review(window_size: Vector2i) -> bool:
 			break
 	await process_frame
 	return _check(root.size == window_size, "Expected window size %s, got %s." % [window_size, root.size])
+
+
+func _check_first_steps_ribbon(map: Control, context: String) -> bool:
+	var ribbon := map.get_node("WorldMap/FirstStepsPin/Ribbon") as Control
+	var title := ribbon.get_node("TitleLabel") as Label
+	var map_rect := _viewport_rect(map)
+	var ribbon_rect := _viewport_rect(ribbon)
+	return _check(title.text == "First Steps Valley" and map_rect.encloses(ribbon_rect),
+		"%s should show the entire First Steps ribbon (%s within %s)." % [context, ribbon_rect, map_rect])
 
 
 func _check_options_index_bounds(page: OptionsContent, controls: Array[Control], screen: String) -> bool:
