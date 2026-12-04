@@ -9,6 +9,8 @@ Add each active target here with its owner, status, and a short description. Che
 
 ## Completed work
 
+- **Windows debug bug reporter UI · 2026-12-04** · User-approved. Shift+B opens the two-column parchment dialog with the higher-angle ladybug and Berry Journal type. Long notes scroll above the fixed actions. The saved footer copies the complete report folder path. Verified the draft and saved states in Windows debug, including native clipboard and active LAN. All 420 gameplay checks passed. [Plan, verification, and approval](changelog/2026-12-04-pc-debug-bug-reporter-ui.md)
+
 - **Gameplay camera wheel zoom · 2026-12-04** · User-approved. Scroll up to bring the camera closer to Chibi and down to pull back. The open-space range is 1.9–3.7 m, with her boots above the hotbar in the closest tested views. Verified in Rooftop Gym and First Steps Valley on Windows Forward Mobile. All 420 gameplay checks passed. [Plan, verification, and approval](changelog/2026-12-04-gameplay-camera-wheel-zoom.md)
 
 - **First Steps checkpoint 10 · 2026-12-04** · User-approved. The grove keeps 12 mature trees across eight species in its original footprint, with a more natural layout that designers can edit in Scene Builder. The duplicate Birch entry is retired and the Growth Garden is editor-only. Verified the editor workflow, the desktop and simulated-touch play routes, legacy saves, and both export data packs on macOS. All 420 gameplay checks passed. [Plan, verification, and approval](changelog/2026-12-02-procedural-trees-grove.md#reopened-checkpoint--2026-12-04)

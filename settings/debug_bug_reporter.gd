@@ -2,7 +2,7 @@ extends Node
 ## Windows debug-build bug capture. The dialog and diagnostics stay dormant in
 ## editor, release, mobile, and headless runs.
 
-const PaperDialogScript: Script = preload("res://ui/menu/paper_dialog.gd")
+const DebugBugReportDialogScript: Script = preload("res://ui/menu/debug_bug_report/debug_bug_report_dialog.gd")
 const DiagnosticsScript: Script = preload("res://settings/debug_bug_diagnostics.gd")
 const REPORT_ACTION: StringName = &"debug_bug_report"
 const REPORT_FOLDER := "bug-reports"
@@ -10,7 +10,7 @@ const REPORT_FOLDER := "bug-reports"
 var _enabled := false
 var _diagnostics: Node
 var _capture_pending := false
-var _dialog: PaperDialog
+var _dialog: DebugBugReportDialog
 var _dialog_layer: CanvasLayer
 var _report_key_held := false
 var _capture_image: Image
@@ -59,12 +59,19 @@ func _input(event: InputEvent) -> void:
 		return
 
 	if _dialog != null:
-		# Escape is the only key intercepted before GUI dispatch. TextEdit and
-		# buttons continue to receive their normal keyboard input.
 		if event.is_action_pressed(&"ui_cancel", false, false):
 			get_viewport().set_input_as_handled()
 			_close_report()
 			return
+		# Handle Tab before TextEdit can use it for indentation.
+		if event is InputEventKey:
+			var next_focus := event.is_action_pressed(&"ui_focus_next", true, true)
+			var previous_focus := event.is_action_pressed(&"ui_focus_prev", true, true)
+			if next_focus or previous_focus:
+				get_viewport().set_input_as_handled()
+				if not event.is_echo():
+					_move_dialog_focus(previous_focus)
+				return
 		# Consume only repeat events from the Shift+B chord that opened this
 		# report. After that chord is released, Shift+B is ordinary note text.
 		if _report_key_held and event is InputEventKey \
@@ -94,6 +101,16 @@ func _input(event: InputEvent) -> void:
 
 func _is_report_key_event(event: InputEventKey) -> bool:
 	return event.keycode == KEY_B or event.physical_keycode == KEY_B
+
+
+func _move_dialog_focus(backward: bool) -> void:
+	var focused := get_viewport().gui_get_focus_owner()
+	if focused == null or not _dialog.is_ancestor_of(focused):
+		return
+	var neighbor_path := focused.focus_previous if backward else focused.focus_next
+	var neighbor := focused.get_node_or_null(neighbor_path) as Control
+	if neighbor != null and neighbor.is_visible_in_tree():
+		neighbor.grab_focus()
 
 
 func _shortcut_input(event: InputEvent) -> void:
@@ -178,10 +195,9 @@ func _capture_report_image() -> void:
 
 
 func _show_report_dialog() -> void:
-	var report_dialog := PaperDialogScript.new() as PaperDialog
+	var report_dialog := DebugBugReportDialogScript.new() as DebugBugReportDialog
 	report_dialog.name = "DebugBugReportDialog"
-	report_dialog.dialog_title = "Report a bug"
-	report_dialog.preferred_width = 780.0
+	report_dialog.capture_image = _capture_image
 	_dialog = report_dialog
 	# A high canvas layer draws above the HUD and Atlas reveal. Keeping it as the
 	# newest root child also gives its input callbacks first tree order.
@@ -191,50 +207,14 @@ func _show_report_dialog() -> void:
 	_dialog_layer.process_mode = Node.PROCESS_MODE_ALWAYS
 	get_tree().root.add_child(_dialog_layer)
 	_dialog_layer.add_child(report_dialog)
-	_build_dialog_contents()
+	report_dialog.save_requested.connect(_save_report)
+	report_dialog.cancel_requested.connect(_close_report)
+	_note_edit = report_dialog.note_edit
+	_status_label = report_dialog.status_label
+	_save_button = report_dialog.save_button
+	_cancel_button = report_dialog.cancel_button
+	_done_button = report_dialog.done_button
 	_note_edit.grab_focus.call_deferred()
-
-
-func _build_dialog_contents() -> void:
-	var body := _dialog.body
-	var preview := TextureRect.new()
-	preview.name = "CapturePreview"
-	preview.custom_minimum_size = Vector2(520.0, 292.5)
-	preview.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	preview.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	preview.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	preview.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	preview.texture = ImageTexture.create_from_image(_capture_image)
-	body.add_child(preview)
-
-	var note_label := Label.new()
-	note_label.text = "What happened? Add details and steps to reproduce."
-	note_label.theme_type_variation = &"BodyText"
-	body.add_child(note_label)
-
-	_note_edit = TextEdit.new()
-	_note_edit.name = "ReportDetails"
-	_note_edit.placeholder_text = "Describe what you expected, what happened, and how to reproduce it."
-	_note_edit.custom_minimum_size = Vector2(520.0, 132.0)
-	_note_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_note_edit.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
-	_note_edit.scroll_fit_content_height = false
-	body.add_child(_note_edit)
-
-	_status_label = Label.new()
-	_status_label.name = "SaveStatus"
-	_status_label.autowrap_mode = TextServer.AUTOWRAP_ARBITRARY
-	_status_label.add_theme_color_override(&"font_color", Color("#805633"))
-	body.add_child(_status_label)
-
-	_save_button = _dialog.add_action("SaveReport", "Save Report")
-	_cancel_button = _dialog.add_action("CancelReport", "Cancel")
-	_done_button = _dialog.add_action("DoneReport", "Done")
-	_done_button.hide()
-	_save_button.pressed.connect(_save_report)
-	_cancel_button.pressed.connect(_close_report)
-	_done_button.pressed.connect(_close_report)
-	_dialog.trap_focus([_note_edit, _save_button, _cancel_button])
 
 
 func _suspend_background_input() -> void:
@@ -371,18 +351,11 @@ func _make_report_markdown(note: String) -> String:
 
 
 func _show_save_error(message: String) -> void:
-	_status_label.text = "%s\nYour report is still open. You can retry Save Report." % message
+	_dialog.show_save_error(message)
 
 
 func _show_save_success(report_path: String) -> void:
-	_status_label.text = "Report saved here:\n%s" % report_path
-	_note_edit.editable = false
-	_note_edit.focus_mode = Control.FOCUS_NONE
-	_save_button.hide()
-	_cancel_button.hide()
-	_done_button.show()
-	_dialog.trap_focus([_done_button])
-	_done_button.grab_focus.call_deferred()
+	_dialog.show_save_success(report_path)
 
 
 func _remove_staging_bundle(staging_path: String) -> void:
