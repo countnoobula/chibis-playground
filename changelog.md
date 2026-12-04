@@ -9,6 +9,8 @@ Add each active target here with its owner, status, and a short description. Che
 
 ## Completed work
 
+- **First Steps dry crossing exit · 2026-12-04** · User-approved. Chibi can hold forward and walk off the balance log onto the far bank. All 31 Dry Crossing checks passed headless and in Forward Mobile, including the three swim recoveries. All 420 gameplay checks passed. [Plan, verification, and approval](changelog/2026-12-04-first-steps-dry-exit.md)
+
 - **PC debug bug reports · 2026-12-04** · User-approved. Shift+B captures the game window and opens a local report with a multiline note, game state, and recent actions. Verified Windows debug, live LAN, and shortcut exclusion on Windows release and Android. Six reports survived a rebuild with all 18 files byte-identical. [Plan, verification, and approval](changelog/2026-12-04-pc-debug-bug-reports.md)
 
 - **First Steps checkpoint 9 · 2026-12-04** · User-approved. Pip hovers quietly near Fern in the Colony Clearing. The existing signs and **Check in** prompt guide the Creek Lookout visit. Verified the clearing, Fern’s work, the traveller and bench, save reopen, LAN reconnect, and both exported data packs. All 420 gameplay checks passed. The existing touch notice overlap is deferred. [Plan, verification, and approval](changelog/2026-12-02-colony-demo-09-pip.md#2026-12-04-revision-and-verification)

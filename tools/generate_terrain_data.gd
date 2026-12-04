@@ -4,6 +4,12 @@ const REGION_SIZE := 64
 const GRID_SIZE := 128
 const WORLD_MIN := -64
 const OutletGrade := preload("res://tools/grade_first_steps_outlet.gd")
+# The far-bank transition is authored as three explicit world-grid height targets.
+const DRY_EXIT_BANK_HEIGHTS: Dictionary[Vector2, float] = {
+	Vector2(0, -15): 1.60,
+	Vector2(1, -15): 1.70,
+	Vector2(1, -16): 1.55,
+}
 const VALLEY_DATA_DIR := "res://levels/first_steps/terrain/valley_data"
 const STARTER_DATA_DIR := "res://levels/first_steps/terrain/designer_starter_data"
 var _valley_data_dir: String = VALLEY_DATA_DIR
@@ -191,7 +197,8 @@ func _make_flat_heightmap(height: float) -> Image:
 func _valley_height(world_x: float, world_z: float) -> float:
 	var point := Vector2(world_x, world_z)
 	var base_height := get_base_valley_height(world_x, world_z)
-	return OutletGrade.grade_waterfall_outlet_height(point, base_height)
+	var height := OutletGrade.grade_waterfall_outlet_height(point, base_height)
+	return float(DRY_EXIT_BANK_HEIGHTS.get(point, height))
 
 
 ## Reconstructs the pre-waterfall valley profile, including the original
