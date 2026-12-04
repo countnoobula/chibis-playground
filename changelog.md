@@ -9,6 +9,8 @@ Add each active target here with its owner, status, and a short description. Che
 
 ## Completed work
 
+- **First Steps checkpoint 10 · 2026-12-04** · User-approved. The grove keeps 12 mature trees across eight species in its original footprint, with a more natural layout that designers can edit in Scene Builder. The duplicate Birch entry is retired and the Growth Garden is editor-only. Verified the editor workflow, the desktop and simulated-touch play routes, legacy saves, and both export data packs on macOS. All 420 gameplay checks passed. [Plan, verification, and approval](changelog/2026-12-02-procedural-trees-grove.md#reopened-checkpoint--2026-12-04)
+
 - **First Steps dry crossing exit · 2026-12-04** · User-approved. Chibi can hold forward and walk off the balance log onto the far bank. All 31 Dry Crossing checks passed headless and in Forward Mobile, including the three swim recoveries. All 420 gameplay checks passed. [Plan, verification, and approval](changelog/2026-12-04-first-steps-dry-exit.md)
 
 - **PC debug bug reports · 2026-12-04** · User-approved. Shift+B captures the game window and opens a local report with a multiline note, game state, and recent actions. Verified Windows debug, live LAN, and shortcut exclusion on Windows release and Android. Six reports survived a rebuild with all 18 files byte-identical. [Plan, verification, and approval](changelog/2026-12-04-pc-debug-bug-reports.md)

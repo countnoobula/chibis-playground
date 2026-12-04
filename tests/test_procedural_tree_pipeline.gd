@@ -91,13 +91,14 @@ func _check_native_bakes() -> void:
 
 func _check_scene_builder_entry() -> void:
 	var database := load("res://Data/scene_builder/scene_builder_database.tres") as SceneBuilderDatabase
-	if not _check(database != null and database.has_item("Gameplay", "Procedural Tree - Forked Birch"),
-			"Scene Builder indexes the procedural birch as a gameplay item"):
+	const SPECIES_SCENE := "res://features/trees/procedural/species/forked_birch.tscn"
+	if not _check(database != null and database.has_item("Procedural Trees", "Forked Birch"),
+			"Scene Builder indexes Forked Birch in the shared species collection"):
 		return
-	var entry := database.get_item("Gameplay", "Procedural Tree - Forked Birch")
+	var entry := database.get_item("Procedural Trees", "Forked Birch")
 	var id := ResourceUID.text_to_id(entry.get("uid", ""))
-	_check(ResourceUID.has_id(id) and ResourceUID.get_id_path(id) == TREE_SCENE,
-		"the catalog UID resolves to the shared tree scene")
+	_check(ResourceUID.has_id(id) and ResourceUID.get_id_path(id) == SPECIES_SCENE,
+		"the catalog UID resolves to the shared Forked Birch species scene")
 
 
 func _check_scene_builder_age_preview(tree_scene: PackedScene) -> void:

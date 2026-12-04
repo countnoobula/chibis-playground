@@ -2,6 +2,23 @@ extends SceneTree
 
 const VALLEY := "res://levels/first_steps/first_steps_valley.tscn"
 const CELL := Vector2i.ZERO
+const EXPECTED_SPECIES_COUNTS := {
+	"forked_birch": 2,
+	"woodland_fir": 2,
+	"berry_rowan": 2,
+	"tiered_hazel": 2,
+	"hollow_oak": 1,
+	"broad_elder": 1,
+	"leaning_creek_tree": 1,
+	"weeping_willow": 1,
+}
+const ROOT_X_MIN := 49.0
+const ROOT_X_MAX := 61.5
+const ROOT_Z_MIN := 1.0
+const ROOT_Z_MAX := 31.0
+const ROOT_BOUND_TOLERANCE := 0.05
+const WALK_LANE_CENTER_X := 56.0
+const MIN_WALK_LANE_TRUNK_CLEARANCE_M := 1.5
 
 var _failures := 0
 
@@ -12,95 +29,168 @@ func _initialize() -> void:
 
 func _run() -> void:
 	ProjectSettings.set_setting("chibi/colony/save_path_override", "")
+	# Keep parallel baseline/current probes from competing for the default LAN port.
+	ProjectSettings.set_setting("chibi/lan/port", 20000 + OS.get_process_id() % 40000)
 	var level := (load(VALLEY) as PackedScene).instantiate() as FirstStepsValleyController
 	root.add_child(level)
 	if not _check(await level.ensure_streamed_cell_ready(CELL), "normal Valley streams the mixed grove's cell"):
 		quit(1)
 		return
 	var grove := level.get_streamed_chunk(CELL).get_node_or_null("FirstStepsMixedGrove") as Node3D
-	if not _check(grove != null, "the authored mixed grove belongs to the loaded clearing"):
+	if not _check(grove != null, "the mixed grove remains at its streamed clearing path"):
 		quit(1)
 		return
-	var terrain := level.get_node("CreekTerrain") as Terrain3D
-	var trunks := grove.get_node("TrunkCollisions") as StaticBody3D
-	var rendered := DisplayServer.get_name() != "headless"
-	var separate := Node3D.new()
-	separate.name = "ComparisonTreeNodes"
-	grove.add_child(separate)
-	var batches: Array[Node] = grove.find_children("*", "MultiMeshInstance3D", true, false)
-	var species := {}
-	var grounded := true
-	var every_trunk_hits := true
-	var instances := 0
-	for node: MultiMeshInstance3D in batches:
-		var multimesh := node.multimesh
-		var mesh := multimesh.mesh as ArrayMesh
-		species[mesh.get_meta("species_id")] = true
-		instances += multimesh.instance_count
-		for index in range(multimesh.instance_count):
-			var position: Vector3
-			if rendered:
-				var world_transform := node.global_transform * multimesh.get_instance_transform(index)
-				var individual := MeshInstance3D.new()
-				individual.mesh = mesh
-				individual.cast_shadow = node.cast_shadow
-				separate.add_child(individual)
-				individual.global_transform = world_transform
-				position = world_transform.origin
-			else:
-				# The dummy renderer exposes raw rows and returns identity from get_instance_transform().
-				var buffer := multimesh.buffer
-				var offset := index * 12
-				if buffer.size() < offset + 12:
-					grounded = false
-					every_trunk_hits = false
-					break
-				position = node.global_transform * Vector3(buffer[offset + 3], buffer[offset + 7], buffer[offset + 11])
-			grounded = grounded and _is_grounded(terrain, position)
-			every_trunk_hits = every_trunk_hits and _hits_trunk(trunks, position)
-	_check(species.size() == 8 and instances > batches.size(), "eight distinct species include repeated trees for batching")
-	_check(grounded, "the root of each tree matches its authored terrain height")
-	_check(every_trunk_hits and trunks.get_child_count() == instances, "each individual trunk has reachable terrain-aligned collision")
-	print("GROVE_STRUCTURE: %d trees, %d visual batches, %d static bodies, %d trunk shapes" % [
-		instances, batches.size(), 1, trunks.get_child_count(),
-	])
-	separate.hide()
-
-	if rendered:
-		var camera := Camera3D.new()
-		root.add_child(camera)
-		camera.position = Vector3(29, 28, 43)
-		camera.look_at(Vector3(54, 8, 16))
-		camera.fov = 57.0
-		camera.make_current()
-		var batched := await _sample("grove-batched.png")
-		for node: Node3D in batches:
-			node.hide()
-		separate.show()
-		var individual := await _sample("grove-individual.png")
-		print("GROVE_RENDER %s %s: batched %s, individual %s" % [
-			RenderingServer.get_current_rendering_method(),
-			RenderingServer.get_current_rendering_driver_name(), batched, individual,
-		])
-		_check(batched.draw_calls <= individual.draw_calls, "batched production layout does not increase matched visible draw calls")
-		_check(batched.primitives == individual.primitives, "matched camera sees the same primitive count in both layouts")
+	# Reuse the fixed camera views on an isolated checkout with a different grove layout.
+	var capture_only := _has_argument("--grove-capture-only")
+	if not capture_only:
+		_check_grove_structure(grove, level.get_node("CreekTerrain") as Terrain3D)
+	var capture_directory := _argument_value("--grove-capture=")
+	if not capture_directory.is_empty():
+		if DisplayServer.get_name() == "headless":
+			_check(false, "fixed Grove views require a rendering display")
+		else:
+			await _capture_views(level, capture_directory)
 	level.queue_free()
 	await process_frame
 	quit(0 if _failures == 0 else 1)
 
 
-func _is_grounded(terrain: Terrain3D, position: Vector3) -> bool:
-	var height := terrain.data.get_height(position)
-	return is_finite(height) and absf(height - position.y) < 0.12
+func _check_grove_structure(grove: Node3D, terrain: Terrain3D) -> void:
+	var tree_children: Array[Node] = []
+	for child: Node in grove.get_children():
+		if child is ProceduralTree3D:
+			tree_children.append(child)
+	_check(tree_children.size() == 12,
+		"the streamed grove root contains exactly 12 independent ProceduralTree3D instances")
+	_check(not _contains_editor_terrain_context(grove), "editor terrain placement context is absent from the runtime grove")
+	if terrain == null:
+		_check(false, "Valley terrain is available for root and collision checks")
+		return
+
+	var species_counts: Dictionary = {}
+	var all_bakes_match := true
+	var roots_inside_legacy_footprint := true
+	var roots_grounded := true
+	var every_trunk_reachable := true
+	var minimum_lane_clearance := INF
+	for child: Node in tree_children:
+		var tree := child as ProceduralTree3D
+		if tree == null:
+			all_bakes_match = false
+			roots_inside_legacy_footprint = false
+			roots_grounded = false
+			every_trunk_reachable = false
+			continue
+		var mesh_instance := tree.get_node_or_null("TreeMesh") as MeshInstance3D
+		var baked_species := _species_id(tree.baked_mesh)
+		var visible_species := _species_id(mesh_instance.mesh if mesh_instance != null else null)
+		all_bakes_match = all_bakes_match and tree.baked_mesh != null \
+			and mesh_instance != null and mesh_instance.mesh == tree.baked_mesh \
+			and not baked_species.is_empty() and baked_species == visible_species
+		if not baked_species.is_empty():
+			species_counts[baked_species] = int(species_counts.get(baked_species, 0)) + 1
+
+		var root_local := grove.to_local(tree.global_position)
+		roots_inside_legacy_footprint = roots_inside_legacy_footprint \
+			and root_local.x >= ROOT_X_MIN - ROOT_BOUND_TOLERANCE \
+			and root_local.x <= ROOT_X_MAX + ROOT_BOUND_TOLERANCE \
+			and root_local.z >= ROOT_Z_MIN - ROOT_BOUND_TOLERANCE \
+			and root_local.z <= ROOT_Z_MAX + ROOT_BOUND_TOLERANCE
+		var terrain_height := terrain.data.get_height(tree.global_position)
+		roots_grounded = roots_grounded and is_finite(terrain_height) \
+			and absf(terrain_height - tree.global_position.y) < 0.12
+
+		var trunk := tree.get_node_or_null("TrunkCollision") as CollisionShape3D
+		var collision_ready := trunk != null and trunk.shape is CylinderShape3D \
+			and not trunk.disabled and (tree.collision_layer & 1) != 0
+		if collision_ready:
+			var trunk_shape := trunk.shape as CylinderShape3D
+			var trunk_radius := trunk_shape.radius * tree.global_basis.x.length()
+			minimum_lane_clearance = minf(minimum_lane_clearance,
+				absf(root_local.x - WALK_LANE_CENTER_X) - trunk_radius)
+		every_trunk_reachable = every_trunk_reachable and collision_ready \
+			and _hits_tree_trunk(tree.global_position, tree)
+
+	_check(species_counts == EXPECTED_SPECIES_COUNTS,
+		"the grove contains all eight woodland species at the authored 2/2/2/2/1/1/1/1 counts")
+	_check(all_bakes_match, "each tree displays its own native bake and the bake identifies the tree species")
+	_check(roots_inside_legacy_footprint, "all tree roots remain inside the original clearing footprint")
+	_check(roots_grounded, "each individual root matches its Terrain3D height")
+	_check(every_trunk_reachable, "each individual tree has reachable, terrain-aligned trunk collision")
+	_check(minimum_lane_clearance >= MIN_WALK_LANE_TRUNK_CLEARANCE_M,
+		"the central walking lane keeps at least 1.5 m of clearance from every trunk")
+	print("GROVE_STRUCTURE: %d trees, %d species, %d independent bodies, %d trunk shapes" % [
+		tree_children.size(), species_counts.size(), tree_children.size(), tree_children.size(),
+	])
 
 
-func _hits_trunk(trunks: StaticBody3D, position: Vector3) -> bool:
+func _species_id(mesh: Mesh) -> String:
+	if mesh == null:
+		return ""
+	return String(mesh.get_meta("species_id", ""))
+
+
+func _contains_editor_terrain_context(node: Node) -> bool:
+	for child: Node in node.get_children():
+		if child.name == "ValleyTerrainEditorContext" or child is Terrain3D:
+			return true
+		if _contains_editor_terrain_context(child):
+			return true
+	return false
+
+
+func _hits_tree_trunk(position: Vector3, tree: ProceduralTree3D) -> bool:
 	var height := position + Vector3.UP * 0.75
 	var ray := PhysicsRayQueryParameters3D.create(height + Vector3.LEFT, height + Vector3.RIGHT, 1)
-	return trunks.get_world_3d().direct_space_state.intersect_ray(ray).get("collider") == trunks
+	return tree.get_world_3d().direct_space_state.intersect_ray(ray).get("collider") == tree
 
 
-func _sample(filename: String) -> Dictionary:
+func _capture_views(level: FirstStepsValleyController, directory: String) -> void:
+	var camera := Camera3D.new()
+	camera.name = "GroveRegressionCamera"
+	root.add_child(camera)
+	camera.fov = 57.0
+	var overview_stats := await _sample_view(
+		camera,
+		"overview",
+		Vector3(29, 28, 43),
+		Vector3(54, 8, 16),
+		directory,
+		"grove-overview.png"
+	)
+	var terrain := level.get_node("CreekTerrain") as Terrain3D
+	var eye_ground := terrain.data.get_height(Vector3(45, 0, 28))
+	if not _check(is_finite(eye_ground), "the eye-level camera stand has valid terrain height"):
+		return
+	var eye_stats := await _sample_view(
+		camera,
+		"chibi-eye",
+		Vector3(45, eye_ground + 1.6, 28),
+		Vector3(55, 8, 16),
+		directory,
+		"grove-chibi-eye.png"
+	)
+	print("GROVE_RENDER %s / %s @ %dx%d" % [
+		RenderingServer.get_current_rendering_method(),
+		RenderingServer.get_current_rendering_driver_name(),
+		root.size.x,
+		root.size.y,
+	])
+	print("GROVE_VIEW overview: %s" % overview_stats)
+	print("GROVE_VIEW chibi-eye: %s" % eye_stats)
+
+
+func _sample_view(
+	camera: Camera3D,
+	view_name: String,
+	position: Vector3,
+	target: Vector3,
+	directory: String,
+	filename: String
+) -> Dictionary:
+	camera.global_position = position
+	camera.look_at(target, Vector3.UP)
+	camera.make_current()
 	for frame in range(10):
 		await RenderingServer.frame_post_draw
 	var stats := {
@@ -108,12 +198,21 @@ func _sample(filename: String) -> Dictionary:
 		"objects": root.get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE, Viewport.RENDER_INFO_OBJECTS_IN_FRAME),
 		"primitives": root.get_render_info(Viewport.RENDER_INFO_TYPE_VISIBLE, Viewport.RENDER_INFO_PRIMITIVES_IN_FRAME),
 	}
-	for argument: String in OS.get_cmdline_user_args():
-		if argument.begins_with("--grove-capture="):
-			var directory := argument.trim_prefix("--grove-capture=")
-			DirAccess.make_dir_recursive_absolute(directory)
-			_check(root.get_texture().get_image().save_png(directory.path_join(filename)) == OK, "captured " + filename)
+	DirAccess.make_dir_recursive_absolute(directory)
+	var image := root.get_texture().get_image()
+	_check(image.save_png(directory.path_join(filename)) == OK, "captured Grove %s view" % view_name)
 	return stats
+
+
+func _argument_value(prefix: String) -> String:
+	for argument: String in OS.get_cmdline_user_args():
+		if argument.begins_with(prefix):
+			return argument.trim_prefix(prefix)
+	return ""
+
+
+func _has_argument(value: String) -> bool:
+	return value in OS.get_cmdline_user_args()
 
 
 func _check(condition: bool, description: String) -> bool:

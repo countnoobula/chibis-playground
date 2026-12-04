@@ -162,6 +162,12 @@ func _assert(condition: bool, message: String) -> void:
 
 func _verify_tree_export_filters() -> void:
 	const FILTER := "assets/environment/woodland/valley_trees/approved/*"
+	const EDITOR_ONLY_RESOURCES := [
+		"levels/rooftop_gym/fixtures/tree_growth_garden/tree_growth_garden.tscn",
+		"levels/rooftop_gym/fixtures/tree_growth_garden/scripts/tree_growth_garden.gd",
+		"features/trees/procedural/growth/tree_growth_garden_roster.tres",
+		"features/trees/procedural/growth/tree_growth_garden_roster.gd",
+	]
 	var presets := ConfigFile.new()
 	var error := presets.load("res://export_presets.cfg")
 	_assert(error == OK, "the checked-in export presets load")
@@ -169,14 +175,18 @@ func _verify_tree_export_filters() -> void:
 		return
 	for section: String in ["preset.0", "preset.1"]:
 		var exclusions := str(presets.get_value(section, "exclude_filter", ""))
-		_assert(exclusions.split(",", false).has(FILTER),
+		var paths := exclusions.split(",", false)
+		_assert(paths.has(FILTER),
 			"%s excludes imported tree references from the game pack" % str(presets.get_value(section, "name", section)))
+		for editor_only_path: String in EDITOR_ONLY_RESOURCES:
+			_assert(paths.has(editor_only_path),
+				"%s excludes editor-only Growth Garden resource %s" % [
+					str(presets.get_value(section, "name", section)), editor_only_path])
 
 
 func _verify_procedural_tree_entries(database: SceneBuilderDatabase) -> void:
 	const COLLECTION := "Procedural Trees"
 	const BASE_SCENE_PATH := "res://features/trees/procedural/procedural_tree.tscn"
-	const BASE_SCENE_UID := "uid://bv76fqnjmakn3"
 	const BASE_DEFAULT_BAKE := "res://features/trees/procedural/baked/forked_birch_29_mature.res"
 
 	_assert(database.has_collection(COLLECTION), "Procedural Trees is a populated Scene Builder collection")
@@ -186,12 +196,13 @@ func _verify_procedural_tree_entries(database: SceneBuilderDatabase) -> void:
 	expected_names.sort()
 	_assert(item_names == expected_names, "Procedural Trees contains exactly the eight approved species")
 
-	var old_tree_item := database.get_item("Gameplay", "Procedural Tree - Forked Birch")
-	var old_tree_uid := ResourceUID.text_to_id(old_tree_item.get("uid", ""))
-	_assert(old_tree_item.get("uid", "") == BASE_SCENE_UID
-		and ResourceUID.has_id(old_tree_uid)
-		and ResourceUID.get_id_path(old_tree_uid) == BASE_SCENE_PATH,
-		"existing Gameplay Birch placement still resolves to the shared base scene")
+	_assert(not database.has_item("Gameplay", "Procedural Tree - Forked Birch"),
+		"the duplicate seed-29 Birch entry is removed from Gameplay")
+	_assert(database.get_item_names("Gameplay").has("Tree Growth Garden"),
+		"Tree Growth Garden remains available in the Gameplay palette")
+	var standard_birch := database.get_item(COLLECTION, "Forked Birch")
+	_assert(standard_birch.get("uid", "") == PROCEDURAL_TREES["Forked Birch"]["uid"],
+		"the standard Forked Birch entry remains in Procedural Trees")
 	var base_scene := load(BASE_SCENE_PATH) as PackedScene
 	var base_tree := base_scene.instantiate() as ProceduralTree3D if base_scene != null else null
 	var base_default_mesh := load(BASE_DEFAULT_BAKE) as ArrayMesh

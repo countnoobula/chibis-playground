@@ -59,6 +59,8 @@ The resumed optional checkpoint adds a Strawberry Hollow-inspired footbridge, oa
 
 **Checkpoint 9 review · 2026-12-04.** The user approved the verified revision and its dedicated commit and push to `origin/main`. Pip hovers quietly near Fern, and the existing signs and prompt guide the Lookout visit. The user deferred the touch notice overlap and ended this round of work here. [Checkpoint plan and verification](2026-12-02-colony-demo-09-pip.md#2026-12-04-revision-and-verification)
 
+**Checkpoint 10 review · 2026-12-04.** The user approved the editable grove, the single Forked Birch palette entry, and the editor-only Growth Garden. The dedicated commit and push target `origin/main`. The review ends at checkpoint 10. [Verification and approval](2026-12-02-procedural-trees-grove.md#reopened-checkpoint--2026-12-04)
+
 ## Woodland tree handoff
 
 **2026-12-03 · Closed after user review.** The procedural tree pipeline and roster follow-up to demo checkpoints 4 and 10 is complete. Forked Birch, Hollow Oak and Woodland Fir art landed in `e9809bc`, the other five in `ff9b43e`, and Scene Builder authoring in `dc420dc`. The final migration replaces 13 Valley, four Clearing and one Lookout placement. Use **Scene Builder → Procedural Trees** for new placements. The Inspector bakes species, seed and stage to a native mesh, and **Apply Mesh** assigns it to the selected instance. The eight retired GLBs remain source-side art references and are excluded from Windows and Android runtime packs. [Pipeline art review](2026-12-01-procedural-trees.md#2026-12-03--checkpoint-4-art-and-authoring-revision) · [Scene Builder authoring](2026-12-03-woodland-roster-02-tree-authoring.md) · [Placement closeout](2026-12-03-woodland-roster-03-first-steps-placements.md)

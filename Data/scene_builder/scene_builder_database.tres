@@ -469,19 +469,6 @@ collections = {
 "use_random_scale": false,
 "use_random_vertical_offset": false
 },
-"Procedural Tree - Forked Birch": {
-"random_offset_y_max": 0.0,
-"random_offset_y_min": 0.0,
-"random_rot_x": 0.0,
-"random_rot_y": 360.0,
-"random_rot_z": 0.0,
-"random_scale_max": 1.0,
-"random_scale_min": 1.0,
-"uid": "uid://bv76fqnjmakn3",
-"use_random_rotation": true,
-"use_random_scale": false,
-"use_random_vertical_offset": false
-},
 "Tree Growth Garden": {
 "random_offset_y_max": 0.0,
 "random_offset_y_min": 0.0,
