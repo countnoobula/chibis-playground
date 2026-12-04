@@ -50,6 +50,8 @@ var _design_canvas: Control
 var _background: TextureRect
 var _tab_buttons: Array[Button] = []
 var _resume_button: Button
+var _colony_lan_status_panel: PanelContainer
+var _colony_lan_status_label: Label
 
 var _gear_overlay: Control
 var _gear_preview: Control
@@ -207,6 +209,17 @@ func set_colony_skills_snapshot(snapshot: Dictionary) -> void:
 	_colony_skills_snapshot = snapshot.duplicate(true)
 	if _skills_page != null:
 		_skills_page.apply_snapshot(_colony_skills_snapshot)
+
+
+## Present level-owned network status in the narrow space below the journal tabs.
+func set_colony_lan_status(message: String) -> void:
+	if _colony_lan_status_label == null:
+		return
+	var status := message.strip_edges()
+	_colony_lan_status_label.text = status
+	_colony_lan_status_label.accessibility_description = status
+	_colony_lan_status_panel.visible = not status.is_empty()
+	_layout_colony_lan_status()
 
 
 ## Forward current HUD toggles so the Options controls guide shows live state.
@@ -523,6 +536,22 @@ func _build_navigation() -> void:
 	_resume_button = _new_button("ResumeButton", _design_canvas, "Resume game")
 	_resume_button.text = "Resume"
 	_resume_button.pressed.connect(_on_resume_pressed)
+	_colony_lan_status_panel = PanelContainer.new()
+	_colony_lan_status_panel.name = "ColonyLanJournalStatus"
+	_colony_lan_status_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var lan_status_style := _highlight_style(Color("#fff0db"), Color("#d895a3"), 1, 8)
+	lan_status_style.content_margin_left = 8.0
+	lan_status_style.content_margin_top = 0.0
+	lan_status_style.content_margin_right = 8.0
+	lan_status_style.content_margin_bottom = 0.0
+	_colony_lan_status_panel.add_theme_stylebox_override("panel", lan_status_style)
+	_colony_lan_status_panel.hide()
+	_set_accessibility_name(_colony_lan_status_panel, "Valley network status")
+	_design_canvas.add_child(_colony_lan_status_panel)
+	_colony_lan_status_label = _new_label(_colony_lan_status_panel, "ColonyLanJournalStatusText", 16)
+	_colony_lan_status_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_colony_lan_status_label.clip_text = true
+	_colony_lan_status_label.add_theme_color_override("font_color", INK)
 
 	var navigation: Array[Button] = _tab_buttons.duplicate()
 	navigation.append(_resume_button)
@@ -681,8 +710,31 @@ func _layout_controls() -> void:
 	BUTTON_STYLE.apply(_resume_button, BUTTON_STYLE.Role.RESUME, false,
 		PICNIC_BUTTON_STYLE.FrameSize.SMALL if _mobile else PICNIC_BUTTON_STYLE.FrameSize.LARGE)
 	_settings_control.size = design_size
+	_layout_colony_lan_status()
 	_update_hotbar_slot_buttons()
 	_update_gear_details()
+
+
+func _layout_colony_lan_status() -> void:
+	if _colony_lan_status_panel == null or _colony_lan_status_label == null:
+		return
+	var font_size := 13 if _mobile else 18
+	var minimum_font_size := 10 if _mobile else 14
+	var maximum_text_width := 490.0 if _mobile else 420.0
+	var text_width := JOURNAL_FONT.get_string_size(
+		_colony_lan_status_label.text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size
+	).x
+	while text_width > maximum_text_width and font_size > minimum_font_size:
+		font_size -= 1
+		text_width = JOURNAL_FONT.get_string_size(
+			_colony_lan_status_label.text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size
+		).x
+	_colony_lan_status_label.add_theme_font_size_override("font_size", font_size)
+	var width := minf(maximum_text_width + 20.0, ceilf(text_width) + 20.0)
+	var bounds := Rect2(24, 407, width, 17) if _mobile else Rect2(100, 610, width, 28)
+	_colony_lan_status_panel.position = bounds.position
+	_colony_lan_status_panel.size = bounds.size
+	_colony_lan_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 
 
 func _layout_label(label: Label, bounds: Rect2, font_size: int) -> void:

@@ -9,6 +9,9 @@ const ROSE := Color("#bd6b89")
 const ROSE_PALE := Color("#f1d4d1")
 const GOLD := Color("#e5b35e")
 const JOURNAL_FONT: Font = preload("res://ui/menu/berry_journal_font.tres")
+const TRAIL_BENCH: ColonyPlaceableDefinition = preload("res://features/colony/placeables/trail_bench.tres")
+const RIVER_PEBBLE_ID := &"material.river_pebble"
+const BRANCH_WOOD_ID := &"material.branch_wood"
 
 var _snapshot: Dictionary = {
 	"skill_name": "Colony Craft",
@@ -33,6 +36,9 @@ var _progress: PaperProgress
 var _activities: Label
 var _unlock_title: Label
 var _unlock_status: Label
+var _bench_recipe: PanelContainer
+var _bench_recipe_title: Label
+var _bench_recipe_body: Label
 
 
 func _ready() -> void:
@@ -80,6 +86,7 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 	_unlock_status.add_theme_color_override("font_color", Color("#618354") if unlocked else INK)
 	_unlock_status.accessibility_description = "Unlocked" if unlocked else "Next unlock at %d experience points" % next_threshold
 	_update_activity_path()
+	_update_trail_bench_recipe(unlocked)
 
 
 func _update_activity_path() -> void:
@@ -212,6 +219,26 @@ func _build_page() -> void:
 	_unlock_status.name = "UnlockStatus"
 	_unlock_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	unlock_text.add_child(_unlock_status)
+	_bench_recipe = PanelContainer.new()
+	_bench_recipe.name = "TrailBenchRecipe"
+	_bench_recipe.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_bench_recipe.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_bench_recipe.add_theme_stylebox_override("panel", _recipe_style())
+	_bench_recipe.accessibility_description = ""
+	_right_page.add_child(_bench_recipe)
+	var recipe_content := VBoxContainer.new()
+	recipe_content.name = "TrailBenchRecipeContent"
+	recipe_content.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	recipe_content.add_theme_constant_override("separation", 2)
+	_bench_recipe.add_child(recipe_content)
+	_bench_recipe_title = _label("Build the Trail Bench", 16, PLUM)
+	_bench_recipe_title.name = "TrailBenchRecipeTitle"
+	recipe_content.add_child(_bench_recipe_title)
+	_bench_recipe_body = _label("", 13, INK)
+	_bench_recipe_body.name = "TrailBenchRecipeHowTo"
+	_bench_recipe_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_bench_recipe_body.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	recipe_content.add_child(_bench_recipe_body)
 
 
 func _layout() -> void:
@@ -233,6 +260,8 @@ func _layout() -> void:
 	_activities.add_theme_font_size_override("font_size", 16 if _mobile else 19)
 	_skill_card_name.add_theme_font_size_override("font_size", 17 if _mobile else 21)
 	_unlock_title.add_theme_font_size_override("font_size", 17 if _mobile else 21)
+	_bench_recipe_title.add_theme_font_size_override("font_size", 14 if _mobile else 19)
+	_bench_recipe_body.add_theme_font_size_override("font_size", 13 if _mobile else 15)
 
 
 func _label(text: String, font_size: int, color: Color) -> Label:
@@ -287,8 +316,41 @@ func _skill_style() -> StyleBoxFlat:
 	return style
 
 
+func _trail_bench_recipe_line() -> String:
+	var pebble_count := int(TRAIL_BENCH.material_costs.get(RIVER_PEBBLE_ID, 0))
+	var wood_count := int(TRAIL_BENCH.material_costs.get(BRANCH_WOOD_ID, 0))
+	var pebble_name := "River Pebble" if pebble_count == 1 else "River Pebbles"
+	return "%d %s + %d Branch Wood" % [pebble_count, pebble_name, wood_count]
+
+
+func _update_trail_bench_recipe(unlocked: bool) -> void:
+	if _bench_recipe_body == null or _bench_recipe == null:
+		return
+	var guidance := "Once unlocked, select River Pebble in the hotbar to preview a bench."
+	if unlocked:
+		guidance = "Select River Pebble in the hotbar to preview a bench in the clearing."
+	var recipe := _trail_bench_recipe_line()
+	_bench_recipe_body.text = "%s\n%s" % [recipe, guidance]
+	_bench_recipe.accessibility_description = "Trail Bench recipe: %s. %s" % [
+		recipe.replace(" + ", " and "), guidance,
+	]
+
+
 func _badge_style() -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color("#edc7d1")
 	style.set_corner_radius_all(12)
+	return style
+
+
+func _recipe_style() -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color("#fff0db")
+	style.border_color = Color("#d895a3")
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(8)
+	style.content_margin_left = 9.0
+	style.content_margin_top = 6.0
+	style.content_margin_right = 9.0
+	style.content_margin_bottom = 6.0
 	return style

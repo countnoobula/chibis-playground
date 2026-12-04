@@ -165,6 +165,7 @@ func _set_world_menu_open(open: bool) -> void:
 				addresses.append(address)
 		_show_lan_status("Join by IP · %s" % ", ".join(addresses) if not addresses.is_empty()
 			else "Solo play · waiting for a local network")
+	_sync_lan_status_surface()
 
 
 func _cancel_world_touches() -> void:
@@ -557,7 +558,7 @@ func _process(delta: float) -> void:
 	if _lan_status_time > 0.0:
 		_lan_status_time -= delta
 		if _lan_status_time <= 0.0 and is_instance_valid(_lan_status):
-			_lan_status.hide()
+			_sync_lan_status_surface()
 	if not _lan_guest and _lan_bridge == null:
 		return
 	_pose_elapsed += delta
@@ -738,3 +739,14 @@ func _show_lan_status(message: String, duration: float = 3.0) -> void:
 	_lan_status.text = message
 	_lan_status.show()
 	_lan_status_time = duration
+	_sync_lan_status_surface()
+
+
+func _sync_lan_status_surface() -> void:
+	if not is_instance_valid(_lan_status):
+		return
+	var journal_open := is_instance_valid(_local_hud) and _local_hud.menu_open
+	var message := _lan_status.text if _lan_status_time > 0.0 else ""
+	if is_instance_valid(_local_hud):
+		_local_hud.set_colony_lan_status(message if journal_open else "")
+	_lan_status.visible = not journal_open and not message.is_empty()

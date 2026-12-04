@@ -10,6 +10,8 @@ Colony Craft grants 4 XP per successful gather action, 6 per planted tree, and 1
 
 Any of the eight Valley trees grants the same 6 XP to the player who plants it. Four successful plantings reach 24 XP and unlock the Trail Bench. The one-time seed grant and later tree growth award no XP. [Planting and growth](../gameplay/first-steps-colony-demo.md#planting-and-growth)
 
+The Supply Bin is available from the start and costs three Branch Wood. In LAN play, guests join the existing Valley and see saved and live changes to placements, the traveller, Fern's deliveries, and remaining supplies. Each player earns and keeps their own Colony Craft XP and unlocks in that Valley save. The player confirmed these rules on 2026-12-04. [Checkpoint follow-up](../../changelog/2026-12-02-colony-demo-08-skills.md#checkpoint-8-follow-up--2026-12-04)
+
 At Creek Lookout, the accepted project bench awards the usual 10 XP to the player who builds it. Each player keeps their own action XP. The group shares the finished bench and the resting traveller. Meeting the traveller and taking Fern’s wood from the bin do not grant XP. [Project checkpoint](../../changelog/2026-12-02-tired-traveller-04-bench-and-recovery.md)
 
 | Existing behavior | Connection |

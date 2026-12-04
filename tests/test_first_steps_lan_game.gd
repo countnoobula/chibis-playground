@@ -31,6 +31,8 @@ func _run() -> void:
 		return
 	ProjectSettings.set_setting("chibi/colony/save_path_override", _folder.path_join("host.save"))
 	ProjectSettings.set_setting("chibi/lan/port", 24791)
+	_lan.set("identity_path_override", _folder.path_join("guest-identity.bin") \
+		if "--lan-guest" in args else _folder.path_join("host-identity.bin"))
 	if "--lan-guest" in args:
 		await _run_guest()
 	else:
@@ -71,8 +73,9 @@ func _run_host() -> void:
 		return
 	var reopened := level.colony_session.world
 	_expect(reopened.lookout_traveller_stage() == &"resting"
-		and reopened.progression_snapshot(HOST_PLAYER).xp == 34,
-		"the shared rest stage and builder XP persist after the host save reopens")
+		and reopened.progression_snapshot(HOST_PLAYER).xp == 34
+		and reopened.progression_snapshot(HOST_PLAYER).unlocked_ids.has(&"colony.trail_bench"),
+		"the shared rest stage, host XP, and personal Trail Bench unlock persist after save reopen")
 
 
 func _run_guest() -> void:
@@ -204,14 +207,22 @@ func _run_guest() -> void:
 		and runner.hotbar.selected_slot == 5,
 		"reconnect restores the guest's private inventory, six shortcuts, and sixth-slot selection")
 	if _project:
-		_expect(level.colony_session.world.lookout_traveller_stage() == &"resting"
+		var rejoined_world: ColonyWorld = level.colony_session.world
+		_expect(rejoined_world.lookout_traveller_stage() == &"resting"
 			and runner.inventory.get_quantity(WOOD) == 1, "reconnect restores the shared project and the guest's private wood")
+		var rejoined_progression := rejoined_world.progression_snapshot(HOST_PLAYER)
+		var rejoined_bench_preview := rejoined_world.preview_placement(HOST_PLAYER, PEBBLE,
+			Vector3(22.0, 5.42, -50.0))
+		_expect(rejoined_progression.xp == 4
+			and not rejoined_progression.unlocked_ids.has(&"colony.trail_bench")
+			and not rejoined_bench_preview.ok
+			and rejoined_bench_preview.reason == &"required_unlock_missing",
+			"reconnect keeps the guest's Trail Bench locked at four personal XP")
 		await level.ensure_streamed_cell_ready(Vector2i.ZERO)
 		var rejoined_clearing_ready: Callable = func() -> bool:
 			return level.colony_session.world.gather_worker_patch_stock(FERN) == 3
 		if not _expect(await _until(rejoined_clearing_ready, 8), "the rejoining guest receives the scoped clearing state"):
 			return
-		var rejoined_world: ColonyWorld = level.colony_session.world
 		var rejoined_job := rejoined_world.gather_job_for_worker(FERN)
 		var rejoined_bin_id := _supply_bin_id(rejoined_world)
 		_expect(StringName(str(rejoined_job.get("phase", ""))) == &"delivered"
@@ -314,9 +325,18 @@ func _host_builds_with_guest(level: FirstStepsValleyController, runner: ParkourC
 	runner.reset_for_respawn(Vector3(22.0, 5.42, -50.0))
 	await create_timer(0.25).timeout
 	var result := level.colony_session.build_lookout_bench()
-	return _expect(result.ok and world.lookout_traveller_stage() == &"resting"
-		and world.progression_snapshot(HOST_PLAYER).xp == 34,
-		"the host completes the shared project and receives the bench XP")
+	if not _expect(result.ok and world.lookout_traveller_stage() == &"resting"
+		and world.progression_snapshot(HOST_PLAYER).xp == 34
+		and world.progression_snapshot(HOST_PLAYER).unlocked_ids.has(&"colony.trail_bench"),
+		"the host completes the shared project, reaches 34 XP, and keeps the personal unlock"):
+		return false
+	var guest_actor_id := _remote_player_id(world)
+	var guest_progression := world.progression_snapshot(guest_actor_id)
+	var guest_bench_preview := world.preview_placement(guest_actor_id, PEBBLE, Vector3(22.0, 5.42, -50.0))
+	return _expect(not guest_actor_id.is_empty() and guest_progression.xp == 4
+		and not guest_progression.unlocked_ids.has(&"colony.trail_bench")
+		and not guest_bench_preview.ok and guest_bench_preview.reason == &"required_unlock_missing",
+		"at host 34 XP, authority keeps the guest's four-XP Trail Bench locked")
 
 
 func _guest_helps_at_lookout(level: FirstStepsValleyController, runner: ParkourController) -> bool:
@@ -479,10 +499,25 @@ func _guest_helps_at_lookout(level: FirstStepsValleyController, runner: ParkourC
 		and world.progression_snapshot(HOST_PLAYER).xp == 4,
 		"the guest sees the completed bench and their XP remains personal"):
 		return false
+	var guest_progression := world.progression_snapshot(HOST_PLAYER)
+	var guest_bench_preview := world.preview_placement(HOST_PLAYER, PEBBLE, Vector3(22.0, 5.42, -50.0))
+	if not _expect(not guest_progression.unlocked_ids.has(&"colony.trail_bench")
+		and not guest_bench_preview.ok and guest_bench_preview.reason == &"required_unlock_missing",
+		"the guest sees shared Lookout progress while the Trail Bench stays locked at four XP"):
+		return false
 	_expect(traveller.global_position.distance_to(waiting_position) < 0.7,
 		"the connected guest sees the traveller begin at the waiting spot")
 	return _expect(await _until(func() -> bool: return traveller.global_position.distance_to(bench.global_position) < 0.7, 4),
 		"the connected guest sees the traveller finish at the bench")
+
+
+func _remote_player_id(world: ColonyWorld) -> StringName:
+	var players: Dictionary = world.snapshot().get("players", {})
+	for raw_actor_id: Variant in players:
+		var actor_id := StringName(str(raw_actor_id))
+		if actor_id != HOST_PLAYER:
+			return actor_id
+	return &""
 
 
 func _supply_bin_id(world: ColonyWorld) -> StringName:

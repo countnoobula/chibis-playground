@@ -67,11 +67,58 @@ func _run() -> void:
 	_expect(notification != null and notification.is_visible_in_tree(), "the earned XP card appears in gameplay")
 	var xp_card := notification.find_child("ColonyXPAwardCard", true, false) as Control if notification != null else null
 	_expect(xp_card != null and xp_card.size.y < 130.0, "the initial gather card stays in its compact HUD bounds")
+	var skills_hint := notification.find_child("SkillsShortcutHint", true, false) as Label if notification != null else null
+	_expect(skills_hint != null and skills_hint.text == ("Tap to open Skills" if _touch else "Press K to open Skills"),
+		"the XP card shows the active input shortcut for Skills")
+	if notification != null:
+		var award_rect := notification.get_global_rect()
+		_expect(not award_rect.intersects(runner.touch_hud._hotbar_hud.get_global_rect()),
+			"the XP card stays clear of all six hotbar slots")
+		var clear_of_touch_controls := true
+		for circle: Control in runner.touch_hud._circles.values():
+			if circle.is_visible_in_tree() and award_rect.intersects(circle.get_global_rect()):
+				clear_of_touch_controls = false
+		_expect(clear_of_touch_controls, "the XP card stays clear of touch controls")
 	_expect(runner.touch_hud.find_child("SectionRetryPrompt", true, false) == null
 		and runner.touch_hud.find_child("CheckpointPanel", true, false) == null
 		and runner.touch_hud.find_child("RetryButton", true, false) == null,
 		"the desktop or touch HUD presents the XP card without a section Retry panel")
 	await _capture("gather-xp.png")
+	_key(KEY_K)
+	var skills_page_visible := await _wait_for_skills_page(runner.touch_hud)
+	var skills_book := runner.touch_hud.find_child("SkillsBookCard", true, false) as Control
+	_expect(runner.touch_hud.menu_open and skills_page_visible and skills_book != null and skills_book.is_visible_in_tree(),
+		"the K shortcut opens the same Skills journal page as the XP card hint")
+	runner.touch_hud.set_menu_open(false)
+	if _touch and notification != null:
+		var award_point := notification.get_global_rect().get_center()
+		var movement_point := runner.touch_hud._bounds.position + Vector2(120.0, runner.touch_hud._bounds.size.y - 120.0)
+		_screen_touch(1, movement_point, true)
+		_screen_touch(1, award_point, false)
+		_expect(not runner.touch_hud.menu_open, "a touch that starts elsewhere cannot open Skills on release over the XP card")
+		_screen_touch(2, award_point, true)
+		runner.touch_hud._notification(NOTIFICATION_APPLICATION_FOCUS_OUT)
+		_screen_touch(2, award_point, false)
+		_expect(not runner.touch_hud.menu_open and runner.touch_hud._owners.is_empty(),
+			"an interrupted card touch clears ownership without opening Skills")
+		_screen_touch(3, award_point, true)
+		runner.touch_hud._colony_award._timer.stop()
+		runner.touch_hud._colony_award._on_timeout()
+		_screen_touch(3, award_point, false)
+		_expect(not runner.touch_hud.menu_open and runner.touch_hud._owners.is_empty(),
+			"a card touch releases cleanly after its notice expires")
+		runner.touch_hud.show_colony_award(_awards.front())
+		award_point = notification.get_global_rect().get_center()
+		_screen_touch(4, movement_point, true)
+		_screen_touch(5, award_point, true)
+		_expect(runner.touch_hud._owners.has(4) and runner.touch_hud._owners.has(5),
+			"a second finger can tap the XP card while movement remains owned normally")
+		_screen_touch(5, award_point, false)
+		var tap_skills_page_visible := await _wait_for_skills_page(runner.touch_hud)
+		_expect(runner.touch_hud.menu_open and tap_skills_page_visible and runner.touch_hud._owners.is_empty(),
+			"releasing inside the XP card opens Skills and clears other held touches")
+		runner.touch_hud.set_menu_open(false)
+		_screen_touch(4, movement_point, false)
 
 	await _position(runner, Vector3(33.65, 4.68, 17.3), PI)
 	runner.chibi_input.trigger_touch_pickup()
@@ -104,6 +151,9 @@ func _run() -> void:
 	_expect(runner.inventory.get_quantity(PEBBLE) == 3
 		and world.placements_for_cell(CLEARING_CELL).size() == placements_before_locked_input,
 		"pressing the desktop placement key while locked cannot place or spend the carried Pebbles")
+	if is_instance_valid(runner.touch_hud._expression_picker) and runner.touch_hud._expression_picker.is_open():
+		_key(KEY_F)
+		await _ticks(2)
 	var replica_world := ColonyWorld.new()
 	replica_world.name = "UnlockedProgressionSnapshotFixture"
 	root.add_child(replica_world)
@@ -163,6 +213,15 @@ func _run() -> void:
 		return
 	_expect(_awards.back().leveled_up and _awards.back().unlocked,
 		"the threshold completion flags both level-up and first unlock")
+	var unlock_notice := runner.touch_hud._colony_award
+	_expect(unlock_notice._amount == 10 and unlock_notice._unlocked
+		and unlock_notice._detail.text == "Trail Bench unlocked"
+		and unlock_notice._hint.text == ("Tap to open Skills" if _touch else "Press K to open Skills"),
+		"the first unlock has its own named notice and shortcut hint")
+	if notification != null and notification.is_visible_in_tree() and placement_preview != null \
+			and placement_preview._status_card.is_visible_in_tree():
+		_expect(not notification.get_global_rect().intersects(placement_preview._status_card.get_global_rect()),
+			"the XP notice stays clear of placement feedback")
 	await _capture("level-up-and-unlock.png")
 	var bin_id := _find_placement(world, BIN)
 	if _full_loop:
@@ -220,6 +279,15 @@ func _run() -> void:
 		and placement_ghost != null and not placement_ghost.visible,
 		"the final selected Bench cost builds without a runtime error and keeps its feedback visible")
 	_expect(world.progression_snapshot(ACTOR).xp == 34 and not _awards.back().unlocked, "later building earns XP without re-announcing the bench")
+	_expect(unlock_notice._amount == 10 and unlock_notice._unlocked
+		and unlock_notice._badge.text.contains("LEVEL UP") and unlock_notice._detail.text == "Trail Bench unlocked",
+		"a later XP award does not change the first unlock notice or its amount")
+	unlock_notice._timer.stop()
+	unlock_notice._on_timeout()
+	_expect(unlock_notice.visible and unlock_notice._amount == 10
+		and not unlock_notice._leveled_up and not unlock_notice._unlocked
+		and not unlock_notice._badge.text.contains("LEVEL UP") and unlock_notice._detail.text == "Progress saved",
+		"the queued ordinary award appears without stale level-up or unlock text")
 	await _capture("trail-bench.png")
 	if _full_loop:
 		await _round_trip(level, runner, pip, bin_id)
@@ -275,9 +343,12 @@ func _round_trip(level: FirstStepsValleyController, runner: ParkourController, p
 	_expect(level.get_streamed_chunk(CLEARING_CELL) == null and not is_instance_valid(original_grove)
 		and is_instance_valid(pip) and pip.global_position.distance_to(runner.global_position) < 3.0,
 		"the grove retires while the same Pip stays beside Chibi")
+	var wood_before_delivery := runner.inventory.get_quantity(WOOD)
+	var xp_before_delivery: int = int(world.progression_snapshot(ACTOR).xp)
 	_expect(world.advance_ticks(120) == OK and world.get_bin_delivered_count(bin_id) == 3
-		and runner.inventory.get_quantity(WOOD) == 2,
-		"the unloaded world matures the tree and delivers once without adding personal wood")
+		and runner.inventory.get_quantity(WOOD) == wood_before_delivery
+		and world.progression_snapshot(ACTOR).xp == xp_before_delivery,
+		"the unloaded world matures the tree and delivers once without adding wood or XP directly to Chibi")
 	var walked_back := true
 	for waypoint: Vector2 in RETURN_TO_CLEARING:
 		walked_back = await _walk_to(runner, waypoint)
@@ -384,6 +455,15 @@ func _key(code: Key) -> void:
 		root.push_input(input, true)
 
 
+func _screen_touch(index: int, point: Vector2, pressed: bool, canceled: bool = false) -> void:
+	var finger := InputEventScreenTouch.new()
+	finger.index = index
+	finger.position = point
+	finger.pressed = pressed
+	finger.canceled = canceled
+	root.push_input(finger, true)
+
+
 func _click(button: BaseButton) -> void:
 	if button == null:
 		return
@@ -420,6 +500,15 @@ func _ticks(count: int) -> void:
 func _ticks_while_paused(count: int) -> void:
 	for frame in count:
 		await process_frame
+
+
+func _wait_for_skills_page(hud: Node) -> bool:
+	for _frame in 12:
+		await process_frame
+		var card := hud.find_child("SkillsBookCard", true, false) as Control
+		if card != null and card.is_visible_in_tree():
+			return true
+	return false
 
 
 func _on_award(actor_id: StringName, award: Dictionary) -> void:

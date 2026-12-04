@@ -59,6 +59,17 @@ func _run() -> void:
 		"The trail bench definition is registered with its unlock requirement")
 	inventory.try_add(PebbleDefinition, 2)
 	inventory.try_add(BranchWoodDefinition, 6)
+	var supply_bin_definition := world.definition_for_id(&"colony.supply_bin")
+	var supply_bin_cost := 0
+	if supply_bin_definition != null:
+		supply_bin_cost = int(supply_bin_definition.material_costs.get(BranchWoodDefinition.id, 0))
+	var supply_bin_preview := world.preview_placement(&"progress_player", BranchWoodDefinition.id, Vector3(10, 0, 10))
+	_check(supply_bin_definition != null and supply_bin_definition.required_unlock.is_empty()
+		and supply_bin_cost > 0 and inventory.get_quantity(BranchWoodDefinition.id) >= supply_bin_cost
+		and world.progression_snapshot(&"progress_player").xp == 0
+		and world.snapshot().world.placements.is_empty()
+		and supply_bin_preview.ok and supply_bin_preview.definition_id == &"colony.supply_bin",
+		"A fully funded Supply Bin previews at zero XP before any planting")
 	var locked := world.request_placement(&"progress_player", &"locked-bench", PebbleDefinition.id,
 		Vector3(8, 0, 8), inventory.revision)
 	_check(not locked.ok and locked.reason == &"required_unlock_missing"

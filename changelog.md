@@ -9,6 +9,8 @@ Add each active target here with its owner, status, and a short description. Che
 
 ## Completed work
 
+- **First Steps checkpoint 8 · 2026-12-04** · User-approved. The Trail Bench unlock has a distinct XP notice with **K** and touch paths directly to Skills. The journal shows the bench recipe and placement instruction. Supply Bins are available from the start, and LAN players share Valley progress while keeping personal XP and unlocks. Verified on macOS, in simulated landscape touch, and across LAN reconnect and save reopen. [Plan, verification, and handoff](changelog/2026-12-02-colony-demo-08-skills.md#approval-and-handoff--2026-12-04)
+
 - **Bounded Roaming Atlas zoom · 2026-12-04** · User-approved. Zoom from 1× to 1.6× with the mouse wheel or a two-finger pinch, and pan in both directions when zoomed in. Verified on Windows and the Android emulator. All 420 gameplay checks passed. [Plan and verification](changelog/2026-12-04-atlas-zoom.md)
 
 - **Global Expressions menu · 2026-12-04** · User-approved. The shared HUD provides Expressions on every playable map, with a cream thought cloud below Pause on touch. Verified on desktop, simulated landscape touch, LAN and the Windows export. The signed Android package was verified. [Plan and verification](changelog/2026-12-04-global-expressions.md)

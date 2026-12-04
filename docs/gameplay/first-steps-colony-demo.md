@@ -6,7 +6,7 @@
 
 Choose **Play** on the First Steps postcard to open your Valley. You can play offline. The Valley starts a local game server automatically. When your device is on the local network, open the pause journal to see the address others can use. On their own First Steps postcard, friends choose **Join by IP** and enter that address.
 
-The host’s save owns the Valley and its colony. Each player has their own items, shortcuts and Colony Craft XP. If a guest leaves, the host can keep playing. Rejoining the same host restores the guest’s items, shortcuts and XP from that Valley save. [Local co-op checkpoint](../../changelog/2026-12-02-tired-traveller-06-local-lan.md)
+The host’s save owns the Valley and its colony. Guests see the Valley's existing placements, traveller progress, Fern’s work and remaining supplies, along with changes made while they play. Each player earns their own Colony Craft XP and unlocks. If a guest leaves, the host can keep playing. Rejoining the same host restores the guest’s items, shortcuts, XP and unlocks from that Valley save. [Local co-op checkpoint](../../changelog/2026-12-02-tired-traveller-06-local-lan.md)
 
 ## Reaching the clearing
 
@@ -32,7 +32,7 @@ While playing, press **M** to open Map, **J** to open Journal, **I** to open Gea
 
 The clearing’s remaining supplies, Chibi’s inventory, and assigned shortcuts are restored when you reopen the saved Valley. Saves with three shortcuts keep their assignments and selection, with slots 4–6 empty. Progress and pickup feedback appear after the world accepts each action.
 
-Gathering, planting, and building show earned Colony Craft XP on a card in the top left. Open **Skills** in the pause journal to see the level, XP, and bench reward. At 20 XP Chibi reaches level 2 and unlocks the Trail Bench. Before the unlock, selecting River Pebble simply carries it. After the unlock, select River Pebble to preview the bench. A bench uses two River Pebbles and one Branch Wood. The [player skill design](../player-skils/colony-demo.md) gives each action’s award.
+Gathering, planting, and building show earned Colony Craft XP on a card in the top left. At 20 XP Chibi reaches level 2 and unlocks the Trail Bench. Press **K** or tap **Open Skills** on the notice to see your progress and the bench recipe in the pause journal. Before the unlock, selecting River Pebble simply carries it. After the unlock, select River Pebble to preview the bench. A bench uses two River Pebbles and one Branch Wood. The [player skill design](../player-skils/colony-demo.md) gives each action’s award.
 
 ## Planting and growth
 

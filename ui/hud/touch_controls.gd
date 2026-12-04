@@ -10,7 +10,7 @@ const TOUCH_PALETTE := preload("res://ui/hud/touch_hud_palette.gd")
 const TITLE_SCENE_PATH := "res://ui/menu/main_menu.tscn"
 const SYSTEM_BACK_INTERVAL := 0.2
 
-enum Role { NONE, MOVE, LOOK, JUMP, SLIDE, PICKUP, GEAR, EXPRESSIONS, HOTBAR_1, HOTBAR_2, HOTBAR_3, HOTBAR_4, HOTBAR_5, HOTBAR_6 }
+enum Role { NONE, MOVE, LOOK, JUMP, SLIDE, PICKUP, GEAR, EXPRESSIONS, HOTBAR_1, HOTBAR_2, HOTBAR_3, HOTBAR_4, HOTBAR_5, HOTBAR_6, COLONY_AWARD }
 
 const STICK_RANGE := 48.0
 const STICK_DEADZONE := 7.0
@@ -400,6 +400,12 @@ func set_lookout_traveller_guidance(text: String) -> void:
 		_journal.set_lookout_traveller_guidance(_lookout_traveller_guidance)
 
 
+## Forward the active First Steps LAN state to the journal when it is open.
+func set_colony_lan_status(message: String) -> void:
+	if _journal != null:
+		_journal.set_colony_lan_status(message)
+
+
 func show_colony_award(award: Dictionary) -> void:
 	set_colony_skills_snapshot(award.get("snapshot", {}))
 	if _colony_award != null:
@@ -418,7 +424,7 @@ func show_chunk_unavailable_alert() -> void:
 
 
 func _position_colony_award() -> void:
-	var offset := 144.0
+	var offset := 76.0
 	if is_instance_valid(_chunk_unavailable_alert) and _chunk_unavailable_alert.is_visible_in_tree():
 		var alert_bottom := _chunk_unavailable_alert.get_global_rect().end.y
 		offset = maxf(offset, alert_bottom - _bounds.position.y + 12.0)
@@ -550,6 +556,8 @@ func _sync_visibility() -> void:
 	_circles[Role.EXPRESSIONS].visible = (_mobile or touch_visible) and not menu_open \
 		and not _gameplay_input_suppressed and is_instance_valid(_expression_picker)
 	_hotbar_hud.visible = not menu_open
+	if _colony_award != null:
+		_colony_award.set_touch_hint(_mobile or touch_visible)
 	if _pickup_feedback != null:
 		_pickup_feedback.set_enabled(not menu_open)
 	_colony_award_layer.visible = not menu_open
@@ -742,8 +750,7 @@ func _input(event: InputEvent) -> void:
 	if not menu_open and not get_tree().paused and event is InputEventKey:
 		var requested_page := _page_for_menu_shortcut(event as InputEventKey)
 		if requested_page >= 0:
-			set_menu_open(true)
-			_journal.select_page(requested_page)
+			_open_journal_page(requested_page)
 			get_viewport().set_input_as_handled()
 			return
 	if not menu_open and _hotbar_hud != null:
@@ -790,6 +797,10 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			if event.device != InputEvent.DEVICE_ID_EMULATION:
 				_journal_pointer.forward(get_viewport(), event)
+	elif (event is InputEventScreenTouch or event is InputEventScreenDrag) and _is_colony_award_touch(event):
+		var handled := _handle_touch(event) if event is InputEventScreenTouch else _handle_drag(event)
+		if handled:
+			get_viewport().set_input_as_handled()
 	elif event is InputEventScreenTouch or event is InputEventScreenDrag:
 		var handled := _placement_touch.is_valid() and bool(_placement_touch.call(event))
 		if not handled:
@@ -813,6 +824,20 @@ func _page_for_menu_shortcut(event: InputEventKey) -> int:
 	return -1
 
 
+func _is_colony_award_touch(event: InputEvent) -> bool:
+	if menu_open:
+		return false
+	if event is InputEventScreenTouch:
+		var touch := event as InputEventScreenTouch
+		if _owners.get(touch.index, Role.NONE) == Role.COLONY_AWARD:
+			return true
+		return _colony_award != null and _colony_award.is_visible_in_tree() \
+			and touch.pressed and not touch.canceled and _colony_award.get_global_rect().has_point(touch.position)
+	if event is InputEventScreenDrag:
+		return _owners.get((event as InputEventScreenDrag).index, Role.NONE) == Role.COLONY_AWARD
+	return false
+
+
 func _handle_touch(event: InputEventScreenTouch) -> bool:
 	if event.canceled or not event.pressed:
 		if _owners.has(event.index):
@@ -832,6 +857,9 @@ func _handle_touch(event: InputEventScreenTouch) -> bool:
 
 
 func _role_at(point: Vector2) -> int:
+	if _colony_award != null and _colony_award.is_visible_in_tree() \
+			and _colony_award.get_global_rect().has_point(point):
+		return Role.COLONY_AWARD
 	if _hotbar_hud != null and _hotbar_hud.is_visible_in_tree() \
 			and _hotbar_hud.get_global_rect().has_point(point):
 		var hotbar_slot := _hotbar_hud.slot_at(point)
@@ -906,6 +934,10 @@ func _release_role(role: int, point: Vector2, canceled: bool) -> void:
 		Role.EXPRESSIONS:
 			if not canceled and _circles[role].contains_point(point) and is_instance_valid(_expression_picker):
 				_expression_picker.open_picker()
+		Role.COLONY_AWARD:
+			if not canceled and _colony_award != null and _colony_award.is_visible_in_tree() \
+					and _colony_award.get_global_rect().has_point(point):
+				_open_journal_page(Journal.Page.SKILLS)
 
 func _handle_drag(event: InputEventScreenDrag) -> bool:
 	if not _owners.has(event.index):
@@ -913,6 +945,8 @@ func _handle_drag(event: InputEventScreenDrag) -> bool:
 	if chibi_input == null:
 		return true
 	match _owners[event.index]:
+		Role.COLONY_AWARD:
+			pass
 		Role.MOVE:
 			var reach := STICK_RANGE * _layout_scale
 			var deadzone := STICK_DEADZONE * _layout_scale
@@ -927,6 +961,11 @@ func _handle_drag(event: InputEventScreenDrag) -> bool:
 			var delta := event.screen_relative * (720.0 / shorter_side) if shorter_side > 0 else event.relative
 			chibi_input.add_touch_look(delta)
 	return true
+
+
+func _open_journal_page(page: int) -> void:
+	set_menu_open(true)
+	_journal.select_page(page)
 
 
 func _reset_touches() -> void:
