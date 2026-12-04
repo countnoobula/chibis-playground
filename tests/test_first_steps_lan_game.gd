@@ -9,11 +9,19 @@ const WOOD := &"material.branch_wood"
 const SEED := &"seed.birch"
 const HOST_PLAYER := &"local_player"
 const FERN := &"fern"
+const GUEST_PLANT_CANDIDATES: Array[Vector3] = [
+	Vector3(29.5, 0.0, 20.5),
+	Vector3(29.5, 0.0, 22.0),
+	Vector3(41.0, 0.0, 20.5),
+	Vector3(41.0, 0.0, 11.0),
+]
 
 var _folder: String
 var _lan: Node
 var _failures := 0
 var _project := false
+var _last_lan_state: StringName = &""
+var _last_lan_reason: StringName = &""
 
 
 func _initialize() -> void:
@@ -33,6 +41,7 @@ func _run() -> void:
 	ProjectSettings.set_setting("chibi/lan/port", 24791)
 	_lan.set("identity_path_override", _folder.path_join("guest-identity.bin") \
 		if "--lan-guest" in args else _folder.path_join("host-identity.bin"))
+	_lan.connect(&"connection_state_changed", _on_lan_connection_state_changed)
 	if "--lan-guest" in args:
 		await _run_guest()
 	else:
@@ -45,14 +54,35 @@ func _run_host() -> void:
 	var level := await _open_valley()
 	if not _expect(level != null and _lan.call("is_host"), "ordinary Play opens the Valley and starts ENet automatically"):
 		return
+	var runner := level.get_node("ChibiRunner") as ParkourController
+	_expect(StringName(str(_lan.get("host_mode"))) == &"private",
+		"ordinary Play starts its automatically hosted Valley in Private mode")
+	_expect(level.colony_session.world.snapshot().get("players", {}).size() == 1,
+		"the private default has only the host player record before an accepted guest join")
 	var host_clearing := level.get_streamed_chunk(Vector2i.ZERO)
 	_expect(host_clearing != null, "the host's normal Valley route has streamed the clearing")
 	_check_local_pip(host_clearing, "host")
 	_mark("host-ready")
+	if not _expect(await _until(func() -> bool: return FileAccess.file_exists(_file("guest-private-refused")), 20),
+		"a new Join by IP attempt is refused before the host opens the Valley"):
+		return
+	_expect(StringName(str(_lan.get("host_mode"))) == &"private"
+		and level.colony_session.world.snapshot().get("players", {}).size() == 1,
+		"the refused attempt leaves the host's player records unchanged")
+	if not await _set_host_mode_from_journal(runner, &"public"):
+		return
+	_mark("host-public-ready")
+	if not _expect(await _wait_for_marker("guest-ready-for-pickup", 30),
+		"the joined guest reaches the clearing before the host checks pickup authority"):
+		return
+	var pickup_pose_arrived := await _wait_for_host_gather_reach(level, 20)
+	_expect(pickup_pose_arrived,
+		"the host's actual River Pebble reach and line-of-sight check accepts the guest")
+	if pickup_pose_arrived:
+		_mark("host-guest-at-pickup-source")
 	if not _expect(await _until(func() -> bool: return FileAccess.file_exists(_file("guest-collected")), 45),
 		"the guest can collect from the host world"):
 		return
-	var runner := level.get_node("ChibiRunner") as ParkourController
 	_expect(runner.inventory.get_quantity(PEBBLE) == 0
 		and level.colony_session.world.progression_snapshot(HOST_PLAYER).xp == 0,
 		"the host inventory and XP stay private")
@@ -61,16 +91,114 @@ func _run_host() -> void:
 	_mark("host-observed")
 	if _project and not await _host_builds_with_guest(level, runner):
 		return
+	if _project:
+		if not _expect(await _wait_for_marker("guest-ready-to-place", 30),
+			"the guest selects a clear reachable footprint for the live planting check"):
+			return
+		var target_fields := _read_marker("guest-ready-to-place").split("|")
+		if not _expect(target_fields.size() == 3, "the selected planting target reaches the host fixture"):
+			return
+		var requested_target := Vector3(target_fields[0].to_float(),
+			target_fields[1].to_float(), target_fields[2].to_float())
+		var remote_guest_at_target := func() -> bool:
+			var guest_body := _host_guest_body(level)
+			return is_instance_valid(guest_body) \
+				and guest_body.global_position.distance_to(requested_target) < 5.5
+		var authoritative_pose_arrived := await _until(remote_guest_at_target, 20)
+		_expect(authoritative_pose_arrived,
+			"the host's authoritative guest body reaches the selected planting footprint")
+		if authoritative_pose_arrived:
+			_mark("host-guest-at-placement-target")
+		if not _expect(await _wait_for_marker("guest-placed-tree", 45),
+			"the guest's accepted tree placement reaches the live host world through ENet"):
+			return
+		var placement_fields := _read_marker("guest-placed-tree").split("|")
+		if not _expect(placement_fields.size() == 4, "the guest placement record includes its accepted request and target"):
+			return
+		var guest_request_id := StringName(placement_fields[0])
+		var guest_target := Vector3(placement_fields[1].to_float(),
+			placement_fields[2].to_float(), placement_fields[3].to_float())
+		var guest_actor_id := _remote_player_id(level.colony_session.world)
+		var guest_record: Dictionary = {}
+		for placement: Dictionary in level.colony_session.world.placements_for_cell(Vector2i.ZERO):
+			if StringName(str(placement.get("request_id", ""))) == guest_request_id:
+				guest_record = placement
+		var guest_player: Dictionary = level.colony_session.world.snapshot().get("players", {}).get(guest_actor_id, {})
+		var guest_inventory_record: Dictionary = guest_player.get("inventory", {})
+		var guest_quantities: Dictionary = guest_inventory_record.get("quantities", {})
+		_expect(not guest_actor_id.is_empty() and guest_record.get("actor_id") == guest_actor_id
+			and guest_record.get("definition_id") == &"tree.forked_birch"
+			and guest_quantities.get(SEED, 0) == 2
+			and level.colony_session.world.progression_snapshot(guest_actor_id).xp == 10,
+			"the host receives the guest's planted sapling while keeping two seeds and ten earned XP private")
+		var host_seed_before_conflict := runner.inventory.get_quantity(SEED)
+		var host_xp_before_conflict: int = level.colony_session.world.progression_snapshot(HOST_PLAYER).xp
+		var placement_count_before_conflict := level.colony_session.world.placements_for_cell(Vector2i.ZERO).size()
+		runner.reset_for_respawn(guest_target + Vector3(0.0, 1.7, 2.0))
+		for _frame in 12:
+			await physics_frame
+		var competing_preview := level.colony_session.world.preview_placement(HOST_PLAYER, SEED, guest_target)
+		var competing_result := level.colony_session.world.request_placement(
+			HOST_PLAYER, &"lan-host-competes-guest-plant", SEED, guest_target, runner.inventory.revision
+		)
+		_expect(not competing_preview.ok and competing_preview.reason == &"occupied"
+			and not competing_result.ok and competing_result.reason == &"occupied"
+			and runner.inventory.get_quantity(SEED) == host_seed_before_conflict
+			and level.colony_session.world.progression_snapshot(HOST_PLAYER).xp == host_xp_before_conflict
+			and level.colony_session.world.placements_for_cell(Vector2i.ZERO).size()
+				== placement_count_before_conflict,
+			"a competing host placement loses the same footprint race without spending a seed or XP")
+		_mark("host-observed-placement-conflict")
+		if not _expect(await _wait_for_marker("guest-ready-for-private-kick", 45),
+			"the guest has rejoined after completing its colony actions"):
+			return
+		if not await _set_host_mode_from_journal(runner, &"private"):
+			return
+		_expect(_lan.call("is_host") and level.colony_session.world.lookout_traveller_stage() == &"resting",
+			"closing guest access does not stop the host's Valley or shared project")
+		_mark("host-private-kicked")
+		if not _expect(await _until(func() -> bool: return FileAccess.file_exists(_file("guest-back-to-atlas")), 20),
+			"the guest can leave after the host makes the Valley private"):
+			return
+		if not await _set_host_mode_from_journal(runner, &"public"):
+			return
+		_mark("host-public-again")
+		if not _expect(await _wait_for_marker("guest-ready-host-restart", 30),
+			"the guest rejoins the shared Valley through Join by IP"):
+			return
+		change_scene_to_file(TITLE)
+		await scene_changed
+		level = await _open_valley()
+		if not _expect(level != null and _lan.call("is_host")
+			and StringName(str(_lan.get("host_mode"))) == &"private",
+			"reopening the host save starts a fresh Private Valley"):
+			return
+		_mark("host-restarted-private")
+		if not _expect(await _wait_for_marker("guest-saw-host-private", 30),
+			"the reconnecting guest observes the reopened host's Private default"):
+			return
+		runner = level.get_node("ChibiRunner") as ParkourController
+		if not await _set_host_mode_from_journal(runner, &"public"):
+			return
+		_mark("host-reopened-public")
+		if not _expect(await _until(func() -> bool: return FileAccess.file_exists(_file("guest-resumed")), 30),
+			"the guest resumes after the host opens the reopened Valley"):
+			return
+		change_scene_to_file(TITLE)
+		await scene_changed
+		_mark("host-offline")
 	if not _expect(await _until(func() -> bool: return FileAccess.file_exists(_file("guest-finished")), 45),
 		"the guest can rejoin after leaving"):
 		return
-	_expect(is_instance_valid(level.colony_session.world) and _lan.call("is_host"),
-		"the original Valley session continues after the guest leaves")
-	_mark("host-finished")
+	if current_scene != null and current_scene.scene_file_path == VALLEY:
+		_expect(is_instance_valid(level.colony_session.world) and _lan.call("is_host"),
+			"the host's Valley remains available after the guest leaves")
 	if not _project:
+		_mark("host-finished")
 		return
-	change_scene_to_file(TITLE)
-	await scene_changed
+	if current_scene == null or current_scene.scene_file_path != TITLE:
+		change_scene_to_file(TITLE)
+		await scene_changed
 	level = await _open_valley()
 	if not _expect(level != null and _lan.call("is_host"), "Play reopens the same host save"):
 		return
@@ -79,15 +207,33 @@ func _run_host() -> void:
 		and reopened.progression_snapshot(HOST_PLAYER).xp == 34
 		and reopened.progression_snapshot(HOST_PLAYER).unlocked_ids.has(&"colony.trail_bench"),
 		"the shared rest stage, host XP, and personal Trail Bench unlock persist after save reopen")
+	_mark("host-finished")
 
 
 func _run_guest() -> void:
 	if not _expect(await _until(func() -> bool: return FileAccess.file_exists(_file("host-ready")), 45), "the host is ready"):
 		return
-	if not await _join():
+	var join_controls := await _open_join_dialog()
+	if not _expect(not join_controls.is_empty(), "the First Steps postcard opens its Join by IP dialog"):
 		return
-	var level := await _open_valley()
-	if not _expect(level != null and _lan.call("is_guest"), "Join by IP opens the existing host world"):
+	var address_edit := join_controls.get("address") as LineEdit
+	var connect_button := join_controls.get("connect") as BaseButton
+	var status_label := join_controls.get("status") as Label
+	address_edit.text = "127.0.0.1"
+	connect_button.pressed.emit()
+	var private_refused := await _wait_for_lan_state(&"failed", &"host_private", 12)
+	_expect(private_refused and status_label.text.to_lower().contains("private")
+		and current_scene.scene_file_path == TITLE,
+		"Join by IP explains that the default Valley is Private and leaves the guest in the Atlas")
+	_expect(_lan.call("is_guest") and _lan.call("guest_snapshot").is_empty(),
+		"a refused initial join receives no shared snapshot and creates no guest world")
+	_mark("guest-private-refused")
+	if not _expect(await _wait_for_marker("host-public-ready", 20),
+		"the host opens the Valley after the private refusal"):
+		return
+	connect_button.pressed.emit()
+	var level := await _wait_for_valley()
+	if not _expect(level != null and _lan.call("is_guest"), "the Atlas Join by IP flow opens the existing host world"):
 		return
 	var snapshot: Dictionary = _lan.call("guest_snapshot")
 	_expect(snapshot.get("cells", {}).has(Vector2i(0, -1)),
@@ -135,7 +281,10 @@ func _run_guest() -> void:
 	_expect(pickup_feedback_card.visible and "West" in pickup_feedback_text.text,
 		"gamepad reach feedback changes to the mapped pickup button")
 	runner.touch_hud.set_touch_visible(true)
-	await create_timer(2.0).timeout
+	_mark("guest-ready-for-pickup")
+	if not _expect(await _wait_for_marker("host-guest-at-pickup-source", 25),
+		"the host confirms the guest's networked player is within pickup range"):
+		return
 	runner.chibi_input.trigger_touch_pickup()
 	var pickup_applied := func() -> bool:
 		return runner.inventory.get_quantity(PEBBLE) == 3 and accepted_pickups.size() == 1
@@ -198,9 +347,9 @@ func _run_guest() -> void:
 		return
 	change_scene_to_file(TITLE)
 	await scene_changed
-	if not await _join():
+	if not await _join_by_ip_from_atlas("127.0.0.1"):
 		return
-	level = await _open_valley()
+	level = await _wait_for_valley()
 	if not _expect(level != null, "the guest Valley opens again"):
 		return
 	runner = level.get_node("ChibiRunner") as ParkourController
@@ -240,10 +389,179 @@ func _run_guest() -> void:
 		_expect(is_instance_valid(rejoined_view)
 			and StringName(str(rejoined_view.get("_last_deposit_cue_job_id"))).is_empty(),
 			"a terminal order in the rejoin snapshot does not replay Fern's deposit cue")
-	_lan.call("stop")
+	if _project:
+		var plant_world: ColonyWorld = level.colony_session.world
+		_expect(runner.inventory.get_quantity(SEED) == 3
+			and plant_world.progression_snapshot(HOST_PLAYER).xp == 4,
+			"the guest reaches planting with three private seeds and four XP")
+		var plant_target := await _find_guest_plant_target(level, runner)
+		if not _expect(plant_target.is_finite(),
+			"the guest can preview a clear, reachable First Steps planting footprint"):
+			return
+		_mark("guest-ready-to-place", "%.3f|%.3f|%.3f" % [
+			plant_target.x, plant_target.y, plant_target.z
+		])
+		if not _expect(await _wait_for_marker("host-guest-at-placement-target", 25),
+			"the host confirms the guest's networked player is close enough to plant"):
+			return
+		var placement_request_id: StringName = &"lan-guest-live-plant"
+		var inventory_revision_before_plant := runner.inventory.revision
+		var placement_results: Array[Dictionary] = []
+		var placement_result_listener := func(result_id: StringName, result: Dictionary) -> void:
+			if result_id == placement_request_id:
+				placement_results.append(result.duplicate(true))
+		_lan.connect(&"guest_result", placement_result_listener)
+		var pending_placement: Dictionary = level.colony_session.call(
+			"_submit_lan_placement", placement_request_id, SEED, plant_target,
+			inventory_revision_before_plant
+		)
+		var first_placement_received := await _until(
+			func() -> bool: return placement_results.size() >= 1, 12
+		)
+		var first_placement: Dictionary = placement_results[0] if not placement_results.is_empty() else {}
+		var placement_record: Dictionary = first_placement.get("record", {})
+		var placement_applied_condition := func() -> bool:
+			return (runner.inventory.get_quantity(SEED) == 2
+				and plant_world.progression_snapshot(HOST_PLAYER).xp == 10
+				and not plant_world.placements_for_cell(Vector2i.ZERO).is_empty())
+		var placement_applied := await _until(placement_applied_condition, 10)
+		var initial_placement_accepted: bool = pending_placement.get("pending", false) and first_placement_received \
+			and bool(first_placement.get("ok", false)) and not bool(first_placement.get("replayed", false)) \
+			and StringName(str(placement_record.get("request_id", ""))) == placement_request_id \
+			and placement_applied and runner.inventory.get_quantity(SEED) == 2 \
+			and plant_world.progression_snapshot(HOST_PLAYER).xp == 10
+		if not initial_placement_accepted:
+			print("LAN placement receipt details: pending=%s first_received=%s receipt=%s " % [
+				str(pending_placement), str(first_placement_received), str(first_placement)
+			] + "applied=%s seeds=%d XP=%d world_records=%d" % [
+				str(placement_applied), runner.inventory.get_quantity(SEED),
+				int(plant_world.progression_snapshot(HOST_PLAYER).get("xp", -1)),
+				plant_world.placements_for_cell(Vector2i.ZERO).size()
+			])
+		_expect(initial_placement_accepted,
+			"the host accepts the guest's ENet planting, spends one seed, and awards only that guest")
+		var guest_seed_before_replay := runner.inventory.get_quantity(SEED)
+		var guest_xp_before_replay := int(plant_world.progression_snapshot(HOST_PLAYER).get("xp", -1))
+		var guest_placements_before_replay := plant_world.placements_for_cell(Vector2i.ZERO).size()
+		var replay_pending: Dictionary = level.colony_session.call(
+			"_submit_lan_placement", placement_request_id, SEED, plant_target,
+			inventory_revision_before_plant
+		)
+		var replay_settled := await _until(func() -> bool:
+			var pending_intents: Dictionary = _lan.get("_pending_intents")
+			return not pending_intents.has(placement_request_id)
+		, 12)
+		var guest_plant_record_count := 0
+		for record: Dictionary in plant_world.placements_for_cell(Vector2i.ZERO):
+			if StringName(str(record.get("request_id", ""))) == placement_request_id:
+				guest_plant_record_count += 1
+		_lan.disconnect(&"guest_result", placement_result_listener)
+		_expect(replay_pending.get("pending", false) and replay_settled and placement_results.size() == 1
+			and runner.inventory.get_quantity(SEED) == guest_seed_before_replay
+			and plant_world.progression_snapshot(HOST_PLAYER).xp == guest_xp_before_replay
+			and plant_world.placements_for_cell(Vector2i.ZERO).size() == guest_placements_before_replay
+			and guest_plant_record_count == 1,
+			"replaying the guest's accepted planting settles without a second receipt cue, debit, XP award, or tree")
+		_mark("guest-placed-tree", "%s|%.3f|%.3f|%.3f" % [placement_request_id,
+			plant_target.x, plant_target.y, plant_target.z])
+		if not _expect(await _wait_for_marker("host-observed-placement-conflict", 20),
+			"the host resolves a competing placement at the same footprint"):
+			return
+	if not _project:
+		_lan.call("stop")
+		_mark("guest-finished")
+		_expect(await _wait_for_marker("host-finished", 10),
+			"the host continued solo after guest disconnect")
+		return
+
+	var guest_hud := runner.touch_hud
+	_mark("guest-ready-for-private-kick")
+	if not _expect(await _wait_for_marker("host-private-kicked", 20),
+		"the host can change its live Valley to Private"):
+		return
+	var private_kick_received := await _wait_for_lan_state(&"failed", &"host_private", 12)
+	var reconnect_dialog := guest_hud.find_child("ColonyReconnectDialog", true, false) as Control
+	var reconnect_status := reconnect_dialog.find_child("ConnectionStatusLabel", true, false) as Label \
+		if is_instance_valid(reconnect_dialog) else null
+	_expect(private_kick_received and is_instance_valid(reconnect_dialog)
+		and reconnect_dialog.is_visible_in_tree() and reconnect_status != null
+		and reconnect_status.text.to_lower().contains("private")
+		and bool(runner.chibi_input.get("_gameplay_input_suppressed"))
+		and not paused,
+		"a Private kick shows the clear reason, freezes guest input, and keeps networking unpaused")
+	var back_button := reconnect_dialog.find_child("BackToAtlasButton", true, false) as BaseButton \
+		if is_instance_valid(reconnect_dialog) else null
+	if not _expect(back_button != null, "the guest interruption screen offers Back to Atlas"):
+		return
+	back_button.pressed.emit()
+	var back_cancelled := await _until(Callable(self, "_atlas_return_cancelled"), 12)
+	_expect(back_cancelled and not paused,
+		"Back to Atlas cancels the private guest session and returns to the First Steps postcard")
+	_mark("guest-back-to-atlas")
+	if not await _wait_for_marker("host-public-again", 20):
+		return
+	if not await _join_by_ip_from_atlas("127.0.0.1"):
+		return
+	level = await _wait_for_valley()
+	if not _expect(level != null and _lan.call("is_guest"),
+		"the guest can rejoin through Join by IP after the host reopens access"):
+		return
+	runner = level.get_node("ChibiRunner") as ParkourController
+	var rejoined_private_state: bool = (runner.inventory.get_quantity(PEBBLE) == 3
+		and runner.inventory.get_quantity(SEED) == 2
+		and level.colony_session.world.progression_snapshot(HOST_PLAYER).xp == 10
+		and level.colony_session.world.lookout_traveller_stage() == &"resting")
+	_expect(rejoined_private_state,
+		"manual rejoin restores the same shared colony and the guest's private inventory and XP")
+	var guest_actor_before_restart := StringName(str(_lan.get("guest_actor_id")))
+	var level_instance_before_restart := level.get_instance_id()
+	var placements_before_restart := level.colony_session.world.placements_for_cell(Vector2i.ZERO).size()
+	_mark("guest-ready-host-restart")
+	var reopened_private_seen := await _wait_for_lan_state(&"reconnecting", &"host_private", 30)
+	var restart_dialog := runner.touch_hud.find_child("ColonyReconnectDialog", true, false) as Control
+	var restart_status := restart_dialog.find_child("ConnectionStatusLabel", true, false) as Label \
+		if is_instance_valid(restart_dialog) else null
+	_expect(reopened_private_seen and is_instance_valid(restart_dialog)
+		and restart_dialog.is_visible_in_tree() and restart_status != null
+		and restart_status.text.to_lower().contains("private")
+		and bool(runner.chibi_input.get("_gameplay_input_suppressed"))
+		and not paused,
+		"the guest waits on the same Valley with input paused while the reopened host is Private")
+	_mark("guest-saw-host-private")
+	if not await _wait_for_marker("host-reopened-public", 25):
+		return
+	var resumed := await _until(_guest_reconnect_resumed.bind(runner, restart_dialog), 30)
+	var resumed_world: ColonyWorld = level.colony_session.world
+	_expect(resumed and current_scene == level and level.get_instance_id() == level_instance_before_restart
+		and StringName(str(_lan.get("guest_actor_id"))) == guest_actor_before_restart
+		and resumed_world.lookout_traveller_stage() == &"resting"
+		and resumed_world.progression_snapshot(HOST_PLAYER).xp == 10
+		and runner.inventory.get_quantity(PEBBLE) == 3
+		and runner.inventory.get_quantity(SEED) == 2
+		and resumed_world.placements_for_cell(Vector2i.ZERO).size() == placements_before_restart,
+		"the fresh host snapshot resumes the same Valley scene and player state without duplicating colony edits")
+	_mark("guest-resumed")
+	if not await _wait_for_marker("host-offline", 20):
+		return
+	var final_drop := await _until(_guest_waiting_for_host.bind(runner), 12)
+	_expect(final_drop and is_instance_valid(restart_dialog) and restart_dialog.is_visible_in_tree(),
+		"a lost host keeps the guest on its Valley snapshot behind the reconnect screen")
+	var final_back_button := restart_dialog.find_child("BackToAtlasButton", true, false) as BaseButton
+	if not _expect(final_back_button != null, "the interrupted guest can still return to the Atlas"):
+		return
+	final_back_button.pressed.emit()
+	var retries_cancelled := await _until(Callable(self, "_atlas_return_cancelled"), 12)
+	_expect(retries_cancelled,
+		"Back to Atlas cancels host retry attempts immediately")
+	ProjectSettings.set_setting("chibi/colony/save_path_override", _folder.path_join("guest-solo.save"))
+	ProjectSettings.set_setting("chibi/lan/port", 24792)
+	var solo_level := await _open_valley()
+	_expect(solo_level != null and _lan.call("is_host") and not _lan.call("is_guest")
+		and StringName(str(_lan.get("host_mode"))) == &"private",
+		"Play from the Atlas immediately starts a fresh solo Valley after reconnect is canceled")
 	_mark("guest-finished")
-	_expect(await _until(func() -> bool: return FileAccess.file_exists(_file("host-finished")), 10),
-		"the host continued solo after guest disconnect")
+	_expect(await _wait_for_marker("host-finished", 45),
+		"the host save reopens while the guest continues solo on its own test port")
 
 
 func _host_builds_with_guest(level: FirstStepsValleyController, runner: ParkourController) -> bool:
@@ -531,33 +849,187 @@ func _supply_bin_id(world: ColonyWorld) -> StringName:
 	return &""
 
 
-func _join() -> bool:
-	if not _expect(_lan.call("join", "127.0.0.1", 24791) == OK, "an IP join starts"):
+func _open_join_dialog() -> Dictionary:
+	var atlas := await _open_atlas_preview()
+	if atlas == null:
+		return {}
+	var join_button := atlas.get_node_or_null("DesignCanvas/Postcard/JoinByIPButton") as BaseButton
+	if join_button == null:
+		return {}
+	join_button.pressed.emit()
+	await process_frame
+	var dialog := atlas.get_node_or_null("JoinByIPDialog") as Control
+	if dialog == null:
+		return {}
+	return {
+		"dialog": dialog,
+		"address": dialog.find_child("AddressInput", true, false),
+		"connect": dialog.find_child("ConnectButton", true, false),
+		"status": dialog.find_child("JoinStatusLabel", true, false),
+	}
+
+
+func _join_by_ip_from_atlas(address: String) -> bool:
+	var controls := await _open_join_dialog()
+	if controls.is_empty():
+		return _expect(false, "the Atlas exposes Join by IP")
+	var address_edit := controls.get("address") as LineEdit
+	var connect_button := controls.get("connect") as BaseButton
+	if address_edit == null or connect_button == null:
+		return _expect(false, "Join by IP has its address and Connect controls")
+	address_edit.text = address
+	connect_button.pressed.emit()
+	var connected := await _until(func() -> bool: return _lan.get("connection_state") == &"connected", 12)
+	if not connected:
 		return false
-	return _expect(await _until(func() -> bool: return _lan.get("connection_state") == &"connected", 10),
-		"the ENet guest reaches an authenticated and synchronized session")
+	return await _wait_for_valley() != null
 
 
-func _open_valley() -> FirstStepsValleyController:
+func _open_atlas_preview() -> Control:
 	if current_scene == null or current_scene.scene_file_path != TITLE:
 		if change_scene_to_file(TITLE) != OK:
 			return null
 		await scene_changed
+	var existing := current_scene.get_node_or_null("AtlasPreview") as Control
+	if existing != null:
+		var ready := await _until(func() -> bool: return not bool(current_scene.get("_transitioning")), 5)
+		return existing if ready else null
 	var controls := current_scene.get_node_or_null("ArtworkCanvas/TitleControls")
 	if controls == null:
 		return null
 	controls.emit_signal("play_requested")
 	await create_timer(0.8).timeout
-	var launch := current_scene.get_node_or_null("AtlasPreview/DesignCanvas/Postcard/LaunchButton") as BaseButton
-	if launch == null or launch.disabled:
-		return null
-	launch.pressed.emit()
+	return current_scene.get_node_or_null("AtlasPreview") as Control
+
+
+func _wait_for_valley() -> FirstStepsValleyController:
 	var loaded := func() -> bool:
 		return current_scene != null and current_scene.scene_file_path == VALLEY \
 			and root.get_node_or_null("TransitionRevealOwner") == null
 	if await _until(loaded, 16):
 		return current_scene as FirstStepsValleyController
 	return null
+
+
+func _open_valley() -> FirstStepsValleyController:
+	var atlas := await _open_atlas_preview()
+	if atlas == null:
+		return null
+	var launch := atlas.get_node_or_null("DesignCanvas/Postcard/LaunchButton") as BaseButton
+	if launch == null or launch.disabled:
+		return null
+	launch.pressed.emit()
+	return await _wait_for_valley()
+
+
+func _find_guest_plant_target(level: FirstStepsValleyController, runner: ParkourController) -> Vector3:
+	var terrain := level.get_node("CreekTerrain") as Terrain3D
+	for candidate: Vector3 in GUEST_PLANT_CANDIDATES:
+		var target := candidate
+		target.y = terrain.data.get_height(target)
+		runner.reset_for_respawn(target + Vector3(0.0, 1.7, 2.0))
+		for _frame in 12:
+			await physics_frame
+		var preview: Dictionary = level.colony_session.world.preview_placement(HOST_PLAYER, SEED, target)
+		if bool(preview.get("ok", false)):
+			return Vector3(preview.get("position", target))
+	return Vector3(NAN, NAN, NAN)
+
+
+func _host_guest_body(level: FirstStepsValleyController) -> Node3D:
+	var bridge: Object = level.colony_session.get("_lan_bridge")
+	if bridge == null:
+		return null
+	var guests: Dictionary = bridge.get("_guests")
+	for guest: Dictionary in guests.values():
+		var body := guest.get("body") as Node3D
+		if is_instance_valid(body):
+			return body
+	return null
+
+
+func _wait_for_host_gather_reach(level: FirstStepsValleyController, seconds: int) -> bool:
+	var session: Object = level.colony_session
+	var source_views: Dictionary = session.get("_source_views")
+	var pebble_pickup := source_views.get(&"first_steps.clearing.river_pebble_01") as Node3D
+	var deadline := Time.get_ticks_msec() + seconds * 1000
+	var reachable_observations := 0
+	while Time.get_ticks_msec() < deadline:
+		var guest_body := _host_guest_body(level)
+		var reachable := is_instance_valid(guest_body) and is_instance_valid(pebble_pickup) \
+			and bool(session.call("_can_gather", guest_body, pebble_pickup))
+		reachable_observations = reachable_observations + 1 if reachable else 0
+		if reachable_observations >= 3:
+			return true
+		await process_frame
+	return false
+
+
+func _set_host_mode_from_journal(runner: ParkourController, mode: StringName) -> bool:
+	var hud := runner.touch_hud
+	hud.set_menu_open(true)
+	await process_frame
+	var journal_tab := hud.find_child("JournalTabButton", true, false) as BaseButton
+	if journal_tab == null:
+		hud.set_menu_open(false)
+		return _expect(false, "the pause journal has a Valley access tab")
+	journal_tab.pressed.emit()
+	await process_frame
+	var access_button := hud.find_child("ValleyAccessButton", true, false) as BaseButton
+	if access_button == null:
+		hud.set_menu_open(false)
+		return _expect(false, "the host journal exposes its Valley access settings")
+	access_button.pressed.emit()
+	await process_frame
+	var mode_button_name := "PrivateAccessButton" if mode == &"private" else "PublicAccessButton"
+	var mode_button := hud.find_child(mode_button_name, true, false) as BaseButton
+	if mode_button == null or not mode_button.is_visible_in_tree():
+		hud.set_menu_open(false)
+		return _expect(false, "the Valley access dialog has the requested mode option")
+	mode_button.pressed.emit()
+	var mode_condition := func() -> bool: return StringName(str(_lan.get("host_mode"))) == mode
+	var mode_changed := await _until(mode_condition, 5)
+	var status_label := hud.find_child("AccessStatusLabel", true, false) as Label
+	var status_matches := status_label != null and str(status_label.text).to_lower().contains(String(mode))
+	hud.set_menu_open(false)
+	return _expect(mode_changed and status_matches,
+		"the pause journal updates Valley access to %s through its mode control" % String(mode).capitalize())
+
+
+func _wait_for_marker(name: String, seconds: int) -> bool:
+	var marker_exists := func() -> bool: return FileAccess.file_exists(_file(name))
+	return await _until(marker_exists, seconds)
+
+
+func _wait_for_lan_state(state: StringName, reason: StringName, seconds: int) -> bool:
+	var state_matches := func() -> bool:
+		return _last_lan_state == state and _last_lan_reason == reason
+	return await _until(state_matches, seconds)
+
+
+func _atlas_return_cancelled() -> bool:
+	if current_scene == null or current_scene.scene_file_path != TITLE:
+		return false
+	var atlas := current_scene.get_node_or_null("AtlasPreview") as Control
+	return atlas != null and StringName(str(atlas.get("selected_destination_id"))) == &"first_steps" \
+		and not _lan.call("is_guest") and _lan.get("connection_state") == &"disconnected" \
+		and float(_lan.get("_reconnect_timer")) < 0.0
+
+
+func _guest_waiting_for_host(runner: ParkourController) -> bool:
+	return _lan.get("connection_state") == &"reconnecting" \
+		and bool(runner.chibi_input.get("_gameplay_input_suppressed"))
+
+
+func _guest_reconnect_resumed(runner: ParkourController, dialog: Control) -> bool:
+	return _lan.get("connection_state") == &"connected" \
+		and not bool(runner.chibi_input.get("_gameplay_input_suppressed")) \
+		and is_instance_valid(dialog) and not dialog.is_visible_in_tree()
+
+
+func _on_lan_connection_state_changed(state: StringName, reason: StringName) -> void:
+	_last_lan_state = state
+	_last_lan_reason = reason
 
 
 func _until(condition: Callable, seconds: int) -> bool:

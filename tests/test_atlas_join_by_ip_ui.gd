@@ -92,6 +92,18 @@ func _run() -> void:
 	if not _check(root.gui_get_focus_owner() == address_edit, "A failed connection should keep focus inside the Atlas join flow."):
 		return
 
+	atlas.call("set_join_connection_state", &"failed", &"host_private", false)
+	if not _check(status_label.text.to_lower().contains("private")
+		and join_button.accessibility_description.to_lower().contains("private"),
+		"A Private Valley refusal should explain the host's access choice in both the dialog and Atlas action."):
+		return
+	atlas.call("set_join_connection_state", &"failed", &"valley_full", false)
+	if not _check((status_label.text.to_lower().contains("full") or status_label.text.to_lower().contains("guest"))
+		and (join_button.accessibility_description.to_lower().contains("full")
+			or join_button.accessibility_description.to_lower().contains("guest")),
+		"A full Valley should explain its one-guest limit in both the dialog and Atlas action."):
+		return
+
 	var escape := InputEventAction.new()
 	escape.action = &"ui_cancel"
 	escape.pressed = true

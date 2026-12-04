@@ -23,12 +23,16 @@ const ColonyAward := preload("res://ui/hud/colony_xp_notification.gd")
 const PaperStatusCard := preload("res://ui/hud/paper_status_card.gd")
 const PickupFeedbackScript := preload("res://ui/hud/pickup_feedback.gd")
 const EmojiPicker := preload("res://ui/emoji_picker.gd")
+const COLONY_RECONNECT_DIALOG_PATH := "res://ui/hud/colony_reconnect_dialog.gd"
+const MAIN_MENU_SCRIPT_PATH := "res://ui/menu/scripts/main_menu.gd"
 
 @export var chibi_input: ChibiInput
 @export var state_chart: StateChart
 
 var touch_visible := false
 var menu_open := false
+
+signal colony_lan_access_mode_requested(mode: StringName)
 
 var _mobile := false
 var _previously_paused := false
@@ -46,6 +50,8 @@ var _colony_award: ColonyXPNotification
 var _chunk_unavailable_alert: PaperStatusCard
 var _chunk_alert_timer: Timer
 var _colony_skills_snapshot: Dictionary = {}
+var _colony_lan_details: Dictionary = {}
+var _colony_lan_status_message := ""
 var _lookout_traveller_stage: StringName = &"undiscovered"
 var _lookout_traveller_guidance := ""
 var _placement_touch: Callable
@@ -61,6 +67,9 @@ var _pause_capture_pending := false
 var _pause_capture_root_was_visible := true
 var _pause_focus_after_capture := false
 var _gameplay_input_suppressed := false
+var _colony_network_waiting := false
+var _colony_waiting_prior_input_menu_open := false
+var _colony_reconnect_dialog: Control
 var _recapture_after_focus := false
 var _status_label: Label
 var _state_debugger: Control
@@ -159,7 +168,7 @@ func expression_touch_button_rect() -> Rect2:
 
 
 func is_gameplay_input_suppressed() -> bool:
-	return _gameplay_input_suppressed
+	return _gameplay_input_suppressed or _colony_network_waiting
 
 
 func handle_expression_system_back() -> bool:
@@ -185,6 +194,10 @@ func set_expression_picker_open(open: bool) -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		if _colony_network_waiting:
+			if _system_back_guard.is_stopped():
+				_system_back_guard.start()
+			return
 		if handle_expression_system_back():
 			return
 		if menu_open and _system_back_guard.is_stopped():
@@ -348,6 +361,7 @@ func _prepare_journal() -> void:
 		_journal.quit_to_main_menu_requested.connect(_quit_to_main_menu, CONNECT_DEFERRED)
 		_journal.toggle_touch_requested.connect(func() -> void: set_touch_visible(not touch_visible))
 		_journal.toggle_inspector_requested.connect(_toggle_state_debugger)
+		_journal.colony_lan_access_mode_requested.connect(colony_lan_access_mode_requested.emit)
 	else:
 		_journal.configure(_mobile)
 	_journal.bind_level_progress_provider(journal_level_progress_provider)
@@ -355,6 +369,8 @@ func _prepare_journal() -> void:
 	_journal.set_colony_skills_snapshot(_colony_skills_snapshot)
 	_journal.set_lookout_traveller_stage(_lookout_traveller_stage)
 	_journal.set_lookout_traveller_guidance(_lookout_traveller_guidance)
+	_journal.set_colony_lan_status(_colony_lan_status_message)
+	_journal.set_colony_lan_details(_colony_lan_details)
 	_refresh_menu_labels()
 
 
@@ -402,8 +418,88 @@ func set_lookout_traveller_guidance(text: String) -> void:
 
 ## Forward the active First Steps LAN state to the journal when it is open.
 func set_colony_lan_status(message: String) -> void:
+	_colony_lan_status_message = message.strip_edges()
 	if _journal != null:
-		_journal.set_colony_lan_status(message)
+		_journal.set_colony_lan_status(_colony_lan_status_message)
+
+
+## Keep the current host access and local address available whenever the journal opens.
+func set_colony_lan_details(details: Dictionary) -> void:
+	_colony_lan_details = details.duplicate(true)
+	if _journal != null:
+		_journal.set_colony_lan_details(_colony_lan_details)
+
+
+## Freeze the guest's local runner while the host snapshot is stale or reconnecting.
+## Networking remains live, so this intentionally does not pause SceneTree.
+func set_colony_network_waiting(waiting: bool) -> void:
+	if _colony_network_waiting == waiting:
+		return
+	if waiting and chibi_input != null:
+		_colony_waiting_prior_input_menu_open = chibi_input.is_menu_open()
+	_colony_network_waiting = waiting
+	_reset_touches()
+	if is_instance_valid(_expression_picker):
+		_expression_picker.close_picker()
+		_expression_picker.refresh_trigger_layout()
+	if chibi_input != null:
+		chibi_input.set_menu_open(
+			true if waiting else (_colony_waiting_prior_input_menu_open or menu_open)
+		)
+		chibi_input.set_gameplay_input_suppressed(_gameplay_input_suppressed or _colony_network_waiting)
+	if waiting:
+		if not _owns_quit_on_back:
+			_prior_quit_on_back = get_tree().quit_on_go_back
+			_owns_quit_on_back = true
+		get_tree().quit_on_go_back = false
+	elif not menu_open and _system_back_guard.is_stopped():
+		_restore_quit_on_back()
+	_sync_visibility()
+
+
+func show_colony_reconnect(status: String) -> void:
+	set_colony_network_waiting(true)
+	if not is_instance_valid(_colony_reconnect_dialog):
+		var dialog_script := load(COLONY_RECONNECT_DIALOG_PATH) as GDScript
+		if dialog_script == null:
+			push_error("Could not load the guest reconnect screen.")
+			return
+		_colony_reconnect_dialog = dialog_script.new() as Control
+		_colony_reconnect_dialog.name = "ColonyReconnectDialog"
+		_root.add_child(_colony_reconnect_dialog)
+		_colony_reconnect_dialog.connect(
+			"back_to_atlas_requested", _return_to_first_steps_atlas, CONNECT_DEFERRED
+		)
+	_colony_reconnect_dialog.call("show_connection_status", status)
+
+
+func update_colony_reconnect_status(status: String) -> void:
+	if is_instance_valid(_colony_reconnect_dialog):
+		_colony_reconnect_dialog.call("update_connection_status", status)
+
+
+func hide_colony_reconnect() -> void:
+	if is_instance_valid(_colony_reconnect_dialog):
+		_colony_reconnect_dialog.hide()
+	set_colony_network_waiting(false)
+
+
+func _return_to_first_steps_atlas() -> void:
+	var colony_lan := get_node_or_null("/root/ColonyLan")
+	if is_instance_valid(colony_lan) and colony_lan.has_method("stop"):
+		colony_lan.call("stop")
+	if menu_open:
+		set_menu_open(false)
+	var main_menu_script := load(MAIN_MENU_SCRIPT_PATH) as GDScript
+	if main_menu_script == null:
+		push_error("Could not load the Atlas return route.")
+		return
+	main_menu_script.request_atlas_return(&"first_steps")
+	var tree := get_tree()
+	tree.paused = false
+	var result := tree.change_scene_to_file(TITLE_SCENE_PATH)
+	if result != OK:
+		push_error("Could not return to the First Steps postcard: %s" % error_string(result))
 
 
 func show_colony_award(award: Dictionary) -> void:
@@ -500,7 +596,7 @@ func set_menu_open(open_menu: bool) -> void:
 	_reset_touches()
 	menu_open = open_menu
 	if chibi_input != null:
-		chibi_input.set_menu_open(menu_open)
+		chibi_input.set_menu_open(menu_open or _colony_network_waiting)
 	_sync_visibility()
 	if is_instance_valid(_expression_picker):
 		_expression_picker.refresh_trigger_layout()
@@ -528,7 +624,7 @@ func set_menu_open(open_menu: bool) -> void:
 
 
 func _on_system_back_guard_elapsed() -> void:
-	if not menu_open:
+	if not menu_open and not _colony_network_waiting:
 		_restore_quit_on_back()
 
 
@@ -551,18 +647,18 @@ func _quit_to_main_menu() -> void:
 
 
 func _sync_visibility() -> void:
-	_touch_root.visible = touch_visible and not menu_open
-	_circles[Role.GEAR].visible = (_mobile or touch_visible) and not menu_open
-	_circles[Role.EXPRESSIONS].visible = (_mobile or touch_visible) and not menu_open \
+	_touch_root.visible = touch_visible and not menu_open and not _colony_network_waiting
+	_circles[Role.GEAR].visible = (_mobile or touch_visible) and not menu_open and not _colony_network_waiting
+	_circles[Role.EXPRESSIONS].visible = (_mobile or touch_visible) and not menu_open and not _colony_network_waiting \
 		and not _gameplay_input_suppressed and is_instance_valid(_expression_picker)
-	_hotbar_hud.visible = not menu_open
+	_hotbar_hud.visible = not menu_open and not _colony_network_waiting
 	if _colony_award != null:
 		_colony_award.set_touch_hint(_mobile or touch_visible)
 	if _pickup_feedback != null:
-		_pickup_feedback.set_enabled(not menu_open)
-	_colony_award_layer.visible = not menu_open
+		_pickup_feedback.set_enabled(not menu_open and not _colony_network_waiting)
+	_colony_award_layer.visible = not menu_open and not _colony_network_waiting
 	if _chunk_unavailable_alert != null:
-		_chunk_unavailable_alert.visible = not menu_open and _chunk_alert_timer != null \
+		_chunk_unavailable_alert.visible = not menu_open and not _colony_network_waiting and _chunk_alert_timer != null \
 			and _chunk_alert_timer.time_left > 0.0
 	_menu_root.visible = menu_open
 	if _colony_award != null and _colony_award.visible:
@@ -740,10 +836,17 @@ func set_gameplay_input_suppressed(suppressed: bool) -> void:
 	if suppressed and is_instance_valid(_expression_picker):
 		_expression_picker.close_picker()
 		_expression_picker.refresh_trigger_layout()
+	if chibi_input != null:
+		chibi_input.set_menu_open(menu_open or _colony_network_waiting)
+		chibi_input.set_gameplay_input_suppressed(_gameplay_input_suppressed or _colony_network_waiting)
 	_sync_visibility()
 
 
 func _input(event: InputEvent) -> void:
+	if _colony_network_waiting:
+		if event is InputEventScreenTouch or event is InputEventScreenDrag:
+			_journal_pointer.forward(get_viewport(), event)
+		return
 	if _gameplay_input_suppressed:
 		get_viewport().set_input_as_handled()
 		return

@@ -189,6 +189,8 @@ func _queue_layout() -> void:
 
 
 func _layout() -> void:
+	if not is_inside_tree():
+		return
 	var to_local := get_global_transform_with_canvas().affine_inverse()
 	var bounds := (to_local * SAFE_AREA.view_bounds(get_viewport())).intersection(Rect2(Vector2.ZERO, size))
 	var padded := bounds.grow(-16.0)

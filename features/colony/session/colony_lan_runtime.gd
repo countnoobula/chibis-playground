@@ -2,6 +2,7 @@ class_name ColonyLanRuntime
 extends Node
 
 signal host_availability_changed(available: bool, port: int, reason: StringName)
+signal host_mode_changed(mode: StringName)
 signal connection_state_changed(state: StringName, reason: StringName)
 signal join_ready(actor_id: StringName, initial_packet: Dictionary)
 signal closed(reason: StringName)
@@ -14,6 +15,10 @@ signal remote_peer_left(peer_id: int)
 const DEFAULT_PORT := 24777
 const PROTOCOL_VERSION := 1
 const MAX_PEERS := 8
+const MAX_AUTHENTICATED_GUESTS := 1
+const HOST_MODE_PRIVATE := &"private"
+const HOST_MODE_PUBLIC := &"public"
+const HOST_RETRY_INTERVAL := 1.0
 const CHANNEL_COUNT := 3
 const RELIABLE_CHANNEL := 1
 const PRESENCE_CHANNEL := 2
@@ -34,10 +39,12 @@ const IDENTITY_PATH := "user://colony_lan_identity.bin"
 var identity_path_override := ""
 var connection_state: StringName = &"disconnected"
 var guest_actor_id: StringName = &""
+var host_mode: StringName = HOST_MODE_PRIVATE
 
 var _network_peer: ENetMultiplayerPeer
 var _bridge: Object
 var _is_host := false
+var _host_requested := false
 var _is_guest_session := false
 var _stopping := false
 var _initial_join_completed := false
@@ -47,6 +54,7 @@ var _reconnect_timer := -1.0
 var _join_address := ""
 var _join_port := DEFAULT_PORT
 var _host_port := DEFAULT_PORT
+var _host_retry_timer := -1.0
 var _identity_token := PackedByteArray()
 var _guest_cache := ColonyClientState.new()
 var _pending_intents: Dictionary[StringName, Dictionary] = {}
@@ -70,27 +78,22 @@ func _ready() -> void:
 
 
 func host(bridge: Object = null, port: int = DEFAULT_PORT) -> Error:
-	if _is_host or _is_guest_session:
+	if _host_requested or _is_host or _is_guest_session:
 		return ERR_ALREADY_IN_USE
 	if port < 1 or port > 65535:
 		return ERR_INVALID_PARAMETER
 	if bridge != null and not _bridge_supports_transport(bridge):
 		return ERR_INVALID_PARAMETER
-	var peer := ENetMultiplayerPeer.new()
-	peer.set_bind_ip("*")
-	var error := peer.create_server(port, MAX_PEERS, CHANNEL_COUNT)
-	if error != OK:
-		return error
-	_network_peer = peer
 	_bridge = bridge
-	_is_host = true
+	_host_requested = true
 	_stopping = false
 	_host_port = port
-	_connect_multiplayer_signals()
-	multiplayer.multiplayer_peer = peer
-	_set_connection_state(&"connected", &"listening")
-	host_availability_changed.emit(true, port, &"listening")
-	return OK
+	_set_host_mode(HOST_MODE_PRIVATE)
+	var error := _start_host_listener()
+	if error != OK:
+		_host_retry_timer = HOST_RETRY_INTERVAL
+		host_availability_changed.emit(false, port, &"listener_unavailable")
+	return error
 
 
 func bind_bridge(bridge: Object) -> Error:
@@ -101,11 +104,12 @@ func bind_bridge(bridge: Object) -> Error:
 
 
 func join_by_ip(address: String) -> Error:
-	return join(address, DEFAULT_PORT)
+	var port := int(ProjectSettings.get_setting("chibi/lan/port", DEFAULT_PORT))
+	return join(address, port)
 
 
 func join(address: String, port: int = DEFAULT_PORT) -> Error:
-	if _is_host:
+	if _host_requested or _is_host:
 		return ERR_ALREADY_IN_USE
 	if _is_guest_session and connection_state not in [&"failed", &"disconnected"]:
 		return ERR_ALREADY_IN_USE
@@ -132,7 +136,8 @@ func stop() -> void:
 		return
 	_stopping = true
 	_reconnect_timer = -1.0
-	var was_host := _is_host
+	_host_retry_timer = -1.0
+	var was_host := _host_requested or _is_host
 	var was_guest := _is_guest_session
 	if was_host:
 		var peer_ids: Array = _authenticated_peers.keys()
@@ -145,6 +150,7 @@ func stop() -> void:
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
 	_bridge = null
 	_is_host = false
+	_host_requested = false
 	_is_guest_session = false
 	_initial_join_completed = false
 	_join_ready_emitted = false
@@ -157,6 +163,7 @@ func stop() -> void:
 	_pending_intents.clear()
 	_recent_results.clear()
 	_guest_cache = ColonyClientState.new()
+	_set_host_mode(HOST_MODE_PRIVATE)
 	_set_connection_state(&"disconnected", &"stopped")
 	if was_host or was_guest:
 		closed.emit(&"stopped")
@@ -165,6 +172,25 @@ func stop() -> void:
 
 func is_host() -> bool:
 	return _is_host
+
+
+func set_host_mode(mode: StringName) -> bool:
+	if not _host_requested or _is_guest_session or mode not in [HOST_MODE_PRIVATE, HOST_MODE_PUBLIC]:
+		return false
+	if host_mode == mode:
+		return true
+	_set_host_mode(mode)
+	if mode == HOST_MODE_PRIVATE:
+		for peer_id: int in _authenticated_peers.keys():
+			_drop_authenticated_peer(peer_id, &"host_private", true)
+	return true
+
+
+func _set_host_mode(mode: StringName) -> void:
+	if host_mode == mode:
+		return
+	host_mode = mode
+	host_mode_changed.emit(mode)
 
 
 func is_guest() -> bool:
@@ -240,6 +266,14 @@ func poll_guest(peer_id: int) -> Dictionary:
 
 
 func _process(delta: float) -> void:
+	if _host_requested and not _is_host:
+		_host_retry_timer -= delta
+		if _host_retry_timer <= 0.0:
+			var host_error := _start_host_listener()
+			if host_error != OK:
+				_host_retry_timer = HOST_RETRY_INTERVAL
+	if _host_requested and not _is_host:
+		return
 	if _is_host:
 		_presence_timer += delta
 		_state_poll_timer += delta
@@ -262,6 +296,25 @@ func _process(delta: float) -> void:
 		if _reconnect_timer <= 0.0:
 			_reconnect_timer = -1.0
 			_start_guest_connection(true)
+
+
+func _start_host_listener() -> Error:
+	if not _host_requested or _is_host:
+		return OK
+	var peer := ENetMultiplayerPeer.new()
+	peer.set_bind_ip("*")
+	var error := peer.create_server(_host_port, MAX_PEERS, CHANNEL_COUNT)
+	if error != OK:
+		peer.close()
+		return error
+	_network_peer = peer
+	_is_host = true
+	_host_retry_timer = -1.0
+	_connect_multiplayer_signals()
+	multiplayer.multiplayer_peer = peer
+	_set_connection_state(&"connected", &"listening")
+	host_availability_changed.emit(true, _host_port, &"listening")
+	return OK
 
 
 func _connect_multiplayer_signals() -> void:
@@ -346,6 +399,8 @@ func _on_server_disconnected() -> void:
 		return
 	_clear_remote_presence()
 	_guest_cache = ColonyClientState.new()
+	if connection_state == &"reconnecting" and _reconnect_timer >= 0.0:
+		return
 	_schedule_reconnect(&"host_closed")
 
 
@@ -393,6 +448,14 @@ func _rpc_authenticate(token: PackedByteArray, version: int) -> void:
 		_rpc_join_response.rpc_id(peer_id, false, &"authentication_failed", &"", {})
 		guest_state_changed.emit(peer_id, &"failed", &"authentication_failed")
 		return
+	if host_mode == HOST_MODE_PRIVATE:
+		_rpc_join_response.rpc_id(peer_id, false, &"host_private", &"", {})
+		guest_state_changed.emit(peer_id, &"failed", &"host_private")
+		return
+	if _authenticated_peers.size() >= MAX_AUTHENTICATED_GUESTS:
+		_rpc_join_response.rpc_id(peer_id, false, &"valley_full", &"", {})
+		guest_state_changed.emit(peer_id, &"failed", &"valley_full")
+		return
 	if _bridge == null or not _bridge_supports_transport(_bridge):
 		_rpc_join_response.rpc_id(peer_id, false, &"world_unavailable", &"", {})
 		guest_state_changed.emit(peer_id, &"failed", &"world_unavailable")
@@ -435,7 +498,10 @@ func _rpc_join_response(ok: bool, reason: StringName, actor_id: StringName,
 	if not ok:
 		_clear_peer_to_offline()
 		if _initial_join_completed:
-			_schedule_reconnect(reason)
+			if _reconnectable_reason(reason):
+				_schedule_reconnect(reason)
+			else:
+				_set_connection_state(&"failed", reason)
 		else:
 			_set_connection_state(&"failed", reason)
 		return
@@ -598,7 +664,12 @@ func _rpc_peer_left(peer_id: int) -> void:
 func _rpc_host_closing(reason: StringName) -> void:
 	if multiplayer.get_remote_sender_id() != 1 or not _is_guest_session:
 		return
-	_set_connection_state(&"reconnecting", reason)
+	if reason == &"host_private":
+		_reconnect_timer = -1.0
+		_clear_peer_to_offline()
+		_set_connection_state(&"failed", reason)
+		return
+	_schedule_reconnect(reason)
 
 
 func _poll_guest_states() -> void:
@@ -636,6 +707,15 @@ func _drop_authenticated_peer(peer_id: int, reason: StringName, notify_peer: boo
 	remote_peer_left.emit(peer_id)
 	for target_peer_id: int in _authenticated_peers.keys():
 		_rpc_peer_left.rpc_id(target_peer_id, peer_id)
+	if notify_peer and multiplayer.multiplayer_peer is ENetMultiplayerPeer:
+		var network_peer := multiplayer.multiplayer_peer as ENetMultiplayerPeer
+		var enet_peer := network_peer.get_peer(peer_id)
+		if enet_peer != null and enet_peer.is_active():
+			enet_peer.peer_disconnect_later()
+
+
+func _reconnectable_reason(reason: StringName) -> bool:
+	return reason in [&"host_unavailable", &"host_closed", &"disconnected", &"host_private", &"valley_full"]
 
 
 func _clear_remote_presence() -> void:

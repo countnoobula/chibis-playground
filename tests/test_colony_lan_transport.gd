@@ -3,6 +3,7 @@ extends SceneTree
 const RuntimeScript := preload("res://features/colony/session/colony_lan_runtime.gd")
 const TEST_PORT := 24779
 const IDENTITY_TEST_PATH := "user://test-colony-lan-identity.bin"
+const SECOND_IDENTITY_TEST_PATH := "user://test-colony-lan-identity-second.bin"
 
 
 class FakeWorldBridge:
@@ -105,6 +106,7 @@ class FakeWorldBridge:
 var _passed := 0
 var _failed := 0
 var _observed_guest: ColonyLanRuntime
+var _observed_second_guest: ColonyLanRuntime
 var _join_ready_count := 0
 var _host_pose_peer := 0
 var _host_pose_item: StringName = &""
@@ -112,6 +114,12 @@ var _guest_pose_peer := 0
 var _guest_pose_item: StringName = &""
 var _state_signal_tick := -1
 var _saw_reconnecting := false
+var _guest_last_state: StringName = &""
+var _guest_last_reason: StringName = &""
+var _second_guest_last_state: StringName = &""
+var _second_guest_last_reason: StringName = &""
+var _host_listener_available := false
+var _host_availability_events := 0
 var _results: Array[Dictionary] = []
 
 
@@ -130,6 +138,7 @@ func _check(condition: bool, description: String) -> void:
 
 func _run() -> void:
 	_remove_identity_file()
+	_remove_second_identity_file()
 	var host_scope := Node.new()
 	host_scope.name = "HostRpcRoot"
 	root.add_child(host_scope)
@@ -140,6 +149,11 @@ func _run() -> void:
 	root.add_child(guest_scope)
 	var guest_api := SceneMultiplayer.new()
 	set_multiplayer(guest_api, guest_scope.get_path())
+	var second_guest_scope := Node.new()
+	second_guest_scope.name = "SecondGuestRpcRoot"
+	root.add_child(second_guest_scope)
+	var second_guest_api := SceneMultiplayer.new()
+	set_multiplayer(second_guest_api, second_guest_scope.get_path())
 
 	var bridge := FakeWorldBridge.new()
 	var host: ColonyLanRuntime = RuntimeScript.new()
@@ -149,27 +163,75 @@ func _run() -> void:
 	guest.name = "ColonyLan"
 	guest.identity_path_override = IDENTITY_TEST_PATH
 	guest_scope.add_child(guest, true)
+	var second_guest: ColonyLanRuntime = RuntimeScript.new()
+	second_guest.name = "ColonyLan"
+	second_guest.identity_path_override = SECOND_IDENTITY_TEST_PATH
+	second_guest_scope.add_child(second_guest, true)
 	_observed_guest = guest
+	_observed_second_guest = second_guest
+	host.host_availability_changed.connect(_on_host_availability_changed)
 	host.remote_pose.connect(_on_host_pose)
 	guest.remote_pose.connect(_on_guest_pose)
 	guest.join_ready.connect(_on_join_ready)
 	guest.guest_result.connect(_on_guest_result)
 	guest.connection_state_changed.connect(_on_guest_connection_state)
 	guest.state_packet_received.connect(_on_state_packet_received)
+	second_guest.connection_state_changed.connect(_on_second_guest_connection_state)
 
+	var blocker := ENetMultiplayerPeer.new()
+	var blocker_error := blocker.create_server(TEST_PORT, ColonyLanRuntime.MAX_PEERS,
+		ColonyLanRuntime.CHANNEL_COUNT)
+	_check(blocker_error == OK, "A temporary listener occupies the test port")
 	var host_error := host.host(bridge, TEST_PORT)
-	_check(host_error == OK and host.is_host(),
-		"Transport host listens on the wildcard LAN socket using its injected bridge")
+	_check(host_error != OK and not host.is_host() and host.host_mode == &"private",
+		"Play keeps its Private host request when the LAN port is temporarily unavailable")
+	blocker.close()
+	var listener_retried := await _wait_for(func() -> bool:
+		return host.is_host() and _host_listener_available, 360)
+	_check(listener_retried and _host_availability_events == 1 and host.host_mode == &"private",
+		"The same Valley listener becomes available after the port frees, without another host action")
 	var join_error := guest.join("127.0.0.1", TEST_PORT)
 	_check(join_error == OK and guest.is_guest(),
-		"Explicit IP join begins and retains guest mode")
+		"Explicit IP join begins while the host is Private")
+	var refused_private_condition := func() -> bool:
+		return _guest_last_state == &"failed" and _guest_last_reason == &"host_private"
+	var refused_private := await _wait_for(refused_private_condition, 120)
+	_check(refused_private and bridge.connect_count == 0 and guest.guest_snapshot().is_empty(),
+		"Private refuses a new guest before the world bridge creates an actor or sends a snapshot")
+	_check(host.set_host_mode(&"public"), "Host can explicitly open the Valley to one guest")
+	_check(guest.join("127.0.0.1", TEST_PORT) == OK,
+		"A refused guest can retry its IP join after the host opens the Valley")
 	var connected := await _wait_for(func() -> bool: return guest.connection_state == &"connected", 240)
 	_check(connected and _join_ready_count == 1 and not guest.guest_actor_id.is_empty(),
-		"Join readiness waits for the authenticated host snapshot")
+		"Public join readiness waits for the authenticated host snapshot")
 	var first_actor_id := guest.guest_actor_id
 	var token_bytes := FileAccess.get_file_as_bytes(IDENTITY_TEST_PATH)
 	_check(token_bytes.size() == 32 and first_actor_id.begins_with("guest:"),
 		"Client persists a cryptographic-length token and host derives its stable actor ID")
+	_check(bridge.connect_count == 1,
+		"Only an admitted Public guest reaches the world bridge and requests a snapshot")
+
+	var second_join_error := second_guest.join("127.0.0.1", TEST_PORT)
+	var refused_full_condition := func() -> bool:
+		return _second_guest_last_state == &"failed" and _second_guest_last_reason == &"valley_full"
+	var refused_full := await _wait_for(refused_full_condition, 120)
+	_check(second_join_error == OK and refused_full and bridge.connect_count == 1,
+		"A second IP guest receives Valley full before the world bridge or another snapshot")
+	_check(host.set_host_mode(&"private") and host.is_host(),
+		"Switching a live Valley to Private keeps the host authority running")
+	var private_kick_condition := func() -> bool:
+		return _guest_last_state == &"failed" and _guest_last_reason == &"host_private"
+	var private_kick := await _wait_for(private_kick_condition, 120)
+	_check(private_kick and guest.is_guest() and guest.connection_state == &"failed"
+		and guest.get("_reconnect_timer") < 0.0 and host.is_host() and bridge.disconnect_count == 1,
+		"Changing to Private marks the guest disconnected without retries and preserves the host Valley")
+	_check(host.set_host_mode(&"public") and guest.join("127.0.0.1", TEST_PORT) == OK,
+		"The same guest can manually rejoin after the host reopens the Valley")
+	var manually_rejoined_condition := func() -> bool:
+		return guest.connection_state == &"connected" and bridge.connect_count == 2
+	var manually_rejoined := await _wait_for(manually_rejoined_condition, 240)
+	_check(manually_rejoined and guest.guest_actor_id == first_actor_id,
+		"Manual rejoin restores the same authenticated player identity")
 
 	var snapshot := guest.guest_snapshot()
 	var cell: Dictionary = snapshot.get("cells", {}).get(Vector2i.ZERO, {})
@@ -215,21 +277,32 @@ func _run() -> void:
 	var host_replica_arrived := await _wait_for(func() -> bool: return _guest_pose_peer == 1 and _guest_pose_item == &"river_pebble", 120)
 	_check(host_replica_arrived, "Host presence sends its selected carried item to the guest")
 
+	var ready_count_before_reconnect := _join_ready_count
 	host.stop()
 	for _frame in 15:
 		await process_frame
 	var restart_error := host.host(bridge, TEST_PORT)
-	var reconnected := await _wait_for(func() -> bool: return restart_error == OK and guest.connection_state == &"connected" and bridge.connect_count >= 2, 360)
+	var restart_private_retry_condition := func() -> bool:
+		return restart_error == OK and host.host_mode == &"private" \
+			and _guest_last_state == &"reconnecting" and _guest_last_reason == &"host_private"
+	var restart_private_retry := await _wait_for(restart_private_retry_condition, 360)
+	_check(restart_private_retry,
+		"An established guest keeps retrying when a restarted Valley first returns in its Private default")
+	_check(host.set_host_mode(&"public"), "Restarted host can reopen its Valley without restarting the save")
+	var reconnected := await _wait_for(func() -> bool: return guest.connection_state == &"connected" and bridge.connect_count >= 3, 360)
 	_check(reconnected and guest.guest_actor_id == first_actor_id,
-		"Guest reconnects with the same token-derived actor identity and a fresh snapshot")
-	_check(_join_ready_count == 1 and _saw_reconnecting,
+		"Guest automatically resumes with the same token-derived actor identity and a fresh snapshot")
+	_check(_join_ready_count == ready_count_before_reconnect and _saw_reconnecting,
 		"Reconnect state is observable without re-firing the initial menu launch signal")
 
 	guest.stop()
+	second_guest.stop()
 	host.stop()
 	host_scope.queue_free()
 	guest_scope.queue_free()
+	second_guest_scope.queue_free()
 	_remove_identity_file()
+	_remove_second_identity_file()
 	for _frame in 2:
 		await process_frame
 	print("Colony LAN transport fixture: %d passed, %d failed" % [_passed, _failed])
@@ -252,9 +325,22 @@ func _on_guest_result(_request_id: StringName, result: Dictionary) -> void:
 	_results.append(result)
 
 
-func _on_guest_connection_state(state: StringName, _reason: StringName) -> void:
+func _on_guest_connection_state(state: StringName, reason: StringName) -> void:
+	_guest_last_state = state
+	_guest_last_reason = reason
 	if state == &"reconnecting":
 		_saw_reconnecting = true
+
+
+func _on_second_guest_connection_state(state: StringName, reason: StringName) -> void:
+	_second_guest_last_state = state
+	_second_guest_last_reason = reason
+
+
+func _on_host_availability_changed(available: bool, _port: int, _reason: StringName) -> void:
+	if available:
+		_host_listener_available = true
+		_host_availability_events += 1
 
 
 func _on_state_packet_received(_packet: Dictionary) -> void:
@@ -274,4 +360,10 @@ func _on_guest_pose(peer_id: int, _pose: Transform3D, item_id: StringName) -> vo
 func _remove_identity_file() -> void:
 	var absolute_path := ProjectSettings.globalize_path(IDENTITY_TEST_PATH)
 	if FileAccess.file_exists(IDENTITY_TEST_PATH):
+		DirAccess.remove_absolute(absolute_path)
+
+
+func _remove_second_identity_file() -> void:
+	var absolute_path := ProjectSettings.globalize_path(SECOND_IDENTITY_TEST_PATH)
+	if FileAccess.file_exists(SECOND_IDENTITY_TEST_PATH):
 		DirAccess.remove_absolute(absolute_path)

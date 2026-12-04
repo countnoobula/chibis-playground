@@ -134,6 +134,10 @@ func _failure_message(reason: StringName) -> String:
 			return "Enter a valid IPv4 address, such as 192.168.1.24."
 		&"host_unavailable", &"timeout":
 			return "Could not reach that host. Check the IP and local network."
+		&"host_private":
+			return "This Valley is Private. Ask the host to allow guest joins before connecting."
+		&"valley_full":
+			return "This Valley already has a guest. Wait until they leave, then try again."
 		&"authentication_failed":
 			return "This host could not verify the connection."
 		&"host_closed":

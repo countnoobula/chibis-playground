@@ -4,9 +4,9 @@
 
 ## Playing solo or on local Wi-Fi
 
-Choose **Play** on the First Steps postcard to open your Valley. You can play offline. The Valley starts a local game server automatically. When your device is on the local network, open the pause journal to see the address others can use. On their own First Steps postcard, friends choose **Join by IP** and enter that address.
+Choose **Play** on the First Steps postcard to open your Valley. The local game server starts automatically in **Private**, so you can play alone or offline. To share this Valley with one friend, pause, open **Valley access**, and select **Public**. Share the address shown there. Your friend chooses **Join by IP** on their own First Steps postcard and enters that address while on the same local network. Change back to **Private** to close the guest slot and end an active visit.
 
-The host’s save owns the Valley and its colony. Guests see the Valley's existing placements, traveller progress, Fern’s work and remaining supplies, along with changes made while they play. Each player earns their own Colony Craft XP and unlocks. If a guest leaves, the host can keep playing. Rejoining the same host restores the guest’s items, shortcuts, XP and unlocks from that Valley save. [Local co-op checkpoint](../../changelog/2026-12-02-tired-traveller-06-local-lan.md)
+The host’s save owns the Valley and its colony. A guest can gather, plant, build, and help with Fern and the Lookout traveller. Both players see the same placements and remaining supplies. Each player earns their own Colony Craft XP and unlocks. If the connection drops or the host closes the Valley, the guest can wait on the reconnect screen or choose **Back to Atlas**. If the host reopens the Valley, they can switch it to **Public** to let the waiting guest back in. Rejoining the same Valley restores the guest’s items, shortcuts, XP and unlocks. The host can keep playing when a guest leaves. [One-friend LAN checkpoint](../../changelog/2026-12-04-first-steps-lan-modes-reconnect.md)
 
 ## Reaching the clearing
 

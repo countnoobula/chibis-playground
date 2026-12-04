@@ -4,6 +4,7 @@ signal resume_requested
 signal quit_to_main_menu_requested
 signal toggle_touch_requested
 signal toggle_inspector_requested
+signal colony_lan_access_mode_requested(mode: StringName)
 
 enum Page { GEAR, MAP, SKILLS, JOURNAL, OPTIONS }
 
@@ -19,6 +20,7 @@ const SettingsStore := preload("res://settings/game_settings.gd")
 const SKILLS_PAGE_SCRIPT := preload("res://ui/menu/journal/colony_skills_page.gd")
 const LevelProgressProvider := preload("res://ui/hud/journal_level_progress_provider.gd")
 const PICNIC_BUTTON_STYLE := preload("res://ui/menu/picnic_button_style.gd")
+const COLONY_LAN_ACCESS_DIALOG_PATH := "res://ui/menu/journal/colony_lan_access_dialog.gd"
 
 const DESKTOP_MAP_ART := preload("res://ui/menu/art/pause_journal/desktop_map.png")
 const MOBILE_MAP_ART := preload("res://ui/menu/art/pause_journal/mobile_map.png")
@@ -52,6 +54,9 @@ var _tab_buttons: Array[Button] = []
 var _resume_button: Button
 var _colony_lan_status_panel: PanelContainer
 var _colony_lan_status_label: Label
+var _colony_lan_access_button: Button
+var _colony_lan_access_dialog: Control
+var _colony_lan_status_message := ""
 
 var _gear_overlay: Control
 var _gear_preview: Control
@@ -86,6 +91,7 @@ var _journal_art: TextureRect
 var _journal_heading_label: Label
 var _journal_area_label: Label
 var _pip_field_note_label: Label
+var _colony_lan_details: Dictionary = {}
 var _lookout_traveller_stage: StringName = &"undiscovered"
 var _lookout_traveller_guidance := ""
 var _lookout_traveller_entry: Panel
@@ -131,6 +137,7 @@ func _ready() -> void:
 	_build_skills_page()
 	_build_settings_page()
 	_build_navigation()
+	_update_colony_lan_summary()
 	_update_artwork()
 	if not _viewport.size_changed.is_connected(_fit_canvas):
 		_viewport.size_changed.connect(_fit_canvas)
@@ -213,13 +220,16 @@ func set_colony_skills_snapshot(snapshot: Dictionary) -> void:
 
 ## Present level-owned network status in the narrow space below the journal tabs.
 func set_colony_lan_status(message: String) -> void:
-	if _colony_lan_status_label == null:
-		return
-	var status := message.strip_edges()
-	_colony_lan_status_label.text = status
-	_colony_lan_status_label.accessibility_description = status
-	_colony_lan_status_panel.visible = not status.is_empty()
-	_layout_colony_lan_status()
+	_colony_lan_status_message = message.strip_edges()
+	_update_colony_lan_summary()
+
+
+## Keep the local host's access choice and join details visible in the Journal.
+func set_colony_lan_details(details: Dictionary) -> void:
+	_colony_lan_details = details.duplicate(true)
+	_update_colony_lan_summary()
+	if is_instance_valid(_colony_lan_access_dialog):
+		_colony_lan_access_dialog.call("set_details", _colony_lan_details)
 
 
 ## Forward current HUD toggles so the Options controls guide shows live state.
@@ -232,6 +242,9 @@ func set_hud_state(touch_enabled: bool, inspector_enabled: bool) -> void:
 
 ## The HUD calls this before resuming, giving an open controls guide first chance to close.
 func close_guide() -> bool:
+	if is_instance_valid(_colony_lan_access_dialog) and _colony_lan_access_dialog.visible:
+		_close_colony_lan_access_dialog()
+		return true
 	if _active_page != Page.OPTIONS or _settings_control == null:
 		return false
 	return _settings_control.close_guide()
@@ -331,6 +344,61 @@ func _build_journal_page() -> void:
 	_pip_field_note_label = _new_label(_journal_overlay, "PipFieldNoteLabel", 27)
 	_pip_field_note_label.text = "Pip Field Note"
 	_build_lookout_traveller_entry()
+
+
+func _update_colony_lan_summary() -> void:
+	if _colony_lan_status_label == null:
+		return
+	var status := _colony_lan_status_message
+	var role := StringName(_colony_lan_details.get("role", &""))
+	if role == &"host":
+		var mode := StringName(_colony_lan_details.get("mode", &"private"))
+		if mode == &"private":
+			status = "Private · joins are closed."
+		else:
+			var addresses: Array = _colony_lan_details.get("addresses", [])
+			var first_address := ""
+			for value in addresses:
+				first_address = str(value).strip_edges()
+				if not first_address.is_empty():
+					break
+			if bool(_colony_lan_details.get("available", false)) and not first_address.is_empty():
+				status = "Public · Join by IP: %s" % first_address
+			else:
+				status = "Public · no local IPv4 address is available."
+	elif role == &"guest":
+		status = "Connected as a guest to the shared Valley."
+	_colony_lan_status_label.text = status
+	_colony_lan_status_label.accessibility_description = status
+	_colony_lan_access_button.visible = role == &"host"
+	_colony_lan_status_panel.visible = not status.is_empty() or role == &"host"
+	if _colony_lan_access_button.visible:
+		_colony_lan_access_button.accessibility_description = status + " Open Valley access settings."
+	_layout_colony_lan_status()
+	_wire_navigation()
+
+
+func _show_colony_lan_access_dialog() -> void:
+	if not is_instance_valid(_colony_lan_access_dialog):
+		var dialog_script := load(COLONY_LAN_ACCESS_DIALOG_PATH) as GDScript
+		if dialog_script == null:
+			push_error("Could not load Valley access settings.")
+			return
+		_colony_lan_access_dialog = dialog_script.new() as Control
+		_colony_lan_access_dialog.name = "ValleyAccessDialog"
+		add_child(_colony_lan_access_dialog)
+		_colony_lan_access_dialog.connect(
+			"access_mode_requested", colony_lan_access_mode_requested.emit
+		)
+		_colony_lan_access_dialog.connect("close_requested", _close_colony_lan_access_dialog)
+	_colony_lan_access_dialog.call("present", _colony_lan_details)
+
+
+func _close_colony_lan_access_dialog() -> void:
+	if is_instance_valid(_colony_lan_access_dialog):
+		_colony_lan_access_dialog.hide()
+	if is_instance_valid(_colony_lan_access_button):
+		_colony_lan_access_button.grab_focus.call_deferred()
 
 
 func _build_lookout_traveller_entry() -> void:
@@ -538,22 +606,45 @@ func _build_navigation() -> void:
 	_resume_button.pressed.connect(_on_resume_pressed)
 	_colony_lan_status_panel = PanelContainer.new()
 	_colony_lan_status_panel.name = "ColonyLanJournalStatus"
-	_colony_lan_status_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_colony_lan_status_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	var lan_status_style := _highlight_style(Color("#fff0db"), Color("#d895a3"), 1, 8)
 	lan_status_style.content_margin_left = 8.0
-	lan_status_style.content_margin_top = 0.0
+	lan_status_style.content_margin_top = 4.0
 	lan_status_style.content_margin_right = 8.0
-	lan_status_style.content_margin_bottom = 0.0
+	lan_status_style.content_margin_bottom = 4.0
 	_colony_lan_status_panel.add_theme_stylebox_override("panel", lan_status_style)
 	_colony_lan_status_panel.hide()
 	_set_accessibility_name(_colony_lan_status_panel, "Valley network status")
 	_design_canvas.add_child(_colony_lan_status_panel)
-	_colony_lan_status_label = _new_label(_colony_lan_status_panel, "ColonyLanJournalStatusText", 16)
+	var lan_status_row := HBoxContainer.new()
+	lan_status_row.name = "Content"
+	lan_status_row.add_theme_constant_override("separation", 8)
+	_colony_lan_status_panel.add_child(lan_status_row)
+	_colony_lan_status_label = _new_label(lan_status_row, "ColonyLanJournalStatusText", 16)
 	_colony_lan_status_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_colony_lan_status_label.clip_text = true
 	_colony_lan_status_label.add_theme_color_override("font_color", INK)
+	_colony_lan_access_button = _new_button("ValleyAccessButton", lan_status_row, "Valley access settings")
+	_colony_lan_access_button.text = "Valley access"
+	_colony_lan_access_button.custom_minimum_size = Vector2(136.0, 32.0)
+	_colony_lan_access_button.add_theme_font_size_override("font_size", 15)
+	_colony_lan_access_button.hide()
+	BUTTON_STYLE.apply(_colony_lan_access_button, BUTTON_STYLE.Role.ACTION)
+	_colony_lan_access_button.pressed.connect(_show_colony_lan_access_dialog)
 
+	var options_tab: Button = _tab_buttons[Page.OPTIONS]
+	_settings_control.active_index_changed.connect(_wire_options_focus)
+	_settings_control.set_outer_focus(options_tab)
+	_wire_navigation()
+	_connect_gear_focus_routes()
+
+
+func _wire_navigation() -> void:
+	if _tab_buttons.is_empty() or not is_instance_valid(_resume_button):
+		return
 	var navigation: Array[Button] = _tab_buttons.duplicate()
+	if is_instance_valid(_colony_lan_access_button) and _colony_lan_access_button.visible:
+		navigation.append(_colony_lan_access_button)
 	navigation.append(_resume_button)
 	for index in navigation.size():
 		var button := navigation[index]
@@ -563,11 +654,8 @@ func _build_navigation() -> void:
 		button.focus_neighbor_right = button.get_path_to(next)
 		button.focus_previous = button.get_path_to(previous)
 		button.focus_next = button.get_path_to(next)
-	var options_tab: Button = _tab_buttons[Page.OPTIONS]
-	_settings_control.active_index_changed.connect(_wire_options_focus)
-	_settings_control.set_outer_focus(options_tab)
-	_resume_button.focus_neighbor_top = _resume_button.get_path_to(options_tab)
-	_connect_gear_focus_routes()
+	var above_resume := _colony_lan_access_button if _colony_lan_access_button.visible else _tab_buttons[Page.OPTIONS]
+	_resume_button.focus_neighbor_top = _resume_button.get_path_to(above_resume)
 
 
 func _wire_options_focus(active_tab: Button) -> void:
@@ -716,11 +804,11 @@ func _layout_controls() -> void:
 
 
 func _layout_colony_lan_status() -> void:
-	if _colony_lan_status_panel == null or _colony_lan_status_label == null:
+	if _colony_lan_status_panel == null or _colony_lan_status_label == null or _colony_lan_access_button == null:
 		return
 	var font_size := 13 if _mobile else 18
 	var minimum_font_size := 10 if _mobile else 14
-	var maximum_text_width := 490.0 if _mobile else 420.0
+	var maximum_text_width := 525.0 if _mobile else 585.0
 	var text_width := JOURNAL_FONT.get_string_size(
 		_colony_lan_status_label.text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size
 	).x
@@ -730,11 +818,12 @@ func _layout_colony_lan_status() -> void:
 			_colony_lan_status_label.text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size
 		).x
 	_colony_lan_status_label.add_theme_font_size_override("font_size", font_size)
-	var width := minf(maximum_text_width + 20.0, ceilf(text_width) + 20.0)
-	var bounds := Rect2(24, 407, width, 17) if _mobile else Rect2(100, 610, width, 28)
+	var bounds := Rect2(24, 369, 692, 42) if _mobile else Rect2(100, 604, 790, 42)
 	_colony_lan_status_panel.position = bounds.position
 	_colony_lan_status_panel.size = bounds.size
 	_colony_lan_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_colony_lan_access_button.custom_minimum_size = Vector2(118.0 if _mobile else 150.0, 32.0)
+	_colony_lan_access_button.add_theme_font_size_override("font_size", 13 if _mobile else 16)
 
 
 func _layout_label(label: Label, bounds: Rect2, font_size: int) -> void:

@@ -50,6 +50,9 @@ var _applying_lan_state := false
 var _observing_live_lan_patch := false
 var _lan_has_clearing_state := false
 var _last_hotbar_selected_slot := -1
+var _guest_reconnect_surface_visible := false
+var _lan_address_timer: Timer
+var _last_published_lan_addresses: Array[String] = []
 var _pending_pickups: Dictionary[StringName, StringName] = {}
 var _resolved_pickup_requests: Dictionary[StringName, bool] = {}
 
@@ -114,6 +117,13 @@ func configure(
 		world.bin_supplies_changed.connect(_on_bin_supplies_changed)
 	_local_hud = runner.touch_hud
 	if _local_hud != null:
+		_lan_address_timer = Timer.new()
+		_lan_address_timer.name = "LanAddressRefreshTimer"
+		_lan_address_timer.wait_time = 1.0
+		_lan_address_timer.one_shot = false
+		_lan_address_timer.process_mode = Node.PROCESS_MODE_ALWAYS
+		_lan_address_timer.timeout.connect(_poll_lan_addresses)
+		add_child(_lan_address_timer)
 		_local_hud.bind_placement_controls(_route_world_touch, _set_world_menu_open, _cancel_world_touches)
 		_local_hud.set_colony_skills_snapshot(world.progression_snapshot(LOCAL_PLAYER_ID))
 		_local_hud.set_lookout_traveller_stage(world.lookout_traveller_stage())
@@ -151,12 +161,12 @@ func _set_world_menu_open(open: bool) -> void:
 	if _lookout_controls != null:
 		_lookout_controls.set_menu_open(open)
 	if open and _lan_bridge != null:
-		var addresses := PackedStringArray()
-		for address: String in IP.get_local_addresses():
-			if "." in address and not ":" in address and not address.begins_with("127."):
-				addresses.append(address)
-		_show_lan_status("Join by IP · %s" % ", ".join(addresses) if not addresses.is_empty()
-			else "Solo play · waiting for a local network")
+		_refresh_lan_details()
+	if is_instance_valid(_lan_address_timer):
+		if open and not _lan_guest and _lan_bridge != null:
+			_lan_address_timer.start()
+		else:
+			_lan_address_timer.stop()
 	_sync_lan_status_surface()
 
 
@@ -516,6 +526,8 @@ func _start_lan() -> void:
 		return
 	_lan.connect(&"remote_pose", _on_lan_pose)
 	_lan.connect(&"remote_peer_left", _remove_lan_avatar)
+	_lan.connect(&"host_availability_changed", _on_lan_host_availability_changed)
+	_lan.connect(&"host_mode_changed", _on_lan_host_mode_changed)
 	if _lan_guest:
 		_lan.connect(&"state_packet_received", _on_lan_state_packet)
 		_lan.connect(&"guest_result", _on_lan_result)
@@ -524,16 +536,22 @@ func _start_lan() -> void:
 		_local_runner.hotbar.shortcut_user_changed.connect(_on_guest_shortcut_user_changed)
 		_local_runner.hotbar.selection_changed.connect(_on_guest_hotbar_selection_changed)
 		_last_hotbar_selected_slot = _local_runner.hotbar.selected_slot
-		_show_lan_status("Connected to the Valley host")
+		_refresh_lan_details()
+		_on_lan_connection_state_changed(StringName(str(_lan.get("connection_state"))), &"ready")
 		return
+	if is_instance_valid(_local_hud) and _local_hud.has_signal(&"colony_lan_access_mode_requested"):
+		var mode_callback := Callable(self, "_on_lan_access_mode_requested")
+		if not _local_hud.is_connected(&"colony_lan_access_mode_requested", mode_callback):
+			_local_hud.connect(&"colony_lan_access_mode_requested", mode_callback)
 	var level := _local_runner.get_parent() as Node3D
 	var marker := level.get_node_or_null("SafeSpawn") as Marker3D
 	var spawn := marker.global_transform if marker != null else _local_runner.global_transform
 	_lan_bridge = LanWorldBridge.new(world, _streamer, level, spawn, {WORKER_ID: CLEARING_CELL}, _resident_source_cells)
 	var port := int(ProjectSettings.get_setting("chibi/lan/port", 24777))
-	if _lan.call("host", _lan_bridge, port) != OK:
-		_lan_bridge = null
-		_show_lan_status("Local co-op unavailable. Solo will continue.")
+	var host_error := int(_lan.call("host", _lan_bridge, port))
+	_refresh_lan_details()
+	if host_error != OK:
+		_show_lan_status("Solo play · waiting for a local network", 8.0)
 
 
 func _process(delta: float) -> void:
@@ -668,16 +686,105 @@ func _normalized_lan_request_id(request_id: StringName) -> StringName:
 	return StringName(String(request_id).replace("/", "-").replace(":", "-"))
 
 
-func _on_lan_connection_state_changed(state: StringName, _reason: StringName) -> void:
+func _on_lan_connection_state_changed(state: StringName, reason: StringName) -> void:
 	match state:
-		&"reconnecting", &"connecting", &"authenticating", &"synchronizing":
-			_show_lan_status("Reconnecting to the Valley host…", 8.0)
 		&"connected":
+			if is_instance_valid(_local_hud):
+				_local_hud.call("set_colony_network_waiting", false)
+				if _guest_reconnect_surface_visible:
+					_local_hud.call("hide_colony_reconnect")
+			_guest_reconnect_surface_visible = false
 			_show_lan_status("Connected to the Valley host")
-		&"failed", &"disconnected":
-			_show_lan_status("Disconnected from the Valley host", 8.0)
-			for peer_id: int in _lan_avatars.keys():
-				_remove_lan_avatar(peer_id)
+			return
+		&"reconnecting", &"connecting", &"authenticating", &"synchronizing", &"failed", &"disconnected":
+			if state == &"disconnected" and reason == &"stopped":
+				if is_instance_valid(_local_hud):
+					_local_hud.call("set_colony_network_waiting", false)
+					if _guest_reconnect_surface_visible:
+						_local_hud.call("hide_colony_reconnect")
+				_guest_reconnect_surface_visible = false
+				return
+			var message := _guest_connection_message(state, reason)
+			if is_instance_valid(_local_hud):
+				_local_hud.call("set_colony_network_waiting", true)
+				if _guest_reconnect_surface_visible:
+					_local_hud.call("update_colony_reconnect_status", message)
+				else:
+					_local_hud.call("show_colony_reconnect", message)
+					_guest_reconnect_surface_visible = true
+			_show_lan_status(message, 8.0)
+			if state in [&"failed", &"disconnected"]:
+				for peer_id: int in _lan_avatars.keys():
+					_remove_lan_avatar(peer_id)
+
+
+func _guest_connection_message(state: StringName, reason: StringName) -> String:
+	if reason == &"host_private":
+		if state == &"failed":
+			return "The host made this Valley private. Return to the Atlas to leave."
+		return "The Valley is private. Waiting for the host to open it to guests…"
+	if reason == &"valley_full":
+		if state == &"failed":
+			return "This Valley already has a guest. Return to the Atlas to try another one."
+		return "The Valley already has a guest. Waiting to reconnect…"
+	if state == &"reconnecting":
+		return "The Valley connection was lost. Reconnecting to the host…"
+	if state in [&"connecting", &"authenticating", &"synchronizing"]:
+		return "Syncing the Valley…"
+	return "The Valley host is unavailable. Return to the Atlas to leave."
+
+
+func _on_lan_access_mode_requested(mode: StringName) -> void:
+	if not is_instance_valid(_lan) or not bool(_lan.call("set_host_mode", mode)):
+		return
+	_refresh_lan_details()
+	_show_lan_status("Valley is now %s" % String(mode).capitalize())
+
+
+func _on_lan_host_mode_changed(_mode: StringName) -> void:
+	_refresh_lan_details()
+
+
+func _on_lan_host_availability_changed(available: bool, _port: int, reason: StringName) -> void:
+	_refresh_lan_details()
+	if not available and reason == &"listener_unavailable":
+		_show_lan_status("Solo play · waiting for a local network", 8.0)
+
+
+func _refresh_lan_details() -> void:
+	if not is_instance_valid(_lan) or not is_instance_valid(_local_hud) \
+			or not _local_hud.has_method("set_colony_lan_details"):
+		return
+	var is_host := not _lan_guest
+	var addresses: Array[String] = []
+	if is_host:
+		addresses = _local_lan_ipv4_addresses()
+	if is_host:
+		_last_published_lan_addresses.assign(addresses)
+	var details := {
+		"role": &"host" if is_host else &"guest",
+		"mode": StringName(str(_lan.get("host_mode"))) if is_host else &"",
+		"available": bool(_lan.call("is_host")) if is_host else false,
+		"addresses": addresses,
+	}
+	_local_hud.call("set_colony_lan_details", details)
+
+
+func _local_lan_ipv4_addresses() -> Array[String]:
+	var addresses: Array[String] = []
+	for address: String in IP.get_local_addresses():
+		if "." in address and ":" not in address and not address.begins_with("127."):
+			addresses.append(address)
+	addresses.sort()
+	return addresses
+
+
+func _poll_lan_addresses() -> void:
+	if _lan_guest or _lan_bridge == null or not is_instance_valid(_local_hud) \
+			or not _local_hud.menu_open:
+		return
+	if _local_lan_ipv4_addresses() != _last_published_lan_addresses:
+		_refresh_lan_details()
 
 
 func _on_lan_pose(peer_id: int, pose: Transform3D, item_id: StringName = &"") -> void:
@@ -691,8 +798,7 @@ func _on_lan_pose(peer_id: int, pose: Transform3D, item_id: StringName = &"") ->
 		_local_runner.get_parent().add_child(avatar)
 		avatar.call("configure", peer_id)
 		_lan_avatars[peer_id] = avatar
-	avatar.call("apply_pose", pose)
-	avatar.call("set_carried_item", item_id)
+	avatar.call("apply_pose", pose, item_id)
 
 
 func _remove_lan_avatar(peer_id: int) -> void:
