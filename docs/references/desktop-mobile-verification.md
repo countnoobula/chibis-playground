@@ -31,7 +31,7 @@ When adding a gameplay interaction, send the same gameplay request from both lay
 
 [The checked-in presets](../../export_presets.cfg) define Windows Desktop as x86_64 and export the executable plus its PCK to `builds/windows/Chibi.exe`. The Android preset exports a signed arm64 debug APK to `builds/android/Chibi.apk`. The same Windows Desktop preset supports release and debug exports; `--export-debug` selects the debug template.
 
-The repository build script uses these preset names and export modes. Its default `All` target remains Windows release plus Android debug. Use the explicit `WindowsDebug` target to build the local report-enabled tester build. Pass the installed Godot 4.7.2 console executable explicitly when multiple versions are installed. Android export also requires configured Android SDK and Java paths.
+The build script’s default `All` target exports Windows release and Android debug. `WindowsDebug` exports the Windows debug build. Press **Shift+B** to open the bug reporter in either rendered Windows export. When several Godot versions are installed, pass the 4.7.2 console executable explicitly. Android exports use the configured Android SDK and Java paths.
 
 ```powershell
 .\tools\build.ps1 -Target WindowsDebug -GodotPath 'C:\Tools\Godot\Godot_v4.7.2-stable_win64_console.exe'
@@ -39,9 +39,9 @@ The repository build script uses these preset names and export modes. Its defaul
 .\tools\build.ps1 -Target Android
 ```
 
-The debug executable and PCK are published to `builds/windows-debug/`. The builder writes `build_info.json` beside `Chibi.exe` with the UTC build time, Godot version, Git revision, and whether the worktree was dirty (Git values are null when unavailable). The game reads this sidecar when it is present. The builder writes metadata only in its ignored staging/output folders and does not create transient files under `config/`.
+The builder publishes the release executable and PCK to `builds/windows/` and the debug executable and PCK to `builds/windows-debug/`. Each Windows output includes `build_info.json` beside `Chibi.exe`. Schema version 1 records the target (`windows` or `windows-debug`), preset, export mode (`release` or `debug`), UTC build time, Godot version, Git revision, and worktree dirty state. Git values are null when unavailable. The game reads this sidecar to identify the build in diagnostics.
 
-Saved local reports live beside the debug executable at `builds/windows-debug/bug-reports/<report-folder>/`, with `screenshot.png`, `report.md`, and `diagnostics.json` in each report folder. Rebuilding the debug target moves that report directory into the staged build before the folder swap, so reports remain beside the new executable. If publication fails, the builder restores the reports and prior build; if restoration itself fails, it keeps the staging directory and prints its recovery path instead of deleting it. To avoid recursive cleanup through an unexpected junction, the builder refuses to replace a linked `builds/windows-debug/` root. The whole `builds/` tree is ignored by Git.
+Saved reports from either Windows build live in the current account's `%LOCALAPPDATA%\strawberry-hollow\bug-reports\<report-folder>\`. Each folder contains `screenshot.png`, `report.md`, and `diagnostics.json`. Rebuilding WindowsDebug moves any legacy `builds/windows-debug/bug-reports/` directory into the staged build so those reports stay beside the executable. If publication fails, the builder restores the legacy reports and prior build. If restoration fails, it keeps the staging directory and prints its recovery path. The builder checks for directory links before replacing `builds/windows-debug/`. Git ignores the `builds/` tree.
 
 On Windows, [`tools/build.ps1`](../../tools/build.ps1) stages complete exports and publishes them after a successful Godot export. Its lock serializes invocations of that script. Godot editor imports and exports use the same project cache and are not covered by that lock, so avoid running a separate import/export against this checkout at the same time.
 
@@ -53,7 +53,7 @@ godot --headless --path . --export-debug "Windows Desktop" builds/windows-debug/
 godot --headless --path . --export-debug Android builds/android/Chibi.apk
 ```
 
-The build script is required to produce the build identity sidecar and to retain an existing `bug-reports/` directory when replacing the Windows debug output.
+The build script is required to produce `build_info.json` for both Windows export modes and to retain an existing legacy `bug-reports/` directory when replacing the Windows debug output.
 
 ## Device performance checks
 

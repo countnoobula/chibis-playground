@@ -9,6 +9,8 @@ Add each active target here with its owner, status, and a short description. Che
 
 ## Completed work
 
+- **Shared Windows bug reports · 2026-12-04** · User-approved. Shift+B opens the reporter in Windows release and debug. Both save to `%LOCALAPPDATA%\strawberry-hollow\bug-reports` and identify their build in diagnostics. Verified concurrent saves, clipboard, retry, and shared and legacy report retention after rebuilding. All 420 gameplay checks passed. [Plan, verification, and approval](changelog/2026-12-04-shared-bug-reports.md)
+
 - **First Steps one-friend LAN · 2026-12-04** · User-approved on macOS. Play starts in Private. Public lets one friend join by IP for the full colony loop. Guests can reconnect or return to the Atlas and start solo play. The rendered Mac pair passed 48 host and 85 guest checks, and all 420 gameplay checks passed. Windows, physical Android, and offline-to-LAN checks are deferred. [Plan, verification, and approval](changelog/2026-12-04-first-steps-lan-modes-reconnect.md)
 
 - **Windows debug bug reporter UI · 2026-12-04** · User-approved. Shift+B opens the two-column parchment dialog with the higher-angle ladybug and Berry Journal type. Long notes scroll above the fixed actions. The saved footer copies the complete report folder path. Verified the draft and saved states in Windows debug, including native clipboard and active LAN. All 420 gameplay checks passed. [Plan, verification, and approval](changelog/2026-12-04-pc-debug-bug-reporter-ui.md)

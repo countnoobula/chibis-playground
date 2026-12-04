@@ -124,18 +124,25 @@ function Get-GodotVersion {
     return 'unknown'
 }
 
-function Write-DebugBuildInfo {
+function Write-BuildInfo {
     param(
         [Parameter(Mandatory = $true)]
-        [string]$OutputFolder
+        [string]$OutputFolder,
+
+        [Parameter(Mandatory = $true)]
+        [string]$Target,
+
+        [Parameter(Mandatory = $true)]
+        [ValidateSet('release', 'debug')]
+        [string]$ExportMode
     )
 
     $gitState = Get-GitBuildState
     $buildInfo = [ordered]@{
         schema_version = 1
-        target = 'windows-debug'
+        target = $Target
         preset = 'Windows Desktop'
-        export_mode = 'debug'
+        export_mode = $ExportMode
         built_at_utc = [DateTime]::UtcNow.ToString('o', [Globalization.CultureInfo]::InvariantCulture)
         godot_version = Get-GodotVersion
         git_revision = $gitState.git_revision
@@ -180,11 +187,14 @@ try {
                 -not (Test-Path -LiteralPath (Join-Path $stagedFolder 'Chibi.pck') -PathType Leaf)) {
             throw 'Windows export did not produce Chibi.pck.'
         }
-        if ($export.Target -eq 'WindowsDebug') {
-            if (-not (Test-Path -LiteralPath (Join-Path $stagedFolder 'Chibi.pck') -PathType Leaf)) {
-                throw 'Windows debug export did not produce Chibi.pck.'
-            }
-            Write-DebugBuildInfo -OutputFolder $stagedFolder
+        if ($export.Target -eq 'WindowsDebug' -and
+                -not (Test-Path -LiteralPath (Join-Path $stagedFolder 'Chibi.pck') -PathType Leaf)) {
+            throw 'Windows debug export did not produce Chibi.pck.'
+        }
+        if ($export.Target -eq 'Windows' -or $export.Target -eq 'WindowsDebug') {
+            $buildTarget = if ($export.Target -eq 'WindowsDebug') { 'windows-debug' } else { 'windows' }
+            $exportMode = if ($export.Target -eq 'WindowsDebug') { 'debug' } else { 'release' }
+            Write-BuildInfo -OutputFolder $stagedFolder -Target $buildTarget -ExportMode $exportMode
         }
     }
 

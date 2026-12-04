@@ -1,6 +1,6 @@
 extends Node
-## Windows debug-build bug capture. The dialog and diagnostics stay dormant in
-## editor, release, mobile, and headless runs.
+## Rendered Windows-export bug capture. The dialog and diagnostics stay dormant
+## in the editor, on mobile, and in headless runs.
 
 const DebugBugReportDialogScript: Script = preload("res://ui/menu/debug_bug_report/debug_bug_report_dialog.gd")
 const DiagnosticsScript: Script = preload("res://settings/debug_bug_diagnostics.gd")
@@ -32,7 +32,7 @@ var _suspension_connected := false
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	_enabled = _is_rendered_windows_debug_export()
+	_enabled = _is_rendered_windows_export()
 	if not _enabled:
 		set_process_input(false)
 		set_process_shortcut_input(false)
@@ -46,9 +46,8 @@ func _ready() -> void:
 	set_process_shortcut_input(true)
 
 
-func _is_rendered_windows_debug_export() -> bool:
+func _is_rendered_windows_export() -> bool:
 	return OS.get_name() == "Windows" \
-		and OS.has_feature("debug") \
 		and not OS.has_feature("editor") \
 		and not Engine.is_editor_hint() \
 		and DisplayServer.get_name() != "headless"
@@ -267,19 +266,16 @@ func _is_in_report_dialog(node: Node) -> bool:
 func _save_report() -> void:
 	if _dialog == null or _capture_image == null:
 		return
-	var reports_path := OS.get_executable_path().get_base_dir().path_join(REPORT_FOLDER)
-	var make_root_error := DirAccess.make_dir_recursive_absolute(reports_path)
-	if make_root_error != OK and not DirAccess.dir_exists_absolute(reports_path):
-		_show_save_error("Could not create the reports folder (%s)." % error_string(make_root_error))
+	var reports_path := _resolve_reports_path()
+	if reports_path.is_empty():
 		return
 
-	var folder_name := _make_unique_folder_name(reports_path)
-	var final_path := reports_path.path_join(folder_name)
-	var staging_path := reports_path.path_join("." + folder_name + ".staging")
-	var make_stage_error := DirAccess.make_dir_absolute(staging_path)
-	if make_stage_error != OK:
-		_show_save_error("Could not prepare a temporary report folder (%s)." % error_string(make_stage_error))
+	var reservation := _reserve_report_bundle(reports_path)
+	if reservation.has("error"):
+		_show_save_error(String(reservation["error"]))
 		return
+	var final_path := String(reservation["final_path"])
+	var staging_path := String(reservation["staging_path"])
 
 	var screenshot_path := staging_path.path_join("screenshot.png")
 	var screenshot_error := _capture_image.save_png(screenshot_path)
@@ -317,6 +313,13 @@ func _save_report() -> void:
 		_show_save_error("Could not finish diagnostics.json (%s)." % error_string(diagnostics_write_error))
 		return
 
+	# The staging directory is on the same volume as the destination, so this
+	# publishes the complete bundle in one rename. Windows rename fails when the
+	# destination already exists; keep this explicit check for a clear retry path.
+	if _absolute_path_exists(final_path):
+		_remove_staging_bundle(staging_path)
+		_show_save_error("A report folder with this name already exists.")
+		return
 	var publish_error := DirAccess.rename_absolute(staging_path, final_path)
 	if publish_error != OK:
 		_remove_staging_bundle(staging_path)
@@ -328,20 +331,65 @@ func _save_report() -> void:
 	_show_save_success(final_path)
 
 
-func _make_unique_folder_name(parent_path: String) -> String:
+func _resolve_reports_path() -> String:
+	# Read the environment on every save so account changes and unavailable
+	# storage are reported at the point the tester chooses to save.
+	var local_app_data := OS.get_environment("LOCALAPPDATA")
+	if local_app_data.is_empty():
+		_show_save_error("Windows did not provide LOCALAPPDATA.")
+		return ""
+	if not local_app_data.is_absolute_path():
+		_show_save_error("Windows returned an invalid LOCALAPPDATA path.")
+		return ""
+	if not DirAccess.dir_exists_absolute(local_app_data):
+		_show_save_error("The LOCALAPPDATA folder is unavailable.")
+		return ""
+
+	var reports_path := local_app_data.path_join("strawberry-hollow").path_join(REPORT_FOLDER)
+	var make_root_error := DirAccess.make_dir_recursive_absolute(reports_path)
+	if make_root_error != OK and not DirAccess.dir_exists_absolute(reports_path):
+		_show_save_error("Could not create the reports folder (%s)." % error_string(make_root_error))
+		return ""
+	return reports_path
+
+
+func _reserve_report_bundle(parent_path: String) -> Dictionary:
 	var date := Time.get_datetime_dict_from_system()
 	var base_name := "%04d-%02d-%02d_%02d-%02d-%02d_%06d" % [
 		int(date.year), int(date.month), int(date.day),
 		int(date.hour), int(date.minute), int(date.second),
 		Time.get_ticks_usec() % 1000000,
 	]
-	var candidate := base_name
-	var suffix := 1
-	while DirAccess.dir_exists_absolute(parent_path.path_join(candidate)) \
-			or DirAccess.dir_exists_absolute(parent_path.path_join("." + candidate + ".staging")):
-		candidate = "%s_%02d" % [base_name, suffix]
-		suffix += 1
-	return candidate
+	for suffix: int in range(10_000):
+		var folder_name := base_name if suffix == 0 else "%s_%02d" % [base_name, suffix]
+		var final_path := parent_path.path_join(folder_name)
+		var staging_path := parent_path.path_join("." + folder_name + ".staging")
+		if _absolute_path_exists(final_path):
+			continue
+
+		# Creating a directory is an exclusive OS reservation. If another
+		# process is saving the same timestamp, it owns this staging name and
+		# this process moves to the next candidate.
+		var reserve_error := DirAccess.make_dir_absolute(staging_path)
+		if reserve_error != OK:
+			if _absolute_path_exists(staging_path):
+				continue
+			return {"error": "Could not prepare a temporary report folder (%s)." % error_string(reserve_error)}
+
+		# Recheck after reserving, in case another writer published this name
+		# between the first check and the exclusive staging-directory create.
+		if _absolute_path_exists(final_path):
+			_remove_staging_bundle(staging_path)
+			continue
+		return {
+			"final_path": final_path,
+			"staging_path": staging_path,
+		}
+	return {"error": "Could not reserve a unique report folder."}
+
+
+func _absolute_path_exists(path: String) -> bool:
+	return DirAccess.dir_exists_absolute(path) or FileAccess.file_exists(path)
 
 
 func _make_report_markdown(note: String) -> String:
