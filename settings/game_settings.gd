@@ -19,12 +19,18 @@ const ULTRA_SHADOW_DISTANCE_MULTIPLIER := 1.5
 const DIRECTIONAL_SHADOW_FILTER_SETTING := "rendering/lights_and_shadows/directional_shadow/soft_shadow_filter_quality"
 const POSITIONAL_SHADOW_FILTER_SETTING := "rendering/lights_and_shadows/positional_shadow/soft_shadow_filter_quality"
 
-var master_volume: float = 1.0
+var master_volume: float:
+	get:
+		return 0.0 if _temporary_master_mute_active else _saved_master_volume
 var music_volume: float = 1.0
 var sfx_volume: float = 1.0
 var sensitivity: float = 1.0
 var invert_y: bool = false
 var quality: int = 2
+
+## The saved master preference stays intact while development runs are temporarily muted.
+var _saved_master_volume: float = 1.0
+var _temporary_master_mute_active := false
 
 ## Override only for isolated saves in automated tests; empty uses the player's normal settings file.
 var _settings_path_override := ""
@@ -49,6 +55,7 @@ var _positional_high_filter_quality: int = RenderingServer.SHADOW_QUALITY_SOFT_M
 
 
 func _ready() -> void:
+	_temporary_master_mute_active = _should_start_master_muted()
 	_load_settings()
 	_load_wardrobe_settings()
 	_directional_high_filter_quality = _get_project_shadow_filter_quality(DIRECTIONAL_SHADOW_FILTER_SETTING, _directional_high_filter_quality)
@@ -62,7 +69,11 @@ func set_setting(key: StringName, value: Variant) -> bool:
 	match key:
 		&"master_volume":
 			previous = master_volume
-			master_volume = clampf(float(value), 0.0, 1.0)
+			var next_master_volume := clampf(float(value), 0.0, 1.0)
+			if _same_setting_value(previous, next_master_volume):
+				return true
+			_saved_master_volume = next_master_volume
+			_temporary_master_mute_active = false
 		&"music_volume":
 			previous = music_volume
 			music_volume = clampf(float(value), 0.0, 1.0)
@@ -175,7 +186,7 @@ func _load_settings() -> void:
 	var config := ConfigFile.new()
 	if config.load(_settings_path()) != OK:
 		return
-	master_volume = clampf(float(config.get_value(SETTINGS_SECTION, "master_volume", master_volume)), 0.0, 1.0)
+	_saved_master_volume = clampf(float(config.get_value(SETTINGS_SECTION, "master_volume", _saved_master_volume)), 0.0, 1.0)
 	music_volume = clampf(float(config.get_value(SETTINGS_SECTION, "music_volume", music_volume)), 0.0, 1.0)
 	sfx_volume = clampf(float(config.get_value(SETTINGS_SECTION, "sfx_volume", sfx_volume)), 0.0, 1.0)
 	sensitivity = clampf(float(config.get_value(SETTINGS_SECTION, "sensitivity", sensitivity)), 0.5, 2.0)
@@ -187,7 +198,7 @@ func _persist_settings() -> void:
 	var config := _load_config_for_update()
 	if config == null:
 		return
-	config.set_value(SETTINGS_SECTION, "master_volume", master_volume)
+	config.set_value(SETTINGS_SECTION, "master_volume", _saved_master_volume)
 	config.set_value(SETTINGS_SECTION, "music_volume", music_volume)
 	config.set_value(SETTINGS_SECTION, "sfx_volume", sfx_volume)
 	config.set_value(SETTINGS_SECTION, "sensitivity", sensitivity)
@@ -335,7 +346,7 @@ func _save_config(config: ConfigFile) -> bool:
 
 
 func _reset_settings_values() -> void:
-	master_volume = 1.0
+	_saved_master_volume = 1.0
 	music_volume = 1.0
 	sfx_volume = 1.0
 	sensitivity = 1.0
@@ -363,6 +374,10 @@ func _apply_audio() -> void:
 	_set_bus_volume(&"Master", master_volume)
 	_set_bus_volume(&"Music", music_volume)
 	_set_bus_volume(&"SFX", sfx_volume)
+
+
+func _should_start_master_muted() -> bool:
+	return OS.is_debug_build() or OS.has_feature("editor")
 
 
 func _set_bus_volume(bus_name: StringName, linear_volume: float) -> void:

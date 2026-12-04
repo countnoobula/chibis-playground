@@ -388,10 +388,20 @@ func _verify_title_options(menu: Node, touch_input: bool) -> bool:
 	var master := options.find_child("MasterVolumeSlider", true, false) as HSlider
 	if not _check(master.has_focus(), "Right from the Audio index should focus Master Volume."):
 		return false
+	var master_bus := AudioServer.get_bus_index(&"Master")
+	var starts_muted := OS.has_feature("editor") or OS.is_debug_build()
+	var starting_volume := 0.0 if starts_muted else 1.0
+	if not _check(is_equal_approx(master.value, starting_volume)
+			and AudioServer.is_bus_mute(master_bus) == starts_muted,
+			"Fresh Options should show and apply the startup volume for the current build."):
+		return false
 	master.value = 0.45
 	_key_event(KEY_LEFT, true)
 	_key_event(KEY_LEFT, false)
-	if not _check(is_equal_approx(master.value, 0.44), "Left should adjust the focused slider."):
+	if not _check(is_equal_approx(master.value, 0.44)
+			and not AudioServer.is_bus_mute(master_bus)
+			and is_equal_approx(db_to_linear(AudioServer.get_bus_volume_db(master_bus)), 0.44),
+			"Left should adjust the focused slider, and raising it should make audio audible."):
 		return false
 	var profile := "title-" + _input_layout(touch_input)
 	if not await _capture_layout(profile, "audio"):
