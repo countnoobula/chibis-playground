@@ -43,10 +43,6 @@ func _ready() -> void:
 		add_child(reactions)
 		reactions.setup(_player)
 		_player.expression_director.requests_cleared.connect(reactions.reset)
-		var picker := preload("res://ui/emoji_picker.gd").new()
-		picker.name = "EmojiPicker"
-		add_child(picker)
-		picker.setup(_player)
 		_player.wind_field = get_node_or_null("WindTunnel") as RunnerWindField3D
 		if _player.touch_hud != null:
 			_player.touch_hud.bind_journal_level_progress(_journal_progress_provider)

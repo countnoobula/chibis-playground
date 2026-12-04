@@ -218,7 +218,11 @@ func _run() -> void:
 		await physics_frame
 	if not _check(valley_runner.is_on_floor() and valley_runner.global_position.distance_to(trailhead.global_position) < 1.0, "Falling out of the valley should return Chibi to safe ground."):
 		return
+	if not await _verify_expressions_access(valley_runner, touch_input, "First Steps Valley"):
+		return
 	if not await _verify_gameplay_menu_shortcuts(valley_runner.touch_hud, touch_input, "First Steps Valley"):
+		return
+	if review_layouts and not await _review_gameplay_layouts(valley_runner.touch_hud, "First Steps Valley"):
 		return
 	if change_scene_to_file(TITLE_SCENE_PATH) != OK:
 		_fail("Could not reenter the title after the valley route.")
@@ -287,11 +291,13 @@ func _run() -> void:
 	var runner := current_scene.get_node_or_null("ChibiRunner") as ParkourController
 	if not _check(runner != null and runner.touch_hud != null, "Rooftop Gym should provide the playable runner and HUD."):
 		return
+	if not await _verify_expressions_access(runner, touch_input, "Rooftop Gym"):
+		return
 	if not await _verify_gameplay_menu_shortcuts(runner.touch_hud, touch_input, "Rooftop Gym"):
 		return
 	if not await _verify_inventory_flow(runner, touch_input):
 		return
-	if review_layouts and not await _review_gameplay_layouts(runner.touch_hud):
+	if review_layouts and not await _review_gameplay_layouts(runner.touch_hud, "Rooftop Gym"):
 		return
 	_action(&"ui_cancel", true)
 	await process_frame
@@ -629,6 +635,145 @@ func _verify_gameplay_menu_shortcuts(hud: TouchControlsHUD, touch_input: bool, l
 			"%s ignores a repeated J key event." % level_name):
 		return false
 
+	return true
+
+
+func _verify_expressions_access(runner: ParkourController, touch_input: bool, level_name: String) -> bool:
+	var hud := runner.touch_hud
+	var picker_nodes := hud.find_children("EmojiPicker", "", true, false)
+	var scene_pickers := current_scene.find_children("EmojiPicker", "", true, false)
+	var picker: Node = hud.find_child("EmojiPicker", true, false)
+	var expressions_button := hud.find_child("Expressions", true, false) as Control
+	if not _check(picker_nodes.size() == 1 and scene_pickers.size() == 1
+			and picker != null and hud.is_ancestor_of(picker),
+		"%s should have one Expressions picker owned by its shared local HUD." % level_name):
+		return false
+	if not _check(expressions_button != null
+			and str(expressions_button.get("caption")) == "Expressions"
+			and str(expressions_button.get("accessibility_name")).contains("Expressions"),
+		"%s should expose the labeled Expressions touch target." % level_name):
+		return false
+	if touch_input:
+		if not _check(expressions_button.is_visible_in_tree(),
+			"%s should show the Expressions target in the landscape-touch layout." % level_name):
+			return false
+		_click(_center(expressions_button), true)
+	else:
+		_key_event(KEY_F, true)
+		_key_event(KEY_F, false)
+	await process_frame
+	var popup := picker.find_child("ExpressionPicker", true, false) as Control
+	if not _check(picker.call("is_open") and popup != null and popup.is_visible_in_tree()
+			and not hud.menu_open and not paused,
+		"%s should open the shared Expressions picker through %s." % [level_name, "the touch target" if touch_input else "the real F key"]):
+		return false
+	if not await _capture_layout(_input_layout(touch_input), "%s-expressions-open" % level_name.to_snake_case()):
+		return false
+
+	var face_mode := picker.find_child("FaceMode", true, false) as Button
+	var expression := picker.find_child("Expression02", true, false) as Button
+	if not _check(face_mode != null and expression != null,
+		"%s picker should expose its Face output and expression choices." % level_name):
+		return false
+	_click(_center(face_mode), touch_input)
+	await process_frame
+	_click(_center(expression), touch_input)
+	await process_frame
+	var director := runner.get_node_or_null("ExpressionDirector")
+	if not _check(not picker.call("is_open") and director != null
+			and int(director.get("_face_index")) == 2
+			and int(director.get("_cloud_index")) == -1,
+		"%s Face selection should change the face only and return to gameplay." % level_name):
+		return false
+
+	if touch_input:
+		_click(_center(expressions_button), true)
+	else:
+		_key_event(KEY_F, true)
+		_key_event(KEY_F, false)
+	await process_frame
+	if not _check(picker.call("is_open"), "%s Expressions can be reopened after a choice." % level_name):
+		return false
+	var auto_button := picker.get("_auto_button") as Button
+	if not _check(auto_button != null, "%s Expressions exposes its Auto action." % level_name):
+		return false
+	_click(_center(auto_button), touch_input)
+	await process_frame
+	if not _check(director.get("_face_index") == director.get("_automatic_face")
+			and int(director.get("_cloud_index")) == -1,
+		"%s Auto should release the picker choice and restore the current automatic face." % level_name):
+		return false
+
+	if touch_input:
+		var safe_bounds := SAFE_AREA.view_bounds(root)
+		var outside := safe_bounds.position + Vector2(14.0, 14.0)
+		if popup.get_global_rect().has_point(outside):
+			outside = safe_bounds.end - Vector2(14.0, 14.0)
+		_click(outside, true)
+	else:
+		_key_event(KEY_F, true)
+		_key_event(KEY_F, false)
+	await process_frame
+	if not _check(not picker.call("is_open") and not hud.menu_open and not paused
+			and not runner.chibi_input.is_menu_open() and hud.is_processing_input()
+			and not bool(picker.get("_game_input_suspended")),
+		"%s close should return movement and camera input without opening Pause." % level_name):
+		return false
+	if level_name == "First Steps Valley" and not touch_input:
+		return await _verify_expressions_f_priority_with_active_placement(runner, picker)
+	return true
+
+
+func _verify_expressions_f_priority_with_active_placement(runner: ParkourController, picker: Node) -> bool:
+	var placement := current_scene.find_child("ColonyPlacementPreview", true, false) as ColonyPlacementPreview
+	if not _check(placement != null, "First Steps should provide its existing colony placement preview."):
+		return false
+	var saved_hotbar := runner.hotbar.snapshot()
+	if not _check(runner.inventory.get_quantity(&"seed.birch") > 0
+			and runner.hotbar.assign(5, &"seed.birch") and runner.hotbar.select(5),
+		"The F-priority regression should activate a real selected seed placement."):
+		runner.hotbar.restore_snapshot(saved_hotbar, runner.inventory)
+		return false
+	await process_frame
+	if not _check(placement._preview_enabled,
+		"Selecting a seed should activate its Valley placement preview."):
+		runner.hotbar.restore_snapshot(saved_hotbar, runner.inventory)
+		return false
+	# Force one invalid confirmation so the real F placement action refreshes its
+	# target without committing a tree or depending on the camera's current aim.
+	var starting_seed_count := runner.inventory.get_quantity(&"seed.birch")
+	placement._last_preview["ok"] = false
+	_key_event(KEY_F, true)
+	_key_event(KEY_F, false)
+	await process_frame
+	if not _check(not picker.call("is_open") and placement._preview_enabled and not placement._cancelled
+			and runner.inventory.get_quantity(&"seed.birch") == starting_seed_count,
+		"An active placeable preview keeps F for its confirmation path instead of opening Expressions."):
+		runner.hotbar.restore_snapshot(saved_hotbar, runner.inventory)
+		return false
+	_key_event(KEY_F, true, false, false, true)
+	_key_event(KEY_F, false, false, false, true)
+	await process_frame
+	if not _check(picker.call("is_open") and placement._preview_enabled,
+		"Shift+F opens Expressions while the placeable preview remains active."):
+		runner.hotbar.restore_snapshot(saved_hotbar, runner.inventory)
+		return false
+	# Leave a marker in the preview record: if placement sees F while the picker
+	# is open, its refresh path replaces the record before the picker can close.
+	placement._last_preview["ok"] = false
+	placement._last_preview["expressions_test_marker"] = true
+	placement._preview_timer = 1.0
+	_key_event(KEY_F, true)
+	var closed_without_placement: bool = not picker.call("is_open") \
+		and bool(placement._last_preview.get("expressions_test_marker", false)) \
+		and runner.inventory.get_quantity(&"seed.birch") == starting_seed_count
+	_key_event(KEY_F, false)
+	if not _check(closed_without_placement,
+		"F closes Expressions without invoking the active placement preview."):
+		runner.hotbar.restore_snapshot(saved_hotbar, runner.inventory)
+		return false
+	runner.hotbar.restore_snapshot(saved_hotbar, runner.inventory)
+	await process_frame
 	return true
 
 
@@ -1078,11 +1223,12 @@ func _review_atlas_layouts(atlas: Control, map: Control, postcard: Control, laun
 	return true
 
 
-func _review_gameplay_layouts(hud: TouchControlsHUD) -> bool:
+func _review_gameplay_layouts(hud: TouchControlsHUD, level_name: String) -> bool:
 	var gear := hud.find_child("PauseGear", true, false) as Control
 	var jump := hud.find_child("Jump", true, false) as Control
 	var slide := hud.find_child("Slide", true, false) as Control
-	var expression_picker := current_scene.find_child("ExpressionsButton", true, false) as Control
+	var expression_picker := hud.find_child("Expressions", true, false) as Control
+	var picker := hud.find_child("EmojiPicker", true, false)
 	var gameplay_hotbar := hud.find_child("InventoryHotbarHUD", true, false) as Control
 	var gear_shortcuts: Array[Control] = []
 	for slot in PlayerHotbar.SLOT_COUNT:
@@ -1108,10 +1254,27 @@ func _review_gameplay_layouts(hud: TouchControlsHUD) -> bool:
 				and gear_rect.get_center().x >= safe_bounds.end.x - gear_rect.size.x,
 			profile + " Gear should stay anchored in the top-right safe area."):
 			return false
-		if not _check(not gear_rect.intersects(_viewport_rect(expression_picker)),
-			profile + " Gear and Expressions should have separate targets."):
+		var expression_rect := _viewport_rect(expression_picker)
+		var gear_touch_rect := gear_rect.grow(float(gear.get("hit_padding")))
+		var expressions_touch_rect := expression_rect.grow(float(expression_picker.get("hit_padding")))
+		if not _check(expression_rect.position.y >= gear_rect.end.y
+				and not gear_touch_rect.intersects(expressions_touch_rect),
+			profile + " Expressions should sit below Pause with disjoint padded touch targets."):
 			return false
-		if not await _capture_layout(profile, "hud"):
+		if not await _capture_layout(profile, "%s-hud" % level_name.to_snake_case()):
+			return false
+		_click(_center(expression_picker), true)
+		await process_frame
+		var expression_panel := picker.find_child("ExpressionPicker", true, false) as Control
+		if not _check(picker.call("is_open") and expression_panel != null and expression_panel.is_visible_in_tree(),
+			profile + " %s opens Expressions from the safe target." % level_name):
+			return false
+		if not await _capture_layout(profile, "%s-expressions-open" % level_name.to_snake_case()):
+			return false
+		picker.call("close_picker")
+		await process_frame
+		if not _check(not picker.call("is_open") and not hud.menu_open,
+			profile + " closing Expressions leaves the journal closed."):
 			return false
 		_click(_center(gear), true)
 		await process_frame

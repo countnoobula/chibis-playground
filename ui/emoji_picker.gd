@@ -1,5 +1,5 @@
 extends CanvasLayer
-## Small, keyboard- and touch-friendly expression picker for the rooftop HUD.
+## Shared keyboard- and touch-friendly expression picker for the local runner HUD.
 
 const PRIORITY := 100
 const EXPRESSION_SECONDS := 2.5
@@ -98,6 +98,8 @@ func setup(player: Node) -> void:
 
 
 func _exit_tree() -> void:
+	if _is_open and is_instance_valid(_touch_hud) and _touch_hud.has_method("set_expression_picker_open"):
+		_touch_hud.call("set_expression_picker_open", false)
 	_restore_game_input(not _pause_menu_is_open())
 	_release_active_expression()
 
@@ -108,24 +110,44 @@ func _process(_delta: float) -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST and _is_open:
-		_close_picker()
+		if is_instance_valid(_touch_hud) and _touch_hud.has_method("handle_expression_system_back"):
+			_touch_hud.call("handle_expression_system_back")
+		else:
+			_close_picker()
 		get_viewport().set_input_as_handled()
-	elif what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_WINDOW_FOCUS_OUT] and _is_open:
+	elif what in [NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_WINDOW_FOCUS_OUT] and _is_open:
 		_close_picker()
 
 
 func _input(event: InputEvent) -> void:
-	var is_shortcut: bool = (event is InputEventKey and event.pressed and not event.echo
-		and (event.keycode == KEY_F or event.physical_keycode == KEY_F))
+	var is_shortcut := _is_expressions_shortcut(event)
 	if _is_open:
 		var controller_back: bool = event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_B
-		if is_shortcut or controller_back or (event.is_action_pressed(&"ui_cancel") and not event.is_echo()):
-			_close_picker()
+		var cancel := event.is_action_pressed(&"ui_cancel") and not event.is_echo()
+		if is_shortcut or controller_back or cancel:
+			if controller_back or cancel:
+				if is_instance_valid(_touch_hud) and _touch_hud.has_method("handle_expression_system_back"):
+					_touch_hud.call("handle_expression_system_back")
+				else:
+					_close_picker()
+			else:
+				_close_picker()
 			get_viewport().set_input_as_handled()
-		return
-	if is_shortcut and _can_open():
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not _is_open and _is_expressions_shortcut(event) and _can_open():
 		_open_picker()
 		get_viewport().set_input_as_handled()
+
+
+func _is_expressions_shortcut(event: InputEvent) -> bool:
+	if not event is InputEventKey:
+		return false
+	var key_event := event as InputEventKey
+	return key_event.pressed and not key_event.echo \
+		and not (key_event.alt_pressed or key_event.ctrl_pressed or key_event.meta_pressed) \
+		and (key_event.keycode == KEY_F or key_event.physical_keycode == KEY_F)
 
 
 func _build_ui() -> void:
@@ -258,8 +280,8 @@ func _build_ui() -> void:
 
 	_trigger = Button.new()
 	_trigger.name = "ExpressionsButton"
-	_trigger.text = "F"
-	_trigger.tooltip_text = "Open the expression picker (F)"
+	_trigger.text = "Expressions"
+	_trigger.tooltip_text = "Open Expressions"
 	_set_accessibility_label(_trigger, "Open Expressions")
 	_trigger.focus_mode = Control.FOCUS_ALL
 	_trigger.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
@@ -387,11 +409,29 @@ func _toggle_picker() -> void:
 		_open_picker()
 
 
+func is_open() -> bool:
+	return _is_open
+
+
+func open_picker() -> void:
+	_open_picker()
+
+
+func close_picker() -> void:
+	_close_picker()
+
+
+func refresh_trigger_layout() -> void:
+	_layout()
+	_sync_pause_menu_visibility()
+
+
 func _can_open() -> bool:
 	return is_instance_valid(_player) \
 		and is_instance_valid(_director) \
 		and _ids.size() == 20 \
 		and _names.size() == 20 \
+		and not _gameplay_input_is_suppressed() \
 		and not _pause_menu_is_open()
 
 
@@ -401,6 +441,8 @@ func _open_picker() -> void:
 	_is_open = true
 	_backdrop.show()
 	_popup.show()
+	if is_instance_valid(_touch_hud) and _touch_hud.has_method("set_expression_picker_open"):
+		_touch_hud.call("set_expression_picker_open", true)
 	_suspend_game_input()
 	_sync_output_buttons()
 	_sync_duration_buttons()
@@ -419,6 +461,8 @@ func _close_picker() -> void:
 	_backdrop.hide()
 	_popup.hide()
 	_restore_game_input(not _pause_menu_is_open())
+	if is_instance_valid(_touch_hud) and _touch_hud.has_method("set_expression_picker_open"):
+		_touch_hud.call("set_expression_picker_open", false)
 	var focus_owner := get_viewport().gui_get_focus_owner()
 	if focus_owner != null and _root.is_ancestor_of(focus_owner):
 		focus_owner.release_focus()
@@ -452,13 +496,16 @@ func _restore_game_input(restore_cursor: bool) -> void:
 
 func _sync_pause_menu_visibility() -> void:
 	var pause_open := _pause_menu_is_open()
+	var input_suppressed := _gameplay_input_is_suppressed()
 	if _trigger != null:
-		_trigger.visible = not pause_open
+		_trigger.visible = not pause_open and not input_suppressed and not _is_touch_layout()
 	if _is_open and pause_open:
 		_is_open = false
 		_backdrop.hide()
 		_popup.hide()
 		_restore_game_input(false)
+		if is_instance_valid(_touch_hud) and _touch_hud.has_method("set_expression_picker_open"):
+			_touch_hud.call("set_expression_picker_open", false)
 
 
 func _pause_menu_is_open() -> bool:
@@ -555,11 +602,26 @@ func _layout() -> void:
 	var bounds := SafeArea.view_bounds(get_viewport())
 	if not bounds.has_area():
 		return
-	var mobile_layout := OS.has_feature("mobile") or OS.get_cmdline_user_args().has("--mobile-menu")
-	var trigger_size := Vector2(136.0, 50.0)
-	var trigger_top := 104.0 if mobile_layout else 94.0
+	var mobile_layout := _is_touch_layout()
+	var touch_scale := clampf(minf(bounds.size.x / 520.0, bounds.size.y / 450.0), 0.55, 1.0)
+	var trigger_size := Vector2.ONE * 64.0 * touch_scale if mobile_layout else Vector2(164.0, 50.0)
+	var trigger_top := 104.0 * touch_scale if mobile_layout else 94.0
 	_trigger.size = trigger_size
-	_trigger.position = Vector2(bounds.end.x - trigger_size.x - 16.0, bounds.position.y + trigger_top)
+	if mobile_layout:
+		var touch_button_rect := Rect2()
+		if is_instance_valid(_touch_hud) and _touch_hud.has_method("expression_touch_button_rect"):
+			var touch_button_value: Variant = _touch_hud.call("expression_touch_button_rect")
+			if touch_button_value is Rect2:
+				touch_button_rect = touch_button_value
+		if touch_button_rect.has_area():
+			_trigger.position = touch_button_rect.position
+			_trigger.size = touch_button_rect.size
+		else:
+			_trigger.position = Vector2(bounds.end.x - 88.0 * touch_scale, bounds.position.y + trigger_top)
+		_trigger.visible = false
+	else:
+		_trigger.position = Vector2(bounds.end.x - trigger_size.x - 16.0, bounds.position.y + trigger_top)
+		_trigger.visible = not _pause_menu_is_open() and not _gameplay_input_is_suppressed()
 	_refresh_input_hint()
 	_trigger.add_theme_font_size_override("font_size", 12 if mobile_layout else 10)
 	_trigger.icon = _preview_textures[0] if not _preview_textures.is_empty() else null
@@ -596,12 +658,24 @@ func _layout() -> void:
 
 
 func _refresh_input_hint() -> void:
-	_trigger.text = _hint.caption("Expressions", "F", "")
-	_trigger.tooltip_text = _hint.caption("Open Expressions", "F", "")
+	_trigger.text = _hint.caption("Expressions", "Shift+F", "")
+	_trigger.tooltip_text = _hint.caption("Open Expressions", "Shift+F", "")
 	_input_hint_label.text = _hint.for_device(
 		"Arrows and Enter · Esc to close",
 		"D-pad and South · East to close",
 		"Tap a cloud · Tap outside to close")
+
+
+func _is_touch_layout() -> bool:
+	if is_instance_valid(_touch_hud) and _touch_hud.has_method("uses_expression_touch_button"):
+		return bool(_touch_hud.call("uses_expression_touch_button"))
+	return OS.has_feature("mobile") or OS.get_cmdline_user_args().has("--mobile-menu")
+
+
+func _gameplay_input_is_suppressed() -> bool:
+	return is_instance_valid(_touch_hud) \
+		and _touch_hud.has_method("is_gameplay_input_suppressed") \
+		and bool(_touch_hud.call("is_gameplay_input_suppressed"))
 
 
 func _set_accessibility_label(control: Control, accessible_name: String) -> void:

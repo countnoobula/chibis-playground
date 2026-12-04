@@ -10,7 +10,7 @@ const TOUCH_PALETTE := preload("res://ui/hud/touch_hud_palette.gd")
 const TITLE_SCENE_PATH := "res://ui/menu/main_menu.tscn"
 const SYSTEM_BACK_INTERVAL := 0.2
 
-enum Role { NONE, MOVE, LOOK, JUMP, SLIDE, PICKUP, GEAR, HOTBAR_1, HOTBAR_2, HOTBAR_3, HOTBAR_4, HOTBAR_5, HOTBAR_6 }
+enum Role { NONE, MOVE, LOOK, JUMP, SLIDE, PICKUP, GEAR, EXPRESSIONS, HOTBAR_1, HOTBAR_2, HOTBAR_3, HOTBAR_4, HOTBAR_5, HOTBAR_6 }
 
 const STICK_RANGE := 48.0
 const STICK_DEADZONE := 7.0
@@ -22,6 +22,7 @@ const HotbarHUD := preload("res://ui/hud/inventory_hotbar_hud.gd")
 const ColonyAward := preload("res://ui/hud/colony_xp_notification.gd")
 const PaperStatusCard := preload("res://ui/hud/paper_status_card.gd")
 const PickupFeedbackScript := preload("res://ui/hud/pickup_feedback.gd")
+const EmojiPicker := preload("res://ui/emoji_picker.gd")
 
 @export var chibi_input: ChibiInput
 @export var state_chart: StateChart
@@ -37,6 +38,7 @@ var _menu_root: Control
 var _pause_backdrop: TextureRect
 var _pause_backdrop_scrim: ColorRect
 var _journal: Journal
+var _expression_picker: EmojiPicker
 var _hotbar_hud: InventoryHotbarHUD
 var _pickup_feedback: PickupFeedback
 var _colony_award_layer: Control
@@ -104,6 +106,11 @@ func _ready() -> void:
 	set_pickup_available(false)
 	_circles[Role.GEAR] = _make_circle(_root, "PauseGear", "", "gear", TOUCH_PALETTE.LAVENDER)
 	_circles[Role.GEAR].hit_padding = 14.0
+	_circles[Role.EXPRESSIONS] = _make_circle(_root, "Expressions", "Expressions", "expressions", TOUCH_PALETTE.PEACH)
+	_circles[Role.EXPRESSIONS].hit_padding = 0.0
+	_circles[Role.EXPRESSIONS].focus_mode = Control.FOCUS_ALL
+	_circles[Role.EXPRESSIONS].tooltip_text = "Open Expressions"
+	_set_accessibility_label(_circles[Role.EXPRESSIONS], "Open Expressions")
 	_build_debugger()
 	_build_menu()
 	_hotbar_hud = HotbarHUD.new()
@@ -126,13 +133,64 @@ func _exit_tree() -> void:
 	if menu_open:
 		get_tree().paused = _previously_paused
 	_restore_quit_on_back()
+	_expression_picker = null
+
+
+## The runner initializes this only after its expression director exists.
+func setup_expression_picker(player: Node) -> void:
+	if is_instance_valid(_expression_picker):
+		return
+	_expression_picker = EmojiPicker.new()
+	_expression_picker.name = "EmojiPicker"
+	add_child(_expression_picker)
+	_expression_picker.setup(player)
+	_sync_visibility()
+	_expression_picker.refresh_trigger_layout()
+
+
+func uses_expression_touch_button() -> bool:
+	return (_mobile or touch_visible) and is_instance_valid(_expression_picker)
+
+
+func expression_touch_button_rect() -> Rect2:
+	if not _circles.has(Role.EXPRESSIONS):
+		return Rect2()
+	return _circles[Role.EXPRESSIONS].get_global_rect()
+
+
+func is_gameplay_input_suppressed() -> bool:
+	return _gameplay_input_suppressed
+
+
+func handle_expression_system_back() -> bool:
+	if not is_instance_valid(_expression_picker) or not _expression_picker.is_open():
+		return false
+	# Android may also send KEY_BACK after this notification. Keep quit-on-back
+	# disabled until the duplicate input has passed the shared HUD guard.
+	if _system_back_guard.is_stopped():
+		_system_back_guard.start()
+	_expression_picker.close_picker()
+	return true
+
+
+func set_expression_picker_open(open: bool) -> void:
+	if open:
+		if not _owns_quit_on_back:
+			_prior_quit_on_back = get_tree().quit_on_go_back
+			_owns_quit_on_back = true
+		get_tree().quit_on_go_back = false
+	elif not menu_open and _system_back_guard.is_stopped():
+		_restore_quit_on_back()
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_WM_GO_BACK_REQUEST and menu_open and _system_back_guard.is_stopped():
-		# Android can deliver one Back press through both native input paths.
-		_system_back_guard.start()
-		_handle_menu_back()
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		if handle_expression_system_back():
+			return
+		if menu_open and _system_back_guard.is_stopped():
+			# Android can deliver one Back press through both native input paths.
+			_system_back_guard.start()
+			_handle_menu_back()
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
 		_reset_touches()
 		if _pause_capture_pending:
@@ -390,7 +448,11 @@ func _layout() -> void:
 			_circles[Role.PICKUP].hit_padding
 		))
 	var gear_center := Vector2(corner.x, _bounds.position.y) + Vector2(-56.0, 52.0) * _layout_scale
+	_circles[Role.GEAR].hit_padding = 14.0 * _layout_scale
 	_place_circle(_circles[Role.GEAR], gear_center, 72.0)
+	var expressions_diameter := 64.0
+	var expressions_center := gear_center + Vector2(0.0, 36.0 + 16.0 + expressions_diameter * 0.5) * _layout_scale
+	_place_circle(_circles[Role.EXPRESSIONS], expressions_center, expressions_diameter)
 	_status_label.position = _bounds.position + Vector2(16, 16)
 	_position_chunk_unavailable_alert()
 	var inspector_width := minf(350.0, _bounds.size.x * 0.46)
@@ -422,6 +484,8 @@ func set_touch_visible(show_controls: bool) -> void:
 		_pickup_feedback.set_touch_controls_visible(touch_visible)
 	_sync_visibility()
 	_refresh_menu_labels()
+	if is_instance_valid(_expression_picker):
+		_expression_picker.refresh_trigger_layout()
 
 
 func set_menu_open(open_menu: bool) -> void:
@@ -432,6 +496,8 @@ func set_menu_open(open_menu: bool) -> void:
 	if chibi_input != null:
 		chibi_input.set_menu_open(menu_open)
 	_sync_visibility()
+	if is_instance_valid(_expression_picker):
+		_expression_picker.refresh_trigger_layout()
 	if menu_open:
 		_previously_paused = get_tree().paused
 		get_tree().paused = true
@@ -481,6 +547,8 @@ func _quit_to_main_menu() -> void:
 func _sync_visibility() -> void:
 	_touch_root.visible = touch_visible and not menu_open
 	_circles[Role.GEAR].visible = (_mobile or touch_visible) and not menu_open
+	_circles[Role.EXPRESSIONS].visible = (_mobile or touch_visible) and not menu_open \
+		and not _gameplay_input_suppressed and is_instance_valid(_expression_picker)
 	_hotbar_hud.visible = not menu_open
 	if _pickup_feedback != null:
 		_pickup_feedback.set_enabled(not menu_open)
@@ -491,6 +559,13 @@ func _sync_visibility() -> void:
 	_menu_root.visible = menu_open
 	if _colony_award != null and _colony_award.visible:
 		_position_colony_award()
+
+
+func _set_accessibility_label(control: Control, accessible_name: String) -> void:
+	for property: Dictionary in control.get_property_list():
+		if str(property.get("name", "")) == "accessibility_name":
+			control.set("accessibility_name", accessible_name)
+			return
 
 
 func _build_chunk_unavailable_alert() -> void:
@@ -654,6 +729,10 @@ func set_gameplay_input_suppressed(suppressed: bool) -> void:
 		return
 	_gameplay_input_suppressed = suppressed
 	_reset_touches()
+	if suppressed and is_instance_valid(_expression_picker):
+		_expression_picker.close_picker()
+		_expression_picker.refresh_trigger_layout()
+	_sync_visibility()
 
 
 func _input(event: InputEvent) -> void:
@@ -684,8 +763,20 @@ func _input(event: InputEvent) -> void:
 				_hotbar_hud.refresh()
 			get_viewport().set_input_as_handled()
 			return
+	if event.is_action_pressed(&"ui_accept") and not event.is_echo() \
+			and _circles[Role.EXPRESSIONS].visible and _circles[Role.EXPRESSIONS].has_focus():
+		if is_instance_valid(_expression_picker):
+			_expression_picker.open_picker()
+			get_viewport().set_input_as_handled()
+			return
 	var gamepad_pause: bool = event is InputEventJoypadButton and event.button_index == JOY_BUTTON_START and event.pressed
 	if event.is_action_pressed(&"ui_cancel") or gamepad_pause:
+		if handle_expression_system_back():
+			get_viewport().set_input_as_handled()
+			return
+		if not _system_back_guard.is_stopped() and not menu_open:
+			get_viewport().set_input_as_handled()
+			return
 		_handle_menu_back()
 		get_viewport().set_input_as_handled()
 	elif event.is_action_pressed(&"toggle_touch"):
@@ -749,6 +840,8 @@ func _role_at(point: Vector2) -> int:
 		return Role.NONE
 	if _circles[Role.GEAR].contains_point(point):
 		return Role.GEAR
+	if _circles[Role.EXPRESSIONS].contains_point(point):
+		return Role.EXPRESSIONS
 	if not touch_visible or not _bounds.has_point(point):
 		return Role.NONE
 	if _state_debugger.visible and _state_debugger.get_global_rect().has_point(point):
@@ -810,6 +903,9 @@ func _release_role(role: int, point: Vector2, canceled: bool) -> void:
 		Role.GEAR:
 			if not canceled and _circles[role].contains_point(point):
 				set_menu_open(true)
+		Role.EXPRESSIONS:
+			if not canceled and _circles[role].contains_point(point) and is_instance_valid(_expression_picker):
+				_expression_picker.open_picker()
 
 func _handle_drag(event: InputEventScreenDrag) -> bool:
 	if not _owners.has(event.index):

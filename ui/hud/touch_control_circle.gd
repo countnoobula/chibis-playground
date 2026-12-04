@@ -61,7 +61,7 @@ func _draw() -> void:
 		var region := Rect2(Vector2(cell * CELL_SIZE), Vector2.ONE * CELL_SIZE)
 		draw_texture_rect_region(SILHOUETTES, Rect2(center - icon_size * 0.5, icon_size), region, icon_color)
 	else:
-		var extent := size.x * (0.30 if symbol == "gear" else 0.32)
+		var extent := size.x * (0.40 if symbol == "expressions" else 0.30 if symbol == "gear" else 0.32)
 		_draw_symbol(center, extent, icon_color)
 
 
@@ -85,3 +85,22 @@ func _draw_symbol(center: Vector2, extent: float, icon_color: Color) -> void:
 				var direction := Vector2.from_angle(i * TAU / 8.0)
 				draw_line(center + direction * extent * 0.53, center + direction * extent * 0.79, icon_color, stroke * 1.6, true)
 			draw_circle(center, extent * 0.14, icon_color, true, -1.0, true)
+		"expressions":
+			_draw_thought_cloud(center, extent, icon_color, stroke)
+
+
+func _draw_thought_cloud(center: Vector2, extent: float, cloud_color: Color, stroke: float) -> void:
+	var bubble_center := center + Vector2(0.0, -extent * 0.09)
+	var left_lobe := bubble_center + Vector2(-extent * 0.34, -extent * 0.02)
+	var crown_lobe := bubble_center + Vector2(-extent * 0.07, -extent * 0.18)
+	var right_lobe := bubble_center + Vector2(extent * 0.27, -extent * 0.03)
+	draw_circle(left_lobe, extent * 0.31, cloud_color, true, -1.0, true)
+	draw_circle(crown_lobe, extent * 0.34, cloud_color, true, -1.0, true)
+	draw_circle(right_lobe, extent * 0.29, cloud_color, true, -1.0, true)
+	draw_rect(Rect2(bubble_center + Vector2(-extent * 0.39, -extent * 0.04), Vector2(extent * 0.74, extent * 0.34)), cloud_color, true)
+	var face_color := INK if cloud_color.a > 0.5 else CREAM
+	draw_circle(bubble_center + Vector2(-extent * 0.13, extent * 0.02), maxf(1.1, stroke * 0.38), face_color, true, -1.0, true)
+	draw_circle(bubble_center + Vector2(extent * 0.15, extent * 0.02), maxf(1.1, stroke * 0.38), face_color, true, -1.0, true)
+	draw_arc(bubble_center + Vector2(extent * 0.01, extent * 0.07), extent * 0.15, 0.0, PI, 16, face_color, maxf(1.2, stroke * 0.62), true)
+	draw_circle(center + Vector2(-extent * 0.31, extent * 0.30), extent * 0.095, cloud_color, true, -1.0, true)
+	draw_circle(center + Vector2(-extent * 0.17, extent * 0.43), extent * 0.060, cloud_color, true, -1.0, true)

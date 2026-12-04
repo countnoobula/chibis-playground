@@ -251,6 +251,7 @@ func _ready() -> void:
 	hotbar.bind_inventory(inventory)
 	if touch_hud != null:
 		touch_hud.bind_player_inventory(inventory, hotbar)
+		touch_hud.setup_expression_picker(self)
 
 
 func accept_pickup(definition: ItemDefinition, count: int) -> int:

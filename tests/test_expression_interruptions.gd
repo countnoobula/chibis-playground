@@ -218,19 +218,23 @@ func _check_auto_during_fall() -> void:
 	var late_request: int = director.request_expression(&"sleepy", 0.0, 10, &"face")
 	check(late_request > 0 and director._face_index == director._automatic_face and director._automatic_face in [11, 14],
 		"A late ordinary request yields to the active fall reaction")
-	var picker = gym.get_node("EmojiPicker")
-	picker._open_picker()
+	var picker := player.touch_hud.find_child("EmojiPicker", true, false)
+	check(picker != null and player.touch_hud.is_ancestor_of(picker),
+		"The fall interruption uses the picker owned by the shared runner HUD")
+	if picker == null:
+		return
+	picker.call("open_picker")
 	(picker._grid.get_child(19) as Button).pressed.emit()
 	check(picker._active_handle > 0 and director._face_index == 19 and director._cloud_index == 19,
 		"A high-priority picker request can interrupt the fall reaction")
 	for tick in range(maxi(2, int(Engine.physics_ticks_per_second / 12))):
 		await physics_frame
-	picker._open_picker()
+	picker.call("open_picker")
 	picker._auto_button.pressed.emit()
 	check(director._cloud_index == -1 and director._face_index == director._automatic_face
 		and director._automatic_face in [11, 14] and picker._active_handle == -1,
 		"The picker Auto button during the fall restores its current face-only reaction")
-	picker._close_picker()
+	picker.call("close_picker")
 	director.release_expression(late_request)
 
 

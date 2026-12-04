@@ -52,6 +52,7 @@ func _run_host() -> void:
 		and level.colony_session.world.progression_snapshot(HOST_PLAYER).xp == 0,
 		"the host inventory and XP stay private")
 	_expect(not level.find_children("LanAvatar*", "", true, false).is_empty(), "the host sees a remote Chibi")
+	await _verify_local_expressions(level, runner, "host")
 	_mark("host-observed")
 	if _project and not await _host_builds_with_guest(level, runner):
 		return
@@ -101,6 +102,7 @@ func _run_guest() -> void:
 		"an identical reconnect snapshot does not announce a pickup or refresh unchanged Gear state")
 	_expect(await _until(func() -> bool: return not level.find_children("LanAvatar*", "", true, false).is_empty(), 8),
 		"the guest sees the host Chibi")
+	await _verify_local_expressions(level, runner, "guest")
 	_expect(await level.ensure_streamed_cell_ready(Vector2i.ZERO), "the guest clearing streams before gathering")
 	runner.reset_for_respawn(Vector3(32.4, 4.53, 16.0))
 	runner.touch_hud.set_touch_visible(true)
@@ -536,6 +538,18 @@ func _push_key_action(key: Key) -> void:
 		event.pressed = pressed
 		root.push_input(event, true)
 		await process_frame
+
+
+func _verify_local_expressions(level: Node, runner: ParkourController, peer: String) -> void:
+	var pickers := level.find_children("EmojiPicker", "CanvasLayer", true, false)
+	var picker := runner.touch_hud.find_child("ExpressionPicker", true, false) as Control
+	if not _expect(pickers.size() == 1 and runner.touch_hud.is_ancestor_of(pickers[0]) and picker != null,
+		"the %s has one Expressions picker under the local HUD" % peer):
+		return
+	await _push_key_action(KEY_F)
+	_expect(picker.is_visible_in_tree(), "the %s can open local Expressions with F" % peer)
+	await _push_key_action(KEY_F)
+	_expect(not picker.is_visible_in_tree(), "the %s can close local Expressions with F" % peer)
 
 
 func _file(name: String) -> String:
