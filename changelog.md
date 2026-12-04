@@ -2,96 +2,16 @@
 
 ## In progress
 
-### First Steps tired traveller and local LAN
-
-**Owner** Codex · **Current checkpoint** 6 of 6 · **Status** Six checkpoints implemented under delegated review. Windows and S11 LAN verified in both host roles. Illustrated UI review, Fold5 LAN coverage, and live network restoration remain open.
-
-The player meets a tired traveller at Creek Lookout, discovers the need through Pip and the sign, and sees a persistent illustrated Journal stage. Fern supplies the Branch Wood used at the existing oak bench site. Building uses the existing unlock, recipe, and XP rules; the traveller remains seated, and only the building player receives personal XP. The existing button stays labelled **Play** and automatically starts a real thin server, even offline; LAN becomes joinable when a network becomes available, with **Join by IP** as the optional action for the joining player.
-
-**2026-12-02 · Scope corrections.** Keep one independent baseline profile per platform across both levels, with no routine save hashes. Add a baseline contact sheet and ranked findings review gate. Cover Title, Atlas, character selection/editor, all journal pages, gameplay contexts, and accessibility. The traveller is present at the Lookout before discovery. Fern’s exhausted-save recovery is exactly one visible gathering/deposit delivery only when the project is otherwise blocked. Preserve the **Play** label; start the real server automatically and make it LAN reachable without a host activation step.
-
-- [x] Record the approved scope and six linked checkpoint plans below.
-- [x] Record the user request to advance autonomously without computer use. The user supplied the hands-on baseline findings. The checkpoint 5 record distinguishes the checks that ran from those accepted without another run.
-- [x] [1. Record the Windows and Fold5 baseline](changelog/2026-12-02-tired-traveller-01-device-baseline.md). Accepted the existing captures and measurements for this checkpoint.
-- [ ] [2. Apply the illustrated UI pass](changelog/2026-12-02-tired-traveller-02-illustrated-journal.md) across Title, Atlas, character selection/editor, loading, every journal page, and gameplay contexts; include accessibility, contact sheet, ranked findings, and the initial Gear/HUD review.
-- [x] [3. Add persistent Lookout discovery](changelog/2026-12-02-tired-traveller-03-lookout-discovery.md) through Pip/sign cues, with the traveller already present on first arrival and an illustrated, saved Journal stage.
-- [x] [4. Complete the oak rest flow](changelog/2026-12-02-tired-traveller-04-bench-and-recovery.md) with Fern’s atomic bin withdrawal, exactly one visible recovery delivery only when stock is exhausted and the project is otherwise blocked, existing 20 XP unlock and 2 pebbles + 1 wood recipe, persistent seated traveller, and actor-only XP. Use the current oak bench position, gate its authored visibility/collision on completed project state, and preserve Lookout Retry and free placements.
-- [x] [5. Close startup and performance verification](changelog/2026-12-02-tired-traveller-05-startup-performance-exports.md). Accepted the existing desktop, export, and S11 results and recorded the remaining device and warning limitations.
-- [x] [6. Add solo-first local LAN](changelog/2026-12-02-tired-traveller-06-local-lan.md): **Play** automatically starts the real thin server even offline; the server becomes LAN reachable when network is available without host activation; optional Join by IP connects to an already-running save; verify disconnect/reconnect and Windows/Android hosting.
-
-#### Checkpoint 1 tasks · Windows and Fold5 baseline
-
-- [x] Capture rendered Windows flows and physical Fold5 inner-panel Title, Atlas, Gear and both level spawns. Record preliminary frame pacing and ranked UI findings in the [baseline record](changelog/2026-12-02-tired-traveller-01-device-baseline.md).
-
-- [x] Record the hands-on player check for fold/unfold and movement, and the unfolded Gear placement issue.
-- [x] Read the on-disk project settings, existing Fold5 records, First Steps and colony docs, and relevant UI/world/save owners.
-- [x] Record the platform, panel, orientation, level, live-switch, footage, and one-profile-per-platform matrix in the linked plan.
-- [x] Accept the recorded baseline and close the additional native verification and evidence requests for this checkpoint by user review on 2026-12-04.
-
-**Checkpoint 1 recorded player check.** The user confirmed movement and live fold/unfold on the Fold5. The device session also exercised Title, Atlas, both level launches, and pause and Resume on the inner panel.
-
-#### Checkpoint 2 tasks · Illustrated journal
-
-- [x] Create the checkpoint plan and record the current journal/art owners.
-- [x] Anchor Gear to the top right, clear the inventory heading and Retry/XP overlaps, and apply the illustrated UI and accessibility pass. Menu, touch geometry, progression, Retry and wardrobe passed headlessly.
-- [ ] Review Title, Atlas, character selection/editor, launch/loading, every journal page, pause/resume, and HUD/Gear contexts on desktop and Fold5; apply the illustrated presentation while retaining the **Play** label.
-- [ ] Check contrast, readable text/labels, safe areas, keyboard/controller focus, touch size/reach, live inventory and shortcuts, Skills values, Options persistence, page navigation, Resume, and touch operation.
-- [ ] Present a complete screen contact sheet and ranked accessibility/usability findings with the Gear/HUD review; resolve each item with the user and repeat affected checks.
-- [ ] After approval, commit and push the checkpoint before checkpoint 3.
-
-**Checkpoint 2 player-visible check.** Title, Atlas, character selection/editor, launch states, all journal pages, and gameplay contexts are illustrated, accessible, legible, navigable, and correctly bound to play on desktop and Fold5; the button remains **Play**.
-
-#### Checkpoint 3 tasks · Lookout discovery
-
-- [x] Create the checkpoint plan and record the existing Lookout/Pip/save dependencies.
-- [x] Verify first arrival, keyboard and touch discovery, the Journal entry, Retry, and save reopen through the normal route.
-- [ ] Ensure the tired traveller is present and visible on the first Lookout arrival; use the existing sign and Pip to guide discovery, persist the first stage in world state, and display it in the illustrated Journal.
-- [ ] Verify duplicate interaction, Retry, chunk unload/return, game save reopen, desktop, and landscape-touch behavior.
-- [ ] Update gameplay/state documentation and attach route, journal, and save evidence.
-- [ ] Stop for user review; after approval, commit and push before checkpoint 4.
-
-**Checkpoint 3 player-visible check.** The tired traveller is already present when the player reaches the Lookout; discovery through the sign/Pip cue updates the Journal stage, which survives return/reopen without duplicate actors or rewards.
-
-#### Checkpoint 4 tasks · Fern wood and oak rest
-
-- [x] Verify the playable project, one-use recovery, ordinary pebbles and recipe, builder XP, and the reconstructed seated traveller across a save reopen.
-
-- [x] Create the checkpoint plan and record the user-approved oak-site treatment: transactional build at the existing bench position; saved completion gates authored visibility/collision; Retry and free placements stay intact.
-- [ ] Build the approved Trail Bench by atomically withdrawing Fern’s Branch Wood, spending the builder’s two River Pebbles, saving the bench and seated traveller, and crediting only the initiating player’s existing building XP.
-- [ ] Allow exactly one exceptional Fern recovery delivery only when all usable stock is exhausted and the bench project is otherwise blocked; verify no second recovery after reload, reconnect, or spending the delivery.
-- [ ] Show Fern gathering, carrying, and visibly depositing Branch Wood; persist the bin count only after accepted delivery commit and prove replay cannot duplicate it.
-- [ ] Verify failed saves, stale/replayed requests, shared world state, private player XP/inventory, unload/reopen, and update the affected gameplay/skill/technical docs.
-- [ ] Review the live Oak site and evidence with the user; after approval, commit and push before checkpoint 5.
-
-**Checkpoint 4 player-visible check.** The approved bench appears at the Lookout oak after one accepted build; Fern’s visible deposit supplies its wood, the traveller remains seated across reloads, only the builder gains personal XP, and a blocked exhausted save receives one recovery delivery only.
-
-#### Checkpoint 5 tasks · Startup, warmup, and exports
-
-- [x] Record the integrated Windows and signed Android builds and the desktop startup and menu checks.
-- [x] Verify the first Rooftop jump on the physical S11 Ultra with three warmup-on and three warmup-skipped processes. The median worst frame interval fell from about 160 ms to 17 ms, with a 0.26 s median load cost.
-- [x] Close the checkpoint on the available evidence by user review on 2026-12-04. The record identifies the unrun Fold5 cases and the host warnings still observed.
-
-**Checkpoint 5 player-visible check.** Title and both levels open and return reliably, the first Rooftop dust looks and sounds normal, and exported builds retain the traveller, journal, and save content.
-
-#### Checkpoint 6 tasks · Solo-first LAN
-
-- [x] Create the checkpoint plan with explicit-IP LAN boundaries and the built-in Godot ENet decision.
-- [x] Keep the existing **Play** button label. The Valley starts a real ENet server automatically and supports solo play without a guest.
-- [x] Add Join by IP to the First Steps postcard and bind the host socket to all interfaces.
-- [ ] Verify a live host becomes reachable after restoring a disabled network interface.
-- [x] Verify reconnect, snapshot recovery, request replay, private inventory and XP, the shared traveller and bench, and host-save reopen.
-- [x] Check both Windows/S11 Ultra host directions with a signed isolated Android probe. Build the production Windows and Android packages and verify the Android Internet permission.
-- [ ] Repeat both host directions on the Fold5 and check both platforms with no active LAN interface.
-- [x] Update gameplay documentation and record evidence in the checkpoint 6 plan.
-
-**Checkpoint 6 player-visible check.** Pressing **Play** starts the solo world and real server even offline; when LAN becomes available it is reachable without an extra activation. Another player can Join by IP and reconnect safely; either Windows or Fold5 can host shared world state while each player keeps private XP and inventory.
-
 ### Other active work
 
 
 Add each active target here with its owner, status, and a short description. Check the current project and reread this file before editing. Update your own entry and preserve edits from other agents. When work is verified, move it to the relevant section below with the date and the checks that ran.
 
 ## Completed work
+
+<a id="first-steps-tired-traveller-and-local-lan"></a>
+
+- **First Steps tired traveller and local LAN · 2026-12-04** · All six checkpoints closed. Chibi can discover the traveller at Creek Lookout, use Fern’s delivery to build the oak bench, and reopen the save with the traveller seated. Play hosts the save automatically, and Join by IP connects to it. The user accepted the recorded desktop, simulated-touch, and S11 checks and waived the remaining Fold5 UI and LAN reviews and live network restoration check. [Device baseline](changelog/2026-12-02-tired-traveller-01-device-baseline.md) · [Illustrated UI and accessibility](changelog/2026-12-02-tired-traveller-02-illustrated-journal.md) · [Lookout discovery](changelog/2026-12-02-tired-traveller-03-lookout-discovery.md) · [Fern and the oak bench](changelog/2026-12-02-tired-traveller-04-bench-and-recovery.md) · [Startup and performance](changelog/2026-12-02-tired-traveller-05-startup-performance-exports.md) · [Solo-first LAN](changelog/2026-12-02-tired-traveller-06-local-lan.md)
 
 - **Fold5 Android verification and performance · 2026-12-04** · Closed on the existing device and host evidence. Valley terrain and Rooftop facial transition stalls were fixed and verified. Additional sustained device runs were waived, and remaining host warnings are documented. [Original benchmark](changelog/2026-12-01-fold5-android-benchmark.md) · [Valley terrain](changelog/2026-12-01-fold5-fixes-01-valley.md) · [Rooftop stalls](changelog/2026-12-01-fold5-fixes-02-rooftop.md) · [Rebenchmark](changelog/2026-12-01-fold5-fixes-03-rebenchmark.md) · [Host warnings](changelog/2026-12-01-fold5-fixes-04-host-warnings.md)
 

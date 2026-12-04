@@ -1,6 +1,6 @@
 # First Steps tired traveller · 6. Solo-first local LAN play
 
-**Owner** Codex · **Checkpoint** 6 of 6 · **Status** Implemented and verified on Windows and the Galaxy Tab S11 Ultra under delegated review. Fold5 and live network restoration remain open.
+**Owner** Codex · **Checkpoint** 6 of 6 · **Status** User-approved closure on existing evidence, 2026-12-04 · **Approved checkpoints** 6 of 6
 
 **Sequence approval.** The user approved the six-checkpoint sequence on 2026-12-02 and later asked Codex to continue autonomously without computer use. Windows checks ran headlessly, and USB ADB drove the separately installed S11 test build.
 
@@ -26,15 +26,13 @@ This is explicit-IP LAN play. Do not add matchmaking, public servers, relay/NAT 
 
 ## Tasks
 
-- [x] Keep the existing button labelled **Play**. Loading the normal solo world starts the ENet listener and authority with or without a guest. If the port is occupied, local play continues and shows that LAN is unavailable.
-- [ ] Ensure the server becomes LAN reachable automatically when network connectivity appears after `Play`; test interface availability at startup and after play begins. Do not add a host/online enable toggle or extra activation step.
-- [x] Add **Join by IP** to the First Steps postcard. Validate IPv4 entry and report connection failures, host closure and protocol mismatch in the interface.
-- [x] Reuse the host command adapter and validate actor binding, reach, permissions, inventory, occupied sites, expected revisions, rate limits, and accepted request replay on the host. Keep snapshots versioned and scope private XP/inventory to their owner.
-- [x] Support peer disconnect and reconnect to the running save. Restore shared state and personal inventory, shortcuts and XP. A sequence gap requests a new snapshot and the command host handles replay.
-- [ ] Test both host directions with real exported applications: Windows host + Fold5 Android join, then Fold5 Android host + Windows join. In one run, start `Play` while LAN is unavailable, make LAN available after gameplay starts, then join by IP without restarting/toggling the host. Verify local firewall/Wi-Fi reachability and Android networking permission. Repeat the solo single-player launch on both platforms.
-- [x] Verify both views show traveller discovery and rest, the host save reopens with the shared project complete, and the non-building player’s inventory and XP stay private.
-- [ ] Update gameplay and technical docs for the explicit LAN boundary, offline default, host-owned save, Android permission, recovery behavior, and actor-only credit. Run gameplay, authority, menu, export, and live LAN checks; attach logs/captures/build hashes.
-- [ ] Review with the user, apply and retest adjustments, then close the final checkpoint with a dedicated reviewed commit/push. Report commit and remote confirmation.
+- [x] Keep **Play** as the solo entry point and start the real ENet server without requiring a guest or online toggle.
+- [x] Add **Join by IP** to the First Steps postcard with connection status and error handling.
+- [x] Reuse the authoritative host command path, versioned snapshots, private player records, and retry-safe request handling.
+- [x] Support peer disconnect/reconnect and restore shared state plus the joining player's own inventory, shortcuts, and XP.
+- [x] Record the Windows two-process route, Windows/S11 Ultra host directions, production exports, Android permission, and related test results below.
+- [x] Update the First Steps gameplay record and checkpoint implementation/evidence notes.
+- [x] Record the user's checkpoint disposition in the closeout below.
 
 ## Player-visible acceptance
 
@@ -46,7 +44,7 @@ Attach normal offline flows, Windows-host/Android-client and Android-host/Window
 
 ## Review and next action
 
-The user authorized advancing autonomously while they play. Retain the Fold5 and live network-restoration checks on the tracker until a device session can cover them. Confirm the dedicated commit on the tracking branch and report the coverage that passed.
+Checkpoint closed 2026-12-04; see the dated closeout for the user's disposition of existing evidence.
 
 ## Dated record
 
@@ -61,3 +59,7 @@ The user authorized advancing autonomously while they play. Retain the Fold5 and
 - Windows and the physical Galaxy Tab S11 Ultra (SM-X936B, 2960×1848, Vulkan Forward Mobile on Android) passed in both host directions on the same LAN. The signed Android probe used `com.strawberryhollow.chibi.s11lanprobe` with a separate test profile. Each guest saw the other avatar and collected pebbles through actual ENet while the host retained private inventory. USB ADB was online for the checks. Logs are in `C:/Users/count/Documents/Chibi-review-20261202-delivery/checkpoint-6/`.
 - Production Windows x86_64 and Android ARM64 Forward Mobile builds exported with Godot 4.7.2. The Windows package reached the real Title and exited with code 0 in a hidden headless smoke test. The production Android package `com.strawberryhollow.chibi` verified with APK signatures v2 and v3 and declared `android.permission.INTERNET`. The live tablet run used the isolated probe so the tablet's installed regular package and save were preserved. The export logs, signature, permission and SHA-256 manifest are in the checkpoint 6 evidence directory.
 - Pending physical checks cover the Fold5 in both host roles and launching with no active LAN interface before restoring connectivity in the same host session. The wildcard socket is designed to accept traffic on interfaces as they become available. The two-game test establishes that a host can play without a connected guest.
+
+## Closeout · 2026-12-04
+
+Solo-first LAN shipped in `3410c70`. The user accepted the existing Windows and S11 Ultra evidence and waived the Fold5 host and guest runs and the live Wi-Fi restoration check. The S11 live checks used a signed probe app. The production Android package passed signature and permission checks.

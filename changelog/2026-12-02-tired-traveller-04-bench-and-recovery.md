@@ -1,6 +1,6 @@
 # First Steps tired traveller · 4. Fern’s wood, oak bench, and rest
 
-**Owner** Codex · **Checkpoint** 4 of 6 · **Status** Implemented and checked headlessly · **Approved checkpoints** 0 of 6
+**Owner** Codex · **Checkpoint** 4 of 6 · **Status** User-approved closure on existing evidence, 2026-12-04 · **Approved checkpoints** 6 of 6
 
 **Sequence approval.** The user approved the six-checkpoint sequence on 2026-12-02 and delegated the remaining checkpoint reviews. Reuse the existing oak bench position for construction and reveal its authored view and collision on completion. Keep Lookout Retry and existing free placements.
 
@@ -29,13 +29,12 @@ At the Lookout oak, the player can use Fern’s delivered Branch Wood from a Sup
 
 ## Tasks
 
-- [ ] Reconcile the authored bench at the exact oak site with the player-built definition. Verify pre-build visibility/collision, preview/confirmation, and post-build saved view without changing any other free placements.
-- [ ] Implement atomic bin withdrawal and bench commit with a stable idempotency key. Reject missing wood, pebbles, unlock, reach, occupied site, stale revision, or failed save with no debit, placement, traveller transition, XP, or success feedback.
-- [ ] Implement the saved seated/resting stage and reconstruct the same traveller/bench pair after chunk unload, Retry, game restart, and co-op snapshot/reconnect.
-- [ ] Implement and document the one-delivery recovery gate. Prove it stays unavailable while any valid stock/source can progress the project; with an otherwise-blocked save, deliver one normal Fern batch through the saved job pipeline, then confirm the recovery marker prevents another exceptional delivery after reload/reconnect and after that batch is spent.
-- [ ] Show Fern moving to the patch, visibly gathering, carrying the wood, and visibly depositing it into the bin. Update the saved bin count only on accepted delivery commit; replay/reload must not show a second deposit or add wood twice.
-- [ ] Verify exactly one 10 XP building award to the acting player; a second player observes the shared build/rest state but their XP and inventory stay unchanged. Update `docs/gameplay/first-steps-colony-demo.md`, `docs/player-skils/colony-demo.md`, and affected `docs/references/` pages before calling the mechanic complete.
-- [ ] Run focused save-write-failure, contention/replay, migration, unload/reopen, and normal desktop/touch routes. Attach Oak-site captures and state snapshots; review with the user.
+- [x] Use the existing authored oak site as the transactional build location and gate the saved bench/traveller view on accepted construction.
+- [x] Implement the atomic withdrawal/build path, failure/retry handling, saved resting stage, and one-use recovery rule.
+- [x] Implement Fern's gather/carry presentation and accepted-delivery cue, with the saved bin update on commit.
+- [x] Preserve actor-only 10 XP and private player records; update the gameplay and Colony Craft documents.
+- [x] Run the recorded desktop/simulated-touch route checks, authority/regression checks, and two-client harness linked below.
+- [x] Record the checkpoint disposition in the dated closeout.
 
 ## Player-visible acceptance
 
@@ -47,7 +46,7 @@ Record recipe/unlock data, transaction operation and stable IDs, before/after bi
 
 ## Review and next action
 
-Stop after the full resource-to-rest flow and recovery case pass. Record requested adjustments, repeat affected checks, and wait for checkpoint 4 approval. After approval, review and push a dedicated commit and report its remote presence before checkpoint 5.
+Checkpoint closed 2026-12-04; see the dated closeout for the user's disposition of existing evidence.
 
 ## Dated record
 
@@ -60,3 +59,7 @@ Stop after the full resource-to-rest flow and recovery case pass. Record request
 The revealed bench uses the existing authored oak site. The traveller uses a seated pose at the completed bench. Fern’s job shows the gather/carry motion and a deposit cue on accepted delivery. One branch moves from the bin to inventory, then the oak build charges the normal recipe and credits the builder. The added pebble pickup is at local (49, 6.05, 43.5) near the return marker so older saves have another source.
 
 Headless Godot 4.7.2 passed 35 desktop and 36 simulated-touch normal-entry route checks, including withdrawal, the unlock and recipe, hidden pre-build view, and restoring the bench and seated traveller on reopen. The authority fixture passed 68 checks covering failed saves and retries, legacy recovery, builder-only XP, and one-use recovery. Gather jobs (21), two-client harness (26), progression authority (15), colony world (20), source authority (16), and First Steps colony jobs (20) also passed. The final project routes show the existing exit leak warning. Native art and motion still need visual review. [Project-run logs](<C:/Users/count/Documents/Chibi-review-20261202-delivery/checkpoint-4>)
+
+## Closeout · 2026-12-04
+
+The bench and Fern’s wood delivery shipped in `211e08b`. The user accepted the published route, authority, and two-client checks and waived additional native art and motion review at the oak. The existing exit warning remains recorded above.

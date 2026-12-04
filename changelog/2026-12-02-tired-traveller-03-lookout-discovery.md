@@ -1,6 +1,6 @@
 # First Steps tired traveller · 3. Lookout discovery and journal stage
 
-**Owner** Codex · **Checkpoint** 3 of 6 · **Status** Implemented and checked headlessly · **Approved checkpoints** 0 of 6
+**Owner** Codex · **Checkpoint** 3 of 6 · **Status** User-approved closure on existing evidence, 2026-12-04 · **Approved checkpoints** 6 of 6
 
 **Sequence approval.** The user approved the six-checkpoint sequence on 2026-12-02. Start after checkpoint 2 approval. Stop for a separate user review after this discovery stage is complete.
 
@@ -24,12 +24,12 @@ Treat discovery as a shared world fact for later co-op, stored by a stable trave
 
 ## Tasks
 
-- [ ] Inspect the current sign/Pip approach and authored camera/collision lanes. Put the traveller visibly in the Lookout before the discovery trigger; record the placement and interaction affordance without narrowing the bridge or blocking Retry.
-- [ ] Add a stable traveller identity and named discovery transition. Validate actor reach/context at commit and make duplicate discovery or request replay return the saved result without another transition or reward.
-- [ ] Bind an illustrated Journal entry to the saved stage. Keep stage truth in ColonyWorld; rebuild the actor view and page from a snapshot after chunk activation.
-- [ ] Extend the Lookout test route to discover the traveller, retire/reload the chunk, Retry, leave/re-enter, close/reopen the game save, and verify the same stage and journal illustration.
-- [ ] Update the First Steps gameplay and relevant technical/state documentation. Run the existing Lookout, streamed-clearing, menu, and gameplay checks plus focused discovery checks.
-- [ ] Compare the approved desktop and landscape-touch routes; attach captures and save/reload evidence. Review with the user and wait for checkpoint 3 approval.
+- [x] Place the traveller visibly beside the oak and cue the existing sign/Pip route without blocking Retry.
+- [x] Implement the stable traveller identity, guarded discovery transition, reach/context validation, replay handling, and no-reward rule.
+- [x] Bind the illustrated Journal stage to the saved ColonyWorld state and rebuild it with the streamed Lookout actor.
+- [x] Run the recorded 26 desktop and 27 simulated-touch route checks and 21 authority checks for discovery, persistence, and replay.
+- [x] Update the First Steps gameplay record and publish the route, authority, and regression evidence linked below.
+- [x] Record the checkpoint disposition in the dated closeout.
 
 ## Player-visible acceptance
 
@@ -41,7 +41,7 @@ Link before/after Lookout captures and an interaction clip; record route/input/d
 
 ## Review and next action
 
-Stop after the discovery stage works through normal entry and save reopen. Apply requested revisions and rerun affected checks. After explicit approval, review and push a dedicated commit containing the implementation and this checkpoint record before checkpoint 4.
+Checkpoint closed 2026-12-04; see the dated closeout for the user's disposition of existing evidence.
 
 ## Dated record
 
@@ -60,3 +60,7 @@ The colony save stores the shared traveller stage and discovery receipts. Older 
 Headless Godot 4.7.2 followed the normal Title → Atlas route and passed 26 desktop and 27 simulated-touch checks. These cover the visible first arrival, the normal keyboard/touch discovery, Journal text, chunk retirement, Retry, traversal back to the clearing and save reopen. The focused authority test passed 21 checks. Colony world, two-client, source authority, progression authority and gather-jobs regression checks also passed. The route still reports the existing exit cleanup warning. [Route logs](<C:/Users/count/Documents/Chibi-review-20261202-delivery/checkpoint-3>) · [Authority fixture](../tests/test_colony_lookout_authority.gd)
 
 The user delegated review and requested background work. Native visuals and interaction captures remain for device verification.
+
+## Closeout · 2026-12-04
+
+Lookout discovery shipped in `9ca07de`. The user accepted the published route, authority, and save checks and waived additional native footage of the encounter.

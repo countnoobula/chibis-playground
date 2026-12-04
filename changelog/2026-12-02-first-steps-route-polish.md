@@ -11,7 +11,7 @@ From Title, a new player can find the traveller, understand how to get help from
 - Start with the [normal-entry Lookout route](../tests/test_first_steps_creek_lookout.gd), a separate fresh save per input layout, and the [gameplay rules](../docs/gameplay/first-steps-colony-demo.md). Compare the existing wording and states at the oak, Fern, the bin, and the Journal. Capture anything the fixture exercises through an authority helper so it is distinguishable from player input.
 - Improve the traveller Journal, relevant Gear and Skills controls, local gameplay prompts, and the menu route into First Steps where the baseline identifies friction. Use the existing illustrated artwork and Godot controls. Start with [Pause Journal](../ui/menu/journal/pause_journal.gd), [touch HUD](../ui/hud/touch_controls.gd), [traveller prompts](../levels/first_steps/scripts/first_steps_lookout_traveller_controls.gd), and [Fern prompts](../levels/first_steps/scripts/first_steps_gather_controls.gd).
 - Clarify Fern's delivery and make the accepted bench build feel like an ending. Start with the [worker view](../features/fairies/fairy_gather_worker_view.gd), [traveller view](../features/fairies/lookout_traveller_view.gd) and [First Steps session](../levels/first_steps/scripts/first_steps_colony_session.gd). Determine cues from committed transitions. Retry, reload and late join reconstruct the final pose without replaying the moment.
-- Fold5 physical coverage and live network restoration remain in the [delivery tracker](../changelog.md#first-steps-tired-traveller-and-local-lan).
+- The [LAN review record](2026-12-02-tired-traveller-06-local-lan.md) documents the accepted device coverage and the waived live network restoration check.
 
 ## Tasks and acceptance
 

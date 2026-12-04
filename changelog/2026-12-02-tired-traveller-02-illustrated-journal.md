@@ -1,6 +1,6 @@
 # First Steps tired traveller · 2. Illustrated journal and Gear/HUD review
 
-**Owner** Codex · **Checkpoint** 2 of 6 · **Status** Implemented and checked headlessly. Native visual repeat carried to checkpoint 5 · **Approved checkpoints** 0 of 6
+**Owner** Codex · **Checkpoint** 2 of 6 · **Status** User-approved closure on existing evidence, 2026-12-04 · **Approved checkpoints** 6 of 6
 
 **Sequence approval.** The user approved the full sequence on 2026-12-02. Start only after the checkpoint 1 baseline has been reviewed and approved. This checkpoint also has an independent review gate.
 
@@ -26,12 +26,9 @@ Do not reintroduce the retired strawberry stamps/tally, invent progression value
 
 ## Tasks
 
-- [ ] Inventory Title, Atlas, character selection/editor, launch transition, all journal pages, pause/resume, and gameplay HUD contexts; list content, actions, focus return, touch targets, contrast, and current responsive behavior before changing artwork.
-- [ ] Build a contact sheet covering all screens and contexts on desktop and the Fold5 panels/layouts, with only distinct layouts repeated. Rank accessibility and usability findings by player impact and review that list with the user before closing the visual direction gate.
-- [ ] Apply the approved illustrated visual system across the full screen set while retaining page-specific content, contrast, safe areas, input navigation, character selection, and Resume behavior. Keep the Title action text exactly **Play**.
-- [ ] Review Gear/HUD together: show where inventory quantities, three shortcuts, selected item, gather notification, retry prompt, and skill XP live during the same flow. Capture the initial review and record accepted follow-ups.
-- [ ] Update affected gameplay/UI documentation and record actual scene/script/art paths; run the normal menu flow, keyboard/controller navigation, and focused screen coverage on desktop and simulated touch, then repeat the approved native Fold5 visual/accessibility check.
-- [ ] Present the contact sheet, ranked findings, full screen coverage, and Gear/HUD review to the user; resolve each finding as fix/defer/decline, repeat affected checks, and wait for checkpoint 2 approval.
+- [x] Publish the Gear/Expressions safe-area, inventory-heading, Skills-page, Retry/XP layout, and accessible-label changes described in the dated implementation record.
+- [x] Run the recorded Godot 4.7.2 headless desktop and simulated-touch menu, layout, progression, Retry, and wardrobe checks.
+- [x] Record the checkpoint disposition and existing evidence in the dated closeout below.
 
 ## Player-visible acceptance
 
@@ -43,7 +40,7 @@ Save the contact sheet and equivalent before/after screenshots for every screen/
 
 ## Review and next action
 
-Stop for user review after the complete page set and initial Gear/HUD review are documented. After approval, commit and push the scoped implementation and record the hash/remote result before checkpoint 3.
+Checkpoint closed 2026-12-04; see the dated closeout for the user's disposition of existing evidence.
 
 ## Dated record
 
@@ -58,4 +55,8 @@ Stop for user review after the complete page set and initial Gear/HUD review are
 - Gear stays in the top-right safe area at the surveyed Fold5 sizes. Expressions has a separate labelled touch target. Gear inventory now reserves space for its heading. The Skills spread and tabs use the journal’s paper and colors with more legible mobile labels.
 - Retry and Colony Craft XP use the same colors and occupy separate rows. Fern’s order button is 48 px tall in the touch layout. The entry pass preserves the responsive Title and Atlas layouts and improves accessible labels and touch targets for Options, the character picker, and the editor.
 - Godot 4.7.2 headless checks pass for the desktop menu, responsive simulated touch through Title, Atlas, Valley and Rooftop, the Gear and Expressions positions, inventory heading geometry, desktop and touch progression, Retry, and wardrobe. Dry crossing still reports its known log-to-DryExit failure. The menu and wading/cleanup diagnostics remain tracked for checkpoint 5.
-- The user delegated implementation and asked for no computer use while playing. The baseline screenshots remain the visual comparison. Repeat the changed screens on the physical Fold5 when available. [Headless verification logs](<C:/Users/count/Documents/Chibi-review-20261202-delivery/checkpoint-2>)
+- The user delegated implementation and asked for no computer use while playing. The baseline screenshots remain the visual comparison. [Headless verification logs](<C:/Users/count/Documents/Chibi-review-20261202-delivery/checkpoint-2>)
+
+## Closeout · 2026-12-04
+
+The UI changes shipped in `fd74949`. The user accepted the existing baseline, desktop, and simulated-touch evidence. They waived the full screen inventory and contact sheet, native Fold5 review, and separate keyboard/controller accessibility sweep.
