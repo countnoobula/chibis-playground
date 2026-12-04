@@ -397,6 +397,7 @@ func _show_placement(record: Dictionary, chunk: Node3D) -> void:
 		chunk.add_child(container)
 	container.add_child(view)
 	view.global_transform = record.transform
+	view.bind_world_clock(world)
 	_views[object_id] = view
 	_on_bin_supplies_changed(object_id, world.get_bin_delivered_count(object_id))
 
@@ -456,7 +457,7 @@ func _on_gather_order_updated(record: Dictionary) -> void:
 
 func _on_clock_advanced(tick: int) -> void:
 	for view: ColonyPlacementView in _views.values():
-		view.refresh_age(tick)
+		view.observe_world_tick(tick, not _lan_guest or _observing_live_lan_patch)
 	if is_instance_valid(_worker_view):
 		_worker_view.apply_order(world.gather_job_for_worker(WORKER_ID), tick, false)
 

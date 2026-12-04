@@ -54,6 +54,8 @@ The local game process remains the authority in solo play. In LAN co-op, the hos
 
 Keep editor time preview isolated from gameplay time. A preview accepts a chosen world time and evaluates visuals or derived values without changing the saved clock, offline timestamp, crop records, or AI state. The Rooftop sky preview is the current local example of an explicit designer-selected time.
 
+The smooth Forked Birch view samples the host's current tick fraction from the existing clock accumulator. A LAN guest interpolates briefly toward each newly received adjacent tick, capped at that confirmed age. Reopening a save or streaming a tree back in starts directly at the available clock value. [Smooth growth prototype](../../changelog/2026-12-04-forked-birch-growth.md)
+
 ## Two-region prototype acceptance
 
 Start from the existing Terrain3D materials and shared feature library. Build a small fixture with two adjacent data regions in one continuous Terrain3D node and two corresponding gameplay chunk entry scenes. Place one persistent object and one time-based object in each chunk. Keep this fixture separate from the saved Valley terrain until boundary and persistence behavior is understood.

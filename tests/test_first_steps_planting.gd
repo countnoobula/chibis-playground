@@ -39,10 +39,13 @@ func _run() -> void:
 		return
 	var world := session.world
 	var paused_tick := world.world_clock_tick
+	var paused_fraction := world.clock_tick_fraction()
 	paused = true
 	await create_timer(1.10, true).timeout
 	paused = false
-	_check(world.world_clock_tick == paused_tick, "the world clock stays put while gameplay is paused")
+	_check(world.world_clock_tick == paused_tick
+		and is_equal_approx(world.clock_tick_fraction(), paused_fraction),
+		"the integer and fractional world clock stay put while gameplay is paused")
 	world.set_process(false)
 	var runner := level.get_node("ChibiRunner") as ParkourController
 	var inventory := runner.inventory

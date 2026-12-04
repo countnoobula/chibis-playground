@@ -9,6 +9,8 @@ Add each active target here with its owner, status, and a short description. Che
 
 ## Completed work
 
+- **Forked Birch smooth growth · 2026-12-04** · Continuous planting growth and a one-time falling gold maturity shower verified and accepted for use as the garden baseline. [Plan and evidence](changelog/2026-12-04-forked-birch-growth.md)
+
 <a id="first-steps-tired-traveller-and-local-lan"></a>
 
 - **First Steps tired traveller and local LAN · 2026-12-04** · All six checkpoints closed. Chibi can discover the traveller at Creek Lookout, use Fern’s delivery to build the oak bench, and reopen the save with the traveller seated. Play hosts the save automatically, and Join by IP connects to it. The user accepted the recorded desktop, simulated-touch, and S11 checks and waived the remaining Fold5 UI and LAN reviews and live network restoration check. [Device baseline](changelog/2026-12-02-tired-traveller-01-device-baseline.md) · [Illustrated UI and accessibility](changelog/2026-12-02-tired-traveller-02-illustrated-journal.md) · [Lookout discovery](changelog/2026-12-02-tired-traveller-03-lookout-discovery.md) · [Fern and the oak bench](changelog/2026-12-02-tired-traveller-04-bench-and-recovery.md) · [Startup and performance](changelog/2026-12-02-tired-traveller-05-startup-performance-exports.md) · [Solo-first LAN](changelog/2026-12-02-tired-traveller-06-local-lan.md)

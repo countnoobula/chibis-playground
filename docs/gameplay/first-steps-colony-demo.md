@@ -40,7 +40,9 @@ A new Valley save starts with three Forked Birch seeds. Assign Birch Seed to a G
 
 Press F on keyboard or Y on controller to plant. Touch players can tap **Plant**, and mouse players can hold Alt to click it. Cancel with Q, the right shoulder button, or **Cancel**. Resume the preview with the same seed. One accepted planting spends one seed and places one sapling.
 
-The world clock runs while the Valley is active. It stops in pause and when the world is closed. The birch becomes young after 45 active seconds and mature after 120. A tree that grows while its chunk is unloaded reappears at the corresponding age. The Valley restores the same tree and inventory when you return through the Atlas. [Planting checkpoint](../../changelog/2026-12-02-colony-demo-06-planting.md)
+The planted Forked Birch grows while it stays rooted. Its trunk and branches extend and new leaves unfurl. It reaches its young shape after 45 active Valley seconds and its mature shape after 120. A birch that reaches maturity while its chunk is loaded sheds one shower of gold glints. They drift from the leaves to the grass and fade. An already mature tree opens quietly. Planting earns the [Colony Craft credit](../player-skils/colony-demo.md).
+
+The world clock stops in pause and when the Valley is closed. A tree that grows while its chunk is unloaded reappears at the corresponding age. The Valley restores the same tree and inventory when you return through the Atlas. [Planting checkpoint](../../changelog/2026-12-02-colony-demo-06-planting.md) · [Smooth growth prototype](../../changelog/2026-12-04-forked-birch-growth.md)
 
 ## Fairy villager and animation handoff
 

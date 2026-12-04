@@ -90,7 +90,8 @@ static func append_canopy(
 		height_m: float,
 		scale: float,
 		attachments: Array[Dictionary],
-		seed_value: int) -> void:
+		seed_value: int,
+		capture_growth_anchors: bool = false) -> void:
 	if foliage == null or attachments.is_empty():
 		return
 	var species := String(preset.get("species", preset.get("id", "")))
@@ -120,11 +121,11 @@ static func append_canopy(
 	var leaf_count := int(LEAVES_PER_SPRAY.get(species, 1))
 	var crown_layers := maxi(4, int(crown.get("layers", 5)))
 	if species == "woodland_fir":
-		_append_fir_sprays(foliage, rng, paths, stage_density, density, leaf_size, width, leaf_count, crown_layers, spray_cap)
+		_append_fir_sprays(foliage, rng, paths, stage_density, density, leaf_size, width, leaf_count, crown_layers, spray_cap, capture_growth_anchors)
 		return
 	if species in ["berry_rowan", "broad_elder", "leaning_creek_tree", "tiered_hazel", "weeping_willow"]:
 		_append_roster_canopy(foliage, preset, species, stage, height_m, paths,
-			rng, stage_density, density, leaf_size, crown_layers, spray_cap)
+			rng, stage_density, density, leaf_size, crown_layers, spray_cap, capture_growth_anchors)
 		return
 	var spray_count := _spray_count(species, attachments, leaf_size, width, density, stage_density, spray_cap)
 	if spray_count <= 0:
@@ -143,6 +144,7 @@ static func append_canopy(
 			# Turn the top two fir whorls into the rising leader above the skirts.
 			endpoint_fraction = 0.08
 		var sample := _sample_path_entry(path, float(path.get("usable_length", 0.0)) * endpoint_fraction)
+		_set_growth_anchor_tag(foliage, path_index, endpoint_fraction, capture_growth_anchors)
 		_append_spray(foliage, rng, species,
 			sample.get("point", Vector3.ZERO),
 			sample.get("tangent", Vector3.UP),
@@ -159,12 +161,217 @@ static func append_canopy(
 		var interior_index := spray_index - endpoint_sprays
 		var distance := (float(interior_index) + rng.randf_range(0.18, 0.82)) * spacing
 		var sample := _sample_path(paths, distance)
+		var location := _locate_path_fraction(paths, distance)
+		_set_growth_anchor_tag(foliage,
+			int(location.get("path_index", 0)),
+			float(location.get("fraction", 0.0)),
+			capture_growth_anchors)
 		var point: Vector3 = sample.get("point", Vector3.ZERO)
 		var tangent: Vector3 = sample.get("tangent", Vector3.UP)
 		var role := String(sample.get("role", ""))
 		var tier := int(sample.get("tier", 0))
 		_append_spray(foliage, rng, species, point, tangent, role, tier,
 			leaf_size, width, leaf_count, crown_layers)
+
+
+## Appends a fixed, full-density set of birch leaf groups for growth morphs.
+## Each group stays attached to its sampled branch point; only its blade scale
+## and fold/open profile change with age. The group order and random stream are
+## stable for a given seed, so every pose has matching surface topology.
+static func append_birch_growth_canopy(
+		foliage: SurfaceTool,
+		preset: Dictionary,
+		scale: float,
+		attachments: Array[Dictionary],
+		seed_value: int,
+		growth_phase: float,
+		fixed_spray_count: int = -1,
+		reference_attachments: Array[Dictionary] = []) -> void:
+	if foliage == null or attachments.is_empty():
+		return
+	var species := String(preset.get("species", preset.get("id", "")))
+	if species != "forked_birch":
+		return
+	var rng := RandomNumberGenerator.new()
+	rng.seed = _canopy_seed(seed_value, species)
+	var dimensions: Dictionary = preset.get("dimensions_m", {})
+	var foliage_data: Dictionary = preset.get("foliage", {})
+	var crown: Dictionary = preset.get("crown", {})
+	var growth: Dictionary = preset.get("growth", {})
+	var density := clampf(float(crown.get("density", 1.0)), 0.55, 1.15)
+	var leaf_size := maxf(float(foliage_data.get("leaf_size", 0.2)) * scale, 0.035)
+	var crown_scale := pow(scale, float(growth.get("crown_exponent", 1.12)))
+	var width := float(dimensions.get("crown_width", 3.0)) * crown_scale
+	var spray_cap := int(SPRAY_LIMITS[species])
+	var paths := _prepare_paths(attachments, species)
+	if paths.is_empty():
+		return
+	var total_length := 0.0
+	for path: Dictionary in paths:
+		total_length += float(path.get("usable_length", 0.0))
+	if total_length <= 0.001:
+		return
+	var reference_paths := paths
+	var reference_total_length := total_length
+	if growth_phase < 2.0 and not reference_attachments.is_empty():
+		reference_paths = _prepare_paths(reference_attachments, species)
+		if reference_paths.size() != paths.size():
+			push_error("Birch growth reference and age pose have different branch attachment counts")
+			return
+		for path_index in paths.size():
+			if (String(paths[path_index].get("role", "")) != String(reference_paths[path_index].get("role", ""))
+					or int(paths[path_index].get("tier", -1)) != int(reference_paths[path_index].get("tier", -1))):
+				push_error("Birch growth branch ordering changed between the mature reference and an age pose")
+				return
+		reference_total_length = 0.0
+		for path: Dictionary in reference_paths:
+			reference_total_length += float(path.get("usable_length", 0.0))
+		if reference_total_length <= 0.001:
+			return
+	var leaf_count := int(LEAVES_PER_SPRAY.get(species, 1))
+	var crown_layers := maxi(4, int(crown.get("layers", 5)))
+	# Use mature density at every pose. Growth is expressed by the leaf groups,
+	# not by adding or removing vertices as the world clock advances.
+	var spray_count := fixed_spray_count
+	if spray_count < 0:
+		spray_count = _spray_count(species, attachments, leaf_size, width, density, 1.0, spray_cap)
+	spray_count = clampi(spray_count, 0, spray_cap)
+	if spray_count <= 0:
+		return
+	var endpoint_sprays := mini(spray_count, paths.size())
+	for endpoint_index in endpoint_sprays:
+		var path_index := int(floor(float(endpoint_index) * float(paths.size()) / float(endpoint_sprays)))
+		var path: Dictionary = paths[path_index]
+		var tier := int(path.get("tier", 0))
+		var sample := _sample_path_entry(path, float(path.get("usable_length", 0.0)) * 0.90)
+		var openness := _growth_group_openness(endpoint_index, spray_count, growth_phase)
+		_append_spray(foliage, rng, species,
+			sample.get("point", Vector3.ZERO),
+			sample.get("tangent", Vector3.UP),
+			String(sample.get("role", "")),
+			tier, leaf_size, width, leaf_count, crown_layers,
+			lerpf(0.035, 1.0, openness), openness)
+	for spray_index in spray_count:
+		if spray_index < endpoint_sprays:
+			continue
+		var remaining_sprays := spray_count - endpoint_sprays
+		var spacing := total_length / float(maxi(remaining_sprays, 1))
+		var interior_index := spray_index - endpoint_sprays
+		var distance_jitter := rng.randf_range(0.18, 0.82)
+		var distance := (float(interior_index) + distance_jitter) * spacing
+		var sample: Dictionary
+		var path_index: int
+		var path_fraction: float
+		if growth_phase >= 2.0 or reference_attachments.is_empty():
+			# Keep the published mature pose's exact sampling and floating-point
+			# evaluation order unchanged.
+			sample = _sample_path(paths, distance)
+			var location := _locate_path_fraction(paths, distance)
+			path_index = int(location.get("path_index", 0))
+			path_fraction = float(location.get("fraction", 0.0))
+		else:
+			var reference_spacing := reference_total_length / float(maxi(remaining_sprays, 1))
+			var reference_distance := (float(interior_index) + distance_jitter) * reference_spacing
+			var reference_location := _locate_path_fraction(reference_paths, reference_distance)
+			path_index = int(reference_location.get("path_index", 0))
+			path_fraction = float(reference_location.get("fraction", 0.0))
+			var age_path: Dictionary = paths[path_index]
+			sample = _sample_path_entry(age_path, path_fraction * float(age_path.get("usable_length", 0.0)))
+		var openness := _growth_group_openness(spray_index, spray_count, growth_phase)
+		_append_spray(foliage, rng, species,
+			sample.get("point", Vector3.ZERO),
+			sample.get("tangent", Vector3.UP),
+			String(sample.get("role", "")),
+			int(sample.get("tier", 0)), leaf_size, width,
+			leaf_count, crown_layers, lerpf(0.035, 1.0, openness), openness)
+
+
+static func _locate_path_fraction(paths: Array[Dictionary], distance: float) -> Dictionary:
+	var remaining := maxf(distance, 0.0)
+	for path_index in paths.size():
+		var usable_length := float(paths[path_index].get("usable_length", 0.0))
+		if remaining > usable_length:
+			remaining -= usable_length
+			continue
+		return {
+			"path_index": path_index,
+			"fraction": clampf(remaining / maxf(usable_length, 0.001), 0.0, 1.0),
+		}
+	if paths.is_empty():
+		return {}
+	return {"path_index": paths.size() - 1, "fraction": 1.0}
+
+
+static func growth_anchor_paths(
+		attachments: Array[Dictionary],
+		species: String,
+		reference_paths: Array[Dictionary] = []) -> Array[Dictionary]:
+	if reference_paths.is_empty():
+		return _prepare_paths(attachments, species)
+	var result: Array[Dictionary] = []
+	for reference: Dictionary in reference_paths:
+		var attachment_index := int(reference.get("attachment_index", -1))
+		if attachment_index < 0 or attachment_index >= attachments.size():
+			return []
+		var attachment: Dictionary = attachments[attachment_index]
+		var start := _point(attachment, "start", Vector3.ZERO)
+		var end := _point(attachment, "end", start)
+		var tip := _point(attachment, "tip", end)
+		var first_length := start.distance_to(end)
+		var second_length := end.distance_to(tip)
+		var total_length := first_length + second_length
+		if total_length <= 0.001:
+			return []
+		var skip := _path_skip_fraction(species, String(attachment.get("role", "")))
+		var skip_distance := total_length * skip
+		result.append({
+			"start": start,
+			"end": end,
+			"tip": tip,
+			"first_length": first_length,
+			"second_length": second_length,
+			"skip_distance": skip_distance,
+			"usable_length": total_length - skip_distance,
+			"role": String(attachment.get("role", "")),
+			"tier": int(attachment.get("tier", 0)),
+			"attachment_index": attachment_index,
+		})
+	return result
+
+
+static func growth_anchor_sample(paths: Array[Dictionary], path_index: int, fraction: float) -> Dictionary:
+	if path_index < 0 or path_index >= paths.size():
+		return {}
+	var path: Dictionary = paths[path_index]
+	return _sample_path_entry(path, clampf(fraction, 0.0, 1.0) * float(path.get("usable_length", 0.0)))
+
+
+static func _set_growth_anchor_tag(foliage: SurfaceTool, path_index: int, fraction: float, capture: bool) -> void:
+	if capture:
+		foliage.set_uv2(Vector2(float(path_index), clampf(fraction, 0.0, 1.0)))
+
+
+static func birch_growth_spray_count(preset: Dictionary, mature_attachments: Array[Dictionary]) -> int:
+	var species := String(preset.get("species", preset.get("id", "")))
+	if species != "forked_birch":
+		return 0
+	var dimensions: Dictionary = preset.get("dimensions_m", {})
+	var foliage_data: Dictionary = preset.get("foliage", {})
+	var crown: Dictionary = preset.get("crown", {})
+	var leaf_size := maxf(float(foliage_data.get("leaf_size", 0.2)), 0.035)
+	var width := float(dimensions.get("crown_width", 3.0))
+	var density := clampf(float(crown.get("density", 1.0)), 0.55, 1.15)
+	return _spray_count(species, mature_attachments, leaf_size, width, density, 1.0, int(SPRAY_LIMITS[species]))
+
+
+static func _growth_group_openness(group_index: int, group_count: int, growth_phase: float) -> float:
+	# Spread leaf emergence throughout both forks rather than making one side of
+	# the canopy fill before the other. The golden-ratio sequence is deterministic
+	# and gives a well-distributed order for the current 50-group cap.
+	var group_order := fposmod(float(group_index) * 0.61803398875, 1.0)
+	var threshold := lerpf(-0.35, 1.12, group_order)
+	var progress := clampf((growth_phase - threshold) / 0.42, 0.0, 1.0)
+	return progress * progress * (3.0 - 2.0 * progress)
 
 
 static func _canopy_seed(seed_value: int, species: String) -> int:
@@ -219,7 +426,8 @@ static func _spray_count(
 
 static func _prepare_paths(attachments: Array[Dictionary], species: String) -> Array[Dictionary]:
 	var result: Array[Dictionary] = []
-	for attachment: Dictionary in attachments:
+	for attachment_index in attachments.size():
+		var attachment: Dictionary = attachments[attachment_index]
 		var start := _point(attachment, "start", Vector3.ZERO)
 		var end := _point(attachment, "end", start)
 		var tip := _point(attachment, "tip", end)
@@ -229,25 +437,7 @@ static func _prepare_paths(attachments: Array[Dictionary], species: String) -> A
 		if total_length <= 0.035:
 			continue
 		var role := String(attachment.get("role", ""))
-		var skip := 0.16
-		if species == "forked_birch" and role.contains("fork"):
-			# Keep the white trunk fork legible between the two leafy crown lobes.
-			skip = 0.36
-		elif species == "hollow_oak" and role.contains("bough"):
-			# Fill the outer boughs first; the crown stays open around its wood.
-			skip = 0.28
-		elif species == "woodland_fir":
-			skip = 0.10
-		elif species == "berry_rowan":
-			skip = 0.12
-		elif species == "broad_elder":
-			skip = 0.14
-		elif species == "leaning_creek_tree":
-			skip = 0.10
-		elif species == "tiered_hazel":
-			skip = 0.12
-		elif species == "weeping_willow":
-			skip = 0.08
+		var skip := _path_skip_fraction(species, role)
 		var skip_distance := total_length * skip
 		var usable_length := total_length - skip_distance
 		if usable_length <= 0.02:
@@ -262,8 +452,26 @@ static func _prepare_paths(attachments: Array[Dictionary], species: String) -> A
 			"usable_length": usable_length,
 			"role": role,
 			"tier": int(attachment.get("tier", 0)),
+			"attachment_index": attachment_index,
 		})
 	return result
+
+
+static func _path_skip_fraction(species: String, role: String) -> float:
+	if species == "forked_birch" and role.contains("fork"):
+		# Keep the white trunk fork legible between the two leafy crown lobes.
+		return 0.36
+	if species == "hollow_oak" and role.contains("bough"):
+		# Fill the outer boughs first; the crown stays open around its wood.
+		return 0.28
+	match species:
+		"woodland_fir": return 0.10
+		"berry_rowan": return 0.12
+		"broad_elder": return 0.14
+		"leaning_creek_tree": return 0.10
+		"tiered_hazel": return 0.12
+		"weeping_willow": return 0.08
+	return 0.16
 
 
 static func _sample_path(paths: Array[Dictionary], distance: float) -> Dictionary:
@@ -313,9 +521,11 @@ static func _append_fir_sprays(
 		crown_width: float,
 		leaf_count: int,
 		crown_layers: int,
-		spray_cap: int) -> void:
+		spray_cap: int,
+		capture_growth_anchors: bool = false) -> void:
 	var candidates: Array[Dictionary] = []
-	for path: Dictionary in paths:
+	for path_index in paths.size():
+		var path: Dictionary = paths[path_index]
 		var role := String(path.get("role", ""))
 		var tier := int(path.get("tier", 0))
 		if tier >= 10:
@@ -328,6 +538,8 @@ static func _append_fir_sprays(
 		for fraction in fractions:
 			var sample := _sample_path_entry(path, float(path.get("usable_length", 0.0)) * fraction)
 			sample["tier"] = tier
+			sample["path_index"] = path_index
+			sample["path_fraction"] = fraction
 			candidates.append(sample)
 	if candidates.is_empty():
 		return
@@ -341,6 +553,9 @@ static func _append_fir_sprays(
 	for spray_index in spray_count:
 		var candidate_index := int(floor((float(spray_index) + 0.5) * float(candidates.size()) / float(spray_count)))
 		var sample: Dictionary = candidates[mini(candidate_index, candidates.size() - 1)]
+		_set_growth_anchor_tag(foliage,
+			int(sample.get("path_index", 0)), float(sample.get("path_fraction", 0.0)),
+			capture_growth_anchors)
 		_append_spray(foliage, rng, "woodland_fir",
 			sample.get("point", Vector3.ZERO),
 			sample.get("tangent", Vector3.UP),
@@ -361,9 +576,10 @@ static func _append_roster_canopy(
 		density: float,
 		leaf_size: float,
 		crown_layers: int,
-		spray_cap: int) -> void:
+		spray_cap: int,
+		capture_growth_anchors: bool = false) -> void:
 	if species == "weeping_willow":
-		_append_willow_canopy(foliage, preset, paths, rng, stage_density, density, leaf_size, height_m, spray_cap)
+		_append_willow_canopy(foliage, preset, paths, rng, stage_density, density, leaf_size, height_m, spray_cap, capture_growth_anchors)
 		return
 	var total_length := 0.0
 	for path: Dictionary in paths:
@@ -378,6 +594,9 @@ static func _append_roster_canopy(
 		var fruit_support_index := 0
 		for sample_index in samples.size():
 			var sample: Dictionary = samples[sample_index]
+			_set_growth_anchor_tag(foliage,
+				int(sample.get("path_index", 0)), float(sample.get("path_fraction", 0.0)),
+				capture_growth_anchors)
 			var point: Vector3 = sample.get("point", Vector3.ZERO)
 			var tangent: Vector3 = sample.get("tangent", Vector3.UP)
 			var tier := int(sample.get("tier", 0))
@@ -440,6 +659,9 @@ static func _append_roster_canopy(
 		return
 	for sample_index in samples.size():
 		var sample: Dictionary = samples[sample_index]
+		_set_growth_anchor_tag(foliage,
+			int(sample.get("path_index", 0)), float(sample.get("path_fraction", 0.0)),
+			capture_growth_anchors)
 		var point: Vector3 = sample.get("point", Vector3.ZERO)
 		var tangent: Vector3 = sample.get("tangent", Vector3.UP)
 		var tier := int(sample.get("tier", 0))
@@ -509,9 +731,12 @@ static func _roster_samples(
 	for endpoint_index in endpoint_count:
 		var path_index := int(floor(float(endpoint_index) * float(paths.size()) / float(endpoint_count)))
 		var path: Dictionary = paths[path_index]
-		var sample := _sample_path_entry(path, float(path.get("usable_length", 0.0)) * 0.94)
+		var path_fraction := 0.94
+		var sample := _sample_path_entry(path, float(path.get("usable_length", 0.0)) * path_fraction)
 		if not sample.is_empty():
 			sample["terminal_sample"] = true
+			sample["path_index"] = path_index
+			sample["path_fraction"] = path_fraction
 			samples.append(sample)
 	var remaining := count - samples.size()
 	if remaining <= 0:
@@ -522,8 +747,11 @@ static func _roster_samples(
 	var spacing := total_length / float(remaining)
 	for sample_index in remaining:
 		var distance := (float(sample_index) + rng.randf_range(0.24, 0.76)) * spacing
+		var location := _locate_path_fraction(paths, distance)
 		var sample := _sample_path(paths, distance)
 		if not sample.is_empty():
+			sample["path_index"] = int(location.get("path_index", 0))
+			sample["path_fraction"] = float(location.get("fraction", 0.0))
 			samples.append(sample)
 	return samples
 
@@ -722,12 +950,14 @@ static func _append_willow_canopy(
 		density: float,
 		leaf_size: float,
 		height_m: float,
-		spray_cap: int) -> void:
+		spray_cap: int,
+		capture_growth_anchors: bool = false) -> void:
 	var drop_index := 0
 	var sprays_used := 0
 	var arch_fractions: Array[float] = [0.16, 0.34, 0.54, 0.74, 0.94]
 	var arch_lifts: Array[float] = [0.62, 0.32, -0.06]
-	for path: Dictionary in paths:
+	for path_index in paths.size():
+		var path: Dictionary = paths[path_index]
 		if sprays_used >= spray_cap:
 			return
 		var role := String(path.get("role", ""))
@@ -740,6 +970,7 @@ static func _append_willow_canopy(
 			var leaf_count := mini(clampi(int(ceil(usable_length / spacing * density * stage_density)), 2, 9), spray_cap - sprays_used)
 			for leaf_index in leaf_count:
 				var fraction := (float(leaf_index) + rng.randf_range(0.38, 0.62)) / float(leaf_count)
+				_set_growth_anchor_tag(foliage, path_index, fraction, capture_growth_anchors)
 				var sample := _sample_path_entry(path, usable_length * fraction)
 				var point: Vector3 = sample.get("point", Vector3.ZERO)
 				var tangent: Vector3 = sample.get("tangent", Vector3.DOWN)
@@ -775,6 +1006,7 @@ static func _append_willow_canopy(
 				if sprays_used >= spray_cap:
 					return
 				var fraction: float = arch_fractions[arch_leaf]
+				_set_growth_anchor_tag(foliage, path_index, fraction, capture_growth_anchors)
 				var sample := _sample_path_entry(path, usable_length * fraction)
 				var point: Vector3 = sample.get("point", Vector3.ZERO)
 				var tangent: Vector3 = sample.get("tangent", Vector3.UP)
@@ -901,7 +1133,9 @@ static func _append_spray(
 		leaf_size: float,
 		crown_width: float,
 		leaf_count: int,
-		crown_layers: int) -> void:
+		crown_layers: int,
+		growth_scale: float = 1.0,
+		unfurl: float = 1.0) -> void:
 	var structural_tier := tier
 	if species == "woodland_fir" and tier >= 10:
 		# Accept the former composite payload while the baker transitions to
@@ -976,11 +1210,11 @@ static func _append_spray(
 	# preset wind amplitude. Vertex alpha only describes how firmly each blade
 	# is anchored at its base and how freely its tip can flex.
 	const wind_root := 0.006
-	var fan_span := leaf_size * (2.20 if species == "woodland_fir" else 0.92)
+	var fan_span := leaf_size * growth_scale * (2.20 if species == "woodland_fir" else 0.92)
 	if species == "forked_birch" and role.contains("fork"):
-		fan_span = leaf_size * 1.55
+		fan_span = leaf_size * growth_scale * 1.55
 	if species == "hollow_oak":
-		fan_span = leaf_size * 1.08
+		fan_span = leaf_size * growth_scale * 1.08
 	for leaf_index in leaf_count:
 		var angle := TAU * float(leaf_index) / float(leaf_count) + rng.randf_range(-0.23, 0.23)
 		var fan := spray_side * cos(angle) + primary_axis.cross(spray_side).normalized() * sin(angle)
@@ -991,7 +1225,7 @@ static func _append_spray(
 			leaf_direction += Vector3.UP * (0.14 + 0.025 * float(structural_tier))
 		leaf_direction = leaf_direction.normalized()
 		var base := point + fan * rng.randf_range(fan_span * 0.10, fan_span * 1.08)
-		base += tangent.normalized() * rng.randf_range(-leaf_size * 0.34, leaf_size * 0.34)
+		base += tangent.normalized() * rng.randf_range(-leaf_size * growth_scale * 0.34, leaf_size * growth_scale * 0.34)
 		var length_jitter := rng.randf_range(0.86, 1.16)
 		var role_size := 1.0
 		var role_width := 1.0
@@ -1001,8 +1235,8 @@ static func _append_spray(
 		elif species == "woodland_fir" and role.contains("twig"):
 			role_size = 0.84
 			role_width = 0.88
-		var blade_length := leaf_size * length_scale * length_jitter * role_size
-		var blade_width := leaf_size * width_scale * rng.randf_range(0.84, 1.12) * role_width
+		var blade_length := leaf_size * growth_scale * length_scale * length_jitter * role_size
+		var blade_width := leaf_size * growth_scale * width_scale * rng.randf_range(0.84, 1.12) * role_width
 		var plane_hint := radial * cos(angle) + tangent.normalized() * sin(angle) + fan * 0.4 + up * 0.25
 		var tint: Color = colors[rng.randi_range(0, colors.size() - 1)]
 		var phase := rng.randf_range(0.0, TAU)
@@ -1020,7 +1254,8 @@ static func _append_spray(
 			tint,
 			phase,
 			curvature,
-			lifted)
+			lifted,
+			unfurl)
 
 
 static func _append_blade(
@@ -1036,7 +1271,8 @@ static func _append_blade(
 		tint: Color,
 		phase: float,
 		curvature: float,
-		lift: float) -> void:
+		lift: float,
+		unfurl: float = 1.0) -> void:
 	var forward := direction.normalized()
 	var side := _stable_side(forward, plane_hint)
 	var bend_axis := side.cross(forward).normalized()
@@ -1045,6 +1281,7 @@ static func _append_blade(
 	var lefts: Array[Vector3] = []
 	var rights: Array[Vector3] = []
 	var wind_weights: Array[float] = []
+	var fold := 1.0 - clampf(unfurl, 0.0, 1.0)
 	for t in seed_stations:
 		var envelope := pow(maxf(sin(PI * t), 0.0), 0.78)
 		var shape := 1.0
@@ -1079,9 +1316,10 @@ static func _append_blade(
 		center += bend_axis * (length * curvature * sin(PI * t))
 		center += Vector3.UP * (length * lift * sin(PI * t))
 		var ridge := bend_axis * (max_width * 0.16 * envelope) + Vector3.UP * (max_width * 0.08 * envelope)
+		var folded_edges := bend_axis * (width * 0.48 * fold)
 		centers.append(center + ridge)
-		lefts.append(center - side * width)
-		rights.append(center + side * width)
+		lefts.append(center - side * width + folded_edges)
+		rights.append(center + side * width - folded_edges)
 		var eased_t := t * t * (3.0 - 2.0 * t)
 		wind_weights.append(lerpf(wind_root, wind_tip, eased_t))
 	for station in seed_stations.size() - 1:

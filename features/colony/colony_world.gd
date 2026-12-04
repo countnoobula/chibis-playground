@@ -1674,6 +1674,25 @@ func snapshot() -> Dictionary:
 	return _snapshot.duplicate(true)
 
 
+## Fraction of the current authoritative world tick for visual interpolation.
+## A replica has only the host's observed integer tick, so it never predicts
+## growth from its own wall time.
+func clock_tick_fraction() -> float:
+	if not _configured or _readonly_replica:
+		return 0.0
+	var tick_duration := 1.0 / CLOCK_TICKS_PER_SECOND
+	# During a catch-up loop, each clock signal is emitted before pending ticks
+	# are consumed. Keep the interpolation fraction at zero until the authority
+	# reaches its current tick instead of letting a view run ahead after a stall.
+	if _clock_accumulator >= tick_duration:
+		return 0.0
+	return clampf(_clock_accumulator / tick_duration, 0.0, 0.999999)
+
+
+func is_readonly_replica() -> bool:
+	return _readonly_replica
+
+
 func _process(delta: float) -> void:
 	if not _configured or _readonly_replica:
 		return

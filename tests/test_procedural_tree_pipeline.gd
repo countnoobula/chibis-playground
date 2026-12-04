@@ -202,19 +202,35 @@ func _check_colony_birch_age_override(tree_scene: PackedScene) -> void:
 	root.add_child(view)
 	await process_frame
 	var tree := view.get_child(0) as ProceduralTree3D
+	var growth_mesh_instance := tree.get_node("TreeMesh") as MeshInstance3D if tree != null else null
+	var growth_phases: PackedFloat32Array = definition.growth_mesh.get_meta("growth_pose_parameters")
+	var young_pose_index := -1
+	for index in range(growth_phases.size()):
+		if is_equal_approx(float(growth_phases[index]), 1.0):
+			young_pose_index = index
+			break
 	_check(tree != null and tree.birch_age_preview == "Use Baked Mesh"
-		and tree.baked_mesh == _meshes["forked_birch_11_sapling"]
-		and (tree.get_node("TreeMesh") as MeshInstance3D).mesh == _meshes["forked_birch_11_sapling"]
-		and tree.stage == "sapling",
-		"a saved colony planting keeps its seed 11 sapling mesh override")
+		and tree.has_growth_mesh() and tree.growth_phase == 0.0
+		and growth_mesh_instance.mesh == definition.growth_mesh and tree.stage == "sapling",
+		"a saved colony planting uses the continuous bake at its seed 11 sapling pose")
 	view.call("refresh_age", 285)
-	_check(tree.baked_mesh == _meshes["forked_birch_11_young"] and tree.stage == "young",
-		"the colony age refresh selects its saved young bake")
+	_check(growth_mesh_instance.mesh == definition.growth_mesh and tree.stage == "young"
+		and young_pose_index >= 0
+		and is_equal_approx(growth_mesh_instance.get_blend_shape_value(young_pose_index), 1.0),
+		"the colony age refresh selects the authored young pose")
 	view.call("refresh_age", 360)
-	_check(tree.baked_mesh == _meshes["forked_birch_11_mature"] and tree.stage == "mature",
-		"the colony age refresh selects its saved mature bake")
+	_check(growth_mesh_instance.mesh == definition.growth_mesh and tree.stage == "mature"
+		and _active_growth_pose_weight_sum(growth_mesh_instance) == 0.0,
+		"the colony age refresh restores the mature base pose")
 	view.queue_free()
 	await process_frame
+
+
+func _active_growth_pose_weight_sum(mesh_instance: MeshInstance3D) -> float:
+	var total := 0.0
+	for index in range(mesh_instance.get_blend_shape_count()):
+		total += mesh_instance.get_blend_shape_value(index)
+	return total
 
 
 func _open_rooftop() -> Node3D:

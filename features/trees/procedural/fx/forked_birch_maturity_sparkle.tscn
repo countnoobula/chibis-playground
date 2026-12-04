@@ -1,0 +1,7 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://features/trees/procedural/fx/forked_birch_maturity_sparkle.gd" id="1_script"]
+
+[node name="ForkedBirchMaturitySparkle" type="Node3D"]
+script = ExtResource("1_script")
+mature_foliage_points = PackedVector3Array(0.5993, 6.5114, 0.71, 2.774, 8.6165, -1.6549, -2.8622, 6.3957, -0.5361, 3.0953, 7.2496, 0.558, 0.6984, 7.5252, -1.4231, -1.9531, 6.4309, 1.1181, 2.6397, 8.9865, 0.1884, 1.8897, 6.4561, -0.586, -1.2898, 6.2812, -0.2676, 2.005, 7.8376, -0.3582, 3.4763, 7.9014, -0.624, -2.0414, 6.5085, -1.5238, 1.7653, 6.9525, 0.5945, 3.0085, 6.7602, -0.5474)
