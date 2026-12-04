@@ -6,9 +6,11 @@ signal travel_accepted
 const MAP_TEXTURE_PATH := "res://levels/rooftop_gym/map/rooftop_gym_map.png"
 const CLOUD_TEXTURE_PATH := "res://levels/rooftop_gym/map/rooftop_map_cloud_cover.png"
 const MAP_PROJECTION := preload("res://levels/rooftop_gym/map/rooftop_map_projection.gd")
+const Thumbnail := preload("res://ui/menu/character/chibi_thumbnail.gd")
 const JOURNAL_FONT: Font = preload("res://ui/menu/berry_journal_font.tres")
 const BUTTON_STYLE := preload("res://ui/menu/journal/journal_button_style.gd")
 const SLIDER_THUMB: Texture2D = preload("res://ui/menu/art/mobile_options/slider_thumb.png")
+const CHARACTER_MARKER_SIZE := Vector2(46.0, 46.0)
 const DRAG_THRESHOLD := 12.0
 const MIN_PINCH_DISTANCE := 8.0
 const MIN_ZOOM := 1.0
@@ -67,6 +69,17 @@ var _pin_outlines: Dictionary = {}
 var _pin_rings: Dictionary = {}
 var _pin_dots: Dictionary = {}
 var _normalized_waypoint_points: Dictionary = {}
+var _local_marker_provider := Callable()
+var _local_marker_id: StringName = &""
+var _local_marker_name := ""
+var _local_marker_appearance: Dictionary = {}
+var _local_marker_normalized_position := Vector2(-1.0, -1.0)
+var _local_marker_mouse_hovered := false
+var _local_marker_focused := false
+var _local_marker_tapped := false
+var _local_marker_button: Button
+var _local_marker_portrait: TextureRect
+var _local_marker_connector: Line2D
 var _map_rect := Rect2()
 var _map_zoom := 1.0
 var _map_scroll := Vector2.ZERO
@@ -103,9 +116,20 @@ func bind_rooftop_map(waypoints: Array[Dictionary], travel: Callable) -> void:
 	_travel_callable = travel
 	_selected_id = &""
 	_rebuild_pin_buttons()
+	_refresh_local_marker()
 	_layout_map()
 	_reset_map_view()
 	_update_selection()
+
+
+## The map asks its world owner for a fresh local marker snapshot when shown.
+## Keeping this as data plus a provider leaves the presentation reusable by
+## future world-owned marker snapshots without coupling it to LAN transport.
+func set_local_marker_provider(provider: Callable) -> void:
+	_local_marker_provider = provider
+	_refresh_local_marker()
+	_layout_pin_positions()
+	_update_waypoint_tooltip()
 
 
 func get_selected_map_waypoint_id() -> StringName:
@@ -128,6 +152,16 @@ func get_waypoint_map_position(waypoint_id: StringName) -> Vector2:
 		if StringName(waypoint.get("id", &"")) == waypoint_id:
 			return world_position_to_map_position(waypoint.get("position", Vector3.ZERO))
 	return Vector2(-1.0, -1.0)
+
+
+func get_local_marker_map_position(marker_id: StringName) -> Vector2:
+	return _local_marker_normalized_position if marker_id == _local_marker_id else Vector2(-1.0, -1.0)
+
+
+func get_local_marker_screen_position(marker_id: StringName) -> Vector2:
+	if marker_id != _local_marker_id or _local_marker_button == null or not _local_marker_button.visible:
+		return Vector2(-1.0, -1.0)
+	return _local_marker_button.get_global_transform_with_canvas() * (_local_marker_button.size * 0.5)
 
 
 func world_position_to_map_position(local_position: Vector3) -> Vector2:
@@ -172,11 +206,16 @@ func set_interaction_active(active: bool) -> void:
 		return
 	_interaction_active = active
 	if active:
+		_refresh_local_marker()
 		_reset_map_view()
+		_update_waypoint_tooltip()
 	else:
 		reset_map_gestures()
 		_hovered_id = &""
 		_focused_id = &""
+		_local_marker_mouse_hovered = false
+		_local_marker_focused = false
+		_local_marker_tapped = false
 		_waypoint_tooltip.hide()
 		_update_marker_visuals()
 
@@ -250,6 +289,9 @@ func reset_map_gestures() -> void:
 	_mouse_dragging = false
 	_hovered_id = &""
 	_focused_id = &""
+	_local_marker_mouse_hovered = false
+	_local_marker_focused = false
+	_local_marker_tapped = false
 	if _waypoint_tooltip != null:
 		_waypoint_tooltip.hide()
 	if not _pin_buttons.is_empty():
@@ -307,6 +349,7 @@ func _build_ui() -> void:
 	_map_image.stretch_mode = TextureRect.STRETCH_SCALE
 	_map_image.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_world_map.add_child(_map_image)
+	_build_local_marker()
 
 	_book_crease = ColorRect.new()
 	_book_crease.name = "MapBookCrease"
@@ -443,6 +486,81 @@ func _make_label(node_name: String, font_size: int) -> Label:
 	return label
 
 
+func _build_local_marker() -> void:
+	_local_marker_connector = Line2D.new()
+	_local_marker_connector.name = "MapCharacterMarkerLeader"
+	_local_marker_connector.default_color = PIN_ACTIVE
+	_local_marker_connector.width = 2.0
+	_local_marker_connector.antialiased = true
+	_local_marker_connector.z_index = 3
+	_local_marker_connector.hide()
+	_world_map.add_child(_local_marker_connector)
+
+	_local_marker_button = Button.new()
+	_local_marker_button.name = "MapCharacterMarker_local_player"
+	_local_marker_button.size = CHARACTER_MARKER_SIZE
+	_local_marker_button.text = ""
+	_local_marker_button.flat = false
+	_local_marker_button.focus_mode = Control.FOCUS_ALL
+	_local_marker_button.mouse_filter = Control.MOUSE_FILTER_STOP
+	_local_marker_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_local_marker_button.z_index = 5
+	_local_marker_button.tooltip_text = ""
+	_local_marker_button.accessibility_name = "Your character"
+	_local_marker_button.accessibility_description = "Your current Rooftop Gym position."
+	_local_marker_button.set_meta("map_normalized_position", Vector2(-1.0, -1.0))
+	_local_marker_button.add_theme_stylebox_override("normal", _character_marker_style(
+		Color("#fff1dc"), Color("#95506c"), 2
+	))
+	_local_marker_button.add_theme_stylebox_override("hover", _character_marker_style(
+		Color("#fff4ce"), PIN_ACTIVE, 3
+	))
+	_local_marker_button.add_theme_stylebox_override("pressed", _character_marker_style(
+		Color("#f4c9b7"), Color("#8e4161"), 3
+	))
+	_local_marker_button.add_theme_stylebox_override("disabled", _character_marker_style(
+		Color("#eaded4"), Color("#d4c4bd"), 1
+	))
+	var focus_style := _character_marker_style(Color.TRANSPARENT, Color("#fff2a9"), 4)
+	focus_style.draw_center = false
+	_local_marker_button.add_theme_stylebox_override("focus", focus_style)
+	_world_map.add_child(_local_marker_button)
+	_local_marker_button.hide()
+
+	_local_marker_portrait = TextureRect.new()
+	_local_marker_portrait.name = "Portrait"
+	_local_marker_portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_local_marker_portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_local_marker_portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	var mask := ShaderMaterial.new()
+	mask.shader = preload("res://ui/menu/atlas/atlas_portrait_mask.gdshader")
+	_local_marker_portrait.material = mask
+	_local_marker_button.add_child(_local_marker_portrait)
+	_local_marker_portrait.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_local_marker_portrait.offset_left = 5.0
+	_local_marker_portrait.offset_top = 5.0
+	_local_marker_portrait.offset_right = -5.0
+	_local_marker_portrait.offset_bottom = -5.0
+
+	_local_marker_button.pressed.connect(_on_local_marker_pressed)
+	_local_marker_button.focus_entered.connect(_on_local_marker_focus_entered)
+	_local_marker_button.focus_exited.connect(_on_local_marker_focus_exited)
+	_local_marker_button.mouse_entered.connect(_on_local_marker_mouse_entered)
+	_local_marker_button.mouse_exited.connect(_on_local_marker_mouse_exited)
+
+
+func _character_marker_style(background: Color, border: Color, border_width: int) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = background
+	style.border_color = border
+	style.set_border_width_all(border_width)
+	style.set_corner_radius_all(99)
+	style.shadow_color = Color(0.38, 0.19, 0.24, 0.3)
+	style.shadow_size = 4
+	style.shadow_offset = Vector2(0.0, 2.0)
+	return style
+
+
 func _make_panel_style(
 	background: Color,
 	border: Color,
@@ -496,6 +614,63 @@ func _ensure_map_texture() -> void:
 		_cloud_texture = ResourceLoader.load(CLOUD_TEXTURE_PATH, "Texture2D") as Texture2D
 		if _cloud_texture != null:
 			_map_cloud_cover.texture = _cloud_texture
+
+
+func _refresh_local_marker() -> void:
+	if _local_marker_button == null:
+		return
+	if not _local_marker_provider.is_valid():
+		_clear_local_marker()
+		return
+	var supplied: Variant = _local_marker_provider.call()
+	if not supplied is Dictionary:
+		_clear_local_marker()
+		return
+	var snapshot: Dictionary = supplied
+	var marker_id := StringName(snapshot.get("id", &""))
+	var display_name := str(snapshot.get("display_name", "")).strip_edges()
+	var appearance: Variant = snapshot.get("appearance", {})
+	var position: Variant = snapshot.get("position", Vector3.ZERO)
+	if marker_id.is_empty() or display_name.is_empty() \
+			or not appearance is Dictionary or appearance.is_empty() or not position is Vector3:
+		_clear_local_marker()
+		return
+	var appearance_record: Dictionary = appearance.duplicate(true)
+	var appearance_changed := appearance_record != _local_marker_appearance
+	var identity_changed := marker_id != _local_marker_id or display_name != _local_marker_name
+	_local_marker_id = marker_id
+	_local_marker_name = display_name
+	_local_marker_appearance = appearance_record
+	_local_marker_normalized_position = world_position_to_map_position(position)
+	_local_marker_button.name = "MapCharacterMarker_%s" % marker_id
+	_local_marker_button.accessibility_name = display_name
+	_local_marker_button.accessibility_description = "Your current Rooftop Gym position. Activate to reveal %s." % display_name
+	_local_marker_button.set_meta("map_marker_id", marker_id)
+	_local_marker_button.set_meta("map_normalized_position", _local_marker_normalized_position)
+	_local_marker_button.show()
+	if appearance_changed:
+		Thumbnail.load_into(_local_marker_portrait, _local_marker_appearance, true)
+	if identity_changed:
+		_local_marker_tapped = false
+		if _local_marker_focused and _local_marker_button.has_focus():
+			_local_marker_focused = false
+	_wire_focus_routes()
+	_update_waypoint_tooltip()
+
+
+func _clear_local_marker() -> void:
+	_local_marker_id = &""
+	_local_marker_name = ""
+	_local_marker_appearance.clear()
+	_local_marker_normalized_position = Vector2(-1.0, -1.0)
+	_local_marker_mouse_hovered = false
+	_local_marker_focused = false
+	_local_marker_tapped = false
+	if _local_marker_button != null:
+		_local_marker_button.hide()
+	if _local_marker_connector != null:
+		_local_marker_connector.hide()
+	_update_waypoint_tooltip()
 
 
 func _rebuild_pin_buttons() -> void:
@@ -684,8 +859,7 @@ func _layout_map() -> void:
 	_layout_pin_positions()
 	_apply_map_transform()
 	_update_zoom_controls()
-	if _waypoint_tooltip.visible:
-		_layout_waypoint_tooltip(_focused_id if _focused_id != &"" else _hovered_id)
+	_update_waypoint_tooltip()
 	_wire_focus_routes()
 
 
@@ -714,6 +888,67 @@ func _layout_pin_positions() -> void:
 		pin.scale = counter_scale
 		pin.position = _map_rect.position + normalized * _map_rect.size - pin.size * counter_scale * 0.5
 		pin.set_meta("map_normalized_position", normalized)
+	_layout_local_marker()
+
+
+func _layout_local_marker() -> void:
+	if _local_marker_button == null or _local_marker_id.is_empty() or _world_map == null:
+		if _local_marker_connector != null:
+			_local_marker_connector.hide()
+		return
+	_local_marker_button.show()
+	var counter_scale := Vector2.ONE / maxf(_map_zoom, 0.001)
+	_local_marker_button.scale = counter_scale
+	var anchor_map := _map_rect.position + _local_marker_normalized_position * _map_rect.size
+	var anchor_viewport := _world_map.position + anchor_map * _map_zoom
+	var half_size := _local_marker_button.size * 0.5
+	var clip_bounds := Rect2(Vector2.ZERO, _map_viewport.size)
+	_local_marker_button.focus_mode = Control.FOCUS_ALL
+	if not clip_bounds.has_point(anchor_viewport):
+		_local_marker_button.position = anchor_map - half_size * counter_scale
+		_local_marker_connector.hide()
+		_wire_focus_routes()
+		return
+	var offsets: Array[Vector2] = [
+		Vector2.ZERO,
+		Vector2(56.0, 0.0), Vector2(-56.0, 0.0),
+		Vector2(0.0, -60.0), Vector2(0.0, 60.0),
+		Vector2(56.0, -60.0), Vector2(-56.0, -60.0),
+		Vector2(56.0, 60.0), Vector2(-56.0, 60.0),
+		Vector2(96.0, 0.0), Vector2(-96.0, 0.0),
+		Vector2(0.0, -96.0), Vector2(0.0, 96.0),
+		Vector2(68.0, -68.0), Vector2(-68.0, -68.0),
+		Vector2(68.0, 68.0), Vector2(-68.0, 68.0),
+	]
+	var selected_center := anchor_viewport
+	var found_clear := false
+	for offset: Vector2 in offsets:
+		var candidate: Vector2 = anchor_viewport + offset
+		var candidate_rect := Rect2(candidate - half_size, _local_marker_button.size)
+		if not clip_bounds.encloses(candidate_rect) or not _rect_clear_of_overlays(candidate_rect):
+			continue
+		var overlaps_pin := false
+		for pin: Button in _pin_buttons.values():
+			if _pin_rect_in_viewport(pin).intersects(candidate_rect):
+				overlaps_pin = true
+				break
+		if overlaps_pin:
+			continue
+		selected_center = candidate
+		found_clear = true
+		break
+	if not found_clear:
+		_local_marker_button.hide()
+		_local_marker_button.focus_mode = Control.FOCUS_NONE
+		_local_marker_connector.hide()
+		_wire_focus_routes()
+		return
+	var map_center := (selected_center - _world_map.position) / maxf(_map_zoom, 0.001)
+	_local_marker_button.position = map_center - half_size * counter_scale
+	_local_marker_connector.points = PackedVector2Array([anchor_map, map_center])
+	_local_marker_connector.width = 2.0 / maxf(_map_zoom, 0.001)
+	_local_marker_connector.visible = selected_center.distance_to(anchor_viewport) > 4.0
+	_wire_focus_routes()
 
 
 func _wire_focus_routes() -> void:
@@ -725,14 +960,25 @@ func _wire_focus_routes() -> void:
 	for index in pins.size():
 		var pin := pins[index]
 		var previous: Control = pins[index - 1] if index > 0 else (_map_tab_focus if _map_tab_focus != null else pin)
-		var next: Control = pins[index + 1] if index + 1 < pins.size() else _zoom_slider
+		var tab_next: Control = pins[index + 1] if index + 1 < pins.size() else _zoom_slider
+		var directional_next: Control = pins[index + 1] if index + 1 < pins.size() else _zoom_slider
+		if index + 1 >= pins.size() and _has_focusable_local_marker():
+			tab_next = _local_marker_button
 		pin.focus_previous = pin.get_path_to(previous)
-		pin.focus_next = pin.get_path_to(next)
+		pin.focus_next = pin.get_path_to(tab_next)
 		pin.focus_neighbor_left = pin.get_path_to(previous)
-		pin.focus_neighbor_right = pin.get_path_to(next)
+		pin.focus_neighbor_right = pin.get_path_to(directional_next)
 		pin.focus_neighbor_top = pin.get_path_to(previous)
-		pin.focus_neighbor_bottom = pin.get_path_to(next)
-	var previous_to_slider: Control = pins.back() if not pins.is_empty() else (_map_tab_focus if _map_tab_focus != null else _zoom_slider)
+		pin.focus_neighbor_bottom = pin.get_path_to(directional_next)
+	var previous_to_slider: Control = _local_marker_button if _has_focusable_local_marker() \
+		else pins.back() if not pins.is_empty() else (_map_tab_focus if _map_tab_focus != null else _zoom_slider)
+	if _has_focusable_local_marker():
+		_local_marker_button.focus_previous = _local_marker_button.get_path_to(pins.back() if not pins.is_empty() else _map_tab_focus)
+		_local_marker_button.focus_next = _local_marker_button.get_path_to(_zoom_slider)
+		_local_marker_button.focus_neighbor_left = _local_marker_button.get_path_to(pins.back() if not pins.is_empty() else _map_tab_focus)
+		_local_marker_button.focus_neighbor_right = _local_marker_button.get_path_to(_zoom_slider)
+		_local_marker_button.focus_neighbor_top = _local_marker_button.get_path_to(pins.back() if not pins.is_empty() else _map_tab_focus)
+		_local_marker_button.focus_neighbor_bottom = _local_marker_button.get_path_to(_zoom_slider)
 	_zoom_slider.focus_previous = _zoom_slider.get_path_to(previous_to_slider)
 	_zoom_slider.focus_next = _zoom_slider.get_path_to(_travel_button)
 	_zoom_slider.focus_neighbor_top = _zoom_slider.get_path_to(previous_to_slider)
@@ -751,7 +997,19 @@ func _wire_focus_routes() -> void:
 		_zoom_slider.focus_neighbor_right = _zoom_slider.get_path_to(after_slider)
 
 
+func _has_focusable_local_marker() -> bool:
+	return _local_marker_id != &"" and _local_marker_button != null \
+		and _local_marker_button.focus_mode == Control.FOCUS_ALL
+
+
 func _select_pin_at_screen_position(screen_position: Vector2) -> void:
+	if _local_marker_button != null and _local_marker_button.visible:
+		var marker_local := _local_marker_button.get_global_transform_with_canvas().affine_inverse() * screen_position
+		if Rect2(Vector2.ZERO, _local_marker_button.size).has_point(marker_local):
+			_local_marker_tapped = true
+			_update_waypoint_tooltip()
+			return
+	_local_marker_tapped = false
 	var selected_id: StringName = &""
 	var selected_distance := INF
 	for waypoint: Dictionary in _waypoints:
@@ -768,25 +1026,37 @@ func _select_pin_at_screen_position(screen_position: Vector2) -> void:
 			selected_distance = distance
 	if selected_id != &"":
 		_select_waypoint(selected_id)
+	else:
+		_update_waypoint_tooltip()
 
 
 func _reveal_focused_pin(waypoint_id: StringName) -> void:
 	var pin := _pin_buttons.get(waypoint_id) as Button
 	if pin == null:
 		return
-	var pin_rect := _pin_rect_in_viewport(pin)
+	_reveal_focused_map_control(pin)
+
+
+func _reveal_focused_local_marker() -> void:
+	if _local_marker_button == null or _local_marker_id.is_empty():
+		return
+	_reveal_focused_map_control(_local_marker_button)
+
+
+func _reveal_focused_map_control(control: Control) -> void:
+	var control_rect := _pin_rect_in_viewport(control)
 	var margin := 8.0
 	var safe_bounds := Rect2(Vector2.ONE * margin, _map_viewport.size - Vector2.ONE * (margin * 2.0))
-	var base_target := pin_rect.position
-	base_target.x = clampf(base_target.x, safe_bounds.position.x, safe_bounds.end.x - pin_rect.size.x)
-	base_target.y = clampf(base_target.y, safe_bounds.position.y, safe_bounds.end.y - pin_rect.size.y)
+	var base_target := control_rect.position
+	base_target.x = clampf(base_target.x, safe_bounds.position.x, safe_bounds.end.x - control_rect.size.x)
+	base_target.y = clampf(base_target.y, safe_bounds.position.y, safe_bounds.end.y - control_rect.size.y)
 	var targets: Array[Vector2] = [base_target]
 	for overlay_rect in _active_overlay_rects():
-		var current_target_rect := Rect2(base_target, pin_rect.size)
+		var current_target_rect := Rect2(base_target, control_rect.size)
 		if not current_target_rect.intersects(overlay_rect):
 			continue
-		targets.append(Vector2(base_target.x, overlay_rect.position.y - margin - pin_rect.size.y))
-		targets.append(Vector2(overlay_rect.position.x - margin - pin_rect.size.x, base_target.y))
+		targets.append(Vector2(base_target.x, overlay_rect.position.y - margin - control_rect.size.y))
+		targets.append(Vector2(overlay_rect.position.x - margin - control_rect.size.x, base_target.y))
 		targets.append(Vector2(overlay_rect.end.x + margin, base_target.y))
 		targets.append(Vector2(base_target.x, overlay_rect.end.y + margin))
 
@@ -795,15 +1065,15 @@ func _reveal_focused_pin(waypoint_id: StringName) -> void:
 	var has_best := false
 	_update_map_scroll_limits()
 	for target in targets:
-		target.x = clampf(target.x, safe_bounds.position.x, safe_bounds.end.x - pin_rect.size.x)
-		target.y = clampf(target.y, safe_bounds.position.y, safe_bounds.end.y - pin_rect.size.y)
-		var requested_delta := target - pin_rect.position
+		target.x = clampf(target.x, safe_bounds.position.x, safe_bounds.end.x - control_rect.size.x)
+		target.y = clampf(target.y, safe_bounds.position.y, safe_bounds.end.y - control_rect.size.y)
+		var requested_delta := target - control_rect.position
 		var candidate_scroll := Vector2(
 			clampf(_map_scroll.x - requested_delta.x / maxf(_map_zoom, 0.001), 0.0, _map_scroll_max.x),
 			clampf(_map_scroll.y - requested_delta.y / maxf(_map_zoom, 0.001), 0.0, _map_scroll_max.y)
 		)
 		var realized_delta := -((candidate_scroll - _map_scroll) * _map_zoom)
-		var realized_rect := Rect2(pin_rect.position + realized_delta, pin_rect.size)
+		var realized_rect := Rect2(control_rect.position + realized_delta, control_rect.size)
 		if not safe_bounds.encloses(realized_rect) or not _rect_clear_of_overlays(realized_rect):
 			continue
 		var distance := candidate_scroll.distance_to(_map_scroll)
@@ -813,8 +1083,8 @@ func _reveal_focused_pin(waypoint_id: StringName) -> void:
 			has_best = true
 	if has_best and best_scroll.distance_to(_map_scroll) > 0.01:
 		_set_map_scroll_position(best_scroll)
-	elif not has_best and not safe_bounds.encloses(pin_rect):
-		var clamp_delta := base_target - pin_rect.position
+	elif not has_best and not safe_bounds.encloses(control_rect):
+		var clamp_delta := base_target - control_rect.position
 		_set_map_scroll_position(_map_scroll - clamp_delta / maxf(_map_zoom, 0.001))
 
 
@@ -900,12 +1170,22 @@ func _update_marker_visuals() -> void:
 
 
 func _update_waypoint_tooltip() -> void:
-	var waypoint_id := _hovered_id if _hovered_id != &"" else _focused_id
-	var mouse_hovered := waypoint_id != &"" and _hovered_id == waypoint_id
-	if waypoint_id.is_empty() or (waypoint_id == _selected_id and not mouse_hovered) or not _interaction_active:
+	if not _interaction_active:
 		_waypoint_tooltip.hide()
 		return
-	_layout_waypoint_tooltip(waypoint_id)
+	if _local_marker_name != "" and _local_marker_mouse_hovered:
+		_layout_character_tooltip()
+		return
+	if _hovered_id != "":
+		_layout_waypoint_tooltip(_hovered_id)
+		return
+	if _local_marker_name != "" and (_local_marker_focused or _local_marker_tapped):
+		_layout_character_tooltip()
+		return
+	if _focused_id.is_empty() or _focused_id == _selected_id:
+		_waypoint_tooltip.hide()
+		return
+	_layout_waypoint_tooltip(_focused_id)
 
 
 func _layout_waypoint_tooltip(waypoint_id: StringName) -> void:
@@ -918,6 +1198,26 @@ func _layout_waypoint_tooltip(waypoint_id: StringName) -> void:
 		if StringName(waypoint.get("id", &"")) == waypoint_id:
 			title = String(waypoint.get("label", title))
 			break
+	_layout_map_tooltip(title, get_pin_tip_screen(waypoint_id))
+
+
+func _layout_character_tooltip() -> void:
+	if _local_marker_button == null or not _local_marker_button.visible:
+		_waypoint_tooltip.hide()
+		return
+	_layout_map_tooltip(
+		_local_marker_name,
+		get_local_marker_screen_position(_local_marker_id),
+		CHARACTER_MARKER_SIZE.y * 0.5 + 8.0
+	)
+
+
+func _layout_map_tooltip(
+	title: String, anchor_screen_position: Vector2, anchor_clearance: float = 12.0
+) -> void:
+	if _map_viewport.size.x <= 0.0 or _map_viewport.size.y <= 0.0:
+		_waypoint_tooltip.hide()
+		return
 	var font_size := 15 if _mobile else 17
 	var max_width := minf(220.0 if _mobile else 270.0, _map_viewport.size.x - 24.0)
 	var text_width := JOURNAL_FONT.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size).x
@@ -932,12 +1232,12 @@ func _layout_waypoint_tooltip(waypoint_id: StringName) -> void:
 	_waypoint_tooltip_label.text = title
 	_waypoint_tooltip_label.position = Vector2(9.0, 6.0)
 	_waypoint_tooltip_label.size = Vector2(inner_width, tooltip_height - 12.0)
-	var anchor := _screen_to_viewport(get_pin_tip_screen(waypoint_id))
+	var anchor := _screen_to_viewport(anchor_screen_position)
 	var candidates := [
-		Vector2(anchor.x - tooltip_width * 0.5, anchor.y - tooltip_height - 12.0),
-		Vector2(anchor.x - tooltip_width * 0.5, anchor.y + 12.0),
-		Vector2(anchor.x - tooltip_width - 12.0, anchor.y - tooltip_height * 0.5),
-		Vector2(anchor.x + 12.0, anchor.y - tooltip_height * 0.5),
+		Vector2(anchor.x - tooltip_width * 0.5, anchor.y - tooltip_height - anchor_clearance),
+		Vector2(anchor.x - tooltip_width * 0.5, anchor.y + anchor_clearance),
+		Vector2(anchor.x - tooltip_width - anchor_clearance, anchor.y - tooltip_height * 0.5),
+		Vector2(anchor.x + anchor_clearance, anchor.y - tooltip_height * 0.5),
 	]
 	var margin := 8.0
 	var chosen := Vector2(
@@ -975,6 +1275,7 @@ func _on_pin_mouse_exited(waypoint_id: StringName) -> void:
 
 func _on_pin_focus_entered(waypoint_id: StringName) -> void:
 	_focused_id = waypoint_id
+	_local_marker_tapped = false
 	_update_marker_visuals()
 	_update_waypoint_tooltip()
 
@@ -993,10 +1294,37 @@ func _on_travel_pressed() -> void:
 		travel_accepted.emit()
 
 
+func _on_local_marker_pressed() -> void:
+	_local_marker_tapped = true
+	_update_waypoint_tooltip()
+
+
+func _on_local_marker_focus_entered() -> void:
+	_local_marker_focused = true
+	_reveal_focused_local_marker()
+	_update_waypoint_tooltip()
+
+
+func _on_local_marker_focus_exited() -> void:
+	_local_marker_focused = false
+	_update_waypoint_tooltip()
+
+
+func _on_local_marker_mouse_entered() -> void:
+	_local_marker_mouse_hovered = true
+	_update_waypoint_tooltip()
+
+
+func _on_local_marker_mouse_exited() -> void:
+	_local_marker_mouse_hovered = false
+	_update_waypoint_tooltip()
+
+
 func _select_waypoint(waypoint_id: StringName) -> void:
 	if not _has_waypoint(waypoint_id):
 		return
 	_selected_id = waypoint_id
+	_local_marker_tapped = false
 	_update_selection()
 	var pin := _pin_buttons.get(waypoint_id) as Button
 	if pin != null and pin.has_focus():
@@ -1049,6 +1377,7 @@ func _handle_mouse_motion(event: InputEventMouseMotion) -> void:
 	var delta := local_position - _mouse_press_local
 	if not _mouse_dragging and delta.length() >= DRAG_THRESHOLD:
 		_mouse_dragging = true
+		_local_marker_tapped = false
 		_map_viewport.grab_focus()
 		_cancel_pressed_pins()
 	if not _mouse_dragging:
@@ -1153,6 +1482,7 @@ func _apply_map_transform() -> void:
 	_world_map.position = -_map_scroll * _map_zoom
 	_layout_pin_positions()
 	_update_zoom_controls()
+	_update_waypoint_tooltip()
 
 
 func _reset_map_view() -> void:

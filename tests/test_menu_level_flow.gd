@@ -18,6 +18,7 @@ const ROOFTOP_MAP_LABELS := {
 const SAFE_AREA := preload("res://ui/layout/safe_area.gd")
 const TITLE_SCENE_PATH := "res://ui/menu/main_menu.tscn"
 const SettingsStore := preload("res://settings/game_settings.gd")
+const MAP_TEST_CHARACTER_NAME := "Juniper"
 
 ## Run on desktop for mouse input and with --mobile-menu for touch input.
 ## Add --responsive-layouts to resize through the Android test sizes. In a
@@ -40,6 +41,16 @@ func _run() -> void:
 	var settings := root.get_node("GameSettings") as SettingsStore
 	settings.settings_path_override = "user://menu-options-%d-%d.cfg" % [
 		OS.get_process_id(), Time.get_ticks_usec()]
+	var map_test_character := settings.save_custom_chibi({
+		"name": MAP_TEST_CHARACTER_NAME,
+		"base": "jade",
+		"styles": {"face": "jade", "hair": "shaun"},
+		"colors": {"hair": "#33809b"},
+	}, true)
+	if not _check(not map_test_character.is_empty()
+			and settings.get_selected_chibi() == str(map_test_character.get("id", "")),
+			"The normal Title-to-Rooftop route should use a saved, customized character named Juniper."):
+		return
 	var entry: String = ProjectSettings.get_setting("application/run/main_scene")
 	if change_scene_to_file(entry) != OK:
 		_fail("The configured startup scene could not be loaded.")
@@ -577,6 +588,8 @@ func _verify_rooftop_map(
 	var zoom_slider := map.find_child("MapZoomSlider", true, false) as VSlider if map != null else null
 	var map_tooltip := map.find_child("MapWaypointTooltip", true, false) as Control if map != null else null
 	var map_tooltip_label := map.find_child("MapWaypointTooltipLabel", true, false) as Label if map != null else null
+	var player_marker := world_map.find_child("MapCharacterMarker_local_player", true, false) as Button if world_map != null else null
+	var player_portrait := player_marker.get_node_or_null("Portrait") as TextureRect if player_marker != null else null
 	var cloud_cover := map.find_child("MapCloudCover", true, false) as Control if map != null else null
 	var book_crease := map.find_child("MapBookCrease", true, false) as Control if map != null else null
 	var map_image := world_map.find_child("MapIllustration", true, false) as TextureRect if world_map != null else null
@@ -595,6 +608,103 @@ func _verify_rooftop_map(
 	if not _check(map_viewport.clip_contents and map_viewport.size.x > 0.0 and map_viewport.size.y > 0.0
 			and world_map.is_visible_in_tree() and world_map.size.x > 0.0 and world_map.size.y > 0.0,
 			"The overhead map should render inside a nonempty clipped viewport."):
+		return false
+	var player_marker_snapshot := gym.get_map_character_marker()
+	var marker_visibility := player_marker.visible if player_marker != null else false
+	var marker_focus_mode := player_marker.focus_mode if player_marker != null else Control.FOCUS_NONE
+	var marker_accessible_name := player_marker.accessibility_name if player_marker != null else "<missing>"
+	var marker_map_id: Variant = player_marker.get_meta("map_marker_id", "<missing>") if player_marker != null else "<missing>"
+	if not _check(player_marker != null and player_portrait != null
+			and player_marker.visible and player_marker.focus_mode == Control.FOCUS_ALL
+			and player_marker.accessibility_name == MAP_TEST_CHARACTER_NAME
+			and player_marker.get_meta("map_marker_id", &"") == &"local_player",
+			"The map should bind the local character's saved name to a focusable portrait marker (button=%s, visible=%s, focus=%d, name=%s, marker_id=%s, provider_name=%s, provider_base=%s)."
+			% [player_marker != null, marker_visibility, marker_focus_mode, marker_accessible_name,
+				str(marker_map_id), str(player_marker_snapshot.get("display_name", "<missing>")),
+				str(player_marker_snapshot.get("appearance", {}).get("base", "<missing>"))]):
+		return false
+	for _frame in range(4):
+		await process_frame
+	var runner_binder := runner.get_node_or_null("ChibiRigBinder") as ChibiRigBinder
+	var resolved_appearance: Dictionary = runner_binder.resolved_appearance_record if runner_binder != null else {}
+	var resolved_hair_color: Color = resolved_appearance.get("colors", {}).get("hair", Color.TRANSPARENT)
+	var current_local_position := gym.to_local(runner.global_position)
+	var expected_player_map_position: Vector2 = map.call("world_position_to_map_position", current_local_position)
+	var player_map_position: Vector2 = map.call("get_local_marker_map_position", &"local_player")
+	var player_marker_center := Vector2(map.call("get_local_marker_screen_position", &"local_player"))
+	var player_anchor_screen := Vector2(map.call("map_to_screen", expected_player_map_position))
+	var nearest_waypoint: Dictionary = {}
+	var nearest_waypoint_distance := INF
+	for waypoint: Dictionary in gym.get_map_waypoints():
+		var distance := current_local_position.distance_to(Vector3(waypoint.get("position", Vector3.ZERO)))
+		if distance < nearest_waypoint_distance:
+			nearest_waypoint = waypoint
+			nearest_waypoint_distance = distance
+	var player_portrait_image := player_portrait.texture.get_image() if player_portrait.texture != null else null
+	var portrait_loaded := DisplayServer.get_name() == "headless" \
+		or (player_portrait_image != null and not player_portrait_image.is_empty())
+	var portrait_rendered_when_available := DisplayServer.get_name() == "headless" or player_portrait.texture != null
+	if not _check(runner_binder != null
+			and runner_binder.character_display_name == MAP_TEST_CHARACTER_NAME
+			and resolved_appearance.get("base", "") == "jade"
+			and resolved_appearance.get("styles", {}).get("hair", "") == "shaun"
+			and resolved_hair_color.is_equal_approx(Color("#33809b"))
+			and portrait_rendered_when_available,
+			"The portrait should render Juniper from the actual in-level resolved appearance using the cached Atlas thumbnail path."):
+		return false
+	if not _check(player_map_position.distance_to(expected_player_map_position) < 0.001
+			and player_marker_center.x >= 0.0 and player_marker_center.y >= 0.0
+			and portrait_loaded,
+			"The local marker should retain the runner's exact projected map position and render its face portrait when graphics are available."):
+		return false
+	if nearest_waypoint_distance < 0.05:
+		var overlapping_pin := world_map.find_child(
+			"MapWaypointPin_%s" % StringName(nearest_waypoint.get("id", &"")), true, false
+		) as Control
+		var player_leader := world_map.find_child("MapCharacterMarkerLeader", true, false) as Line2D
+		if not _check(overlapping_pin != null
+				and not _viewport_rect(player_marker).intersects(_viewport_rect(overlapping_pin))
+				and player_marker_center.distance_to(player_anchor_screen) > 4.0
+				and player_leader != null and player_leader.is_visible_in_tree()
+				and _viewport_rect(map_viewport).encloses(_viewport_rect(player_marker)),
+				"At an overlapping arrival the portrait should move aside, retain its true position with a leader, and remain inside the clipped map beside the reachable waypoint."):
+			return false
+	var marker_position_before_reveal := runner.global_position
+	if touch_input:
+		_click(_center(player_marker), true)
+	else:
+		await _move_mouse_to(_center(player_marker))
+	await process_frame
+	if not _check(map_tooltip.is_visible_in_tree()
+			and map_tooltip_label.text == MAP_TEST_CHARACTER_NAME
+			and _viewport_rect(map_viewport).encloses(_viewport_rect(map_tooltip))
+			and not _viewport_rect(map_tooltip).intersects(_viewport_rect(player_marker))
+			and player_portrait.visible and portrait_loaded
+			and StringName(map.call("get_selected_map_waypoint_id")).is_empty()
+			and paused and runner.global_position.distance_to(marker_position_before_reveal) < 0.05,
+			"Tapping or hovering the portrait should reveal Juniper without selecting a waypoint, travelling, or resuming play."):
+		return false
+	if not await _capture_layout(_input_layout(touch_input), "rooftop-map-player-name"):
+		return false
+	player_marker.grab_focus()
+	await process_frame
+	if not _check(root.gui_get_focus_owner() == player_marker
+			and map_tooltip.is_visible_in_tree() and map_tooltip_label.text == MAP_TEST_CHARACTER_NAME
+			and StringName(map.call("get_selected_map_waypoint_id")).is_empty()
+			and runner.global_position.distance_to(marker_position_before_reveal) < 0.05,
+			"Keyboard focus on the portrait should also reveal Juniper and leave the runner in place."):
+		return false
+	map_tab.grab_focus()
+	if not touch_input:
+		await _move_mouse_to(_center(map_heading))
+	else:
+		var blank_map_tap := map_viewport.get_global_transform_with_canvas() * Vector2(14.0, 14.0)
+		_click(blank_map_tap, true)
+	await process_frame
+	if touch_input and not _check(not map_tooltip.is_visible_in_tree()
+			and StringName(map.call("get_selected_map_waypoint_id")).is_empty()
+			and paused and runner.global_position.distance_to(marker_position_before_reveal) < 0.05,
+			"A blank map tap should dismiss the character name without selecting or travelling."):
 		return false
 	if not _check(map_image.texture != null and map_image.size.x > 0.0 and map_image.size.y > 0.0
 			and map_image.texture.get_size().x > 0 and map_image.texture.get_size().y > 0
@@ -671,6 +781,7 @@ func _verify_rooftop_map(
 			"ring": _viewport_rect(marker_ring).size,
 			"dot": _viewport_rect(marker_dot).size,
 		}
+	marker_screen_sizes["player"] = {"badge": _viewport_rect(player_marker).size}
 	if not _check_rooftop_map_pin_alignment(map, map_viewport, waypoints, "Opening view"):
 		return false
 	if not await _capture_layout(_input_layout(touch_input), "rooftop-map-no-selection"):
@@ -706,6 +817,7 @@ func _verify_rooftop_map(
 	var focus_targets: Array[Control] = []
 	for id in ROOFTOP_MAP_IDS.slice(1):
 		focus_targets.append(world_map.find_child("MapWaypointPin_%s" % id, true, false) as Control)
+	focus_targets.append(player_marker)
 	focus_targets.append(zoom_slider)
 	focus_targets.append(travel_button)
 	focus_targets.append(resume)
@@ -750,6 +862,18 @@ func _verify_rooftop_map(
 			and selected_label.text == String(ROOFTOP_MAP_LABELS[&"flow"])
 			and paused and runner.global_position.distance_to(initial_position) < 0.05,
 			"A pin tap should select the waypoint without traveling by itself."):
+		return false
+	if touch_input:
+		_click(_center(player_marker), true)
+	else:
+		await _move_mouse_to(_center(player_marker))
+	await process_frame
+	if not _check(StringName(map.call("get_selected_map_waypoint_id")) == &"flow"
+			and selected_label.text == String(ROOFTOP_MAP_LABELS[&"flow"])
+			and not travel_button.disabled and map_tooltip.is_visible_in_tree()
+			and map_tooltip_label.text == MAP_TEST_CHARACTER_NAME
+			and paused and runner.global_position.distance_to(initial_position) < 0.05,
+			"Revealing the character name beside a selected Flow pin should preserve the waypoint selection and its Travel action."):
 		return false
 	var flow_card_rect := _viewport_rect(selection_card)
 	var flow_slider_rect := _viewport_rect(zoom_slider)
@@ -1118,6 +1242,16 @@ func _verify_rooftop_map(
 			if not _check(paused and hud.menu_open and map.is_visible_in_tree() and map_tab.has_focus(),
 					"M should reopen Rooftop Map focused on its tab after travel."):
 				return false
+			var expected_travel_map_position: Vector2 = map.call(
+				"world_position_to_map_position", gym.to_local(runner.global_position)
+			)
+			var refreshed_player_map_position: Vector2 = map.call(
+				"get_local_marker_map_position", &"local_player"
+			)
+			if not _check(refreshed_player_map_position.distance_to(expected_travel_map_position) < 0.001
+					and player_marker.accessibility_name == MAP_TEST_CHARACTER_NAME,
+					"Reopening Map after Travel should refresh the portrait to the runner's new arrival without changing the saved character name."):
+				return false
 	return _check(not paused and not hud.menu_open,
 		"The fifth accepted map Travel should leave Rooftop Gym resumed.")
 
@@ -1217,6 +1351,15 @@ func _check_rooftop_marker_screen_sizes(world_map: Control, opening_sizes: Dicti
 				and _viewport_rect(dot).size.distance_to(Vector2(initial["dot"])) < 1.5,
 				"%s should keep the %s dot and ring the same screen size as the map zooms." % [context, id]):
 			return false
+	var player_marker := world_map.find_child("MapCharacterMarker_local_player", true, false) as Control
+	var player_initial: Dictionary = opening_sizes.get("player", {})
+	if not _check(player_marker != null and player_initial.has("badge"),
+			"%s should keep the local portrait marker." % context):
+		return false
+	if player_marker.visible and not _check(
+			_viewport_rect(player_marker).size.distance_to(Vector2(player_initial["badge"])) < 1.5,
+			"%s should keep the portrait badge the same screen size as the map zooms." % context):
+		return false
 	return true
 
 

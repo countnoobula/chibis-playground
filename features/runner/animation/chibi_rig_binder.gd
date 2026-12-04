@@ -48,6 +48,11 @@ const HAIR_MAX_SWAY_WEIGHT := 0.75
 var appearance_styles: Dictionary = {}
 var appearance_colors: Dictionary = {}
 var appearance: Node3D
+## Snapshot of the exact wardrobe inputs resolved for this in-level runner.
+## Presentation such as the Rooftop map can reuse the same saved look without
+## inferring it from the currently selected title-screen character.
+var resolved_appearance_record: Dictionary = {}
+var character_display_name := "Chibi"
 
 var skeleton: Skeleton3D
 var mesh_inst: MeshInstance3D
@@ -84,6 +89,14 @@ func _ready() -> void:
 	resolved_styles.merge(appearance_styles, true)
 	var resolved_colors: Dictionary = saved_character.get("colors", {}).duplicate(true)
 	resolved_colors.merge(appearance_colors, true)
+	resolved_appearance_record = {
+		"base": base_preset,
+		"styles": resolved_styles.duplicate(true),
+		"colors": resolved_colors.duplicate(true),
+	}
+	var presets: Dictionary = Wardrobe.load_catalog().get("presets", {})
+	var base_definition: Dictionary = presets.get(base_preset, presets.get("chibi", {}))
+	character_display_name = str(saved_character.get("name", base_definition.get("label", "Chibi")))
 	if model_root != null and skeleton != null and (
 		selected != "chibi" or not resolved_styles.is_empty() or not resolved_colors.is_empty()
 	):

@@ -2,12 +2,22 @@
 
 ## In progress
 
+### Player map portraits, book repair, and LAN on every level
+
+Owner: Codex. The user approved the three plans on 2026-12-04. Rooftop Gym portrait and book repair was verified and approved on 2026-12-05. Per-level LAN is the next checkpoint. Verified checkpoints approved: 1 of 3.
+
+- [x] [Rooftop Gym portrait and book repair](changelog/2026-12-04-player-map-portraits-book.md#2026-12-05-rendered-and-gameplay-verification). User-approved. Verified the customized portrait and name, waypoint separation and Travel, and the shared book repair.
+- [ ] [LAN for each playable level](changelog/2026-12-04-level-lan.md). Start each loaded level in Private, let the host open it to a friend, and end that level's session on exit. Share admitted players' names, appearance, and positions.
+- [ ] [First Steps map and live player tracking](changelog/2026-12-04-first-steps-player-map.md). Replace and remove the old placeholder artwork. Verify real-time player markers on both playable maps.
+
 ### Other active work
 
 
 Add each active target here with its owner, status, and a short description. Check the current project and reread this file before editing. Update your own entry and preserve edits from other agents. When work is verified, move it to the relevant section below with the date and the checks that ran.
 
 ## Completed work
+
+- **Rooftop Gym portrait and book repair · 2026-12-05** · User-approved. The journal map shows the player's customized face at their location and reveals their name on hover, focus, or tap. A leader separates the portrait from nearby waypoints. The shared desktop book has a repaired top binding. Verified desktop and simulated landscape touch in Forward Mobile, all five Travel destinations, and all 420 gameplay checks. [Plan, verification, and approval](changelog/2026-12-04-player-map-portraits-book.md)
 
 - **Rooftop Gym map and waypoints · 2026-12-04** · User-approved. The pause journal shows a two-page top-down rooftop map with cloud margins, a vertical zoom slider, and five pink markers. Hover shows the name. A selected marker becomes a pin and opens a parchment Travel card. Verified mouse, keyboard, controller, simulated landscape touch, and native gestures on an Android emulator. All 420 gameplay checks passed. [Plan, approval and verification](changelog/2026-12-04-rooftop-gym-map-waypoints.md#2026-12-04--two-page-map-revision)
 

@@ -60,6 +60,7 @@ var _placement_cancel_touches: Callable
 var journal_level_progress_provider: LevelProgressProvider
 var _rooftop_waypoints: Array[Dictionary] = []
 var _rooftop_travel: Callable
+var _rooftop_marker_provider := Callable()
 var _journal_pointer := preload("res://ui/hud/menu_touch_pointer.gd").new()
 var _prior_quit_on_back := true
 var _owns_quit_on_back := false
@@ -365,7 +366,7 @@ func _prepare_journal() -> void:
 		_journal.toggle_inspector_requested.connect(_toggle_state_debugger)
 		_journal.colony_lan_access_mode_requested.connect(colony_lan_access_mode_requested.emit)
 		if _rooftop_travel.is_valid():
-			_journal.bind_rooftop_map(_rooftop_waypoints, _rooftop_travel)
+			_journal.bind_rooftop_map(_rooftop_waypoints, _rooftop_travel, _rooftop_marker_provider)
 	else:
 		_journal.configure(_mobile)
 	_journal.bind_level_progress_provider(journal_level_progress_provider)
@@ -386,11 +387,14 @@ func bind_journal_level_progress(provider: LevelProgressProvider) -> void:
 
 
 ## The loaded gym supplies its map destinations and owns execution of travel.
-func bind_rooftop_map(waypoints: Array[Dictionary], travel: Callable) -> void:
+func bind_rooftop_map(
+	waypoints: Array[Dictionary], travel: Callable, marker_provider: Callable = Callable()
+) -> void:
 	_rooftop_waypoints = waypoints
 	_rooftop_travel = travel
+	_rooftop_marker_provider = marker_provider
 	if _journal != null:
-		_journal.bind_rooftop_map(_rooftop_waypoints, _rooftop_travel)
+		_journal.bind_rooftop_map(_rooftop_waypoints, _rooftop_travel, _rooftop_marker_provider)
 
 
 func bind_player_inventory(inventory: PlayerInventory, hotbar: PlayerHotbar) -> void:

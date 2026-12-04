@@ -182,7 +182,9 @@ func bind_level_progress_provider(provider: LevelProgressProvider) -> void:
 		_update_content()
 
 
-func bind_rooftop_map(waypoints: Array[Dictionary], travel: Callable) -> void:
+func bind_rooftop_map(
+	waypoints: Array[Dictionary], travel: Callable, marker_provider: Callable = Callable()
+) -> void:
 	if _rooftop_map == null:
 		_rooftop_map = RooftopMap.new()
 		_rooftop_map.name = "RooftopMapContent"
@@ -195,6 +197,7 @@ func bind_rooftop_map(waypoints: Array[Dictionary], travel: Callable) -> void:
 		_rooftop_map.visibility_changed.connect(_sync_rooftop_map_interaction)
 		_rooftop_map.travel_accepted.connect(_on_resume_pressed)
 	_rooftop_map.bind_rooftop_map(waypoints, travel)
+	_rooftop_map.set_local_marker_provider(marker_provider)
 	_rooftop_map.set_outer_focus(_tab_buttons[Page.MAP], _resume_button)
 	_update_page_visibility()
 

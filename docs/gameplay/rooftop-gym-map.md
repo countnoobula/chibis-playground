@@ -4,6 +4,8 @@ Open the pause journal’s **Map** tab or press **M** to see the Rooftop Gym fro
 
 Hover over a pink waypoint marker to see its practice area. Select or tap it to turn it into a pin and open its parchment card. Choose **Travel** on the card to close the journal and resume play at the waypoint. Choose **Resume** or press **Esc** to return to where you paused.
 
+A portrait badge marks your character's current position. Hover, focus, or tap the badge to reveal the character's saved name. If it meets a waypoint marker, the badge moves aside with a short leader so both markers remain reachable. Reopening the map after Travel places the badge at the new arrival.
+
 The gym has five always-available waypoints.
 
 - Flow, Vaults & Slides
