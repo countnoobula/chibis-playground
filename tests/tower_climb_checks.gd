@@ -93,7 +93,17 @@ func _check_climb_camera_orbit() -> void:
 	var view := _runner.camera_ctrl
 	var camera := view.active_camera
 	view.apply_look(Vector2(0.0, -0.36))
-	await _frames(30)
+	for zoom_in: bool in [true, false]:
+		for _step in 24:
+			var wheel := InputEventMouseButton.new()
+			wheel.button_index = MOUSE_BUTTON_WHEEL_UP if zoom_in else MOUSE_BUTTON_WHEEL_DOWN
+			wheel.pressed = true
+			wheel.position = root.get_visible_rect().get_center()
+			root.push_input(wheel, true)
+		await _frames(95)
+		var expected_arm := 1.9 if zoom_in else 3.7
+		_check(absf(view.climb_pcam.spring_length - expected_arm) < 0.02,
+			"Climbing camera reaches the %.1f m wheel zoom limit" % expected_arm)
 	var aim := view.get_climbing_camera_angles()
 	var starting_position := _runner.global_position
 	var sphere := SphereShape3D.new()
@@ -117,7 +127,7 @@ func _check_climb_camera_orbit() -> void:
 	_check(view.is_climbing_camera_active() and absf(after_orbit.x - aim.x - TAU) < 0.01
 		and absf(after_orbit.y - aim.y) < 0.01 and _runner.global_position.distance_to(starting_position) < 0.005,
 		"Climbing camera makes a full orbit without disturbing the planted stance")
-	_check(overlaps == 0 and shortest_arm < 1.5 and longest_arm > 2.5,
+	_check(overlaps == 0 and shortest_arm < 1.5 and longest_arm > 3.55,
 		"Climbing camera retracts before masonry during an orbit (%d overlaps, %.2f to %.2f m)" % [
 			overlaps, shortest_arm, longest_arm,
 		])

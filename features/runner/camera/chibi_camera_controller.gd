@@ -14,6 +14,11 @@ const UNDERWATER_FOG_DENSITY := 0.28
 const TUNNEL_ARM_LENGTH := 1.50
 const TUNNEL_CENTER_HEIGHT := 0.53
 const TUNNEL_CAMERA_CLEARANCE := 0.22
+const CAMERA_ZOOM_MIN_ARM_LENGTH := 1.9
+const CAMERA_ZOOM_MAX_ARM_LENGTH := 3.7
+const CAMERA_ZOOM_STEP := 0.125
+const CAMERA_CLOSE_PIVOT_DROP := 0.07
+const CLIMB_CAMERA_ARM_SMOOTHING_RATE := 4.0
 const CLIMB_CAMERA_PRIORITY := 20
 const CLIMB_CAMERA_AUTHORED_PITCH := -0.2443460953 # -14 degrees
 const CLIMB_CAMERA_MIN_PITCH := -1.2566370614 # -72 degrees
@@ -50,6 +55,9 @@ var _climb_user_aimed: bool = false
 var _climb_wall_normal: Vector3 = Vector3.ZERO
 var _climb_collision_sphere: SphereShape3D
 var _climb_collision_arm_length: float = -1.0
+var _climb_base_arm_length: float
+var _current_climb_arm: float
+var _zoom_amount: float = 0.0
 var _flow: float
 var _vertical_velocity: float
 var _camera_water: WaterBody3D
@@ -65,6 +73,10 @@ var _water_environment: Environment
 func _ready() -> void:
 	if config == null:
 		config = ParkourConfig.new()
+	_climb_base_arm_length = config.base_arm_length
+	if climb_pcam != null:
+		_climb_base_arm_length = climb_pcam.spring_length
+	_current_climb_arm = _climb_base_arm_length
 	_climb_collision_sphere = SphereShape3D.new()
 	_climb_collision_sphere.radius = CLIMB_CAMERA_COLLISION_RADIUS
 	process_priority = -10 # Apply the view before PhantomCameraHost evaluates it.
@@ -101,6 +113,12 @@ func apply_look(look_delta: Vector2) -> void:
 		_climb_yaw -= look_delta.x
 		_climb_pitch = clampf(_climb_pitch - look_delta.y, CLIMB_CAMERA_MIN_PITCH, CLIMB_CAMERA_MAX_PITCH)
 		_climb_user_aimed = true
+
+
+func apply_wheel_zoom(direction: float) -> void:
+	# Input sends one normalized signed value per wheel event. Keep the selection
+	# shared between parkour and climbing cameras, with zero preserving authored framing.
+	_zoom_amount = clampf(_zoom_amount + clampf(direction, -1.0, 1.0) * CAMERA_ZOOM_STEP, -1.0, 1.0)
 
 
 func pop_fov(amount: float = 2.6) -> void:
@@ -197,10 +215,13 @@ func _reset_view() -> void:
 	_display_yaw = yaw
 	_display_pitch = pitch
 	_current_fov = config.base_fov
-	_current_arm = config.base_arm_length
-	_current_offset = Vector3(config.base_shoulder_offset_x, config.base_socket_offset_y, 0.0)
+	_current_arm = _zoomed_arm_length(config.base_arm_length)
+	_current_climb_arm = _zoomed_arm_length(_climb_base_arm_length)
+	_current_offset = _get_parkour_follow_offset()
 	if parkour_pcam != null:
 		_apply_parkour_view()
+	if climb_pcam != null:
+		climb_pcam.spring_length = _current_climb_arm
 
 
 func _process(delta: float) -> void:
@@ -216,6 +237,12 @@ func _process(delta: float) -> void:
 		var climb_look_weight := 1.0 - exp(-CLIMB_CAMERA_TURN_RATE * delta)
 		_climb_display_yaw = lerp_angle(_climb_display_yaw, _climb_yaw, climb_look_weight)
 		_climb_display_pitch = lerpf(_climb_display_pitch, _climb_pitch, climb_look_weight)
+		var climb_arm_weight := 1.0 - exp(-CLIMB_CAMERA_ARM_SMOOTHING_RATE * delta)
+		_current_climb_arm = lerpf(
+			_current_climb_arm,
+			_zoomed_arm_length(_climb_base_arm_length),
+			climb_arm_weight
+		)
 		_apply_climbing_view()
 
 	fov_boost_pop = maxf(0.0, fov_boost_pop - delta * 5.0)
@@ -224,12 +251,8 @@ func _process(delta: float) -> void:
 
 	var fall_alpha := clampf(inverse_lerp(-2.4, -5.5, _vertical_velocity), 0.0, 1.0)
 	var flow_arm := lerpf(config.base_arm_length, config.max_flow_arm_length, _flow)
-	var target_arm := lerpf(flow_arm, config.fall_arm_length, fall_alpha)
-	var target_offset := Vector3(
-		config.base_shoulder_offset_x,
-		config.base_socket_offset_y,
-		0.0
-	)
+	var target_arm := _zoomed_arm_length(lerpf(flow_arm, config.fall_arm_length, fall_alpha))
+	var target_offset := _get_parkour_follow_offset()
 	var follow := parkour_pcam.follow_target
 	var tunnel := _find_enclosed_water_at_follow_target(follow)
 	var view_rate := 8.0
@@ -251,7 +274,25 @@ func _process(delta: float) -> void:
 
 
 func _apply_climbing_view() -> void:
+	climb_pcam.spring_length = _current_climb_arm
 	climb_pcam.set_third_person_rotation(Vector3(_climb_display_pitch, _climb_display_yaw, 0.0))
+
+
+func _zoomed_arm_length(authored_arm_length: float) -> float:
+	if is_zero_approx(_zoom_amount):
+		return authored_arm_length
+	var bounded_authored_arm := clampf(
+		authored_arm_length, CAMERA_ZOOM_MIN_ARM_LENGTH, CAMERA_ZOOM_MAX_ARM_LENGTH
+	)
+	if _zoom_amount < 0.0:
+		return lerpf(bounded_authored_arm, CAMERA_ZOOM_MIN_ARM_LENGTH, -_zoom_amount)
+	return lerpf(bounded_authored_arm, CAMERA_ZOOM_MAX_ARM_LENGTH, _zoom_amount)
+
+
+func _get_parkour_follow_offset() -> Vector3:
+	var close_zoom_amount := clampf(-_zoom_amount, 0.0, 1.0)
+	var pivot_y := config.base_socket_offset_y - CAMERA_CLOSE_PIVOT_DROP * close_zoom_amount
+	return Vector3(config.base_shoulder_offset_x, pivot_y, 0.0)
 
 
 func _get_authored_climb_yaw(wall_normal_world: Vector3, view_angle_deg: float) -> float:

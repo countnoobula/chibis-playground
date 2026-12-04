@@ -236,6 +236,8 @@ func _run() -> void:
 		await physics_frame
 	if not _check(valley_runner.is_on_floor() and valley_runner.global_position.distance_to(trailhead.global_position) < 1.0, "Falling out of the valley should return Chibi to safe ground."):
 		return
+	if not await _verify_gameplay_wheel_zoom(valley_runner, touch_input, "First Steps Valley"):
+		return
 	if not await _verify_expressions_access(valley_runner, touch_input, "First Steps Valley"):
 		return
 	if not await _verify_gameplay_menu_shortcuts(valley_runner.touch_hud, touch_input, "First Steps Valley"):
@@ -308,6 +310,8 @@ func _run() -> void:
 
 	var runner := current_scene.get_node_or_null("ChibiRunner") as ParkourController
 	if not _check(runner != null and runner.touch_hud != null, "Rooftop Gym should provide the playable runner and HUD."):
+		return
+	if not await _verify_gameplay_wheel_zoom(runner, touch_input, "Rooftop Gym"):
 		return
 	if not await _verify_expressions_access(runner, touch_input, "Rooftop Gym"):
 		return
@@ -654,6 +658,88 @@ func _verify_gameplay_menu_shortcuts(hud: TouchControlsHUD, touch_input: bool, l
 		return false
 
 	return true
+
+
+func _verify_gameplay_wheel_zoom(runner: ParkourController, touch_input: bool, level_name: String) -> bool:
+	var view := runner.camera_ctrl
+	var camera := view.active_camera
+	var orbit := view.parkour_pcam
+	var cursor := root.get_visible_rect().get_center()
+	var capture_name := level_name.to_snake_case() + "-gameplay-zoom-"
+	if not _check(root.get_camera_3d() == camera
+			and absf(orbit.spring_length - runner.config.base_arm_length) < 0.03,
+		"%s should open at the authored gameplay camera distance." % level_name):
+		return false
+	if touch_input:
+		await _send_wheel_zoom(cursor, true)
+		await create_timer(0.25).timeout
+		return _check(absf(orbit.spring_length - runner.config.base_arm_length) < 0.03,
+			"%s should keep its usual distance in the touch layout." % level_name)
+	if not await _capture_layout(_layout_capture_profile(), capture_name + "default"):
+		return false
+	for _step in 16:
+		await _send_wheel_zoom(cursor, true)
+	await create_timer(1.4).timeout
+	var near_arm := orbit.spring_length
+	var near_distance := camera.global_position.distance_to(runner.global_position + orbit.follow_offset)
+	if not _check(absf(near_arm - 1.9) < 0.02 and absf(near_distance - near_arm) < 0.15,
+		"%s should stop at a clear 1.9 m close view (arm %.2f m, lens %.2f m)." % [level_name, near_arm, near_distance]):
+		return false
+	var hotbar := runner.touch_hud.get_node_or_null("HUDRoot/InventoryHotbarHUD") as Control
+	if not _check(hotbar != null and camera.unproject_position(runner.global_position).y < _viewport_rect(hotbar).position.y,
+		"%s should frame Chibi's feet above the hotbar at the close limit." % level_name):
+		return false
+	if not await _capture_layout(_layout_capture_profile(), capture_name + "near"):
+		return false
+	await _send_wheel_zoom(cursor, false)
+	await create_timer(0.45).timeout
+	if not _check(orbit.spring_length > near_arm + 0.02,
+		"%s should move away from the close limit after one reverse wheel step." % level_name):
+		return false
+	for _step in 24:
+		await _send_wheel_zoom(cursor, false)
+	await create_timer(1.4).timeout
+	var far_arm := orbit.spring_length
+	var far_distance := camera.global_position.distance_to(runner.global_position + orbit.follow_offset)
+	if not _check(absf(far_arm - 3.7) < 0.02 and far_distance > near_distance + 0.9,
+		"%s should stop at a 3.7 m wide view (arm %.2f m, lens %.2f m)." % [level_name, far_arm, far_distance]):
+		return false
+	if not await _capture_layout(_layout_capture_profile(), capture_name + "far"):
+		return false
+	runner.touch_hud.set_menu_open(true)
+	await process_frame
+	await _send_wheel_zoom(cursor, true)
+	runner.touch_hud.set_menu_open(false)
+	await create_timer(0.45).timeout
+	if not _check(absf(orbit.spring_length - far_arm) < 0.02,
+		"%s should keep the selected zoom while the journal is open." % level_name):
+		return false
+	view.reset_after_teleport()
+	await process_frame
+	if not _check(absf(orbit.spring_length - far_arm) < 0.02,
+		"%s should keep the selected zoom through a retry." % level_name):
+		return false
+	await _send_wheel_zoom(cursor, true)
+	await create_timer(0.45).timeout
+	print("%s gameplay zoom: near arm %.2f m, lens %.2f m; far arm %.2f m, lens %.2f m." % [
+		level_name, near_arm, near_distance, far_arm, far_distance])
+	if not _check(orbit.spring_length < far_arm - 0.05,
+		"%s should move away from the far limit after one reverse wheel step." % level_name):
+		return false
+	var start := runner.global_position
+	Input.action_press(&"move_forward")
+	for _step in 24:
+		await _send_wheel_zoom(cursor, false)
+	for _frame in 12:
+		await physics_frame
+	Input.action_release(&"move_forward")
+	var moved := runner.global_position.distance_to(start)
+	var running_arm := orbit.spring_length
+	runner.reset_for_respawn(start)
+	view.reset_after_teleport()
+	return _check(moved > 0.5 and running_arm > 3.4 and running_arm <= 3.7 + 0.001,
+		"%s should zoom out within the same cap while Chibi runs (moved %.2f m, arm %.2f m)." % [
+			level_name, moved, running_arm])
 
 
 func _verify_expressions_access(runner: ParkourController, touch_input: bool, level_name: String) -> bool:

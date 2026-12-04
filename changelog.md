@@ -9,6 +9,8 @@ Add each active target here with its owner, status, and a short description. Che
 
 ## Completed work
 
+- **Gameplay camera wheel zoom · 2026-12-04** · User-approved. Scroll up to bring the camera closer to Chibi and down to pull back. The open-space range is 1.9–3.7 m, with her boots above the hotbar in the closest tested views. Verified in Rooftop Gym and First Steps Valley on Windows Forward Mobile. All 420 gameplay checks passed. [Plan, verification, and approval](changelog/2026-12-04-gameplay-camera-wheel-zoom.md)
+
 - **First Steps checkpoint 10 · 2026-12-04** · User-approved. The grove keeps 12 mature trees across eight species in its original footprint, with a more natural layout that designers can edit in Scene Builder. The duplicate Birch entry is retired and the Growth Garden is editor-only. Verified the editor workflow, the desktop and simulated-touch play routes, legacy saves, and both export data packs on macOS. All 420 gameplay checks passed. [Plan, verification, and approval](changelog/2026-12-02-procedural-trees-grove.md#reopened-checkpoint--2026-12-04)
 
 - **First Steps dry crossing exit · 2026-12-04** · User-approved. Chibi can hold forward and walk off the balance log onto the far bank. All 31 Dry Crossing checks passed headless and in Forward Mobile, including the three swim recoveries. All 420 gameplay checks passed. [Plan, verification, and approval](changelog/2026-12-04-first-steps-dry-exit.md)

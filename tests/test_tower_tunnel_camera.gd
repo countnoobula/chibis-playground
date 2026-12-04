@@ -97,8 +97,14 @@ func _run() -> void:
 	# Turn the view and look sharply upward while the swimmer remains below the cap.
 	_runner.chibi_input.set_touch_move(Vector2.ZERO)
 	_runner.camera_ctrl.apply_look(Vector2(-0.55, -2.0))
+	for _step in 24:
+		var wheel := InputEventMouseButton.new()
+		wheel.button_index = MOUSE_BUTTON_WHEEL_DOWN
+		wheel.pressed = true
+		wheel.position = root.get_visible_rect().get_center()
+		root.push_input(wheel, true)
 	await _ticks(48)
-	_assert_tunnel_camera("turning and looking up")
+	_assert_tunnel_camera("zooming out, turning, and looking up")
 	_check(_camera.global_position.y <= float(_tunnel_water.call("get_volume_ceiling_height")) + 0.12,
 		"The live camera stays below the tunnel roof during an upward look")
 
@@ -150,6 +156,8 @@ func _run() -> void:
 	await _ticks(90)
 	_check(runner_camera_is_dry(),
 		"Leaving both connected water bodies restores the gameplay camera's original dry environment")
+	_check(absf(_runner.camera_ctrl.parkour_pcam.spring_length - 3.7) < 0.02,
+		"Leaving the tunnel restores the selected 3.7 m zoom")
 
 	await _finish()
 

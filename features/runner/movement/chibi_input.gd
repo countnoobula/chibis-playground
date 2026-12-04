@@ -2,6 +2,7 @@ class_name ChibiInput
 extends Node
 
 signal diagnostic_action(action: StringName, direction: StringName)
+signal camera_zoom_requested(direction: float)
 
 ## Aggregates keyboard, mouse, gamepad, and Touch HUD inputs
 ## into a single clean per-frame interface.
@@ -196,10 +197,33 @@ func _input(event: InputEvent) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if _gameplay_input_suppressed:
 		return
+	if event is InputEventMouseButton and event.pressed:
+		var zoom_direction := 0.0
+		if event.button_index == MOUSE_BUTTON_WHEEL_UP:
+			zoom_direction = -1.0
+		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			zoom_direction = 1.0
+		if not is_zero_approx(zoom_direction) and _can_receive_gameplay_zoom():
+			# Treat each wheel event as at most one signed step. This accepts both
+			# ordinary wheel clicks and fractional high-resolution mouse events.
+			var zoom_amount := clampf(absf(event.factor), 0.0, 1.0)
+			if is_zero_approx(zoom_amount):
+				zoom_amount = 1.0
+			camera_zoom_requested.emit(zoom_direction * zoom_amount)
+			get_viewport().set_input_as_handled()
+			return
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		if not _menu_open and not _touch_active and not _pointer_held and not OS.has_feature("mobile"):
 			if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 				Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func _can_receive_gameplay_zoom() -> bool:
+	return not _menu_open \
+		and not _touch_active \
+		and not _pointer_held \
+		and not OS.has_feature("mobile") \
+		and (DisplayServer.get_name() == "headless" or Input.mouse_mode == Input.MOUSE_MODE_CAPTURED)
 
 
 func poll(delta: float) -> void:
