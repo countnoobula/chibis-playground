@@ -58,6 +58,8 @@ var _placement_touch: Callable
 var _placement_menu_state: Callable
 var _placement_cancel_touches: Callable
 var journal_level_progress_provider: LevelProgressProvider
+var _rooftop_waypoints: Array[Dictionary] = []
+var _rooftop_travel: Callable
 var _journal_pointer := preload("res://ui/hud/menu_touch_pointer.gd").new()
 var _prior_quit_on_back := true
 var _owns_quit_on_back := false
@@ -362,6 +364,8 @@ func _prepare_journal() -> void:
 		_journal.toggle_touch_requested.connect(func() -> void: set_touch_visible(not touch_visible))
 		_journal.toggle_inspector_requested.connect(_toggle_state_debugger)
 		_journal.colony_lan_access_mode_requested.connect(colony_lan_access_mode_requested.emit)
+		if _rooftop_travel.is_valid():
+			_journal.bind_rooftop_map(_rooftop_waypoints, _rooftop_travel)
 	else:
 		_journal.configure(_mobile)
 	_journal.bind_level_progress_provider(journal_level_progress_provider)
@@ -379,6 +383,14 @@ func bind_journal_level_progress(provider: LevelProgressProvider) -> void:
 	journal_level_progress_provider = provider
 	if _journal != null:
 		_journal.bind_level_progress_provider(provider)
+
+
+## The loaded gym supplies its map destinations and owns execution of travel.
+func bind_rooftop_map(waypoints: Array[Dictionary], travel: Callable) -> void:
+	_rooftop_waypoints = waypoints
+	_rooftop_travel = travel
+	if _journal != null:
+		_journal.bind_rooftop_map(_rooftop_waypoints, _rooftop_travel)
 
 
 func bind_player_inventory(inventory: PlayerInventory, hotbar: PlayerHotbar) -> void:
@@ -898,7 +910,7 @@ func _input(event: InputEvent) -> void:
 	elif menu_open:
 		if event is InputEventScreenTouch or event is InputEventScreenDrag:
 			get_viewport().set_input_as_handled()
-			if event.device != InputEvent.DEVICE_ID_EMULATION:
+			if event.device != InputEvent.DEVICE_ID_EMULATION and not _journal.handle_map_raw_touch(event):
 				_journal_pointer.forward(get_viewport(), event)
 	elif (event is InputEventScreenTouch or event is InputEventScreenDrag) and _is_colony_award_touch(event):
 		var handled := _handle_touch(event) if event is InputEventScreenTouch else _handle_drag(event)
@@ -1074,6 +1086,8 @@ func _open_journal_page(page: int) -> void:
 func _reset_touches() -> void:
 	if _placement_cancel_touches.is_valid():
 		_placement_cancel_touches.call()
+	if is_instance_valid(_journal):
+		_journal.reset_map_gestures()
 	_journal_pointer.reset(get_viewport())
 	_owners.clear()
 	if _stick != null:

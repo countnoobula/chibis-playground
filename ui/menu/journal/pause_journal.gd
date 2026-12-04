@@ -19,6 +19,7 @@ const SETTINGS_SCENE := preload("res://ui/menu/options/options_content.tscn")
 const SettingsStore := preload("res://settings/game_settings.gd")
 const SKILLS_PAGE_SCRIPT := preload("res://ui/menu/journal/colony_skills_page.gd")
 const LevelProgressProvider := preload("res://ui/hud/journal_level_progress_provider.gd")
+const RooftopMap := preload("res://ui/menu/journal/rooftop_map_view.gd")
 const PICNIC_BUTTON_STYLE := preload("res://ui/menu/picnic_button_style.gd")
 const COLONY_LAN_ACCESS_DIALOG_PATH := "res://ui/menu/journal/colony_lan_access_dialog.gd"
 
@@ -85,6 +86,9 @@ var _map_art: TextureRect
 var _map_title_label: Label
 var _map_route_label: Label
 var _map_start_label: Label
+var _rooftop_map: RooftopMap
+var _android_map_touch := preload("res://ui/hud/android_map_touch.gd").new()
+var _application_active := true
 
 var _journal_overlay: Control
 var _journal_art: TextureRect
@@ -148,6 +152,7 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	_android_map_touch.set_active(false)
 	if _viewport != null and _viewport.size_changed.is_connected(_fit_canvas):
 		_viewport.size_changed.disconnect(_fit_canvas)
 
@@ -160,6 +165,8 @@ func configure(mobile: bool) -> void:
 	_settings_control.set_compact_layout(_mobile)
 	if _skills_page != null:
 		_skills_page.configure(_mobile)
+	if _rooftop_map != null:
+		_rooftop_map.configure(_mobile)
 	_update_artwork()
 	_fit_canvas()
 	_update_content()
@@ -173,6 +180,51 @@ func bind_level_progress_provider(provider: LevelProgressProvider) -> void:
 	_level_progress_provider = provider
 	if _journal_overlay != null:
 		_update_content()
+
+
+func bind_rooftop_map(waypoints: Array[Dictionary], travel: Callable) -> void:
+	if _rooftop_map == null:
+		_rooftop_map = RooftopMap.new()
+		_rooftop_map.name = "RooftopMapContent"
+		_rooftop_map.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_rooftop_map.configure(_mobile)
+		_rooftop_map.hide()
+		_design_canvas.add_child(_rooftop_map)
+		_rooftop_map.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		# The pause backdrop briefly hides the whole journal, including when M opens Map directly.
+		_rooftop_map.visibility_changed.connect(_sync_rooftop_map_interaction)
+		_rooftop_map.travel_accepted.connect(_on_resume_pressed)
+	_rooftop_map.bind_rooftop_map(waypoints, travel)
+	_rooftop_map.set_outer_focus(_tab_buttons[Page.MAP], _resume_button)
+	_update_page_visibility()
+
+
+func handle_map_raw_touch(event: InputEvent) -> bool:
+	return is_instance_valid(_rooftop_map) and _rooftop_map.handle_map_raw_touch(event)
+
+
+func reset_map_gestures() -> void:
+	if is_instance_valid(_rooftop_map):
+		_rooftop_map.reset_map_gestures()
+
+
+func _sync_rooftop_map_interaction() -> void:
+	if not is_instance_valid(_rooftop_map):
+		return
+	var active := _rooftop_map.is_visible_in_tree()
+	_rooftop_map.set_interaction_active(active)
+	_android_map_touch.set_active(active and _application_active)
+
+
+func _notification(what: int) -> void:
+	match what:
+		NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+			_application_active = false
+			reset_map_gestures()
+			_android_map_touch.set_active(false)
+		NOTIFICATION_APPLICATION_FOCUS_IN, NOTIFICATION_APPLICATION_RESUMED, NOTIFICATION_WM_WINDOW_FOCUS_IN:
+			_application_active = true
+			_sync_rooftop_map_interaction()
 
 
 ## Show the saved Lookout visitor stage without making the journal authoritative.
@@ -656,6 +708,16 @@ func _wire_navigation() -> void:
 		button.focus_next = button.get_path_to(next)
 	var above_resume := _colony_lan_access_button if _colony_lan_access_button.visible else _tab_buttons[Page.OPTIONS]
 	_resume_button.focus_neighbor_top = _resume_button.get_path_to(above_resume)
+	_wire_rooftop_map_focus()
+
+
+func _wire_rooftop_map_focus() -> void:
+	if _rooftop_map == null:
+		return
+	var map_tab := _tab_buttons[Page.MAP]
+	var entry := _rooftop_map.get_entry_focus() if _active_page == Page.MAP else null
+	map_tab.focus_neighbor_bottom = map_tab.get_path_to(entry) if entry != null else NodePath()
+	map_tab.focus_next = map_tab.get_path_to(entry if entry != null else _tab_buttons[Page.SKILLS])
 
 
 func _wire_options_focus(active_tab: Button) -> void:
@@ -892,7 +954,11 @@ func _update_content() -> void:
 
 func _update_page_visibility() -> void:
 	_gear_overlay.visible = _active_page == Page.GEAR
-	_map_overlay.visible = _active_page == Page.MAP
+	_map_overlay.visible = _active_page == Page.MAP and _rooftop_map == null
+	if _rooftop_map != null:
+		_rooftop_map.visible = _active_page == Page.MAP
+		_sync_rooftop_map_interaction()
+		_wire_rooftop_map_focus()
 	_journal_overlay.visible = _active_page == Page.JOURNAL
 	_skills_page.visible = _active_page == Page.SKILLS
 	for index in _tab_buttons.size():

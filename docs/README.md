@@ -26,4 +26,6 @@ The proposed [First Steps colony demo gameplay](gameplay/first-steps-colony-demo
 
 [Rooftop Gym rope swing](gameplay/rooftop-rope-swing.md) covers catching the moving handle and jumping to the far pad.
 
+[Rooftop Gym map and waypoints](gameplay/rooftop-gym-map.md) covers inspecting the roof and travelling to a practice area.
+
 [Roaming Atlas](gameplay/roaming-atlas.md) describes zooming, panning, and choosing a destination.

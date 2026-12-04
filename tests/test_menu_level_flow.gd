@@ -7,6 +7,14 @@ const LANDSCAPE_SIZES := {
 	"tab-s11-ultra": Vector2i(2960, 1848),
 }
 const HOTBAR_KEYS := [KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6]
+const ROOFTOP_MAP_IDS: Array[StringName] = [&"flow", &"wall_run", &"dynamic_climb", &"aerial", &"swim"]
+const ROOFTOP_MAP_LABELS := {
+	&"flow": "Flow, Vaults & Slides",
+	&"wall_run": "Wall-Run & Beveled Ledges",
+	&"dynamic_climb": "Dynamic Climb",
+	&"aerial": "Aerial Apparatus",
+	&"swim": "Swim Training Basin",
+}
 const SAFE_AREA := preload("res://ui/layout/safe_area.gd")
 const TITLE_SCENE_PATH := "res://ui/menu/main_menu.tscn"
 const SettingsStore := preload("res://settings/game_settings.gd")
@@ -309,7 +317,8 @@ func _run() -> void:
 		await process_frame
 
 	var runner := current_scene.get_node_or_null("ChibiRunner") as ParkourController
-	if not _check(runner != null and runner.touch_hud != null, "Rooftop Gym should provide the playable runner and HUD."):
+	var rooftop_gym := current_scene as RooftopGymController
+	if not _check(runner != null and runner.touch_hud != null and rooftop_gym != null, "Rooftop Gym should provide its controller, playable runner, and HUD."):
 		return
 	if not await _verify_gameplay_wheel_zoom(runner, touch_input, "Rooftop Gym"):
 		return
@@ -319,11 +328,15 @@ func _run() -> void:
 		return
 	if not await _verify_inventory_flow(runner, touch_input):
 		return
+	if not await _verify_rooftop_debug_shortcuts(runner, rooftop_gym):
+		return
 	if review_layouts and not await _review_gameplay_layouts(runner.touch_hud, "Rooftop Gym"):
 		return
 	_action(&"ui_cancel", true)
 	await process_frame
 	_action(&"ui_cancel", false)
+	if not await _wait_for_pause_capture(runner.touch_hud, "Rooftop Gym"):
+		return
 	var resume := runner.touch_hud.find_child("ResumeButton", true, false) as BaseButton
 	if not _check(paused and resume != null, "Pause should open the journal with a Resume button."):
 		return
@@ -335,6 +348,17 @@ func _run() -> void:
 	_action(&"ui_cancel", true)
 	await process_frame
 	_action(&"ui_cancel", false)
+	if not await _wait_for_pause_capture(runner.touch_hud, "Rooftop Map"):
+		return
+	if not await _verify_rooftop_map(runner.touch_hud, runner, rooftop_gym, touch_input):
+		return
+	_action(&"ui_cancel", true)
+	await process_frame
+	_action(&"ui_cancel", false)
+	if not await _wait_for_pause_capture(runner.touch_hud, "Rooftop Map review"):
+		return
+	if not _check(paused and runner.touch_hud.menu_open, "The map travel route should leave the gym ready to reopen its pause journal."):
+		return
 	if not await _verify_pause_pages(runner.touch_hud, touch_input):
 		return
 	var options_tab := runner.touch_hud.find_child("OptionsTabButton", true, false) as BaseButton
@@ -490,6 +514,712 @@ func _input_layout(touch_input: bool) -> String:
 	return "touch" if touch_input else "desktop"
 
 
+func _wait_for_pause_capture(hud: TouchControlsHUD, context: String) -> bool:
+	for _frame in range(12):
+		if DisplayServer.get_name() != "headless":
+			await RenderingServer.frame_post_draw
+		await process_frame
+		var resume := hud.find_child("ResumeButton", true, false) as BaseButton
+		if paused and hud.menu_open and resume != null and resume.is_visible_in_tree():
+			return true
+	return _check(false, "%s pause journal should be visible after its backdrop capture." % context)
+
+
+func _verify_rooftop_debug_shortcuts(runner: ParkourController, gym: RooftopGymController) -> bool:
+	# Start far enough from every legacy destination to catch a hidden Rooftop
+	# Shift+1–5 poll while leaving the shared First Steps developer actions alone.
+	var start_position := gym.to_global(Vector3(3.0, 0.1, 6.0))
+	runner.reset_for_respawn(start_position)
+	for _frame in range(8):
+		await physics_frame
+	var stable_position := runner.global_position
+	if not _check(stable_position.distance_to(gym.to_global(gym.zone_spawns[0])) > 2.0,
+			"The legacy-key regression should start away from the first Rooftop arrival."):
+		return false
+	var legacy_keys: Array[Key] = [KEY_1, KEY_2, KEY_3, KEY_4, KEY_5]
+	for index in legacy_keys.size():
+		var key: Key = legacy_keys[index]
+		_key_event(key, true, false, false, true)
+		await process_frame
+		await physics_frame
+		_key_event(key, false, false, false, true)
+		await process_frame
+		await physics_frame
+		if not _check(not paused and runner.global_position.distance_to(stable_position) < 0.25,
+				"Shift+%d should leave Chibi in place in Rooftop Gym." % (index + 1)):
+			return false
+	return true
+
+
+func _verify_rooftop_map(
+	hud: TouchControlsHUD,
+	runner: ParkourController,
+	gym: RooftopGymController,
+	touch_input: bool
+) -> bool:
+	if not _check(paused and hud.menu_open, "The Rooftop map should open inside the paused journal."):
+		return false
+	var map_tab := hud.find_child("MapTabButton", true, false) as BaseButton
+	var resume := hud.find_child("ResumeButton", true, false) as BaseButton
+	if not _check(map_tab != null and resume != null, "The paused Rooftop journal should keep Map and Resume controls."):
+		return false
+	_click(_center(map_tab), touch_input)
+	await process_frame
+	var journal := map_tab.get_parent().get_parent() as Control
+	var map := journal.get_node_or_null("DesignCanvas/RooftopMapContent") as Control
+	var map_viewport := map.find_child("MapViewport", true, false) as Control if map != null else null
+	var world_map := map_viewport.find_child("WorldMap", true, false) as Control if map_viewport != null else null
+	var map_heading := map.find_child("MapHeading", true, false) as Label if map != null else null
+	var selection_card := map.find_child("MapSelectionCard", true, false) as Control if map != null else null
+	var selected_label := map.find_child("MapSelectedWaypointLabel", true, false) as Label if map != null else null
+	var travel_button := map.find_child("MapTravelButton", true, false) as BaseButton if map != null else null
+	var zoom_label := map.find_child("MapZoomLabel", true, false) as Label if map != null else null
+	var zoom_slider := map.find_child("MapZoomSlider", true, false) as VSlider if map != null else null
+	var map_tooltip := map.find_child("MapWaypointTooltip", true, false) as Control if map != null else null
+	var map_tooltip_label := map.find_child("MapWaypointTooltipLabel", true, false) as Label if map != null else null
+	var cloud_cover := map.find_child("MapCloudCover", true, false) as Control if map != null else null
+	var book_crease := map.find_child("MapBookCrease", true, false) as Control if map != null else null
+	var map_image := world_map.find_child("MapIllustration", true, false) as TextureRect if world_map != null else null
+	if map_image == null and world_map != null:
+		map_image = world_map.find_child("RooftopMapImage", true, false) as TextureRect
+	var valley_map_art := journal.get_node_or_null("DesignCanvas/MapContent/MapIllustration") as TextureRect
+	if not _check(map != null and map.is_visible_in_tree()
+			and map_viewport != null and world_map != null and map_image != null
+			and map_heading != null and map_heading.text == "Rooftop Gym"
+			and selection_card != null and selected_label != null
+			and travel_button != null and zoom_label != null and zoom_slider != null
+			and map_tooltip != null and map_tooltip_label != null and cloud_cover != null
+			and book_crease != null and valley_map_art != null,
+			"Rooftop Map should show its two-page render, zoom slider, waypoint overlays, and Travel action."):
+		return false
+	if not _check(map_viewport.clip_contents and map_viewport.size.x > 0.0 and map_viewport.size.y > 0.0
+			and world_map.is_visible_in_tree() and world_map.size.x > 0.0 and world_map.size.y > 0.0,
+			"The overhead map should render inside a nonempty clipped viewport."):
+		return false
+	if not _check(map_image.texture != null and map_image.size.x > 0.0 and map_image.size.y > 0.0
+			and map_image.texture.get_size().x > 0 and map_image.texture.get_size().y > 0
+			and map_image.texture.resource_path.contains("rooftop")
+			and not valley_map_art.is_visible_in_tree(),
+			"The Rooftop map artwork should load in the pause journal."):
+		return false
+	var map_rect := _viewport_rect(map_viewport)
+	var resume_rect := _viewport_rect(resume)
+	var map_tab_rect := _viewport_rect(map_tab)
+	var heading_rect := _viewport_rect(map_heading)
+	var cloud_rect := _viewport_rect(cloud_cover)
+	var crease_rect := _viewport_rect(book_crease)
+	var crease_x := crease_rect.get_center().x
+	if not _check(SAFE_AREA.view_bounds(root).grow(2.0).encloses(map_rect)
+			and not map_rect.intersects(resume_rect) and not map_rect.intersects(map_tab_rect)
+			and map_rect.position.x < crease_x and map_rect.end.x > crease_x
+			and heading_rect.get_center().x < crease_x and heading_rect.end.y < map_rect.position.y
+			and cloud_cover.is_visible_in_tree() and cloud_rect.encloses(map_rect),
+			"The two-page map should sit below its left-page title, span the crease, keep cloud margins, and fit above fixed tabs and Resume (%s)." % map_rect):
+		return false
+	if not _check(zoom_slider.focus_mode == Control.FOCUS_ALL
+			and is_equal_approx(zoom_slider.min_value, 1.0)
+			and is_equal_approx(zoom_slider.max_value, 1.6)
+			and is_equal_approx(zoom_slider.value, 1.0)
+			and zoom_label.text == "100%"
+			and map_tooltip.get_parent() != null
+			and not map_tooltip.is_visible_in_tree()
+			and not selection_card.is_visible_in_tree()
+			and StringName(map.call("get_selected_map_waypoint_id")).is_empty()
+			and travel_button.disabled,
+			"The opening map should show 100% in its slider, keep its hover tooltip and selection card hidden, and leave Travel disabled."):
+		return false
+	var waypoints: Array[Dictionary] = gym.get_map_waypoints()
+	if not _check(waypoints.size() == ROOFTOP_MAP_IDS.size()
+			and gym.zone_spawns.size() == ROOFTOP_MAP_IDS.size(),
+			"The Rooftop map should expose all five existing practice arrivals."):
+		return false
+	var waypoints_by_id: Dictionary = {}
+	for index in waypoints.size():
+		var waypoint: Dictionary = waypoints[index]
+		var id := StringName(waypoint.get("id", &""))
+		var expected_label := String(ROOFTOP_MAP_LABELS.get(id, ""))
+		if not _check(id == ROOFTOP_MAP_IDS[index]
+				and String(waypoint.get("label", "")) == expected_label
+				and Vector3(waypoint.get("position", Vector3.ZERO)).is_equal_approx(gym.zone_spawns[index]),
+				"Rooftop waypoint %d should preserve its stable name and original arrival point." % (index + 1)):
+			return false
+		waypoints_by_id[id] = waypoint
+	var marker_screen_sizes: Dictionary = {}
+	for id in ROOFTOP_MAP_IDS:
+		var pin := world_map.find_child("MapWaypointPin_%s" % id, true, false) as BaseButton
+		var marker_ring := pin.get_node_or_null("PinRing") as Control if pin != null else null
+		var marker_dot := pin.get_node_or_null("PinDot") as Control if pin != null else null
+		var pin_body := pin.get_node_or_null("PinBody") as Polygon2D if pin != null else null
+		var pin_outline := pin.get_node_or_null("PinOutline") as Line2D if pin != null else null
+		if not _check(pin != null and pin.is_visible_in_tree()
+				and pin.focus_mode == Control.FOCUS_ALL
+				and pin.accessibility_name == String(ROOFTOP_MAP_LABELS[id])
+				and marker_ring != null and marker_dot != null and pin_body != null and pin_outline != null
+				and marker_ring.is_visible_in_tree() and marker_dot.is_visible_in_tree()
+				and not pin_body.visible and not pin_outline.visible
+				and _viewport_rect(map_viewport).encloses(_viewport_rect(pin)),
+				"The unselected %s marker should show a small dot and ring, keep its accessible name, and remain inside the two-page map." % id):
+			return false
+		var ring_style := marker_ring.get_theme_stylebox("panel") as StyleBoxFlat
+		var dot_style := marker_dot.get_theme_stylebox("panel") as StyleBoxFlat
+		if not _check(ring_style != null and dot_style != null
+				and dot_style.bg_color.is_equal_approx(Color("#dc8f9e"))
+				and ring_style.border_color.a < 1.0,
+				"The resting %s dot-and-ring marker should use the faded journal pink." % id):
+			return false
+		marker_screen_sizes[id] = {
+			"ring": _viewport_rect(marker_ring).size,
+			"dot": _viewport_rect(marker_dot).size,
+		}
+	if not _check_rooftop_map_pin_alignment(map, map_viewport, waypoints, "Opening view"):
+		return false
+	if not await _capture_layout(_input_layout(touch_input), "rooftop-map-no-selection"):
+		return false
+
+	# Controller confirmation selects a destination without accepting Travel.
+	var initial_position := runner.global_position
+	var flow_pin := world_map.find_child("MapWaypointPin_flow", true, false) as BaseButton
+	map_tab.grab_focus()
+	_action(&"ui_down", true)
+	_action(&"ui_down", false)
+	await process_frame
+	if not _check(root.gui_get_focus_owner() == flow_pin,
+			"Down from the Map tab should focus the first physical Rooftop pin."):
+		return false
+	map_tab.grab_focus()
+	_action(&"ui_focus_next", true)
+	_action(&"ui_focus_next", false)
+	await process_frame
+	if not _check(root.gui_get_focus_owner() == flow_pin,
+			"Tab from the Map tab should focus the first physical Rooftop pin."):
+		return false
+	_gamepad_button(JOY_BUTTON_A)
+	await process_frame
+	if not _check(StringName(map.call("get_selected_map_waypoint_id")) == &"flow"
+			and selected_label.text.contains(String(ROOFTOP_MAP_LABELS[&"flow"]))
+			and not travel_button.disabled and paused and current_scene == gym
+			and selection_card.is_visible_in_tree()
+			and runner.global_position.distance_to(initial_position) < 0.05,
+			"Confirming Flow should select and name it without resuming or moving Chibi."):
+		return false
+	var focus_outline := zoom_slider.find_child("MapZoomSliderFocusOutline", true, false) as Control
+	var focus_targets: Array[Control] = []
+	for id in ROOFTOP_MAP_IDS.slice(1):
+		focus_targets.append(world_map.find_child("MapWaypointPin_%s" % id, true, false) as Control)
+	focus_targets.append(zoom_slider)
+	focus_targets.append(travel_button)
+	focus_targets.append(resume)
+	for target in focus_targets:
+		_action(&"ui_focus_next", true)
+		_action(&"ui_focus_next", false)
+		await process_frame
+		if not _check(root.gui_get_focus_owner() == target,
+				"Keyboard focus should continue from the selected pin through every marker, the zoom slider, Travel, and Resume (expected %s, got %s)."
+				% [target.name, str(root.gui_get_focus_owner().name) if root.gui_get_focus_owner() != null else "<none>"]):
+			return false
+		if target == zoom_slider and not _check(focus_outline != null and focus_outline.is_visible_in_tree(),
+				"The zoom slider should show its visible keyboard focus cue."):
+			return false
+	if not _check(focus_outline != null and not focus_outline.is_visible_in_tree()
+			and zoom_slider.accessibility_name == "Map zoom"
+			and not zoom_slider.accessibility_description.is_empty(),
+			"The focused slider should expose its accessible name and description, then clear its focus cue when focus moves on."):
+		return false
+	zoom_slider.grab_focus()
+	var keyboard_zoom_start := zoom_slider.value
+	_action(&"ui_up", true)
+	_action(&"ui_up", false)
+	await process_frame
+	if not _check(zoom_slider.has_focus() and zoom_slider.value > keyboard_zoom_start
+			and is_equal_approx(float(map.call("get_map_zoom")), zoom_slider.value),
+			"A focused vertical slider should respond to keyboard input and keep its displayed zoom synchronized."):
+		return false
+	_action(&"ui_down", true)
+	_action(&"ui_down", false)
+	await process_frame
+	if not _check(is_equal_approx(zoom_slider.value, 1.0)
+			and is_equal_approx(float(map.call("get_map_zoom")), 1.0),
+			"Keyboard zoom should return the slider to 100%."):
+		return false
+	map_tab.grab_focus()
+	await process_frame
+	_click(_center(flow_pin), touch_input)
+	await process_frame
+	if not _check(StringName(map.call("get_selected_map_waypoint_id")) == &"flow"
+			and selection_card.is_visible_in_tree()
+			and selected_label.text == String(ROOFTOP_MAP_LABELS[&"flow"])
+			and paused and runner.global_position.distance_to(initial_position) < 0.05,
+			"A pin tap should select the waypoint without traveling by itself."):
+		return false
+	var flow_card_rect := _viewport_rect(selection_card)
+	var flow_slider_rect := _viewport_rect(zoom_slider)
+	if not _check(flow_card_rect.encloses(_viewport_rect(selected_label))
+			and flow_card_rect.encloses(_viewport_rect(travel_button))
+			and not flow_card_rect.intersects(flow_slider_rect)
+			and SAFE_AREA.view_bounds(root).grow(2.0).encloses(flow_slider_rect),
+			"The selected-area card should fit its name and Travel beside the reachable zoom slider."):
+		return false
+
+	# Drag the real vertical slider endpoints through desktop or touch input. The
+	# map must zoom without taking the drag as a pan or changing the selection.
+	var slider_anchor_before := Vector2(map.call("map_to_screen", Vector2(0.5, 0.5)))
+	await _drag_vertical_slider(zoom_slider, true, touch_input, 91)
+	if not _check(is_equal_approx(float(map.call("get_map_zoom")), 1.6)
+			and is_equal_approx(zoom_slider.value, 1.6) and zoom_label.text == "160%"
+			and StringName(map.call("get_selected_map_waypoint_id")) == &"flow"
+			and Vector2(map.call("map_to_screen", Vector2(0.5, 0.5))).distance_to(slider_anchor_before) < 2.0
+			and paused and travel_button.is_visible_in_tree(),
+			"Dragging the zoom slider to its maximum should update the map around its center without panning, selecting, or traveling (zoom %.2f, slider %.2f, selected %s, scroll %.2f/%.2f)."
+			% [float(map.call("get_map_zoom")), zoom_slider.value,
+				String(map.call("get_selected_map_waypoint_id")),
+				float(map.get("map_scroll_x")), float(map.get("map_scroll_y"))]):
+		return false
+	if not _check_rooftop_marker_screen_sizes(world_map, marker_screen_sizes, "Slider zoom"):
+		return false
+	await _drag_vertical_slider(zoom_slider, false, touch_input, 91)
+	if not _check(is_equal_approx(float(map.call("get_map_zoom")), 1.0)
+			and is_equal_approx(zoom_slider.value, 1.0) and zoom_label.text == "100%"
+			and StringName(map.call("get_selected_map_waypoint_id")) == &"flow"
+			and paused and runner.global_position.distance_to(initial_position) < 0.05,
+			"Dragging the zoom slider back to its minimum should restore the whole-map view and keep Flow selected."):
+		return false
+
+	var opening_zoom := float(map.call("get_map_zoom"))
+	if not _check(is_equal_approx(opening_zoom, 1.0), "Rooftop Map should open at its whole-rooftop 1× scale."):
+		return false
+	await _send_wheel_zoom(_center(selection_card), true)
+	if not _check(is_equal_approx(float(map.call("get_map_zoom")), opening_zoom),
+			"Wheel input over the selection parchment should not become a map gesture."):
+		return false
+	if touch_input:
+		var card_scroll_before := Vector2(float(map.get("map_scroll_x")), float(map.get("map_scroll_y")))
+		await _pinch_map(selection_card, Vector2(selection_card.size.x * 0.5, 27.0), 9.0, 28.0, 87, 88)
+		if not _check(is_equal_approx(float(map.call("get_map_zoom")), opening_zoom)
+				and Vector2(float(map.get("map_scroll_x")), float(map.get("map_scroll_y"))).distance_to(card_scroll_before) < 0.05
+				and StringName(map.call("get_selected_map_waypoint_id")) == &"flow"
+				and paused and runner.global_position.distance_to(initial_position) < 0.05,
+				"A two-finger gesture starting on the selection card should stay with the card and never become a map pinch or Travel action."):
+			return false
+	var map_fixed_rect := map_rect
+	var tab_fixed_rect := map_tab_rect
+	var resume_fixed_rect := resume_rect
+	var card_fixed_rect := _viewport_rect(selection_card)
+	var slider_fixed_rect := _viewport_rect(zoom_slider)
+	var zoom_fixed_rect := _viewport_rect(zoom_label)
+	var midpoint_local := map_viewport.size * Vector2(0.52, 0.5)
+	var midpoint_screen := map_viewport.get_global_transform_with_canvas() * midpoint_local
+	var start_radius := minf(60.0, map_viewport.size.x * 0.12)
+	var end_radius := map_viewport.size.x * 0.38
+	var anchor_local := world_map.get_global_transform_with_canvas().affine_inverse() * midpoint_screen
+	var anchor_normalized := (anchor_local - map_image.position) / map_image.size
+	var pinch_midpoint_delta := Vector2(24.0, 12.0)
+	if touch_input:
+		await _pinch_map(map_viewport, midpoint_local, start_radius, end_radius, 71, 72, false, pinch_midpoint_delta)
+	else:
+		await _send_wheel_zoom(midpoint_screen, true)
+	var expected_anchor := midpoint_screen
+	if touch_input:
+		expected_anchor = map_viewport.get_global_transform_with_canvas() * (midpoint_local + pinch_midpoint_delta)
+	if not _check(float(map.call("get_map_zoom")) > 1.0
+			and float(map.call("get_map_zoom")) <= 1.6
+			and is_equal_approx(zoom_slider.value, float(map.call("get_map_zoom")))
+			and zoom_label.text == "%d%%" % roundi(float(map.call("get_map_zoom")) * 100.0)
+			and map.call("map_to_screen", anchor_normalized).distance_to(expected_anchor) < 2.0,
+			"Wheel or pinch should update the visible zoom controls and anchor the rooftop point to the cursor or moving midpoint."):
+		return false
+	if not touch_input:
+		for _step in range(32):
+			if is_equal_approx(float(map.call("get_map_zoom")), 1.6):
+				break
+			await _send_wheel_zoom(midpoint_screen, true)
+	if not _check(is_equal_approx(float(map.call("get_map_zoom")), 1.6)
+			and is_equal_approx(zoom_slider.value, 1.6) and zoom_label.text == "160%",
+			"Rooftop Map should stop at the Atlas-matched 1.6× close-up limit."):
+		return false
+	if not _check_rooftop_marker_screen_sizes(world_map, marker_screen_sizes, "Wheel/pinch zoom"):
+		return false
+	if not _check(float(map.get("map_scroll_max_x")) > 0.0
+			and float(map.get("map_scroll_max_y")) > 0.0,
+			"The close-up rooftop map should expose bounded horizontal and vertical panning."):
+		return false
+	if not await _capture_layout(_input_layout(touch_input), "rooftop-map-1_6x"):
+		return false
+	if not _check_rooftop_map_pin_alignment(map, map_viewport, waypoints, "Close-up view"):
+		return false
+
+	# A gesture that starts on another pin must pan or zoom without selecting it.
+	var gesture_pin := _nearest_visible_rooftop_pin(map_viewport, ROOFTOP_MAP_IDS.slice(1))
+	if not _check(gesture_pin != null, "A nonselected Rooftop pin should remain available for gesture-cancellation coverage."):
+		return false
+	if touch_input:
+		var pin_local := map_viewport.get_global_transform_with_canvas().affine_inverse() * _center(gesture_pin)
+		var pinch_radius := minf(30.0, minf(pin_local.x * 0.75, (map_viewport.size.x - pin_local.x) * 0.25))
+		if not _check(pinch_radius > 8.0, "The touch-layout test pin should have room for a two-finger gesture."):
+			return false
+		await _pinch_map(map_viewport, pin_local + Vector2(pinch_radius, 0.0), pinch_radius, pinch_radius * 1.8, 75, 76)
+		if not _check(StringName(map.call("get_selected_map_waypoint_id")) == &"flow"
+				and paused and runner.global_position.distance_to(initial_position) < 0.05,
+				"A pinch that begins on an unselected Rooftop pin should cancel its pending press."):
+			return false
+	var pan_pin := _nearest_visible_rooftop_pin(map_viewport, ROOFTOP_MAP_IDS.slice(1))
+	if not _check(pan_pin != null, "A nonselected Rooftop pin should remain available for a swipe."):
+		return false
+	var scroll_before_drag := Vector2(float(map.get("map_scroll_x")), float(map.get("map_scroll_y")))
+	var scroll_middle_x := (float(map.get("map_scroll_min_x")) + float(map.get("map_scroll_max_x"))) * 0.5
+	var drag_delta := Vector2(-map_viewport.size.x * 0.3 if float(map.get("map_scroll_x")) <= scroll_middle_x else map_viewport.size.x * 0.3, 0.0)
+	await _drag_pointer(_center(pan_pin), drag_delta, touch_input)
+	var scroll_after_drag := Vector2(float(map.get("map_scroll_x")), float(map.get("map_scroll_y")))
+	var selected_after_drag := StringName(map.call("get_selected_map_waypoint_id"))
+	if not _check(scroll_after_drag.distance_to(scroll_before_drag) > 0.1
+			and StringName(map.call("get_selected_map_waypoint_id")) == &"flow"
+			and paused and runner.global_position.distance_to(initial_position) < 0.05,
+			"Dragging or swiping from an unselected Rooftop pin should pan without selecting or traveling (scroll %s→%s; selected %s; delta %s)."
+			% [scroll_before_drag, scroll_after_drag, selected_after_drag, drag_delta]):
+		return false
+	if touch_input:
+		await _pinch_map(map_viewport, midpoint_local, end_radius, start_radius, 77, 78)
+	else:
+		for _step in range(32):
+			if is_equal_approx(float(map.call("get_map_zoom")), 1.0):
+				break
+			await _send_wheel_zoom(midpoint_screen, false)
+	if not _check(is_equal_approx(float(map.call("get_map_zoom")), 1.0),
+			"Wheel or pinch zoom should return Rooftop Map to its 1× opening scale."):
+		return false
+	if not _check(is_equal_approx(float(map.get("map_scroll_x")), float(map.get("map_scroll_min_x")))
+			and is_equal_approx(float(map.get("map_scroll_y")), float(map.get("map_scroll_min_y"))),
+			"Returning to 1× should restore the whole-rooftop pan origin."):
+		return false
+	if not _check(_rect_matches(_viewport_rect(map_viewport), map_fixed_rect)
+			and _rect_matches(_viewport_rect(map_tab), tab_fixed_rect)
+			and _rect_matches(_viewport_rect(resume), resume_fixed_rect)
+			and _rect_matches(_viewport_rect(selection_card), card_fixed_rect)
+			and _rect_matches(_viewport_rect(zoom_slider), slider_fixed_rect)
+			and _rect_matches(_viewport_rect(zoom_label), zoom_fixed_rect),
+			"Zoom and pan should leave the selection card, slider, tabs, and Resume anchored."):
+		return false
+
+	# Use real map gestures to reach all four edges; every pin stays aligned to
+	# its projected rooftop coordinate even while clipped and panned.
+	if touch_input:
+		await _pinch_map(map_viewport, midpoint_local, start_radius, end_radius, 79, 80)
+	else:
+		for _step in range(32):
+			if is_equal_approx(float(map.call("get_map_zoom")), 1.6):
+				break
+			await _send_wheel_zoom(midpoint_screen, true)
+	var min_x := float(map.get("map_scroll_min_x"))
+	var max_x := float(map.get("map_scroll_max_x"))
+	var min_y := float(map.get("map_scroll_min_y"))
+	var max_y := float(map.get("map_scroll_max_y"))
+	if not await _pan_map_to_bound(map, map_viewport, &"x", min_x, touch_input):
+		return false
+	if not await _pan_map_to_bound(map, map_viewport, &"x", max_x, touch_input):
+		return false
+	if not await _pan_map_to_bound(map, map_viewport, &"y", max_y, touch_input):
+		return false
+	if not await _pan_map_to_bound(map, map_viewport, &"y", min_y, touch_input):
+		return false
+	if not _check_rooftop_map_pin_alignment(map, map_viewport, waypoints, "Panned view"):
+		return false
+	if not touch_input:
+		await _move_mouse_to(_center(map_heading))
+	if not await _capture_layout(_input_layout(touch_input), "rooftop-map-panned-close-up"):
+		return false
+	if not _check(_rect_matches(_viewport_rect(map_viewport), map_fixed_rect)
+			and _rect_matches(_viewport_rect(map_tab), tab_fixed_rect)
+			and _rect_matches(_viewport_rect(resume), resume_fixed_rect)
+			and _rect_matches(_viewport_rect(selection_card), card_fixed_rect)
+			and _rect_matches(_viewport_rect(zoom_slider), slider_fixed_rect)
+			and _rect_matches(_viewport_rect(zoom_label), zoom_fixed_rect),
+			"Bounded panning should clip the roof while the selection card, slider, tabs, and Resume stay fixed."):
+		return false
+	var clipped_pin := _first_clipped_rooftop_pin(map_viewport, ROOFTOP_MAP_IDS.slice(1))
+	if not _check(clipped_pin != null, "An edge-panned close-up should clip at least one unselected Rooftop pin for tooltip coverage."):
+		return false
+	var clipped_id := StringName(clipped_pin.get_meta("waypoint_id", &""))
+	var focus_before := root.gui_get_focus_owner()
+	if focus_before == clipped_pin:
+		map_tab.grab_focus()
+		await process_frame
+		focus_before = root.gui_get_focus_owner()
+	var clipped_rect_before := _rect_in_control(map_viewport, clipped_pin)
+	var scroll_before_focus := Vector2(float(map.get("map_scroll_x")), float(map.get("map_scroll_y")))
+	clipped_pin.grab_focus()
+	await process_frame
+	if not touch_input:
+		await _move_mouse_to(_center(clipped_pin))
+		var edge_ring := clipped_pin.get_node_or_null("PinRing") as Control
+		var edge_dot := clipped_pin.get_node_or_null("PinDot") as Control
+		var edge_ring_style := edge_ring.get_theme_stylebox("panel") as StyleBoxFlat if edge_ring != null else null
+		var edge_dot_style := edge_dot.get_theme_stylebox("panel") as StyleBoxFlat if edge_dot != null else null
+		var edge_hover_owner := root.gui_get_hovered_control()
+		var edge_ring_color := edge_ring_style.border_color if edge_ring_style != null else Color.TRANSPARENT
+		var edge_dot_color := edge_dot_style.bg_color if edge_dot_style != null else Color.TRANSPARENT
+		var edge_tooltip_rect := _viewport_rect(map_tooltip)
+		if not _check(edge_hover_owner == clipped_pin
+				and map_tooltip.is_visible_in_tree()
+				and map_tooltip_label.text == String(ROOFTOP_MAP_LABELS[clipped_id])
+				and _viewport_rect(map_viewport).encloses(edge_tooltip_rect)
+				and edge_ring != null and edge_ring.is_visible_in_tree()
+				and edge_dot != null and edge_dot.is_visible_in_tree()
+				and edge_ring_style != null
+				and Color(edge_ring_color.r, edge_ring_color.g, edge_ring_color.b).is_equal_approx(Color("#e83f5b"))
+				and edge_dot_style != null and edge_dot_style.bg_color.is_equal_approx(Color("#e83f5b"))
+				and StringName(map.call("get_selected_map_waypoint_id")) == &"flow"
+				and paused and runner.global_position.distance_to(initial_position) < 0.05,
+				"Edge hover should keep the ring and dot red, show one correctly named tooltip inside the map, and preserve the selection (hover %s; tooltip %s in %s; ring %s/%s; dot %s; selected %s)."
+				% [str(edge_hover_owner.get_path()) if edge_hover_owner != null else "<none>",
+					map_tooltip_label.text, edge_tooltip_rect, edge_ring.is_visible_in_tree() if edge_ring != null else false,
+					edge_ring_color, edge_dot_color, StringName(map.call("get_selected_map_waypoint_id"))]):
+			return false
+	_gamepad_button(JOY_BUTTON_A)
+	for _frame in range(8):
+		await process_frame
+	var clipped_pin_rect := _rect_in_control(map_viewport, clipped_pin)
+	var scroll_after_focus := Vector2(float(map.get("map_scroll_x")), float(map.get("map_scroll_y")))
+	if not _check(root.gui_get_focus_owner() == clipped_pin
+			and Rect2(Vector2.ZERO, map_viewport.size).encloses(clipped_pin_rect)
+			and scroll_after_focus.distance_to(scroll_before_focus) > 0.1
+			and StringName(map.call("get_selected_map_waypoint_id")) == clipped_id
+			and paused and runner.global_position.distance_to(initial_position) < 0.05,
+			"Controller focus should reveal %s after zoom and pan (focus %s→%s; rect %s→%s; scroll %s→%s)."
+			% [clipped_id,
+				str(focus_before.get_path()) if focus_before != null else "<none>",
+				str(root.gui_get_focus_owner().get_path()) if root.gui_get_focus_owner() != null else "<none>",
+				clipped_rect_before, clipped_pin_rect, scroll_before_focus, scroll_after_focus]):
+		return false
+	if not _check_rooftop_map_pin_alignment(map, map_viewport, waypoints, "Focused view"):
+		return false
+	if touch_input:
+		await _pinch_map(map_viewport, midpoint_local, end_radius, start_radius, 81, 82)
+	else:
+		for _step in range(32):
+			if is_equal_approx(float(map.call("get_map_zoom")), 1.0):
+				break
+			await _send_wheel_zoom(midpoint_screen, false)
+	if not _check(is_equal_approx(float(map.call("get_map_zoom")), 1.0)
+			and is_equal_approx(float(map.get("map_scroll_x")), float(map.get("map_scroll_min_x")))
+			and is_equal_approx(float(map.get("map_scroll_y")), float(map.get("map_scroll_min_y"))),
+			"Rooftop Map should return to its opening scale and origin before Travel."):
+		return false
+
+	var swim_pin := world_map.find_child("MapWaypointPin_swim", true, false) as BaseButton
+	var position_before_swim_select := runner.global_position
+	_click(_center(swim_pin), touch_input)
+	await process_frame
+	var swim_body := swim_pin.find_child("PinBody", true, false) as Polygon2D
+	var swim_ring := swim_pin.find_child("PinRing", true, false) as Control
+	var swim_dot := swim_pin.find_child("PinDot", true, false) as Control
+	if not _check(StringName(map.call("get_selected_map_waypoint_id")) == &"swim"
+			and selected_label.text == String(ROOFTOP_MAP_LABELS[&"swim"])
+			and selection_card.is_visible_in_tree() and not travel_button.disabled
+			and swim_body != null and swim_body.visible
+			and swim_ring != null and not swim_ring.is_visible_in_tree()
+			and swim_dot != null and not swim_dot.is_visible_in_tree()
+			and paused and runner.global_position.distance_to(position_before_swim_select) < 0.05,
+			"Selecting Swim should immediately reveal its full name and single pin shape without traveling."):
+		return false
+	var swim_card_rect := _viewport_rect(selection_card)
+	if not _check(swim_card_rect.encloses(_viewport_rect(selected_label))
+			and swim_card_rect.encloses(_viewport_rect(travel_button))
+			and not swim_card_rect.intersects(_viewport_rect(zoom_slider))
+			and not swim_card_rect.intersects(_viewport_rect(resume)),
+			"The Swim selection card should fit its label and Travel beside the slider and above Resume."):
+		return false
+	if touch_input:
+		if not await _capture_layout(_input_layout(touch_input), "rooftop-map-selected"):
+			return false
+	else:
+		var wall_run_pin := world_map.find_child("MapWaypointPin_wall_run", true, false) as BaseButton
+		var wall_run_dot := wall_run_pin.find_child("PinDot", true, false) as Control
+		await _move_mouse_to(_center(wall_run_pin))
+		var wall_run_dot_style := wall_run_dot.get_theme_stylebox("panel") as StyleBoxFlat if wall_run_dot != null else null
+		if not _check(root.gui_get_hovered_control() == wall_run_pin
+				and StringName(map.call("get_selected_map_waypoint_id")) == &"swim"
+				and selected_label.text == String(ROOFTOP_MAP_LABELS[&"swim"])
+				and String(ROOFTOP_MAP_LABELS[&"wall_run"]) == map_tooltip_label.text
+				and map_tooltip.is_visible_in_tree()
+				and _viewport_rect(map_viewport).encloses(_viewport_rect(map_tooltip))
+				and wall_run_dot_style != null
+				and wall_run_dot_style.bg_color.is_equal_approx(Color("#e83f5b"))
+				and paused and runner.global_position.distance_to(position_before_swim_select) < 0.05,
+				"Hovering Wall-Run should show one red named tooltip inside the map while Swim stays selected."):
+			return false
+		if not await _capture_layout(_input_layout(touch_input), "rooftop-map-selected-hover-wall-run"):
+			return false
+		await _move_mouse_to(_center(map_heading))
+		await process_frame
+		if not _check(not map_tooltip.is_visible_in_tree(), "Moving away from Wall-Run should dismiss its tooltip."):
+			return false
+
+	for index in ROOFTOP_MAP_IDS.size():
+		var id := ROOFTOP_MAP_IDS[index]
+		var waypoint: Dictionary = waypoints_by_id[id]
+		var pin := world_map.find_child("MapWaypointPin_%s" % id, true, false) as BaseButton
+		var before_select := runner.global_position
+		_click(_center(pin), touch_input)
+		await process_frame
+		if not _check(StringName(map.call("get_selected_map_waypoint_id")) == id
+				and selected_label.text == String(waypoint["label"])
+				and selection_card.is_visible_in_tree()
+				and _viewport_rect(selection_card).encloses(_viewport_rect(selected_label))
+				and _viewport_rect(selection_card).encloses(_viewport_rect(travel_button))
+				and paused and current_scene == gym
+				and runner.global_position.distance_to(before_select) < 0.05,
+				"Selecting %s should fit its complete name in the card without traveling." % waypoint["label"]):
+			return false
+		if not _check(not travel_button.disabled, "Selecting %s should enable its explicit Travel action." % waypoint["label"]):
+			return false
+		var expected_camera_arm := runner.camera_ctrl.parkour_pcam.spring_length
+		runner.camera_ctrl.parkour_pcam.spring_length = expected_camera_arm + 0.35
+		if id == &"swim":
+			pin.grab_focus()
+			_action(&"ui_down", true)
+			_action(&"ui_down", false)
+			await process_frame
+			if not _check(zoom_slider.has_focus(), "Down from Swim should focus the zoom slider before Travel."):
+				return false
+			_action(&"ui_right", true)
+			_action(&"ui_right", false)
+			await process_frame
+			if not _check(travel_button.has_focus(), "Right from the zoom slider should focus the explicit Travel action."):
+				return false
+			_gamepad_button(JOY_BUTTON_A)
+		else:
+			_click(_center(travel_button), touch_input)
+		for _frame in range(12):
+			await process_frame
+			await physics_frame
+			if not paused and runner.global_position.distance_to(gym.to_global(Vector3(waypoint["position"]))) < 0.25:
+				break
+		for _settle in range(5):
+			await process_frame
+			await physics_frame
+		var expected_arrival: Vector3 = gym.to_global(Vector3(waypoint["position"]))
+		if not _check(not paused and not hud.menu_open and current_scene == gym
+				and runner.global_position.distance_to(expected_arrival) < 0.3,
+				"Travel to %s should resume play at its mapped Rooftop arrival." % waypoint["label"]):
+			return false
+		var camera_arm := runner.camera_ctrl.parkour_pcam.spring_length
+		if not _check(absf(camera_arm - expected_camera_arm) < 0.03,
+				"Travel to %s should restore the selected gameplay camera distance (got %.2f m, expected %.2f m)."
+				% [waypoint["label"], camera_arm, expected_camera_arm]):
+			return false
+		if index < ROOFTOP_MAP_IDS.size() - 1:
+			_key_event(KEY_M, true)
+			_key_event(KEY_M, false)
+			if not await _wait_for_pause_capture(hud, "Rooftop Map after travel"):
+				return false
+			for _frame in range(8):
+				if map.is_visible_in_tree() and map_tab.has_focus():
+					break
+				await process_frame
+			if not _check(paused and hud.menu_open and map.is_visible_in_tree() and map_tab.has_focus(),
+					"M should reopen Rooftop Map focused on its tab after travel."):
+				return false
+	return _check(not paused and not hud.menu_open,
+		"The fifth accepted map Travel should leave Rooftop Gym resumed.")
+
+
+func _nearest_visible_rooftop_pin(map_viewport: Control, ids: Array) -> BaseButton:
+	var viewport_bounds := Rect2(Vector2.ZERO, map_viewport.size)
+	var transform := map_viewport.get_global_transform_with_canvas().affine_inverse()
+	var overlay_rects: Array[Rect2] = []
+	for overlay_name in ["MapSelectionCard", "MapZoomControl"]:
+		var overlay := map_viewport.find_child(overlay_name, true, false) as Control
+		if overlay != null and overlay.is_visible_in_tree():
+			overlay_rects.append(_rect_in_control(map_viewport, overlay))
+	var best_pin: BaseButton
+	var best_distance := INF
+	for id in ids:
+		var world_map := map_viewport.find_child("WorldMap", true, false) as Control
+		var pin := world_map.find_child("MapWaypointPin_%s" % id, true, false) as BaseButton if world_map != null else null
+		if pin == null or not pin.is_visible_in_tree():
+			continue
+		var center_local: Vector2 = transform * _center(pin)
+		if not viewport_bounds.has_point(center_local):
+			continue
+		var center_is_covered := false
+		for overlay_rect in overlay_rects:
+			if overlay_rect.has_point(center_local):
+				center_is_covered = true
+				break
+		if center_is_covered:
+			continue
+		var distance := center_local.distance_to(map_viewport.size * 0.5)
+		if distance < best_distance:
+			best_pin = pin
+			best_distance = distance
+	return best_pin
+
+
+func _first_clipped_rooftop_pin(map_viewport: Control, ids: Array) -> BaseButton:
+	var world_map := map_viewport.find_child("WorldMap", true, false) as Control
+	if world_map == null:
+		return null
+	var viewport_bounds := Rect2(Vector2.ZERO, map_viewport.size)
+	for id in ids:
+		var pin := world_map.find_child("MapWaypointPin_%s" % id, true, false) as BaseButton
+		if pin != null and not viewport_bounds.encloses(_rect_in_control(map_viewport, pin)):
+			return pin
+	return null
+
+
+func _rect_in_control(parent: Control, child: Control) -> Rect2:
+	var relative_transform := parent.get_global_transform_with_canvas().affine_inverse() \
+		* child.get_global_transform_with_canvas()
+	return relative_transform * Rect2(Vector2.ZERO, child.size)
+
+
+func _check_rooftop_map_pin_alignment(
+	map: Control,
+	map_viewport: Control,
+	waypoints: Array[Dictionary],
+	context: String
+) -> bool:
+	var clip_bounds := Rect2(Vector2.ZERO, map_viewport.size)
+	var viewport_transform := map_viewport.get_global_transform_with_canvas().affine_inverse()
+	for waypoint: Dictionary in waypoints:
+		var id := StringName(waypoint["id"])
+		var world_map := map_viewport.find_child("WorldMap", true, false) as Control
+		var pin := world_map.find_child("MapWaypointPin_%s" % id, true, false) as BaseButton if world_map != null else null
+		if not _check(pin != null, "%s should keep the %s waypoint button." % [context, id]):
+			return false
+		var normalized: Vector2 = map.call("get_waypoint_map_position", id)
+		var projected_screen: Vector2 = map.call("map_to_screen", normalized)
+		var pin_anchor_local := pin.size * 0.5
+		var pin_anchor_screen: Vector2 = pin.get_global_transform_with_canvas() * pin_anchor_local
+		var pin_local: Vector2 = viewport_transform * pin_anchor_screen
+		var projected_arrival: Vector2 = map.call("world_position_to_map_position", Vector3(waypoint["position"]))
+		var opening_pin_inside := context != "Opening view" or clip_bounds.has_point(pin_local)
+		if not _check(projected_arrival.distance_to(normalized) < 0.001
+				and normalized.x >= 0.0 and normalized.x <= 1.0
+				and normalized.y >= 0.0 and normalized.y <= 1.0
+				and opening_pin_inside
+				and projected_screen.distance_to(pin_anchor_screen) < 1.5
+				and Vector2(map.call("get_pin_tip_screen", id)).distance_to(pin_anchor_screen) < 1.5,
+				"%s should keep the center of the %s marker on its projected arrival and inside the clipped map frame." % [context, id]):
+			return false
+	return true
+
+
+func _check_rooftop_marker_screen_sizes(world_map: Control, opening_sizes: Dictionary, context: String) -> bool:
+	for id in ROOFTOP_MAP_IDS:
+		var pin := world_map.find_child("MapWaypointPin_%s" % id, true, false) as Control
+		var ring := pin.get_node_or_null("PinRing") as Control if pin != null else null
+		var dot := pin.get_node_or_null("PinDot") as Control if pin != null else null
+		var initial: Dictionary = opening_sizes.get(id, {})
+		if not _check(pin != null and ring != null and dot != null and initial.has("ring") and initial.has("dot"),
+				"%s should keep both marker shapes for %s." % [context, id]):
+			return false
+		if not _check(_viewport_rect(ring).size.distance_to(Vector2(initial["ring"])) < 1.5
+				and _viewport_rect(dot).size.distance_to(Vector2(initial["dot"])) < 1.5,
+				"%s should keep the %s dot and ring the same screen size as the map zooms." % [context, id]):
+			return false
+	return true
+
+
 func _verify_pause_pages(hud: TouchControlsHUD, touch_input: bool) -> bool:
 	var tabs: Array[BaseButton] = []
 	for label in ["Gear", "Map", "Skills", "Journal", "Options"]:
@@ -499,7 +1229,7 @@ func _verify_pause_pages(hud: TouchControlsHUD, touch_input: bool) -> bool:
 		return false
 	var resume_rect := _viewport_rect(resume)
 	var previous: BaseButton
-	var page_names := ["GearContent", "MapContent", "SkillsPage", "JournalContent", "SettingsPage"]
+	var page_names := ["GearContent", "RooftopMapContent", "SkillsPage", "JournalContent", "SettingsPage"]
 	hud.set_lookout_traveller_stage(&"discovered")
 	hud.set_lookout_traveller_guidance("Gather Branch Wood by the clearing sign, then use a Gear shortcut to build a Supply Bin.")
 	var journal := tabs[0].get_parent().get_parent() as Control
@@ -525,9 +1255,9 @@ func _verify_pause_pages(hud: TouchControlsHUD, touch_input: bool) -> bool:
 				"Each selected tab shows its own page and the same Resume action."):
 			return false
 		if not _check(book_art.texture == OptionsContent.book_art(touch_input)
-				and map_art.texture != null and map_art.is_visible_in_tree() == (index == 1)
+				and map_art.texture != null and not map_art.is_visible_in_tree()
 				and journal_art.texture != null and journal_art.is_visible_in_tree() == (index == 3),
-				"All tabs share a book, with illustration layers visible only on Map and Journal."):
+				"Rooftop Map hides the Valley illustration while the Journal keeps its own artwork."):
 			return false
 		if not await _capture_layout(_input_layout(touch_input), "journal-" + capture_names[index]):
 			return false
@@ -593,7 +1323,8 @@ func _verify_gameplay_menu_shortcuts(hud: TouchControlsHUD, touch_input: bool, l
 	var keys: Array[Key] = [KEY_M, KEY_J, KEY_I, KEY_K]
 	var labels := ["M", "J", "I", "K"]
 	var tab_names := ["MapTabButton", "JournalTabButton", "GearTabButton", "SkillsTabButton"]
-	var page_names := ["MapContent", "JournalContent", "GearContent", "SkillsPage"]
+	var page_names := ["RooftopMapContent" if level_name == "Rooftop Gym" else "MapContent",
+		"JournalContent", "GearContent", "SkillsPage"]
 	for index in keys.size():
 		if not _check(not paused and not hud.menu_open,
 				"%s shortcut %s should start from closed gameplay." % [level_name, labels[index]]):
@@ -612,6 +1343,16 @@ func _verify_gameplay_menu_shortcuts(hud: TouchControlsHUD, touch_input: bool, l
 				and page != null and page.is_visible_in_tree(),
 				"%s %s opens its journal page and focuses the matching tab." % [level_name, labels[index]]):
 			return false
+		if level_name == "First Steps Valley" and index == 0:
+			var map_art := hud.find_child("MapIllustration", true, false) as TextureRect
+			var map_title := hud.find_child("MapTitleLabel", true, false) as Label
+			var expected_art_path := "res://ui/menu/art/pause_journal/mobile_map.png" if touch_input else "res://ui/menu/art/pause_journal/desktop_map.png"
+			var expected_map_title := "Woodland Field Guide · Lantern Cottage" if touch_input else "Woodland Field Guide"
+			if not _check(map_art != null and map_art.is_visible_in_tree()
+					and map_art.texture != null and map_art.texture.resource_path == expected_art_path
+					and map_title != null and map_title.text == expected_map_title,
+				"First Steps Map should keep its illustrated woodland guide in the %s layout." % _input_layout(touch_input)):
+				return false
 		if index == 2:
 			var inventory_grid := hud.find_child("InventoryGrid", true, false) as Control
 			if not _check(inventory_grid != null and inventory_grid.is_visible_in_tree()
@@ -622,11 +1363,40 @@ func _verify_gameplay_menu_shortcuts(hud: TouchControlsHUD, touch_input: bool, l
 		if not _check(resume != null and resume.is_visible_in_tree(),
 				"%s shortcut page keeps Resume available." % level_name):
 			return false
+		if level_name == "Rooftop Gym" and index == 0:
+			var rooftop_map := page
+			var map_viewport := rooftop_map.find_child("MapViewport", true, false) as Control
+			if not _check(rooftop_map.has_method("get_map_zoom") and map_viewport != null
+					and map_viewport.is_visible_in_tree(),
+					"Direct M should open the visible Rooftop map viewport."):
+				return false
+			var map_center_local := map_viewport.size * 0.5
+			var opening_map_zoom := float(rooftop_map.call("get_map_zoom"))
+			if touch_input:
+				await _pinch_map(map_viewport, map_center_local, 20.0, 32.0, 95, 96)
+			else:
+				var map_center_screen := map_viewport.get_global_transform_with_canvas() * map_center_local
+				await _send_wheel_zoom(map_center_screen, true)
+			var direct_map_zoom := float(rooftop_map.call("get_map_zoom"))
+			if not _check(direct_map_zoom > opening_map_zoom and direct_map_zoom > 1.0,
+					"The direct M route should keep Rooftop map zoom active after the pause backdrop appears (%.2f→%.2f)."
+					% [opening_map_zoom, direct_map_zoom]):
+				return false
+			if touch_input:
+				await _pinch_map(map_viewport, map_center_local, 32.0, 20.0, 95, 96)
+			else:
+				for _step in range(8):
+					if is_equal_approx(float(rooftop_map.call("get_map_zoom")), 1.0):
+						break
+					await _send_wheel_zoom(map_viewport.get_global_transform_with_canvas() * map_center_local, false)
+			if not _check(is_equal_approx(float(rooftop_map.call("get_map_zoom")), 1.0),
+					"The direct M map-interaction check should restore Rooftop to its 100% opening zoom."):
+				return false
 		if index == 3:
 			_key_event(KEY_M, true)
 			_key_event(KEY_M, false)
 			await process_frame
-			var map_page := hud.find_child("MapContent", true, false) as Control
+			var map_page := hud.find_child(page_names[0], true, false) as Control
 			if not _check(paused and hud.menu_open and page.is_visible_in_tree()
 					and map_page != null and not map_page.is_visible_in_tree(),
 					"%s ignores M while the Skills page is paused." % level_name):
@@ -1609,6 +2379,62 @@ func _send_wheel_zoom(position: Vector2, zoom_in: bool) -> void:
 	await process_frame
 
 
+func _drag_vertical_slider(slider: VSlider, toward_maximum: bool, touch_input: bool, finger_index: int) -> void:
+	var transform := slider.get_global_transform_with_canvas()
+	var start_fraction := 0.92 if toward_maximum else 0.08
+	var end_fraction := 0.08 if toward_maximum else 0.92
+	var start := transform * Vector2(slider.size.x * 0.5, slider.size.y * start_fraction)
+	var finish := transform * Vector2(slider.size.x * 0.5, slider.size.y * end_fraction)
+	var previous := start
+	if touch_input:
+		_touch(finger_index, start, true)
+		await process_frame
+		for step in range(1, 7):
+			var next := start.lerp(finish, float(step) / 6.0)
+			_drag_touch(finger_index, previous, next - previous)
+			await process_frame
+			previous = next
+		_touch(finger_index, finish, false)
+		await process_frame
+	else:
+		var press := InputEventMouseButton.new()
+		press.button_index = MOUSE_BUTTON_LEFT
+		press.button_mask = MOUSE_BUTTON_MASK_LEFT
+		press.position = start
+		press.global_position = start
+		press.pressed = true
+		root.push_input(press, true)
+		await process_frame
+		for step in range(1, 7):
+			var next := start.lerp(finish, float(step) / 6.0)
+			var motion := InputEventMouseMotion.new()
+			motion.position = next
+			motion.global_position = next
+			motion.relative = next - previous
+			motion.screen_relative = next - previous
+			motion.button_mask = MOUSE_BUTTON_MASK_LEFT
+			root.push_input(motion, true)
+			await process_frame
+			previous = next
+		var release := InputEventMouseButton.new()
+		release.button_index = MOUSE_BUTTON_LEFT
+		release.position = finish
+		release.global_position = finish
+		release.pressed = false
+		root.push_input(release, true)
+		await process_frame
+
+
+func _move_mouse_to(position: Vector2) -> void:
+	var motion := InputEventMouseMotion.new()
+	motion.position = position
+	motion.global_position = position
+	motion.relative = Vector2.ZERO
+	motion.screen_relative = Vector2.ZERO
+	root.push_input(motion, true)
+	await process_frame
+
+
 func _pinch_map(
 	map: Control,
 	midpoint_local: Vector2,
@@ -1616,13 +2442,14 @@ func _pinch_map(
 	end_radius: float,
 	first_index: int,
 	second_index: int,
-	cancel_release: bool = false
+	cancel_release: bool = false,
+	midpoint_delta: Vector2 = Vector2.ZERO
 ) -> void:
 	var transform := map.get_global_transform_with_canvas()
 	var first_start := transform * (midpoint_local + Vector2(-start_radius, 0.0))
 	var second_start := transform * (midpoint_local + Vector2(start_radius, 0.0))
-	var first_end := transform * (midpoint_local + Vector2(-end_radius, 0.0))
-	var second_end := transform * (midpoint_local + Vector2(end_radius, 0.0))
+	var first_end := transform * (midpoint_local + midpoint_delta + Vector2(-end_radius, 0.0))
+	var second_end := transform * (midpoint_local + midpoint_delta + Vector2(end_radius, 0.0))
 	_touch(first_index, first_start, true)
 	_touch(second_index, second_start, true)
 	await process_frame

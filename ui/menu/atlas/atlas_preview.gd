@@ -23,7 +23,6 @@ const MAP_ZOOM_MAX := 1.6
 const WHEEL_ZOOM_STEP := 1.2
 const MAP_REVEAL_MARGIN := 22.0
 const MIN_PINCH_DISTANCE := 8.0
-const ANDROID_SCROLL_DEADZONE_SETTING := "input_devices/pointing/android/disable_scroll_deadzone"
 const CATALOG = preload("res://ui/menu/atlas/atlas_catalog.gd")
 const PIN_SCENE := preload("res://ui/menu/atlas/atlas_map_pin.tscn")
 const POSTCARD_SCENE_PATH := "res://ui/menu/atlas/atlas_postcard.tscn"
@@ -98,8 +97,7 @@ var _pinch_pair_ids := Vector2i(-1, -1)
 var _pinch_previous_midpoint := Vector2.ZERO
 var _pinch_previous_distance := 0.0
 var _pinch_has_distance_baseline := false
-var _android_scroll_deadzone_original := false
-var _android_scroll_deadzone_saved := false
+var _android_map_touch := preload("res://ui/hud/android_map_touch.gd").new()
 var _character_picker: CharacterPicker
 var _character_editor: CharacterEditor
 var _portrait_button: BaseButton
@@ -529,9 +527,7 @@ func show_launch_error(message: String) -> void:
 func set_interaction_enabled(enabled: bool) -> void:
 	if not enabled:
 		cancel_touch_gesture()
-		_restore_android_scroll_deadzone()
-	else:
-		_set_android_scroll_deadzone_disabled(true)
+	_android_map_touch.set_active(enabled)
 	_interaction_enabled = enabled
 	back_button.mouse_filter = Control.MOUSE_FILTER_STOP if enabled else Control.MOUSE_FILTER_IGNORE
 	back_button.focus_mode = Control.FOCUS_ALL if enabled else Control.FOCUS_NONE
@@ -889,47 +885,14 @@ func _input(event: InputEvent) -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
 		cancel_touch_gesture()
-		_restore_android_scroll_deadzone()
+		_android_map_touch.set_active(false)
 	elif what == NOTIFICATION_APPLICATION_FOCUS_IN and _interaction_enabled:
-		_set_android_scroll_deadzone_disabled(true)
+		_android_map_touch.set_active(true)
 
 
 func _exit_tree() -> void:
 	_clear_touch_tracking()
-	_restore_android_scroll_deadzone()
-
-
-func _set_android_scroll_deadzone_disabled(disabled: bool) -> void:
-	if not OS.has_feature("android"):
-		return
-	var android_runtime: Variant = Engine.get_singleton("AndroidRuntime")
-	var java_class_wrapper: Variant = Engine.get_singleton("JavaClassWrapper")
-	if android_runtime == null or java_class_wrapper == null:
-		return
-	if not _android_scroll_deadzone_saved:
-		_android_scroll_deadzone_original = bool(ProjectSettings.get_setting(ANDROID_SCROLL_DEADZONE_SETTING, false))
-		_android_scroll_deadzone_saved = true
-	var godot_class: Variant = java_class_wrapper.wrap("org.godotengine.godot.Godot")
-	var application_context: Variant = android_runtime.getApplicationContext()
-	var godot_instance: Variant = godot_class.getInstance(application_context)
-	if godot_instance == null:
-		push_warning("Could not update the Android touch scroll deadzone: Godot instance unavailable.")
-		return
-	var input_handler: Variant = godot_instance.getGodotInputHandler()
-	var activity: Variant = android_runtime.getActivity()
-	if input_handler == null or activity == null:
-		push_warning("Could not update the Android touch scroll deadzone: input handler unavailable.")
-		return
-	var update_handler := func() -> void:
-		input_handler.disableScrollDeadzone(disabled)
-	var java_runnable: Variant = android_runtime.createRunnableFromGodotCallable(update_handler)
-	activity.runOnUiThread(java_runnable)
-
-
-func _restore_android_scroll_deadzone() -> void:
-	if not _android_scroll_deadzone_saved:
-		return
-	_set_android_scroll_deadzone_disabled(_android_scroll_deadzone_original)
+	_android_map_touch.set_active(false)
 
 
 func _handle_map_mouse_button(event: InputEventMouseButton) -> bool:

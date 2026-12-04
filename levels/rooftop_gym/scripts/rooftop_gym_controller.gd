@@ -6,12 +6,20 @@ const FootprintTrail := preload("res://features/runner/vfx/footprint_trail.gd")
 const RooftopFootprintReceiver := preload("res://levels/rooftop_gym/scripts/rooftop_footprint_receiver.gd")
 const FOOTPRINT_SHADER_PATH := "res://levels/rooftop_gym/shaders/gym_grid.gdshader"
 
-## Handles quick zone teleports (Shift+1 through Shift+5) and fall-out-of-world safety respawn in the gym.
+## Owns practice waypoint travel and fall recovery in the gym.
 
 const LevelProgressProvider := preload("res://ui/hud/journal_level_progress_provider.gd")
+const MAP_WAYPOINTS := {
+	&"flow": "Flow, Vaults & Slides",
+	&"wall_run": "Wall-Run & Beveled Ledges",
+	&"dynamic_climb": "Dynamic Climb",
+	&"aerial": "Aerial Apparatus",
+	&"swim": "Swim Training Basin",
+}
 
 @export var player_path: NodePath = NodePath("ChibiRunner")
 @export var journal_area_name := "Rooftop Parkour Gym"
+## Arrival points in the same order as MAP_WAYPOINTS. The first is also fall recovery.
 @export var zone_spawns: Array[Vector3] = [
 	Vector3(0.0, 0.1, 6.0),     # Zone 1: Flow, Vaults & Slide Gates
 	Vector3(-18.0, 0.1, 2.0),   # Zone 2: Wall-Run Corridor & Beveled Ledge Tower
@@ -46,6 +54,7 @@ func _ready() -> void:
 		_player.wind_field = get_node_or_null("WindTunnel") as RunnerWindField3D
 		if _player.touch_hud != null:
 			_player.touch_hud.bind_journal_level_progress(_journal_progress_provider)
+			_player.touch_hud.bind_rooftop_map(get_map_waypoints(), request_map_travel)
 		if _footprint_deck_material != null:
 			_footprint_trail = FootprintTrail.new()
 			_footprint_trail.name = "FootprintTrail"
@@ -244,9 +253,6 @@ func _add_sky_preview() -> void:
 func _physics_process(_delta: float) -> void:
 	if _player == null or _covered_load_input_suppressed:
 		return
-	for i in mini(5, zone_spawns.size()):
-		if Input.is_action_just_pressed("debug_zone_%d" % (i + 1), true):
-			_pending_zone = i
 	if _pending_zone < 0 and _player.global_position.y < -10.0 and not zone_spawns.is_empty():
 		_pending_zone = 0
 	if _pending_zone >= 0:
@@ -260,7 +266,29 @@ func _physics_process(_delta: float) -> void:
 			_player.camera_ctrl.reset_after_teleport()
 
 
-func teleport_to_zone(index: int) -> void:
-	if _player == null or index < 0 or index >= zone_spawns.size():
-		return
+func get_map_waypoints() -> Array[Dictionary]:
+	var waypoints: Array[Dictionary] = []
+	var ids := MAP_WAYPOINTS.keys()
+	for index in mini(ids.size(), zone_spawns.size()):
+		var id: StringName = ids[index]
+		waypoints.append({"id": id, "label": MAP_WAYPOINTS[id], "position": zone_spawns[index]})
+	return waypoints
+
+
+## The HUD resumes after acceptance so the normal physics tick can apply the travel.
+func request_map_travel(id: StringName) -> bool:
+	var index := MAP_WAYPOINTS.keys().find(id)
+	if _covered_load_input_suppressed or _pending_zone >= 0 or not _can_teleport_to_zone(index):
+		return false
 	_pending_zone = index
+	return true
+
+
+## Indexed entry point for Rooftop Gym gameplay fixtures.
+func teleport_to_zone(index: int) -> void:
+	if _can_teleport_to_zone(index):
+		_pending_zone = index
+
+
+func _can_teleport_to_zone(index: int) -> bool:
+	return is_instance_valid(_player) and index >= 0 and index < zone_spawns.size()

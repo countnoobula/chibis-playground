@@ -9,6 +9,8 @@ Add each active target here with its owner, status, and a short description. Che
 
 ## Completed work
 
+- **Rooftop Gym map and waypoints · 2026-12-04** · User-approved. The pause journal shows a two-page top-down rooftop map with cloud margins, a vertical zoom slider, and five pink markers. Hover shows the name. A selected marker becomes a pin and opens a parchment Travel card. Verified mouse, keyboard, controller, simulated landscape touch, and native gestures on an Android emulator. All 420 gameplay checks passed. [Plan, approval and verification](changelog/2026-12-04-rooftop-gym-map-waypoints.md#2026-12-04--two-page-map-revision)
+
 - **Shared Windows bug reports · 2026-12-04** · User-approved. Shift+B opens the reporter in Windows release and debug. Both save to `%LOCALAPPDATA%\strawberry-hollow\bug-reports` and identify their build in diagnostics. Verified concurrent saves, clipboard, retry, and shared and legacy report retention after rebuilding. All 420 gameplay checks passed. [Plan, verification, and approval](changelog/2026-12-04-shared-bug-reports.md)
 
 - **First Steps one-friend LAN · 2026-12-04** · User-approved on macOS. Play starts in Private. Public lets one friend join by IP for the full colony loop. Guests can reconnect or return to the Atlas and start solo play. The rendered Mac pair passed 48 host and 85 guest checks, and all 420 gameplay checks passed. Windows, physical Android, and offline-to-LAN checks are deferred. [Plan, verification, and approval](changelog/2026-12-04-first-steps-lan-modes-reconnect.md)
