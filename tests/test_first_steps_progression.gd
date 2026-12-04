@@ -47,12 +47,12 @@ func _run() -> void:
 	world.set_process(false)
 	world.progression_awarded.connect(_on_award)
 	var runner := level.get_node("ChibiRunner") as ParkourController
-	var pip := level.colony_session.get_node_or_null("PipFollower") as PipFollower
-	_expect(pip != null and pip.runner == runner and level.find_children("PipFollower", "", true, false).size() == 1,
-		"Title and Atlas bind one Pip to the local runner")
-	if pip != null and "--without-pip-capture" in OS.get_cmdline_user_args():
-		pip.hide()
 	_expect(await level.ensure_streamed_cell_ready(Vector2i.ZERO), "the clearing is ready before work")
+	var clearing := level.get_streamed_chunk(CLEARING_CELL)
+	var pip := _pip_in_chunk(clearing)
+	_expect(pip != null and _count_pips(clearing) == 1,
+		"the loaded clearing owns one independent Pip NPC")
+	var pip_home := pip.global_position if pip != null else Vector3.ZERO
 	_expect(world.progression_snapshot(ACTOR).xp == 0, "an isolated player opens at zero XP")
 
 	await _position(runner, Vector3(32.4, 4.53, 16.0), PI)
@@ -290,14 +290,19 @@ func _run() -> void:
 		"the queued ordinary award appears without stale level-up or unlock text")
 	await _capture("trail-bench.png")
 	if _full_loop:
-		await _round_trip(level, runner, pip, bin_id)
+		await _round_trip(level, runner, pip, pip_home, bin_id)
 
 	level = await _open_valley()
 	if _expect(level != null and level.colony_session != null, "the save reopens through Title and Atlas"):
 		var saved := level.colony_session.world.progression_snapshot(ACTOR)
 		_expect(saved.xp == 34 and saved.level == 2 and saved.unlocked, "XP, level and unlock persist without duplicate credit")
-		_expect(not is_instance_valid(pip) and level.find_children("PipFollower", "", true, false).size() == 1,
-			"reopening frees the old Pip and binds one new follower")
+		_expect(await level.ensure_streamed_cell_ready(CLEARING_CELL),
+			"the reopened clearing is available for the Pip reconstruction check")
+		var reopened_clearing := level.get_streamed_chunk(CLEARING_CELL)
+		var reopened_pip := _pip_in_chunk(reopened_clearing)
+		_expect(not is_instance_valid(pip) and reopened_pip != null
+			and _count_pips(reopened_clearing) == 1,
+			"reopening builds exactly one new Pip in the loaded clearing")
 		if _full_loop:
 			var reopened := level.colony_session.world
 			_expect(reopened.placements_for_cell(CLEARING_CELL).size() == 3
@@ -325,7 +330,8 @@ func _start_fern_order(level: FirstStepsValleyController, runner: ParkourControl
 		"Chibi orders Fern to supply the committed bin using the game controls")
 
 
-func _round_trip(level: FirstStepsValleyController, runner: ParkourController, pip: PipFollower, bin_id: StringName) -> void:
+func _round_trip(level: FirstStepsValleyController, runner: ParkourController, pip: Node3D,
+		pip_home: Vector3, bin_id: StringName) -> void:
 	var world := level.colony_session.world
 	var planted_id := _find_placement(world, &"tree.forked_birch")
 	var original_grove := level.get_streamed_chunk(CLEARING_CELL).get_node_or_null("FirstStepsMixedGrove")
@@ -338,11 +344,14 @@ func _round_trip(level: FirstStepsValleyController, runner: ParkourController, p
 		traversed = await _walk_to(runner, waypoint)
 		if not traversed:
 			break
+		if waypoint == RETREAT[0]:
+			_expect(is_instance_valid(pip) and pip.global_position.distance_to(pip_home) < 0.05,
+				"Pip remains at the authored Fern-side perch while Chibi walks away")
 	_expect(traversed, "ordinary movement takes Chibi beyond the clearing's streaming range")
 	await _ticks(12)
 	_expect(level.get_streamed_chunk(CLEARING_CELL) == null and not is_instance_valid(original_grove)
-		and is_instance_valid(pip) and pip.global_position.distance_to(runner.global_position) < 3.0,
-		"the grove retires while the same Pip stays beside Chibi")
+		and not is_instance_valid(pip),
+		"the grove and its chunk-owned Pip both retire when the clearing unloads")
 	var wood_before_delivery := runner.inventory.get_quantity(WOOD)
 	var xp_before_delivery: int = int(world.progression_snapshot(ACTOR).xp)
 	_expect(world.advance_ticks(120) == OK and world.get_bin_delivered_count(bin_id) == 3
@@ -367,18 +376,22 @@ func _round_trip(level: FirstStepsValleyController, runner: ParkourController, p
 			break
 	_expect(restored != null and restored.get_node_or_null("FirstStepsMixedGrove") != null,
 		"walking back restores the streamed clearing and its authored grove")
+	var rebuilt_pip := _pip_in_chunk(restored)
+	_expect(rebuilt_pip != null and rebuilt_pip != pip
+		and restored.find_children("Pip", "Node3D", true, false).size() == 1,
+		"returning rebuilds one new Pip with the clearing scene")
 	_expect(not placement_record.is_empty() and tree != null and tree.stage == "mature"
 		and world.world_clock_tick - int(placement_record.get("planted_tick", world.world_clock_tick)) >= 120,
 		"the saved placement record and world clock restore the mature tree stage")
-	var pip_caught_up := false
-	for _tick in 120:
-		if is_instance_valid(pip) and pip.global_position.distance_to(runner.global_position) < 2.0:
-			pip_caught_up = true
-			break
-		await physics_frame
-	_expect(pip_caught_up,
-		"the same Pip follows Chibi back through the clearing's normal return route")
 	await _capture("returned-grove.png")
+
+
+func _pip_in_chunk(chunk: Node) -> Node3D:
+	return chunk.get_node_or_null("Pip") as Node3D if chunk != null else null
+
+
+func _count_pips(chunk: Node) -> int:
+	return chunk.find_children("Pip", "Node3D", true, false).size() if chunk != null else 0
 
 
 func _walk_to(runner: ParkourController, target: Vector2) -> bool:

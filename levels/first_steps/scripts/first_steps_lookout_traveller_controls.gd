@@ -3,10 +3,7 @@ extends CanvasLayer
 
 ## Local affordance for the world-owned Lookout discovery request.
 
-signal attention_cue_requested
-
 const INTERACTION_RANGE_M := 4.0
-const ATTENTION_CUE_RANGE_M := 9.0
 const PICK_UP_ACTION: StringName = &"pick_up"
 const SAFE_AREA_SCRIPT := preload("res://ui/layout/safe_area.gd")
 const TRAIL_BENCH_DEFINITION: ColonyPlaceableDefinition = preload("res://features/colony/placeables/trail_bench.tres")
@@ -32,7 +29,6 @@ var _button: Button
 var _build_button: Button
 var _touch_index := -1
 var _menu_open := false
-var _attention_cued := false
 var _toast := ""
 var _toast_time := 0.0
 var _refresh_elapsed := 0.0
@@ -115,7 +111,6 @@ func _process(delta: float) -> void:
 
 func bind_traveller(view: Node3D) -> void:
 	traveller = view
-	_attention_cued = false
 	_refresh()
 
 
@@ -162,10 +157,6 @@ func _refresh() -> void:
 	var traveller_distance := INF
 	if player_ready and is_instance_valid(traveller):
 		traveller_distance = runner.global_position.distance_to(traveller.global_position)
-	if player_ready and stage == &"undiscovered" and not _attention_cued \
-			and traveller_distance <= ATTENTION_CUE_RANGE_M:
-		_attention_cued = true
-		attention_cue_requested.emit()
 	var bench_distance := INF
 	if player_ready and is_instance_valid(bench_site):
 		bench_distance = runner.global_position.distance_to(bench_site.global_position)

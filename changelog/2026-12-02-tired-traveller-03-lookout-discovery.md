@@ -18,7 +18,7 @@ Treat discovery as a shared world fact for later co-op, stored by a stable trave
 
 - Approved visual language and layouts from [checkpoint 2](2026-12-02-tired-traveller-02-illustrated-journal.md); approved device/save conditions from [checkpoint 1](2026-12-02-tired-traveller-01-device-baseline.md).
 - The Lookout chunk already owns the oak, fixed [Trail Bench](../features/colony/trail_bench/trail_bench.tscn), signposts, and Retry context in [creek_lookout.tscn](../levels/first_steps/chunks/creek_lookout.tscn). The normal route and reload regression is [test_first_steps_creek_lookout.gd](../tests/test_first_steps_creek_lookout.gd).
-- The player-facing route is described in [First Steps colony demo](../docs/gameplay/first-steps-colony-demo.md). Pip uses [pip_follower.gd](../features/fairies/pip_follower.gd); shared fairy state/presentation lives in [FairyVisual](../features/fairies/fairy_visual.gd) and [fairy_visual.tscn](../features/fairies/fairy_visual.tscn).
+- The player-facing route is described in [First Steps colony demo](../docs/gameplay/first-steps-colony-demo.md). This original implementation used `features/fairies/pip_follower.gd` for the approach cue. Shared fairy presentation lives in [FairyVisual](../features/fairies/fairy_visual.gd) and [fairy_visual.tscn](../features/fairies/fairy_visual.tscn).
 - Persist stage through the existing [ColonyWorld](../features/colony/colony_world.gd) and [save store](../features/colony/colony_save_store.gd), respecting the [world architecture](../docs/references/world-architecture.md) and [stable world records](../docs/references/world-streaming-and-time.md#stable-world-records). Use the [actor state guidance](../docs/references/actor-state-machines.md) for named, guarded transitions.
 - Existing Godot scene and journal code is sufficient; no dialogue or quest plugin is proposed. Keep the traveller scene reusable if the actor is a shared feature, and put this level’s placement in the Lookout chunk.
 
@@ -64,3 +64,5 @@ The user delegated review and requested background work. Native visuals and inte
 ## Closeout · 2026-12-04
 
 Lookout discovery shipped in `9ca07de`. The user accepted the published route, authority, and save checks and waived additional native footage of the encounter.
+
+The [checkpoint 9 revision](2026-12-02-colony-demo-09-pip.md) retires Pip’s approach cue. The existing Creek Lookout waymarks and **Check in** prompt lead to the traveller’s discovery.

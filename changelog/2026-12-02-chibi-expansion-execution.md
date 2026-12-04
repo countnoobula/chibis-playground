@@ -2,7 +2,7 @@
 
 **Owner** Codex · **Current checkpoint** Core demo complete · **Status** Verified under the upfront approval · **Verified and committed** 11 of 11
 
-Enter First Steps through the existing Atlas. Head to the new clearing with Pip hovering nearby, collect supplies, switch items in the hotbar, see Chibi lift one overhead, plant a tree and build a supply bin. Give a villager one job, then open Skills to see progress from gathering, planting and building and unlock a trail bench. Leave and return to see the planted tree, colony objects, inventory, and skill progress restored. This is one small playable loop. Additional job types, building families, and other minigames remain outside the demo.
+Enter First Steps through the existing Atlas. In the clearing, find Pip hovering near Fern, collect supplies, switch items in the hotbar, see Chibi lift one overhead, plant a tree and build a supply bin. Give Fern a gather order, then open Skills to see progress from gathering, planting and building and unlock a trail bench. Leave and return to see the planted tree, colony objects, inventory, and skill progress restored. This is one small playable loop. Additional job types, building families, and other minigames remain outside the demo.
 
 ## Order and commit boundaries
 
@@ -16,7 +16,7 @@ Enter First Steps through the existing Atlas. Head to the new clearing with Pip 
 | 6. Planting and persistence | Preview and place a sapling using one inventory item. A rejected or retried request cannot double-spend. The same seedling returns after chunk unload and save reopen. [Detailed plan](2026-12-02-colony-demo-06-planting.md) | Placement and validation, save and clock, chunk lifecycle tests. |
 | 7. Colony building and fairy villager work | Build a supply bin and send a fairy villager to gather into it. Reuse Pip's model, verify saved orders and deliveries, and document behavior cues for future building animation. [Detailed plan](2026-12-02-colony-demo-07-colony.md) | Buildable asset and placement, shared fairy visual and villager behavior, persistence tests. |
 | 8. Skills, first unlock, and HUD polish | Eligible work awards XP once. A mockup-based HUD toast shows progress, the Skills journal shows unlocks, and the first threshold unlocks the trail bench. [Detailed plan](2026-12-02-colony-demo-08-skills.md) | Progression awards, HUD and journal, bench and threshold verification. |
-| 9. Pip follower | The original Pip hovers beside Chibi, keeps up through parkour and chunk boundaries and resets cleanly on retry. [Detailed plan](2026-12-02-colony-demo-09-pip.md) | Asset export, follow and camera behavior, integration checks. |
+| 9. Pip in the Colony Clearing | Pip hovers quietly near Fern. The clearing owns Pip’s lifetime, and the existing signs and Check in prompt guide the Lookout visit. [Reopened checkpoint](2026-12-02-colony-demo-09-pip.md) | Clearing placement, follower and cue cleanup, regression checks. |
 | 10. Woodland roster and integrated playtest | The full eight-species catalog uses the shared pipeline. The streamed grove and demo loop pass round-trip and export verification. [Detailed plan](2026-12-02-procedural-trees-grove.md) | Species presets and bakes, grove batching and residency, full route and exports. |
 | 11. Multiplayer readiness | Two logical clients submit intents to one authority. The test covers conflicting actions, resends, per-player records, late join and reconnect, and chunk interest changes. [Detailed plan](2026-12-02-colony-demo-11-multiplayer.md) | Command boundary, snapshot and interest checks, independent two-client verification. |
 
@@ -56,6 +56,8 @@ The resumed optional checkpoint adds a Strawberry Hollow-inspired footbridge, oa
 **Checkpoint 7 review · 2026-12-03.** The user approved the verified colony and Fern changes for a dedicated commit and push to `origin/main`. The [checkpoint handoff](2026-12-02-colony-demo-07-colony.md#approval-and-handoff--2026-12-03) records desktop and touch evidence, save and LAN checks, and open native-device checks. Resume in the original demo chat for checkpoint 8.
 
 **Checkpoint 8 review · 2026-12-04.** The user approved the verified Skills journal and XP notice follow-up for `origin/main`. Press **K** or tap the notice to open Skills. The Supply Bin is available from the start, the Trail Bench unlocks at 20 personal XP, and LAN guests share saved Valley progress and use its remaining supplies. The [checkpoint handoff](2026-12-02-colony-demo-08-skills.md#approval-and-handoff--2026-12-04) links the desktop and simulated-touch evidence and records the save and reconnect checks. Continue from `origin/main` in the master chat.
+
+**Checkpoint 9 review · 2026-12-04.** The user approved the verified revision and its dedicated commit and push to `origin/main`. Pip hovers quietly near Fern, and the existing signs and prompt guide the Lookout visit. The user deferred the touch notice overlap and ended this round of work here. [Checkpoint plan and verification](2026-12-02-colony-demo-09-pip.md#2026-12-04-revision-and-verification)
 
 ## Woodland tree handoff
 

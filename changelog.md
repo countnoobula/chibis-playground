@@ -9,6 +9,8 @@ Add each active target here with its owner, status, and a short description. Che
 
 ## Completed work
 
+- **First Steps checkpoint 9 · 2026-12-04** · User-approved. Pip hovers quietly near Fern in the Colony Clearing. The existing signs and **Check in** prompt guide the Creek Lookout visit. Verified the clearing, Fern’s work, the traveller and bench, save reopen, LAN reconnect, and both exported data packs. All 420 gameplay checks passed. The existing touch notice overlap is deferred. [Plan, verification, and approval](changelog/2026-12-02-colony-demo-09-pip.md#2026-12-04-revision-and-verification)
+
 - **First Steps checkpoint 8 · 2026-12-04** · User-approved. The Trail Bench unlock has a distinct XP notice with **K** and touch paths directly to Skills. The journal shows the bench recipe and placement instruction. Supply Bins are available from the start, and LAN players share Valley progress while keeping personal XP and unlocks. Verified on macOS, in simulated landscape touch, and across LAN reconnect and save reopen. [Plan, verification, and handoff](changelog/2026-12-02-colony-demo-08-skills.md#approval-and-handoff--2026-12-04)
 
 - **Bounded Roaming Atlas zoom · 2026-12-04** · User-approved. Zoom from 1× to 1.6× with the mouse wheel or a two-finger pinch, and pan in both directions when zoomed in. Verified on Windows and the Android emulator. All 420 gameplay checks passed. [Plan and verification](changelog/2026-12-04-atlas-zoom.md)

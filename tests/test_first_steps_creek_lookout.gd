@@ -71,6 +71,10 @@ func _run() -> void:
 		and runner.touch_hud.find_child("SectionRetryPrompt", true, false) == null,
 		"the streamed Valley presents neither invisible checkpoints nor a Retry panel")
 	var clearing := level.get_streamed_chunk(CLEARING)
+	var clearing_pip := clearing.get_node_or_null("Pip") as Node3D if clearing != null else null
+	var clearing_pip_visual := clearing_pip.get_node_or_null("FairyVisual") as FairyVisual \
+		if clearing_pip != null else null
+	var clearing_pip_home := clearing_pip.global_position if clearing_pip != null else Vector3.ZERO
 	var world := level.colony_session.world
 	_check(world.lookout_traveller_stage() == &"undiscovered"
 		and not world.request_discover_lookout_traveller(PLAYER, &"lookout-too-far").ok,
@@ -106,6 +110,10 @@ func _run() -> void:
 		and world.lookout_traveller_stage() == &"undiscovered",
 		"the tired traveller is visible before Chibi has met them")
 	await _ticks(4)
+	var pip_animation := clearing_pip_visual.find_child("AnimationPlayer", true, false) as AnimationPlayer \
+		if clearing_pip_visual != null else null
+	_check(pip_animation != null and pip_animation.current_animation == &"fairy_runtime/hover",
+		"approaching the undiscovered traveller leaves clearing Pip in its ordinary hover")
 	if _touch:
 		var discover := level.find_child("DiscoverLookoutTraveller", true, false) as BaseButton
 		if _check(discover != null and discover.is_visible_in_tree(), "touch shows a discover action near the oak"):
@@ -125,6 +133,9 @@ func _run() -> void:
 			root.push_input(interact, true)
 			await process_frame
 	_check(world.lookout_traveller_stage() == &"discovered", "the normal interaction discovers the traveller at the oak")
+	_check(is_instance_valid(clearing_pip) and clearing_pip.get_parent() == clearing
+		and clearing_pip.global_position.distance_to(clearing_pip_home) < 0.05,
+		"the Lookout interaction leaves Pip at its clearing perch by Fern")
 	var repeated := world.request_discover_lookout_traveller(PLAYER, &"lookout-repeat")
 	_check(repeated.ok and world.lookout_traveller_stage() == &"discovered"
 		and world.progression_snapshot(PLAYER).xp == 6,

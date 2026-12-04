@@ -45,6 +45,9 @@ func _run_host() -> void:
 	var level := await _open_valley()
 	if not _expect(level != null and _lan.call("is_host"), "ordinary Play opens the Valley and starts ENet automatically"):
 		return
+	var host_clearing := level.get_streamed_chunk(Vector2i.ZERO)
+	_expect(host_clearing != null, "the host's normal Valley route has streamed the clearing")
+	_check_local_pip(host_clearing, "host")
 	_mark("host-ready")
 	if not _expect(await _until(func() -> bool: return FileAccess.file_exists(_file("guest-collected")), 45),
 		"the guest can collect from the host world"):
@@ -107,6 +110,7 @@ func _run_guest() -> void:
 		"the guest sees the host Chibi")
 	await _verify_local_expressions(level, runner, "guest")
 	_expect(await level.ensure_streamed_cell_ready(Vector2i.ZERO), "the guest clearing streams before gathering")
+	_check_local_pip(level.get_streamed_chunk(Vector2i.ZERO), "guest")
 	runner.reset_for_respawn(Vector3(32.4, 4.53, 16.0))
 	runner.touch_hud.set_touch_visible(true)
 	var pickup_button := runner.touch_hud.get_node("HUDRoot/TouchRoot/Pickup") as Control
@@ -595,6 +599,13 @@ func _mark(name: String, value: String = "") -> void:
 	var marker := FileAccess.open(_file(name), FileAccess.WRITE)
 	if marker != null:
 		marker.store_string(value if not value.is_empty() else name)
+
+
+func _check_local_pip(clearing: Node, peer: String) -> void:
+	var pip := clearing.get_node_or_null("Pip") as Node3D if clearing != null else null
+	var count := clearing.find_children("Pip", "Node3D", true, false).size() if clearing != null else 0
+	_expect(pip != null and count == 1,
+		"the %s's independently loaded clearing owns one Pip NPC" % peer)
 
 
 func _read_marker(name: String) -> String:

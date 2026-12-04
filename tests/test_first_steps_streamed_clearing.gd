@@ -70,10 +70,10 @@ func _run() -> void:
 	_check(streamer != null and controller.get_streamed_chunk(CLEARING_CELL) != null,
 		"runner interest loads the clearing at the Trailhead without a forced-ready call")
 	_assert_single_chunk(level, controller)
-	var pip := controller.colony_session.get_node_or_null("PipFollower") as PipFollower \
-		if controller.colony_session != null else null
-	_check(pip != null and pip.runner == runner,
-		"the Valley session owns one Pip beside the local runner")
+	var pip := _pip_in_chunk(controller.get_streamed_chunk(CLEARING_CELL))
+	_check(pip != null and _count_pips(controller.get_streamed_chunk(CLEARING_CELL)) == 1,
+		"the loaded clearing owns exactly one ordinary Pip NPC")
+	var pip_home := pip.global_position if pip != null else Vector3.ZERO
 	_assert_no_section_recovery(level, controller, runner)
 
 	for point in APPROACH:
@@ -92,6 +92,8 @@ func _run() -> void:
 		and String(runner.current_state) == "Locomotion"
 		and runner.get_active_water() == null,
 		"Chibi arrives in the clearing on supported dry ground under real physics")
+	_check(is_instance_valid(pip) and pip.global_position.distance_to(pip_home) < 0.05,
+		"Pip stays at Fern's clearing perch while Chibi walks in from the Trailhead")
 	_assert_single_chunk(level, controller)
 	_check(_ray_hits_prop(first_chunk),
 		"the clearing tree has a live physics collider that blocks a real ray query")
@@ -160,6 +162,11 @@ func _run() -> void:
 		and is_equal_approx(camera.yaw, safe_spawn.global_rotation.y)
 		and is_equal_approx(camera.pitch, -0.22),
 		"a physical fall restores grounded Trailhead footing and the entrance camera")
+	_check(await _wait_for_chunk(controller, CLEARING_CELL, 180),
+		"fall recovery streams the clearing again from the Trailhead")
+	var retry_chunk := controller.get_streamed_chunk(CLEARING_CELL)
+	_check(_pip_in_chunk(retry_chunk) != null and _count_pips(retry_chunk) == 1,
+		"fall recovery leaves exactly one Pip with the loaded clearing")
 	_check(runner.inventory.get_quantity(PEBBLE_ITEM) == 3
 		and controller.colony_session.world.source_remaining_count(PEBBLE_SOURCE_ID, 3) == 0,
 		"fall recovery keeps the saved colony inventory and source record intact")
@@ -184,13 +191,21 @@ func _run() -> void:
 			and reopened_chunk.get_node_or_null(PEBBLE_PATH) == null,
 			"a real save reopens through Startup and Atlas with the gathered state restored")
 		_assert_single_chunk(level, controller)
-		var new_pip := controller.colony_session.get_node_or_null("PipFollower") as PipFollower \
-			if controller.colony_session != null else null
-		_check(not is_instance_valid(pip) and new_pip != null and new_pip.runner == reopened_runner,
-			"Atlas return releases the previous Pip and binds one fresh session follower")
+		var new_pip := _pip_in_chunk(reopened_chunk)
+		_check(not is_instance_valid(pip) and new_pip != null
+			and _count_pips(reopened_chunk) == 1,
+			"Atlas return releases the old clearing Pip and rebuilds exactly one fresh NPC")
 		_assert_no_section_recovery(level, controller, reopened_runner)
 	await _finish_scene()
 	_finish()
+
+
+func _pip_in_chunk(chunk: Node) -> Node3D:
+	return chunk.get_node_or_null("Pip") as Node3D if chunk != null else null
+
+
+func _count_pips(chunk: Node) -> int:
+	return chunk.find_children("Pip", "Node3D", true, false).size() if chunk != null else 0
 
 
 func _open_through_atlas() -> FirstStepsValleyController:

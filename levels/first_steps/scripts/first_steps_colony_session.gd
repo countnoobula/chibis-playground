@@ -5,7 +5,6 @@ extends Node
 
 const LOCAL_PLAYER_ID := &"local_player"
 const PickupItem := preload("res://features/items/scripts/pickup_item.gd")
-const PIP_FOLLOWER := preload("res://features/fairies/pip_follower.tscn")
 const LanWorldBridge := preload("res://features/colony/session/colony_lan_world_bridge.gd")
 const SUPPLY_BIN: ColonyPlaceableDefinition = preload("res://features/colony/placeables/supply_bin.tres")
 const TRAIL_BENCH: ColonyPlaceableDefinition = preload("res://features/colony/placeables/trail_bench.tres")
@@ -26,7 +25,6 @@ var _placement_preview: ColonyPlacementPreview
 var _gather_controls: FirstStepsGatherControls
 var _lookout_controls: FirstStepsLookoutTravellerControls
 var _worker_view: FairyGatherWorkerView
-var _pip_follower: PipFollower
 var _lookout_bench: FirstStepsLookoutBenchView
 var _lookout_traveller: LookoutTravellerView
 var _local_hud: TouchControlsHUD
@@ -37,7 +35,6 @@ var _resident_source_cells: Array[Vector2i] = []
 var _last_worker_record: Dictionary = {}
 var _lookout_request_prefix := ""
 var _lookout_request_sequence := 0
-var _lookout_attention_cued := false
 var _lookout_stage: StringName
 var _lookout_guidance_queued := false
 var _lookout_guidance := ""
@@ -80,17 +77,12 @@ func configure(
 		world = null
 		return false
 	_lookout_request_prefix = Crypto.new().generate_random_bytes(8).hex_encode()
-	var pip := PIP_FOLLOWER.instantiate() as PipFollower
-	_pip_follower = pip
-	add_child(pip)
-	pip.bind(runner)
 	_lookout_controls = FirstStepsLookoutTravellerControls.new()
 	_lookout_controls.name = "LookoutTravellerControls"
 	add_child(_lookout_controls)
 	_lookout_controls.configure(
 		runner, world, LOCAL_PLAYER_ID, _request_lookout_discovery, _request_build_lookout_bench
 	)
-	_lookout_controls.attention_cue_requested.connect(_on_lookout_attention_cue_requested)
 	_streamer.chunk_activated.connect(_on_chunk_activated)
 	_streamer.chunk_retiring.connect(_on_chunk_retiring)
 	world.placement_committed.connect(_on_placement_committed)
@@ -362,14 +354,6 @@ func _fern_wood_guidance(inventory: PlayerInventory) -> String:
 	if inventory.get_quantity(BRANCH_WOOD) < int(SUPPLY_BIN.material_costs[BRANCH_WOOD]):
 		return "Gather Branch Wood by the clearing sign, then use a Gear shortcut to build a Supply Bin."
 	return "Assign Branch Wood to a Gear shortcut and build a Supply Bin near Fern."
-
-
-func _on_lookout_attention_cue_requested() -> void:
-	if _lookout_attention_cued or world.lookout_traveller_stage() != &"undiscovered":
-		return
-	_lookout_attention_cued = true
-	if is_instance_valid(_pip_follower) and is_instance_valid(_pip_follower.fairy):
-		_pip_follower.fairy.play_behavior_cue(&"celebrate")
 
 
 func _on_placement_committed(record: Dictionary) -> void:

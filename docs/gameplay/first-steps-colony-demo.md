@@ -1,6 +1,6 @@
 # First Steps colony demo
 
-**Status** The clearing, inventory, saved planting, supply bin, Fern’s gather order, Colony Craft and Pip’s follower role are playable. [Execution plan](../../changelog/2026-12-02-chibi-expansion-execution.md)
+**Status** The clearing, inventory, saved planting, supply bin, Fern’s gather order and Colony Craft are playable. [Execution plan](../../changelog/2026-12-02-chibi-expansion-execution.md)
 
 ## Playing solo or on local Wi-Fi
 
@@ -10,15 +10,15 @@ The host’s save owns the Valley and its colony. Guests see the Valley's existi
 
 ## Reaching the clearing
 
-Launch First Steps Valley from the Atlas. At the root arch, look for the worn path that bends right past the rowan and up toward the clearing. The original course starts through the arch, and you can follow either route or wander between them. A mixed grove of eight tree species grows on the dry bench east of the clearing. The grove belongs to the clearing chunk and returns with it. [Clearing route](../../changelog/2026-12-02-first-steps-streaming-02-valley.md#reopened-review--2026-12-03)
+Launch First Steps Valley from the Atlas. At the root arch, look for the worn path that bends right past the rowan and up toward the clearing. The original course starts through the arch, and you can follow either route or wander between them. Pip hovers quietly near Fern’s perch. A mixed grove of eight tree species grows on the dry bench east of the clearing. The grove belongs to the clearing chunk and returns with it. [Clearing route](../../changelog/2026-12-02-first-steps-streaming-02-valley.md#reopened-review--2026-12-03)
 
 ## Creek Lookout
 
-From the west entrance of the clearing, follow the Creek Lookout signs north along the lower bank. Walk across the timber footbridge to the oak. Cross back and take the signed higher bank trail south to the colony. Pip follows through both areas. [Lookout route and verification](../../changelog/2026-12-02-first-steps-map-expansion.md)
+From the west entrance of the clearing, follow the Creek Lookout signs north along the lower bank. Walk across the timber footbridge to the oak. Cross back and take the signed higher bank trail south to the colony. [Lookout route and verification](../../changelog/2026-12-02-first-steps-map-expansion.md)
 
 The Valley loads nearby scenery as you explore. If a trail asset is unavailable, a brief **Trail unavailable** alert appears in the top left and you can keep exploring nearby. If Chibi falls out of the world, she recovers by the root arch at the Valley entrance with her items and colony progress intact. [Valley recovery](../../changelog/2026-12-02-first-steps-streaming-02-valley.md#reopened-review--2026-12-03)
 
-A tired fairy traveller is already waiting near the oak when you arrive. Approach and use **E**, the controller’s west face button, or the touch prompt to meet them. Open **Journal** to see who you met and what to do next. The entry follows the project from gathering Branch Wood and building a Supply Bin to Fern’s delivery, any missing materials or XP, and the return to the oak. The discovery belongs to the Valley save and is restored after fall recovery, leaving the Lookout, or reopening the Valley. [Traveller discovery](../../changelog/2026-12-02-tired-traveller-03-lookout-discovery.md)
+A tired fairy traveller is already waiting near the oak when you arrive. Approach and choose **Check in** with **E**, the controller’s west face button, or the touch prompt. Open **Journal** to see who you met and what to do next. The entry follows the project from gathering Branch Wood and building a Supply Bin to Fern’s delivery, any missing materials or XP, and the return to the oak. The discovery belongs to the Valley save and is restored after fall recovery, leaving the Lookout, or reopening the Valley. [Traveller discovery](../../changelog/2026-12-02-tired-traveller-03-lookout-discovery.md)
 
 Ask Fern to deliver wood to a Supply Bin, then collect one Branch Wood beside the bin. After unlocking the Trail Bench at 20 Colony Craft XP, bring one Branch Wood and two River Pebbles to the oak’s bench site and choose **Build Bench**. Look near the higher return sign for two additional pebbles if you already spent the clearing supply. When the bench is built, the traveller celebrates and flies over to settle on it while you keep control of Chibi. On later visits, the traveller is already resting. Fern can make one reserve delivery when the patch and all bins are out of wood and the project is otherwise ready. [Bench and recovery](../../changelog/2026-12-02-tired-traveller-04-bench-and-recovery.md)
 
@@ -63,4 +63,4 @@ The bin counts the delivered wood and Chibi’s pack keeps its current contents.
 | `delivered` | The accepted delivery plays the existing celebration and moves the wood prop into the bin as its count updates. Fern returns to her perch. Reconstructing a saved terminal order settles her at the perch. |
 | `cancelled` | Fern follows the recorded return-to-perch segment and returns to hover. Retrying waits until this segment ends. |
 
-Antigravity can add building clips by mapping a new accepted behavior cue in [FairyVisual](../../features/fairies/fairy_visual.gd). The [Fern view](../../features/fairies/fairy_gather_worker_view.gd) reads the saved job phase and controls the label, prop, and movement. [ColonyWorld](../../features/colony/colony_world.gd) commits gathering and delivery. Pip follows Chibi through the Valley, keeps to the side of the camera, and rejoins her after a fall. Fern stays with the clearing and works on saved orders. Both use the same fairy model. [Follower checkpoint](../../changelog/2026-12-02-colony-demo-09-pip.md)
+Antigravity can add building clips by mapping a new accepted behavior cue in [FairyVisual](../../features/fairies/fairy_visual.gd). The [Fern view](../../features/fairies/fairy_gather_worker_view.gd) reads the saved job phase and controls the label, prop, and movement. [ColonyWorld](../../features/colony/colony_world.gd) commits gathering and delivery. Pip’s hover uses the same fairy visual at a fixed perch authored in the [clearing scene](../../levels/first_steps/chunks/colony_clearing.tscn). [Pip checkpoint](../../changelog/2026-12-02-colony-demo-09-pip.md)
