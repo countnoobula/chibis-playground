@@ -18,6 +18,12 @@ const SafeArea := preload("res://ui/layout/safe_area.gd")
 const INITIAL_MAP_SCROLL_X := 600.0
 const MAP_PAN_STEP := 160.0
 const DRAG_THRESHOLD := 12.0
+const MAP_ZOOM_MIN := 1.0
+const MAP_ZOOM_MAX := 1.6
+const WHEEL_ZOOM_STEP := 1.2
+const MAP_REVEAL_MARGIN := 22.0
+const MIN_PINCH_DISTANCE := 8.0
+const ANDROID_SCROLL_DEADZONE_SETTING := "input_devices/pointing/android/disable_scroll_deadzone"
 const CATALOG = preload("res://ui/menu/atlas/atlas_catalog.gd")
 const PIN_SCENE := preload("res://ui/menu/atlas/atlas_map_pin.tscn")
 const POSTCARD_SCENE_PATH := "res://ui/menu/atlas/atlas_postcard.tscn"
@@ -47,10 +53,25 @@ var map_scroll_max_x: float:
 var map_scroll_x: float:
 	get:
 		return _map_scroll_x
+var map_scroll_min_y: float:
+	get:
+		return 0.0
+var map_scroll_max_y: float:
+	get:
+		return _map_scroll_max_y
+var map_scroll_y: float:
+	get:
+		return _map_scroll_y
+var map_zoom: float:
+	get:
+		return _map_zoom
 
 var _map_scroll_x := INITIAL_MAP_SCROLL_X
 var _map_scroll_max_x := 600.0
+var _map_scroll_y := 0.0
+var _map_scroll_max_y := 0.0
 var _map_scale := 1.0
+var _map_zoom := 1.0
 var _layout_scale := 1.0
 var _safe_bounds := Rect2()
 var _map_bounds := Rect2()
@@ -69,7 +90,16 @@ var _pointer_down := false
 var _pointer_dragging := false
 var _pointer_press_local := Vector2.ZERO
 var _scroll_at_pointer_press := INITIAL_MAP_SCROLL_X
+var _scroll_y_at_pointer_press := 0.0
 var _interaction_enabled := true
+var _raw_touches: Dictionary = {}
+var _pinch_active := false
+var _pinch_pair_ids := Vector2i(-1, -1)
+var _pinch_previous_midpoint := Vector2.ZERO
+var _pinch_previous_distance := 0.0
+var _pinch_has_distance_baseline := false
+var _android_scroll_deadzone_original := false
+var _android_scroll_deadzone_saved := false
 var _character_picker: CharacterPicker
 var _character_editor: CharacterEditor
 var _portrait_button: BaseButton
@@ -324,6 +354,8 @@ func _fit_design_canvas() -> void:
 		design_canvas.size = viewport_bounds.size / _layout_scale
 		design_canvas.scale = Vector2.ONE * _layout_scale
 		return
+	if _pinch_active or not _raw_touches.is_empty():
+		_clear_touch_tracking()
 	if _pointer_down:
 		_cancel_pressed_pins()
 		_pointer_down = false
@@ -331,8 +363,14 @@ func _fit_design_canvas() -> void:
 	if is_instance_valid(_postcard_motion) and _postcard_motion.is_running():
 		_postcard_motion.kill()
 	var previous_map_bounds := _map_bounds
-	var previous_map_scale := _map_scale
-	var previous_map_center := _map_scroll_x
+	var previous_map_scale := _effective_map_scale()
+	var previous_map_center_x := _map_scroll_x
+	var previous_map_center_y := _map_scroll_y
+	if _layout_initialized and previous_map_scale > 0.0:
+		previous_map_center_x += previous_map_bounds.size.x / (2.0 * previous_map_scale)
+		previous_map_center_y += (
+			previous_map_bounds.size.y * 0.5 - _vertical_map_offset(previous_map_scale, previous_map_bounds)
+		) / previous_map_scale
 	var selected_pin_was_visible := _selected_pin_intersects_map()
 	var selected_pin_was_focused := _selected_pin_has_focus()
 	design_canvas.position = viewport_bounds.position
@@ -347,15 +385,15 @@ func _fit_design_canvas() -> void:
 	else:
 		_layout_side_postcard(safe_local, postcard_scale)
 	_map_scale = minf(1.0, _map_bounds.size.y / MAP_DESIGN_SIZE.y)
+	var display_scale := _effective_map_scale()
 	var map_geometry_changed := not _layout_initialized or previous_map_bounds != _map_bounds \
-		or not is_equal_approx(previous_map_scale, _map_scale)
-	_map_scroll_max_x = maxf(MAP_SCROLL_MIN_X, WORLD_SIZE.x - _map_bounds.size.x / maxf(_map_scale, 0.001))
+		or not is_equal_approx(previous_map_scale, display_scale)
+	_update_map_scroll_limits()
 	if _layout_initialized and map_geometry_changed:
-		previous_map_center += previous_map_bounds.size.x / maxf(previous_map_scale, 0.001) * 0.5
-		_map_scroll_x = previous_map_center - _map_bounds.size.x / maxf(_map_scale, 0.001) * 0.5
-	_map_scroll_x = clampf(_map_scroll_x, MAP_SCROLL_MIN_X, _map_scroll_max_x)
-	_apply_map_layout()
-	_apply_map_scroll()
+		var vertical_offset := _vertical_map_offset(display_scale, _map_bounds)
+		_map_scroll_x = previous_map_center_x - _map_bounds.size.x / (2.0 * display_scale)
+		_map_scroll_y = previous_map_center_y - (_map_bounds.size.y * 0.5 - vertical_offset) / display_scale
+	_set_map_scroll_position(_map_scroll_x, _map_scroll_y)
 	if map_geometry_changed and (not _layout_initialized or selected_pin_was_visible or selected_pin_was_focused):
 		_reveal_focused_pin(selected_destination_id)
 	_layout_modal(_character_picker)
@@ -399,14 +437,6 @@ func _layout_bottom_postcard(safe_local: Rect2) -> void:
 	back_button.position = safe_local.position + Vector2(0.0, 10.0)
 	drag_hint.scale = Vector2.ONE * _map_scale
 	drag_hint.position = _map_bounds.position + Vector2(5.0, _map_bounds.size.y - 77.0 * _map_scale)
-
-
-func _apply_map_layout() -> void:
-	var vertical_offset := maxf(0.0, (_map_bounds.size.y - MAP_DESIGN_SIZE.y * _map_scale) * 0.5)
-	world_map.scale = Vector2.ONE * _map_scale
-	world_map.position.y = vertical_offset
-	landscape.scale = Vector2(0.8423913, 0.84210526) * _map_scale
-	landscape.position = _map_bounds.position + Vector2(0.0, vertical_offset)
 
 
 func _layout_modal(modal: Control) -> void:
@@ -497,6 +527,11 @@ func show_launch_error(message: String) -> void:
 
 
 func set_interaction_enabled(enabled: bool) -> void:
+	if not enabled:
+		cancel_touch_gesture()
+		_restore_android_scroll_deadzone()
+	else:
+		_set_android_scroll_deadzone_disabled(true)
 	_interaction_enabled = enabled
 	back_button.mouse_filter = Control.MOUSE_FILTER_STOP if enabled else Control.MOUSE_FILTER_IGNORE
 	back_button.focus_mode = Control.FOCUS_ALL if enabled else Control.FOCUS_NONE
@@ -538,6 +573,130 @@ func map_to_screen(world_position: Vector2) -> Vector2:
 	return world_map.get_global_transform_with_canvas() * world_position
 
 
+## Called by MainMenu before its one-finger touch-to-GUI bridge.
+## Returning true means the atlas owns this event as part of a claimed pinch.
+func handle_raw_touch_event(event: InputEvent) -> bool:
+	if not (event is InputEventScreenTouch or event is InputEventScreenDrag):
+		return false
+	if event.device == InputEvent.DEVICE_ID_EMULATION or Input.emulate_mouse_from_touch:
+		return false
+	if not _interaction_enabled or is_instance_valid(_join_dialog) \
+			or is_instance_valid(_character_picker) or is_instance_valid(_character_editor):
+		return false
+	if event is InputEventScreenTouch:
+		var touch := event as InputEventScreenTouch
+		if touch.pressed and not touch.canceled:
+			var candidate := {
+				"position": touch.position,
+				"started_on_map": _is_interactive_map_position(touch.position),
+			}
+			if _pinch_active:
+				_raw_touches[touch.index] = candidate
+				return true
+			_raw_touches[touch.index] = candidate
+			if bool(candidate["started_on_map"]):
+				for existing_id in _raw_touches:
+					if existing_id == touch.index:
+						continue
+					var existing: Dictionary = _raw_touches[existing_id]
+					if bool(existing.get("started_on_map", false)):
+						_begin_pinch(int(existing_id), touch.index)
+						return true
+			return false
+		var was_pinching := _pinch_active
+		_raw_touches.erase(touch.index)
+		if was_pinching:
+			if _raw_touches.is_empty():
+				_clear_touch_tracking()
+			return true
+		return false
+	var drag := event as InputEventScreenDrag
+	if _pinch_active:
+		if _raw_touches.has(drag.index):
+			var touch_state: Dictionary = _raw_touches[drag.index]
+			touch_state["position"] = drag.position
+			_raw_touches[drag.index] = touch_state
+			_update_pinch_from_touches()
+		return true
+	if _raw_touches.has(drag.index):
+		var touch_state: Dictionary = _raw_touches[drag.index]
+		touch_state["position"] = drag.position
+		_raw_touches[drag.index] = touch_state
+	return false
+
+
+func cancel_touch_gesture() -> void:
+	_clear_touch_tracking()
+	_pointer_down = false
+	_pointer_dragging = false
+	_cancel_pressed_pins()
+
+
+func _begin_pinch(first_id: int, second_id: int) -> void:
+	var first: Dictionary = _raw_touches[first_id]
+	var second: Dictionary = _raw_touches[second_id]
+	_pinch_active = true
+	_pinch_pair_ids = Vector2i(first_id, second_id)
+	var first_position: Vector2 = first["position"]
+	var second_position: Vector2 = second["position"]
+	_pinch_previous_midpoint = (first_position + second_position) * 0.5
+	_pinch_previous_distance = first_position.distance_to(second_position)
+	_pinch_has_distance_baseline = _pinch_previous_distance >= MIN_PINCH_DISTANCE
+	_pointer_down = false
+	_pointer_dragging = false
+	_cancel_pressed_pins()
+
+
+func _update_pinch_from_touches() -> void:
+	if not _pinch_active or _raw_touches.size() < 2:
+		return
+	var first_id := _pinch_pair_ids.x
+	var second_id := _pinch_pair_ids.y
+	if not _raw_touches.has(first_id) or not _raw_touches.has(second_id):
+		return
+	var first: Dictionary = _raw_touches[first_id]
+	var second: Dictionary = _raw_touches[second_id]
+	var first_position: Vector2 = first["position"]
+	var second_position: Vector2 = second["position"]
+	var midpoint := (first_position + second_position) * 0.5
+	var distance := first_position.distance_to(second_position)
+	var old_midpoint_in_map := _screen_to_map_viewport(_pinch_previous_midpoint)
+	var world_anchor := _map_viewport_to_world(old_midpoint_in_map)
+	var new_midpoint_in_map := _screen_to_map_viewport(midpoint)
+	var new_zoom := _map_zoom
+	if _pinch_has_distance_baseline:
+		new_zoom = _map_zoom * maxf(distance, 1.0) / maxf(_pinch_previous_distance, 1.0)
+	else:
+		_pinch_has_distance_baseline = distance >= MIN_PINCH_DISTANCE
+	_set_map_zoom_around_world(new_zoom, world_anchor, new_midpoint_in_map)
+	_pinch_previous_midpoint = midpoint
+	_pinch_previous_distance = distance
+
+
+func _clear_touch_tracking() -> void:
+	_raw_touches.clear()
+	_pinch_active = false
+	_pinch_pair_ids = Vector2i(-1, -1)
+	_pinch_previous_midpoint = Vector2.ZERO
+	_pinch_previous_distance = 0.0
+	_pinch_has_distance_baseline = false
+
+
+func _is_interactive_map_position(screen_position: Vector2) -> bool:
+	if not _interaction_enabled or not is_instance_valid(map_viewport) or not map_viewport.is_visible_in_tree():
+		return false
+	var map_rect := map_viewport.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, map_viewport.size)
+	if not map_rect.has_point(screen_position):
+		return false
+	for control in [back_button, _postcard]:
+		if not is_instance_valid(control) or not control.is_visible_in_tree():
+			continue
+		var control_rect: Rect2 = control.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, control.size)
+		if control_rect.has_point(screen_position):
+			return false
+	return true
+
+
 func _set_selected_destination(destination_id: StringName) -> void:
 	if not _pin_nodes.has(destination_id):
 		return
@@ -568,13 +727,27 @@ func _reveal_focused_pin(destination_id: StringName) -> void:
 	var pin := _pin_nodes.get(destination_id) as Control
 	if pin == null:
 		return
+	var display_scale := _effective_map_scale()
+	var margin := MAP_REVEAL_MARGIN / maxf(_map_zoom, 0.001)
+	var visible_width := _map_bounds.size.x / maxf(display_scale, 0.001)
+	var visible_height := _map_bounds.size.y / maxf(display_scale, 0.001)
+	var vertical_offset := _vertical_map_offset(display_scale, _map_bounds)
+	var visible_top := _map_scroll_y - vertical_offset / maxf(display_scale, 0.001)
+	var next_scroll_x := _map_scroll_x
+	var next_scroll_y := _map_scroll_y
 	var pin_left := pin.position.x - _map_scroll_x
 	var pin_right := pin_left + pin.size.x
-	var margin := 22.0
 	if pin_left < margin:
-		_set_map_scroll(pin.position.x - margin)
-	elif pin_right > _map_bounds.size.x / maxf(_map_scale, 0.001) - margin:
-		_set_map_scroll(pin.position.x + pin.size.x - _map_bounds.size.x / maxf(_map_scale, 0.001) + margin)
+		next_scroll_x = pin.position.x - margin
+	elif pin_right > visible_width - margin:
+		next_scroll_x = pin.position.x + pin.size.x - visible_width + margin
+	var pin_top := pin.position.y
+	var pin_bottom := pin_top + pin.size.y
+	if pin_top < visible_top + margin:
+		next_scroll_y = pin_top - margin + vertical_offset / maxf(display_scale, 0.001)
+	elif pin_bottom > visible_top + visible_height - margin:
+		next_scroll_y = pin_bottom - visible_height + margin + vertical_offset / maxf(display_scale, 0.001)
+	_set_map_scroll_position(next_scroll_x, next_scroll_y)
 
 
 func _update_focus_links() -> void:
@@ -713,11 +886,68 @@ func _input(event: InputEvent) -> void:
 	_handle_navigation_action(event)
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		cancel_touch_gesture()
+		_restore_android_scroll_deadzone()
+	elif what == NOTIFICATION_APPLICATION_FOCUS_IN and _interaction_enabled:
+		_set_android_scroll_deadzone_disabled(true)
+
+
+func _exit_tree() -> void:
+	_clear_touch_tracking()
+	_restore_android_scroll_deadzone()
+
+
+func _set_android_scroll_deadzone_disabled(disabled: bool) -> void:
+	if not OS.has_feature("android"):
+		return
+	var android_runtime: Variant = Engine.get_singleton("AndroidRuntime")
+	var java_class_wrapper: Variant = Engine.get_singleton("JavaClassWrapper")
+	if android_runtime == null or java_class_wrapper == null:
+		return
+	if not _android_scroll_deadzone_saved:
+		_android_scroll_deadzone_original = bool(ProjectSettings.get_setting(ANDROID_SCROLL_DEADZONE_SETTING, false))
+		_android_scroll_deadzone_saved = true
+	var godot_class: Variant = java_class_wrapper.wrap("org.godotengine.godot.Godot")
+	var application_context: Variant = android_runtime.getApplicationContext()
+	var godot_instance: Variant = godot_class.getInstance(application_context)
+	if godot_instance == null:
+		push_warning("Could not update the Android touch scroll deadzone: Godot instance unavailable.")
+		return
+	var input_handler: Variant = godot_instance.getGodotInputHandler()
+	var activity: Variant = android_runtime.getActivity()
+	if input_handler == null or activity == null:
+		push_warning("Could not update the Android touch scroll deadzone: input handler unavailable.")
+		return
+	var update_handler := func() -> void:
+		input_handler.disableScrollDeadzone(disabled)
+	var java_runnable: Variant = android_runtime.createRunnableFromGodotCallable(update_handler)
+	activity.runOnUiThread(java_runnable)
+
+
+func _restore_android_scroll_deadzone() -> void:
+	if not _android_scroll_deadzone_saved:
+		return
+	_set_android_scroll_deadzone_disabled(_android_scroll_deadzone_original)
+
+
 func _handle_map_mouse_button(event: InputEventMouseButton) -> bool:
+	if event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+		if not event.pressed or not _is_interactive_map_position(event.position):
+			return false
+		var wheel_amount := event.factor if event.factor > 0.0 else 1.0
+		var zoom_step := pow(WHEEL_ZOOM_STEP, wheel_amount)
+		if event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			zoom_step = 1.0 / zoom_step
+		var map_point := _screen_to_map_viewport(event.position)
+		_zoom_at_map_point(_map_zoom * zoom_step, map_point)
+		get_viewport().set_input_as_handled()
+		return true
 	if event.button_index != MOUSE_BUTTON_LEFT:
 		return false
 	var map_point := _screen_to_map_viewport(event.position)
-	var inside_map := Rect2(Vector2.ZERO, map_viewport.size).has_point(map_point)
+	var inside_map := _is_interactive_map_position(event.position)
 	if event.pressed:
 		if event.canceled or not inside_map:
 			return false
@@ -725,6 +955,7 @@ func _handle_map_mouse_button(event: InputEventMouseButton) -> bool:
 		_pointer_dragging = false
 		_pointer_press_local = map_point
 		_scroll_at_pointer_press = _map_scroll_x
+		_scroll_y_at_pointer_press = _map_scroll_y
 		return false
 	if not _pointer_down:
 		return false
@@ -748,7 +979,11 @@ func _handle_map_mouse_motion(event: InputEventMouseMotion) -> bool:
 		map_viewport.grab_focus()
 	if not _pointer_dragging:
 		return false
-	_set_map_scroll(_scroll_at_pointer_press - delta.x / maxf(_map_scale, 0.001))
+	var display_scale := _effective_map_scale()
+	_set_map_scroll_position(
+		_scroll_at_pointer_press - delta.x / maxf(display_scale, 0.001),
+		_scroll_y_at_pointer_press - delta.y / maxf(display_scale, 0.001)
+	)
 	get_viewport().set_input_as_handled()
 	return true
 
@@ -858,17 +1093,72 @@ func _pan_from_direction(action: StringName) -> void:
 		_set_map_scroll(_map_scroll_x - MAP_PAN_STEP)
 	elif action == &"ui_right":
 		_set_map_scroll(_map_scroll_x + MAP_PAN_STEP)
+	elif action == &"ui_up":
+		_set_map_scroll_position(_map_scroll_x, _map_scroll_y - MAP_PAN_STEP)
+	elif action == &"ui_down":
+		_set_map_scroll_position(_map_scroll_x, _map_scroll_y + MAP_PAN_STEP)
 
 
 func _set_map_scroll(value: float) -> void:
-	_map_scroll_x = clampf(value, MAP_SCROLL_MIN_X, _map_scroll_max_x)
+	_set_map_scroll_position(value, _map_scroll_y)
+
+
+func _set_map_scroll_position(horizontal: float, vertical: float) -> void:
+	_map_scroll_x = clampf(horizontal, MAP_SCROLL_MIN_X, _map_scroll_max_x)
+	_map_scroll_y = clampf(vertical, 0.0, _map_scroll_max_y)
 	_apply_map_scroll()
 
 
+func _effective_map_scale() -> float:
+	return maxf(_map_scale * _map_zoom, 0.001)
+
+
+func _vertical_map_offset(scale: float, bounds: Rect2) -> float:
+	return maxf(0.0, (bounds.size.y - WORLD_SIZE.y * scale) * 0.5)
+
+
+func _update_map_scroll_limits() -> void:
+	var display_scale := _effective_map_scale()
+	_map_scroll_max_x = maxf(MAP_SCROLL_MIN_X, WORLD_SIZE.x - _map_bounds.size.x / display_scale)
+	_map_scroll_max_y = maxf(0.0, WORLD_SIZE.y - _map_bounds.size.y / display_scale)
+
+
+func _map_viewport_to_world(map_point: Vector2) -> Vector2:
+	var display_scale := _effective_map_scale()
+	var vertical_offset := _vertical_map_offset(display_scale, _map_bounds)
+	return Vector2(
+		_map_scroll_x + map_point.x / display_scale,
+		_map_scroll_y + (map_point.y - vertical_offset) / display_scale
+	)
+
+
+func _zoom_at_map_point(zoom: float, map_point: Vector2) -> void:
+	_set_map_zoom_around_world(zoom, _map_viewport_to_world(map_point), map_point)
+
+
+func _set_map_zoom_around_world(zoom: float, world_anchor: Vector2, map_point: Vector2) -> void:
+	_map_zoom = clampf(zoom, MAP_ZOOM_MIN, MAP_ZOOM_MAX)
+	_update_map_scroll_limits()
+	var display_scale := _effective_map_scale()
+	var vertical_offset := _vertical_map_offset(display_scale, _map_bounds)
+	_set_map_scroll_position(
+		world_anchor.x - map_point.x / display_scale,
+		world_anchor.y - (map_point.y - vertical_offset) / display_scale
+	)
+
+
 func _apply_map_scroll() -> void:
-	if is_instance_valid(world_map):
-		world_map.position.x = -_map_scroll_x * _map_scale
-		landscape.position.x = _map_bounds.position.x - _map_scroll_x * _map_scale
+	if not is_instance_valid(world_map):
+		return
+	var display_scale := _effective_map_scale()
+	world_map.scale = Vector2.ONE * display_scale
+	landscape.scale = Vector2(0.8423913, 0.84210526) * display_scale
+	var vertical_offset := _vertical_map_offset(display_scale, _map_bounds)
+	world_map.position = Vector2(-_map_scroll_x, vertical_offset / display_scale - _map_scroll_y) * display_scale
+	landscape.position = _map_bounds.position + Vector2(
+		-_map_scroll_x * display_scale,
+		vertical_offset - _map_scroll_y * display_scale
+	)
 
 
 func _launch_is_enabled() -> bool:

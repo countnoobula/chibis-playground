@@ -610,9 +610,16 @@ func _restore_atlas_after_launch_failure(
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
 		_pointer.reset(get_viewport())
+		if is_instance_valid(_atlas_preview):
+			_atlas_preview.call("cancel_touch_gesture")
 
 
 func _input(event: InputEvent) -> void:
+	if is_instance_valid(_atlas_preview) and (event is InputEventScreenTouch or event is InputEventScreenDrag):
+		if bool(_atlas_preview.call("handle_raw_touch_event", event)):
+			_pointer.reset(get_viewport())
+			get_viewport().set_input_as_handled()
+			return
 	_pointer.forward(get_viewport(), event)
 	if _transitioning or (event.is_echo() and event.is_action(&"ui_accept")):
 		get_viewport().set_input_as_handled()

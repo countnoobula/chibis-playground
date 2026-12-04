@@ -9,6 +9,8 @@ Add each active target here with its owner, status, and a short description. Che
 
 ## Completed work
 
+- **Bounded Roaming Atlas zoom · 2026-12-04** · User-approved. Zoom from 1× to 1.6× with the mouse wheel or a two-finger pinch, and pan in both directions when zoomed in. Verified on Windows and the Android emulator. All 420 gameplay checks passed. [Plan and verification](changelog/2026-12-04-atlas-zoom.md)
+
 - **Global Expressions menu · 2026-12-04** · User-approved. The shared HUD provides Expressions on every playable map, with a cream thought cloud below Pause on touch. Verified on desktop, simulated landscape touch, LAN and the Windows export. The signed Android package was verified. [Plan and verification](changelog/2026-12-04-global-expressions.md)
 
 - **Hold Shift to sprint · 2026-12-04** · User-approved. Either Shift key gives Chibi immediate grounded sprint speed from rest or straight-line running. Verified in Rooftop Gym and First Steps Valley, with all 420 gameplay checks passing. [Plan and verification](changelog/2026-12-04-hold-shift-sprint.md)

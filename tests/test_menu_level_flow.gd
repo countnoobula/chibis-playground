@@ -79,6 +79,22 @@ func _run() -> void:
 		return
 	if review_layouts and not await _capture_layout("tab-s11-ultra", "atlas-first-open"):
 		return
+	if not await _verify_atlas_zoom_input(main_menu, atlas, map_viewport, world_map, postcard, touch_input):
+		return
+	atlas = main_menu.get_node_or_null("AtlasPreview") as Control
+	map_viewport = atlas.get_node_or_null("DesignCanvas/MapViewport") as Control if atlas != null else null
+	world_map = atlas.get_node_or_null("DesignCanvas/MapViewport/WorldMap") as Control if atlas != null else null
+	postcard = atlas.get_node_or_null("DesignCanvas/Postcard") as Control if atlas != null else null
+	launch_button = postcard.get_node_or_null("LaunchButton") as BaseButton if postcard != null else null
+	first_steps_pin = world_map.get_node_or_null("FirstStepsPin") as BaseButton if world_map != null else null
+	intro_pin = world_map.get_node_or_null("IntroPin") as BaseButton if world_map != null else null
+	lake_pin = world_map.get_node_or_null("LakePin") as BaseButton if world_map != null else null
+	rooftop_pin = world_map.get_node_or_null("RooftopGymPin") as BaseButton if world_map != null else null
+	if not _check(atlas != null and map_viewport != null and world_map != null and postcard != null
+			and launch_button != null and first_steps_pin != null and intro_pin != null
+			and lake_pin != null and rooftop_pin != null,
+		"The reopened Atlas should restore its map and destination controls."):
+		return
 	if review_layouts and not await _review_atlas_layouts(atlas, map_viewport, postcard, launch_button):
 		return
 
@@ -118,7 +134,9 @@ func _run() -> void:
 	# authored ends even when the drag requests more travel than the available span.
 	var map_scroll_min := float(atlas.get("map_scroll_min_x"))
 	var map_scroll_max := float(atlas.get("map_scroll_max_x"))
-	if not _check(is_zero_approx(map_scroll_min) and is_equal_approx(map_scroll_max, 600.0), "The map should expose its authored 0–600 scroll range."):
+	var expected_map_scroll_max := maxf(0.0, world_map.size.x - map_viewport.size.x / world_map.scale.x)
+	if not _check(is_zero_approx(map_scroll_min) and is_equal_approx(map_scroll_max, expected_map_scroll_max),
+		"The map should expose the scroll range derived from its current responsive viewport."):
 		return
 	var current_scroll := float(atlas.get("map_scroll_x"))
 	if not _check(current_scroll >= map_scroll_min and current_scroll <= map_scroll_max, "Pointer movement should keep map_scroll_x inside the authored range."):
@@ -1105,11 +1123,12 @@ func _verify_inventory_flow(runner: ParkourController, touch_input: bool) -> boo
 		"Shift+1 remains independent from hotbar selection and number keys do not consume items.")
 
 
-func _touch(index: int, position: Vector2, pressed: bool) -> void:
+func _touch(index: int, position: Vector2, pressed: bool, canceled: bool = false) -> void:
 	var event := InputEventScreenTouch.new()
 	event.index = index
 	event.position = position
 	event.pressed = pressed
+	event.canceled = canceled
 	root.push_input(event, true)
 
 
@@ -1207,6 +1226,8 @@ func _review_atlas_layouts(atlas: Control, map: Control, postcard: Control, laun
 			return false
 	if not await _resize_for_review(LANDSCAPE_SIZES["fold5-inner"]):
 		return false
+	if not await _verify_atlas_bottom_zoom(atlas, map, postcard, back):
+		return false
 	var original_scroll := float(atlas.get("map_scroll_x"))
 	var postcard_before_drag := _viewport_rect(postcard)
 	var map_midpoint := float(atlas.get("map_scroll_max_x")) * 0.5
@@ -1221,6 +1242,347 @@ func _review_atlas_layouts(atlas: Control, map: Control, postcard: Control, laun
 	await _drag_map(map, -1.0, true)
 	back.grab_focus()
 	return true
+
+
+func _verify_atlas_zoom_input(
+	main_menu: Node,
+	atlas: Control,
+	map: Control,
+	world_map: Control,
+	postcard: Control,
+	touch_input: bool
+) -> bool:
+	var back := atlas.get_node("DesignCanvas/BackButton") as BaseButton
+	var landscape := atlas.get_node("DesignCanvas/Landscape") as Sprite2D
+	var rooftop_pin := world_map.get_node("RooftopGymPin") as BaseButton
+	var opening_zoom := float(atlas.get("map_zoom"))
+	var opening_scroll_x := float(atlas.get("map_scroll_x"))
+	var opening_scroll_y := float(atlas.get("map_scroll_y"))
+	var opening_axis_scale := world_map.get_global_transform_with_canvas().x.length()
+	var opening_landscape_scale := landscape.scale
+	var back_rect := _viewport_rect(back)
+	var postcard_rect := _viewport_rect(postcard)
+	var hint_rect := _viewport_rect(atlas.get_node("DesignCanvas/DragHint") as Control)
+	var capture_profile := _layout_capture_profile()
+	if not _check(is_equal_approx(opening_zoom, 1.0), "The Atlas should open at its 1× zoom limit."):
+		return false
+	if not await _capture_layout(capture_profile, "atlas-zoom-1x"):
+		return false
+
+	# Wheel input over Atlas controls must leave the map at its opening scale.
+	await _send_wheel_zoom(_center(back), true)
+	await _send_wheel_zoom(_center(postcard), true)
+	if not _check(is_equal_approx(float(atlas.get("map_zoom")), opening_zoom),
+		"Wheel zoom over Back or the postcard should not change the map scale."):
+		return false
+
+	# Keep the cursor well inside the map. The same world point should remain
+	# under it after the first wheel step while neither axis is at a bound.
+	var cursor_local := Vector2(map.size.x * 0.55, map.size.y * 0.52)
+	var cursor := map.get_global_transform_with_canvas() * cursor_local
+	var wheel_anchor_world := world_map.get_global_transform_with_canvas().affine_inverse() * cursor
+	await _send_wheel_zoom(cursor, true)
+	var first_wheel_zoom := float(atlas.get("map_zoom"))
+	if not _check(first_wheel_zoom > opening_zoom and first_wheel_zoom < 1.6,
+		"One wheel step over the map should zoom in without reaching the close-up limit."):
+		return false
+	if not _check(atlas.call("map_to_screen", wheel_anchor_world).distance_to(cursor) < 2.0,
+		"Wheel zoom should keep the world point under an interior cursor stationary."):
+		return false
+	if not _check(float(atlas.get("map_scroll_x")) > float(atlas.get("map_scroll_min_x"))
+			and float(atlas.get("map_scroll_x")) < float(atlas.get("map_scroll_max_x"))
+			and float(atlas.get("map_scroll_y")) > 0.0
+			and float(atlas.get("map_scroll_y")) < float(atlas.get("map_scroll_max_y")),
+		"The wheel-anchor check should stay away from the horizontal and vertical pan limits."):
+		return false
+	for _step in range(32):
+		if is_equal_approx(float(atlas.get("map_zoom")), 1.6):
+			break
+		await _send_wheel_zoom(cursor, true)
+	if not _check(is_equal_approx(float(atlas.get("map_zoom")), 1.6),
+		"Repeated wheel-up input should stop at the 1.6× close-up limit."):
+		return false
+	if not _check(is_equal_approx(world_map.get_global_transform_with_canvas().x.length() / opening_axis_scale, 1.6),
+		"The WorldMap transform should match the reported 1.6× zoom."):
+		return false
+	if not _check(is_equal_approx(landscape.scale.x / opening_landscape_scale.x, 1.6)
+			and is_equal_approx(landscape.scale.y / opening_landscape_scale.y, 1.6),
+		"The landscape artwork should scale with the zoomed pin layer."):
+		return false
+	if not _check(float(atlas.get("map_scroll_max_x")) > 0.0
+			and float(atlas.get("map_scroll_max_y")) > 0.0,
+		"The close-up scale should provide pan range on both axes."):
+		return false
+	if not _check_atlas_pin_alignment(atlas, world_map, rooftop_pin):
+		return false
+	if not _check(_rect_matches(_viewport_rect(back), back_rect)
+			and _rect_matches(_viewport_rect(postcard), postcard_rect)
+			and _rect_matches(_viewport_rect(atlas.get_node("DesignCanvas/DragHint") as Control), hint_rect),
+		"Back, postcard, and drag cue should stay fixed while the map zooms."):
+		return false
+	if not await _capture_layout(capture_profile, "atlas-zoom-1_6x"):
+		return false
+
+	await _send_wheel_zoom(cursor, true)
+	if not _check(is_equal_approx(float(atlas.get("map_zoom")), 1.6),
+		"Wheel-up input at the close-up limit should not increase the scale."):
+		return false
+	await _send_wheel_zoom(cursor, false)
+	if not _check(float(atlas.get("map_zoom")) < 1.6 and float(atlas.get("map_zoom")) > 1.0,
+		"Wheel-down input should reverse the zoom direction from the close-up limit."):
+		return false
+	for _step in range(32):
+		if is_equal_approx(float(atlas.get("map_zoom")), 1.0):
+			break
+		await _send_wheel_zoom(cursor, false)
+	if not _check(is_equal_approx(float(atlas.get("map_zoom")), 1.0),
+		"Repeated wheel-down input should stop at the 1× opening limit."):
+		return false
+	await _send_wheel_zoom(cursor, false)
+	if not _check(is_equal_approx(float(atlas.get("map_zoom")), 1.0),
+		"Wheel-down input at the opening limit should not reduce the scale."):
+		return false
+	await _send_wheel_zoom(cursor, true)
+	if not _check(float(atlas.get("map_zoom")) > 1.0,
+		"Wheel-up input should reverse the zoom direction from the opening limit."):
+		return false
+	await _send_wheel_zoom(cursor, false)
+	if not _check(is_equal_approx(float(atlas.get("map_zoom")), 1.0),
+		"The wheel checks should restore the Atlas to its opening scale before touch zoom."):
+		return false
+
+	# Pinch around an interior midpoint, checking both limits, reversal, and the
+	# same midpoint anchor with two independently indexed screen contacts.
+	var pinch_mid_local := Vector2(map.size.x * 0.52, map.size.y * 0.50)
+	var pinch_mid_screen := map.get_global_transform_with_canvas() * pinch_mid_local
+	var pinch_anchor_world := world_map.get_global_transform_with_canvas().affine_inverse() * pinch_mid_screen
+	await _pinch_map(map, pinch_mid_local, 60.0, 240.0, 31, 32)
+	if not _check(is_equal_approx(float(atlas.get("map_zoom")), 1.6),
+		"Pinching apart should reach, and remain clamped to, 1.6×."):
+		return false
+	if not _check(atlas.call("map_to_screen", pinch_anchor_world).distance_to(pinch_mid_screen) < 2.0,
+		"Pinch zoom should keep the world point under its midpoint stationary away from map bounds."):
+		return false
+	await _pinch_map(map, pinch_mid_local, 100.0, 90.0, 33, 34)
+	if not _check(float(atlas.get("map_zoom")) < 1.6 and float(atlas.get("map_zoom")) > 1.0,
+		"Pinching together should reverse zoom from the close-up limit."):
+		return false
+	var pinch_zoom_before_min := float(atlas.get("map_zoom"))
+	await _pinch_map(map, pinch_mid_local, 90.0, 30.0, 35, 36)
+	if not _check(is_equal_approx(float(atlas.get("map_zoom")), 1.0),
+		"Pinching together should stop at the 1× opening limit."):
+		return false
+	await _pinch_map(map, pinch_mid_local, 70.0, 35.0, 37, 38)
+	if not _check(is_equal_approx(float(atlas.get("map_zoom")), 1.0),
+		"Further pinch-in input at the opening limit should not reduce the scale."):
+		return false
+	await _pinch_map(map, pinch_mid_local, 60.0, 80.0, 39, 40)
+	if not _check(float(atlas.get("map_zoom")) > 1.0 and float(atlas.get("map_zoom")) < pinch_zoom_before_min,
+		"Pinching apart should reverse zoom from the opening limit."):
+		return false
+	for _step in range(32):
+		if is_equal_approx(float(atlas.get("map_zoom")), 1.0):
+			break
+		await _send_wheel_zoom(cursor, false)
+	if not _check(is_equal_approx(float(atlas.get("map_zoom")), 1.0),
+		"Wheel zoom should return the touch gesture checks to the opening scale."):
+		return false
+
+	# Begin the pinch on an unselected pin. The synthetic one-finger press must
+	# be canceled when the second contact turns it into a map gesture.
+	var rooftop_local := map.get_global_transform_with_canvas().affine_inverse() * _pin_center(atlas, &"rooftop_gym")
+	var pinch_mid_on_pin := rooftop_local + Vector2(72.0, 0.0)
+	var selection_before_pinch := StringName(atlas.get("selected_destination_id"))
+	if not _check(selection_before_pinch == &"first_steps", "The pin-pinch regression should start with First Steps selected."):
+		return false
+	await _pinch_map(map, pinch_mid_on_pin, 72.0, 220.0, 41, 42)
+	if not _check(StringName(atlas.get("selected_destination_id")) == selection_before_pinch
+			and not rooftop_pin.button_pressed and current_scene == main_menu,
+		"A pinch that starts on Rooftop Gym should not activate its pin when either finger releases."):
+		return false
+	if not _check_atlas_pin_alignment(atlas, world_map, rooftop_pin):
+		return false
+	await _pinch_map(map, pinch_mid_local, 80.0, 110.0, 43, 44, true)
+	if not _check(is_equal_approx(float(atlas.get("map_zoom")), 1.6)
+			and StringName(atlas.get("selected_destination_id")) == selection_before_pinch,
+		"Canceled pinch releases should clear gesture state without activating pins or changing the zoom limit."):
+		return false
+
+	# Clamp four edges through real one-finger drags while the map exceeds the
+	# view in both axes. Then verify the fixed Atlas controls remain in place.
+	var min_x := float(atlas.get("map_scroll_min_x"))
+	var max_x := float(atlas.get("map_scroll_max_x"))
+	var min_y := 0.0
+	if atlas.get("map_scroll_min_y") != null:
+		min_y = float(atlas.get("map_scroll_min_y"))
+	var max_y := float(atlas.get("map_scroll_max_y"))
+	if not await _pan_map_to_bound(atlas, map, &"x", min_x, touch_input):
+		return false
+	if not await _pan_map_to_bound(atlas, map, &"x", max_x, touch_input):
+		return false
+	if not await _pan_map_to_bound(atlas, map, &"y", max_y, touch_input):
+		return false
+	if not await _pan_map_to_bound(atlas, map, &"y", min_y, touch_input):
+		return false
+	if not _check(is_equal_approx(float(atlas.get("map_scroll_x")), max_x)
+			and is_equal_approx(float(atlas.get("map_scroll_y")), min_y),
+		"A complete pinch and release should leave one-finger map swipes ready on both axes."):
+		return false
+	if not _check_atlas_pin_alignment(atlas, world_map, rooftop_pin):
+		return false
+	if not _check((landscape.position - map.position).is_equal_approx(world_map.position),
+		"Landscape artwork and the pin layer should share the same horizontal and vertical pan offsets."):
+		return false
+	if not _check(_rect_matches(_viewport_rect(back), back_rect)
+			and _rect_matches(_viewport_rect(postcard), postcard_rect)
+			and _rect_matches(_viewport_rect(atlas.get_node("DesignCanvas/DragHint") as Control), hint_rect),
+		"Panning the map should leave Back, postcard, and the drag cue fixed."):
+		return false
+
+	# The next route starts from the normal opening view, then reopens Atlas to
+	# ensure zoom and two-axis pan state never survive a close.
+	for _step in range(32):
+		if is_equal_approx(float(atlas.get("map_zoom")), 1.0):
+			break
+		await _send_wheel_zoom(cursor, false)
+	if not _check(is_equal_approx(float(atlas.get("map_zoom")), 1.0),
+		"The close-up pan check should return to the opening scale before Back."):
+		return false
+	_click(_center(back), touch_input)
+	await create_timer(0.5).timeout
+	var play := main_menu.get_node("ArtworkCanvas/TitleControls/PlayButton") as BaseButton
+	if not _check(main_menu.get_node_or_null("AtlasPreview") == null and play.is_visible_in_tree() and play.has_focus(),
+		"Atlas Back should return to focused title Play after the zoom gestures end."):
+		return false
+	_click(_center(play), touch_input)
+	await create_timer(0.5).timeout
+	var reopened := main_menu.get_node_or_null("AtlasPreview") as Control
+	if not _check(reopened != null and is_equal_approx(float(reopened.get("map_zoom")), 1.0),
+		"Reopening Atlas should restore the 1× opening scale."):
+		return false
+	if not _check(is_equal_approx(float(reopened.get("map_scroll_x")), opening_scroll_x)
+			and is_equal_approx(float(reopened.get("map_scroll_y")), opening_scroll_y),
+		"Reopening Atlas should restore the opening horizontal and vertical pan position."):
+		return false
+	return true
+
+
+func _verify_atlas_bottom_zoom(atlas: Control, map: Control, postcard: Control, back: BaseButton) -> bool:
+	var postcard_rect := _viewport_rect(postcard)
+	var back_rect := _viewport_rect(back)
+	var midpoint := Vector2(map.size.x * 0.50, map.size.y * 0.50)
+	var cursor := map.get_global_transform_with_canvas() * midpoint
+	for _step in range(32):
+		if is_equal_approx(float(atlas.get("map_zoom")), 1.6):
+			break
+		await _send_wheel_zoom(cursor, true)
+	if not _check(is_equal_approx(float(atlas.get("map_zoom")), 1.6)
+			and float(atlas.get("map_scroll_max_y")) > 0.0,
+		"The Fold5-inner bottom-card layout should zoom in and expose vertical pan range."):
+		return false
+	var min_y := 0.0
+	if atlas.get("map_scroll_min_y") != null:
+		min_y = float(atlas.get("map_scroll_min_y"))
+	if not await _pan_map_to_bound(atlas, map, &"y", float(atlas.get("map_scroll_max_y")), true):
+		return false
+	if not await _pan_map_to_bound(atlas, map, &"y", min_y, true):
+		return false
+	if not _check(_rect_matches(_viewport_rect(postcard), postcard_rect)
+			and _rect_matches(_viewport_rect(back), back_rect),
+		"Vertical pan should leave the bottom postcard and Back fixed in the Fold5-inner layout."):
+		return false
+	for _step in range(32):
+		if is_equal_approx(float(atlas.get("map_zoom")), 1.0):
+			break
+		await _send_wheel_zoom(cursor, false)
+	return _check(is_equal_approx(float(atlas.get("map_zoom")), 1.0)
+			and is_zero_approx(float(atlas.get("map_scroll_y"))),
+		"The bottom-card zoom check should restore the unzoomed vertical position.")
+
+
+func _layout_capture_profile() -> String:
+	for profile: String in LANDSCAPE_SIZES:
+		if root.size == LANDSCAPE_SIZES[profile]:
+			return profile
+	return "%dx%d" % [root.size.x, root.size.y]
+
+
+func _send_wheel_zoom(position: Vector2, zoom_in: bool) -> void:
+	var wheel := InputEventMouseButton.new()
+	wheel.button_index = MOUSE_BUTTON_WHEEL_UP if zoom_in else MOUSE_BUTTON_WHEEL_DOWN
+	wheel.pressed = true
+	wheel.position = position
+	wheel.global_position = position
+	root.push_input(wheel, true)
+	var wheel_release := InputEventMouseButton.new()
+	wheel_release.button_index = wheel.button_index
+	wheel_release.position = position
+	wheel_release.global_position = position
+	wheel_release.pressed = false
+	root.push_input(wheel_release, true)
+	await process_frame
+
+
+func _pinch_map(
+	map: Control,
+	midpoint_local: Vector2,
+	start_radius: float,
+	end_radius: float,
+	first_index: int,
+	second_index: int,
+	cancel_release: bool = false
+) -> void:
+	var transform := map.get_global_transform_with_canvas()
+	var first_start := transform * (midpoint_local + Vector2(-start_radius, 0.0))
+	var second_start := transform * (midpoint_local + Vector2(start_radius, 0.0))
+	var first_end := transform * (midpoint_local + Vector2(-end_radius, 0.0))
+	var second_end := transform * (midpoint_local + Vector2(end_radius, 0.0))
+	_touch(first_index, first_start, true)
+	_touch(second_index, second_start, true)
+	await process_frame
+	_drag_touch(first_index, first_start, first_end - first_start)
+	_drag_touch(second_index, second_start, second_end - second_start)
+	await process_frame
+	_touch(first_index, first_end, false, cancel_release)
+	_touch(second_index, second_end, false, cancel_release)
+	await process_frame
+
+
+func _pan_map_to_bound(atlas: Control, map: Control, axis: StringName, target: float, touch_input: bool) -> bool:
+	for _drag in range(12):
+		var current := float(atlas.get("map_scroll_x")) if axis == &"x" else float(atlas.get("map_scroll_y"))
+		if is_equal_approx(current, target):
+			break
+		var increase_scroll := target > current
+		var start_local := Vector2.ZERO
+		var delta_local := Vector2.ZERO
+		if axis == &"x":
+			start_local = Vector2(map.size.x * (0.82 if increase_scroll else 0.18), map.size.y * 0.5)
+			delta_local = Vector2(map.size.x * (-0.65 if increase_scroll else 0.65), 0.0)
+		else:
+			start_local = Vector2(map.size.x * 0.5, map.size.y * (0.82 if increase_scroll else 0.18))
+			delta_local = Vector2(0.0, map.size.y * (-0.65 if increase_scroll else 0.65))
+		var transform := map.get_global_transform_with_canvas()
+		await _drag_pointer(transform * start_local, transform.basis_xform(delta_local), touch_input)
+	var actual := float(atlas.get("map_scroll_x")) if axis == &"x" else float(atlas.get("map_scroll_y"))
+	return _check(is_equal_approx(actual, target),
+		"Map swipes should reach and clamp the %s pan position at %.2f (got %.2f)." % [axis, target, actual])
+
+
+func _check_atlas_pin_alignment(atlas: Control, world_map: Control, pin: Control) -> bool:
+	var tip_offset: Vector2 = pin.get("tip_offset")
+	var tip_world := pin.position + tip_offset
+	var pin_tip_screen := pin.get_global_transform_with_canvas() * tip_offset
+	var map_tip_screen: Vector2 = atlas.call("map_to_screen", tip_world)
+	var helper_tip_screen: Vector2 = atlas.call("get_pin_tip_screen", &"rooftop_gym")
+	return _check(pin_tip_screen.distance_to(map_tip_screen) < 1.0
+			and helper_tip_screen.distance_to(map_tip_screen) < 1.0
+			and world_map.get_global_transform_with_canvas().x.length() > 0.0,
+		"Rooftop Gym's pin tip and Atlas map coordinate helpers should stay aligned through zoom and pan.")
+
+
+func _rect_matches(actual: Rect2, expected: Rect2) -> bool:
+	return actual.position.distance_to(expected.position) < 0.5 and actual.size.distance_to(expected.size) < 0.5
 
 
 func _review_gameplay_layouts(hud: TouchControlsHUD, level_name: String) -> bool:

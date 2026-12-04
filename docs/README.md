@@ -23,3 +23,5 @@ The proposed [First Steps colony demo gameplay](gameplay/first-steps-colony-demo
 [Rooftop Gym balance rope](gameplay/rooftop-balance-rope.md) describes crossing the rope and rounding a corner post.
 
 [Rooftop Gym rope swing](gameplay/rooftop-rope-swing.md) covers catching the moving handle and jumping to the far pad.
+
+[Roaming Atlas](gameplay/roaming-atlas.md) describes zooming, panning, and choosing a destination.
