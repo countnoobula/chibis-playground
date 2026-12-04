@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="ColonyPlaceableDefinition" load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://features/colony/colony_placeable_definition.gd" id="1_definition"]
+[ext_resource type="PackedScene" path="res://features/trees/procedural/species/broad_elder.tscn" id="2_scene"]
+[ext_resource type="ArrayMesh" path="res://features/trees/procedural/baked/broad_elder_11_mature.res" id="3_mature"]
+[ext_resource type="ArrayMesh" path="res://features/trees/procedural/baked/broad_elder_11_growth.res" id="4_growth"]
+[ext_resource type="PackedScene" path="res://features/trees/procedural/fx/forked_birch_maturity_sparkle.tscn" id="5_sparkle"]
+
+[resource]
+script = ExtResource("1_definition")
+definition_id = &"tree.garden_test.broad_elder"
+display_name = "Broad Elder"
+feature_scene = ExtResource("2_scene")
+footprint_radius_m = 1.2
+seed = 11
+sapling_mesh = ExtResource("3_mature")
+young_mesh = ExtResource("3_mature")
+mature_mesh = ExtResource("3_mature")
+growth_mesh = ExtResource("4_growth")
+maturity_sparkle_scene = ExtResource("5_sparkle")
+young_after_ticks = 45
+mature_after_ticks = 120

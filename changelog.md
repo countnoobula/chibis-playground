@@ -9,6 +9,8 @@ Add each active target here with its owner, status, and a short description. Che
 
 ## Completed work
 
+- **Eight-species tree growth garden · 2026-12-04** · User-approved garden with smooth growth at 45 and 120 seconds and one falling gold maturity shower per species. The authored Valley woodland starts mature. [Plan and evidence](changelog/2026-12-04-tree-growth-garden.md)
+
 - **Forked Birch smooth growth · 2026-12-04** · Continuous planting growth and a one-time falling gold maturity shower verified and accepted for use as the garden baseline. [Plan and evidence](changelog/2026-12-04-forked-birch-growth.md)
 
 <a id="first-steps-tired-traveller-and-local-lan"></a>

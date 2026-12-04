@@ -10,6 +10,7 @@ The checked-in Scene Builder palette lists First Steps scenery in these collecti
 - **Strawberries** contains four decorative strawberry models. These are scenery items, separate from the collectible strawberry.
 - **Gameplay** contains the balance-beam preview item, which instantiates the shared [balance-beam scene](../../features/stations/balance_beam/parkour_balance_beam.tscn) at runtime.
 - **Gameplay** also retains the original collidable [procedural Forked Birch base scene](../../features/trees/procedural/procedural_tree.tscn) with its seed-29 default bake.
+- **Gameplay** includes the [Tree Growth Garden](../../levels/rooftop_gym/fixtures/tree_growth_garden/tree_growth_garden.tscn) review fixture. Open it as the current scene to focus any of eight species, sample the 0-, 45-, and 120-second shapes, or replay the selected tree’s gold shower. The fixture uses its own in-memory world clock.
 - **Procedural Trees** contains one collidable entry for each approved species, backed by its seed-11 mature native mesh. The eight small [species scenes](../../features/trees/procedural/species/) inherit the shared base scene and override only its baked mesh.
 - The eight approved imported tree references remain under [`assets/environment/woodland/valley_trees/approved/`](../../assets/environment/woodland/valley_trees/approved/) for authoring presets and source-side comparisons. They are excluded from the Windows Desktop and Android resource packs.
 

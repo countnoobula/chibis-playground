@@ -1,0 +1,8 @@
+[gd_scene load_steps=2 format=3 uid="uid://bdjpypm5cvjpv"]
+
+[ext_resource type="Script" path="res://levels/rooftop_gym/fixtures/tree_growth_garden/scripts/tree_growth_garden.gd" id="1_garden"]
+
+[node name="TreeGrowthGarden" type="Node3D"]
+script = ExtResource("1_garden")
+
+[node name="EditorPreview" type="Node3D" parent="."]
