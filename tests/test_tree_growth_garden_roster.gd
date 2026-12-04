@@ -2,16 +2,39 @@ extends SceneTree
 
 const ROSTER_PATH := "res://features/trees/procedural/growth/tree_growth_garden_roster.tres"
 const BIRCH_ID: StringName = &"tree.forked_birch"
+const SEED_CATALOG := preload("res://features/items/inventory/valley_tree_seeds.gd")
+const EXPECTED_SEED_IDS := [
+	&"seed.oak", &"seed.fir", &"seed.rowan", &"seed.elder",
+	&"seed.creek_tree", &"seed.hazel", &"seed.willow",
+]
+const EXPECTED_SEED_BY_TREE := {
+	&"tree.hollow_oak": &"seed.oak",
+	&"tree.woodland_fir": &"seed.fir",
+	&"tree.berry_rowan": &"seed.rowan",
+	&"tree.broad_elder": &"seed.elder",
+	&"tree.leaning_creek_tree": &"seed.creek_tree",
+	&"tree.tiered_hazel": &"seed.hazel",
+	&"tree.weeping_willow": &"seed.willow",
+}
+const EXPECTED_TREE_BY_SEED := {
+	&"seed.oak": &"tree.hollow_oak",
+	&"seed.fir": &"tree.woodland_fir",
+	&"seed.rowan": &"tree.berry_rowan",
+	&"seed.elder": &"tree.broad_elder",
+	&"seed.creek_tree": &"tree.leaning_creek_tree",
+	&"seed.hazel": &"tree.tiered_hazel",
+	&"seed.willow": &"tree.weeping_willow",
+}
 
 const EXPECTED_IDS := [
 	&"tree.forked_birch",
-	&"tree.garden_test.hollow_oak",
-	&"tree.garden_test.woodland_fir",
-	&"tree.garden_test.berry_rowan",
-	&"tree.garden_test.broad_elder",
-	&"tree.garden_test.leaning_creek_tree",
-	&"tree.garden_test.tiered_hazel",
-	&"tree.garden_test.weeping_willow",
+	&"tree.hollow_oak",
+	&"tree.woodland_fir",
+	&"tree.berry_rowan",
+	&"tree.broad_elder",
+	&"tree.leaning_creek_tree",
+	&"tree.tiered_hazel",
+	&"tree.weeping_willow",
 ]
 
 var _checks := 0
@@ -31,8 +54,18 @@ func _run() -> void:
 	for definition: ColonyPlaceableDefinition in roster.definitions:
 		actual_ids.append(definition.definition_id)
 	_check(actual_ids == EXPECTED_IDS,
-		"the roster preserves the approved Birch, Oak, Fir, Rowan, Elder, Creek Tree, Hazel, Willow order")
+		"the roster preserves the shared Birch, Oak, Fir, Rowan, Elder, Creek Tree, Hazel, Willow order")
 	_check(roster.definitions.size() == 8, "the test roster contains exactly eight tree definitions")
+	var catalog_ids: Array[StringName] = []
+	for seed: ItemDefinition in SEED_CATALOG.BONUS_SEEDS:
+		catalog_ids.append(seed.id)
+		_check(seed.is_valid() and seed.icon != null and seed.carry_scene != null,
+			"%s has its own inventory icon and carry model" % seed.display_name)
+		var placeable := seed.get_placeable_definition()
+		_check(placeable != null
+			and placeable.definition_id == EXPECTED_TREE_BY_SEED.get(seed.id, &""),
+			"%s resolves to its shared species planting definition" % seed.display_name)
+	_check(catalog_ids == EXPECTED_SEED_IDS, "the Valley bonus seed catalog preserves the approved order and IDs")
 	for definition: ColonyPlaceableDefinition in roster.definitions:
 		await _check_species(definition)
 	_finish()
@@ -62,10 +95,11 @@ func _check_species(definition: ColonyPlaceableDefinition) -> void:
 	if definition.definition_id != BIRCH_ID:
 		_check(definition.sapling_mesh == definition.mature_mesh
 			and definition.young_mesh == definition.mature_mesh
-			and definition.material_costs.is_empty()
+			and definition.material_costs.size() == 1
+			and definition.material_costs.get(EXPECTED_SEED_BY_TREE.get(definition.definition_id, &""), 0) == 1
 			and definition.required_unlock.is_empty()
-			and definition.activity_id.is_empty(),
-			"%s is test-only, keeps a mature fallback, and grants no planting resources or activity credit" % label)
+			and definition.activity_id == &"planting",
+			"%s keeps a mature fallback and costs its own seed for the existing planting credit" % label)
 		var raw_points: Variant = mesh.get_meta("maturity_sparkle_points") \
 			if mesh.has_meta("maturity_sparkle_points") else null
 		_check(raw_points is PackedVector3Array and raw_points.size() == 14,

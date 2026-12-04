@@ -19,11 +19,19 @@ const GatherJobs := preload("res://features/colony/colony_gather_jobs.gd")
 const ColonyCraftTrack: ColonySkillTrackDefinition = preload("res://features/colony/progression/colony_craft.tres")
 const LOOKOUT_BENCH_DEFINITION: ColonyPlaceableDefinition = preload("res://features/colony/placeables/trail_bench.tres")
 const BRANCH_WOOD_DEFINITION: ItemDefinition = preload("res://features/items/branch_wood/branch_wood.tres")
+const ValleyTreeSeedsScript := preload("res://features/items/inventory/valley_tree_seeds.gd")
 const ITEM_DEFINITIONS: Array[ItemDefinition] = [
 	preload("res://features/items/inventory/strawberry.tres"),
 	preload("res://features/items/inventory/river_pebble.tres"),
 	preload("res://features/items/inventory/birch_seed.tres"),
 	preload("res://features/items/branch_wood/branch_wood.tres"),
+	preload("res://features/items/inventory/oak_seed.tres"),
+	preload("res://features/items/inventory/fir_seed.tres"),
+	preload("res://features/items/inventory/rowan_seed.tres"),
+	preload("res://features/items/inventory/elder_seed.tres"),
+	preload("res://features/items/inventory/creek_tree_seed.tres"),
+	preload("res://features/items/inventory/hazel_seed.tres"),
+	preload("res://features/items/inventory/willow_seed.tres"),
 ]
 const SAVE_SCHEMA_VERSION := 1
 const CLOCK_TICKS_PER_SECOND := 1.0
@@ -40,6 +48,8 @@ const LOOKOUT_RECOVERY_RESERVED := &"reserved"
 const LOOKOUT_RECOVERY_USED := &"used"
 const SEED_ITEM_ID := &"seed.birch"
 const STARTER_SEED_COUNT := 3
+const PLAYER_ITEM_GRANTS_KEY := "item_grants"
+const VALLEY_TREE_SEED_GRANT_ID := "first_steps_valley_tree_seeds_v1"
 
 var placement_validator: Callable
 var world_clock_tick: int = 0
@@ -616,6 +626,7 @@ func register_actor(
 		player_record = players[actor_id].duplicate(true)
 		if not _restore_actor_record(inventory, hotbar, player_record):
 			return false
+		_try_grant_valley_tree_seeds_on_bind(actor_id, inventory, player_record)
 	else:
 		if not inventory.get_item_ids().is_empty():
 			return false
@@ -627,10 +638,18 @@ func register_actor(
 			"inventory": inventory_data,
 			"hotbar": _empty_hotbar_snapshot(),
 			"hotbar_receipts": {},
+			PLAYER_ITEM_GRANTS_KEY: {},
 		}
 		player_record["progression"] = {}
 		player_record["pickup_receipts"] = {}
 		player_record["hotbar_receipts"] = {}
+		var seed_grant_plan := _plan_valley_tree_seed_grant(
+			inventory_data, inventory.max_slots, inventory, player_record,
+			int(inventory_data.get("revision", inventory.revision))
+		)
+		if bool(seed_grant_plan.get("changed", false)):
+			inventory_data = seed_grant_plan.inventory
+		player_record["inventory"] = inventory_data
 		players[actor_id] = player_record
 		var staged := _snapshot.duplicate(true)
 		staged["players"] = players
@@ -1137,6 +1156,13 @@ func request_placement(
 	staged_inventory["revision"] = inventory.revision + 1
 	player_record["inventory"] = staged_inventory
 	player_record["hotbar"] = _hotbar_snapshot_for_inventory(actor_data, staged_inventory)
+	var seed_grant_plan := _plan_valley_tree_seed_grant(
+		staged_inventory, inventory.max_slots, inventory, player_record, inventory.revision + 1
+	)
+	if bool(seed_grant_plan.get("changed", false)):
+		staged_inventory = seed_grant_plan.inventory
+		player_record["inventory"] = staged_inventory
+		player_record["hotbar"] = _hotbar_snapshot_for_inventory(actor_data, staged_inventory)
 	var progression_result := _apply_progression_to_record(
 		actor_id, player_record, placeable_definition.activity_id,
 		StringName("placement:%s" % object_id)
@@ -1728,6 +1754,101 @@ func _restore_actor_record(inventory: PlayerInventory, hotbar: PlayerHotbar, pla
 	return true
 
 
+func _try_grant_valley_tree_seeds_on_bind(
+		actor_id: StringName, inventory: PlayerInventory, player_record: Dictionary) -> bool:
+	var plan := _plan_valley_tree_seed_grant(
+		inventory.snapshot(), inventory.max_slots, inventory, player_record, inventory.revision + 1
+	)
+	if not bool(plan.get("changed", false)):
+		return false
+	var staged := _snapshot.duplicate(true)
+	_sync_registered_actor_records(staged)
+	var staged_players: Dictionary = staged.get("players", {})
+	var staged_record: Dictionary = staged_players.get(actor_id, player_record)
+	staged_record["inventory"] = plan.inventory
+	staged_record[PLAYER_ITEM_GRANTS_KEY] = player_record.get(PLAYER_ITEM_GRANTS_KEY, {})
+	staged_players[actor_id] = staged_record
+	staged["players"] = staged_players
+	var previous_snapshot := _snapshot
+	if _write_snapshot(staged) != OK:
+		return false
+	_snapshot = staged
+	if not _install_inventory_snapshot(inventory, plan.inventory):
+		_snapshot = previous_snapshot
+		var rollback_error := _write_snapshot(previous_snapshot)
+		if rollback_error != OK:
+			push_error("Tree seed grant install failed and save rollback also failed: %s" % rollback_error)
+		return false
+	inventory.changed.emit()
+	_dirty = false
+	_last_periodic_save_tick = world_clock_tick
+	return true
+
+
+func _plan_valley_tree_seed_grant(
+		base_inventory_data: Dictionary,
+		max_slots: int,
+		definition_source: PlayerInventory,
+		player_record: Dictionary,
+		resulting_revision: int
+	) -> Dictionary:
+	var grants_value: Variant = player_record.get(PLAYER_ITEM_GRANTS_KEY, {})
+	if not grants_value is Dictionary:
+		return {"changed": false}
+	var grants: Dictionary = grants_value.duplicate(true)
+	var raw_delivered: Variant = grants.get(VALLEY_TREE_SEED_GRANT_ID, [])
+	if not raw_delivered is Array:
+		return {"changed": false}
+	var delivered: Array[StringName] = []
+	var delivered_set: Dictionary[StringName, bool] = {}
+	for raw_id: Variant in raw_delivered:
+		var item_id := StringName(str(raw_id))
+		if item_id.is_empty() or delivered_set.has(item_id):
+			return {"changed": false}
+		delivered.append(item_id)
+		delivered_set[item_id] = true
+	var all_delivered := true
+	for definition: ItemDefinition in ValleyTreeSeedsScript.BONUS_SEEDS:
+		if not delivered_set.has(definition.id):
+			all_delivered = false
+			break
+	if all_delivered:
+		return {"changed": false}
+
+	var staged_inventory := PlayerInventory.new()
+	staged_inventory.max_slots = max_slots
+	for definition in ITEM_DEFINITIONS:
+		if not staged_inventory.register_definition(definition):
+			return {"changed": false}
+	if definition_source != null:
+		var base_quantities: Variant = base_inventory_data.get("quantities", {})
+		if base_quantities is Dictionary:
+			for raw_item_id: Variant in base_quantities:
+				var source_definition := definition_source.get_definition(StringName(str(raw_item_id)))
+				if source_definition != null and not staged_inventory.register_definition(source_definition):
+					return {"changed": false}
+	if not staged_inventory.restore_snapshot(base_inventory_data, ITEM_DEFINITIONS, false):
+		return {"changed": false}
+
+	for definition: ItemDefinition in ValleyTreeSeedsScript.BONUS_SEEDS:
+		if delivered_set.has(definition.id):
+			continue
+		if staged_inventory.try_add(definition, 1) != 1:
+			continue
+		delivered.append(definition.id)
+		delivered_set[definition.id] = true
+	if delivered.size() != raw_delivered.size():
+		grants[VALLEY_TREE_SEED_GRANT_ID] = delivered
+		player_record[PLAYER_ITEM_GRANTS_KEY] = grants
+		var inventory_snapshot := staged_inventory.snapshot()
+		inventory_snapshot["revision"] = resulting_revision
+		return {
+			"changed": true,
+			"inventory": inventory_snapshot,
+		}
+	return {"changed": false}
+
+
 func _install_inventory_snapshot(inventory: PlayerInventory, data: Dictionary) -> bool:
 	return inventory.restore_snapshot(data, ITEM_DEFINITIONS, false)
 
@@ -2278,6 +2399,25 @@ func _is_supported_snapshot(snapshot_data: Dictionary) -> bool:
 		player_record.get_or_add("hotbar_receipts", {})
 		if not player_record.get("hotbar_receipts", {}) is Dictionary:
 			return false
+		player_record.get_or_add(PLAYER_ITEM_GRANTS_KEY, {})
+		if not player_record.get(PLAYER_ITEM_GRANTS_KEY, {}) is Dictionary:
+			return false
+		var bonus_seed_ids: Dictionary[StringName, bool] = {}
+		for definition: ItemDefinition in ValleyTreeSeedsScript.BONUS_SEEDS:
+			bonus_seed_ids[definition.id] = true
+		for grant_id: Variant in player_record[PLAYER_ITEM_GRANTS_KEY]:
+			var grant_value: Variant = player_record[PLAYER_ITEM_GRANTS_KEY][grant_id]
+			if StringName(str(grant_id)).is_empty() or not grant_value is Array:
+				return false
+			var seen_granted_ids: Dictionary[StringName, bool] = {}
+			for raw_item_id: Variant in grant_value:
+				var granted_item_id := StringName(str(raw_item_id))
+				if granted_item_id.is_empty() or seen_granted_ids.has(granted_item_id):
+					return false
+				if String(grant_id) == VALLEY_TREE_SEED_GRANT_ID \
+						and not bonus_seed_ids.has(granted_item_id):
+					return false
+				seen_granted_ids[granted_item_id] = true
 		for pickup_receipt_key: Variant in player_record.pickup_receipts:
 			var pickup_receipt: Variant = player_record.pickup_receipts[pickup_receipt_key]
 			if StringName(str(pickup_receipt_key)).is_empty() or not pickup_receipt is Dictionary \

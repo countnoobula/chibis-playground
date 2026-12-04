@@ -256,7 +256,21 @@ func _prepare_ghost() -> void:
 	if _definition == null:
 		return
 	_ghost_mesh.transform = Transform3D.IDENTITY
-	_ghost_mesh.mesh = _definition.sapling_mesh
+	var growth_mesh := _definition.growth_mesh
+	var growth_poses: Variant = growth_mesh.get_meta("growth_pose_parameters", null) \
+		if growth_mesh != null else null
+	var has_sapling_growth_pose: bool = growth_mesh != null \
+		and growth_mesh.blend_shape_mode == Mesh.BLEND_SHAPE_MODE_NORMALIZED \
+		and growth_poses is PackedFloat32Array \
+		and growth_poses.size() == growth_mesh.get_blend_shape_count() \
+		and growth_poses.size() >= 2 \
+		and is_zero_approx(float(growth_poses[0]))
+	if has_sapling_growth_pose:
+		_ghost_mesh.mesh = growth_mesh
+		for index in range(growth_mesh.get_blend_shape_count()):
+			_ghost_mesh.set_blend_shape_value(index, 1.0 if index == 0 else 0.0)
+	else:
+		_ghost_mesh.mesh = _definition.sapling_mesh
 	if _ghost_mesh.mesh == null and _definition.feature_scene != null:
 		var preview := _definition.feature_scene.instantiate() as Node3D
 		if preview != null:

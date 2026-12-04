@@ -1,0 +1,33 @@
+[gd_scene load_steps=5 format=3]
+
+[sub_resource type="SphereMesh" id="SeedMesh"]
+radius = 0.043
+height = 0.16
+radial_segments = 10
+rings = 5
+
+[sub_resource type="SphereMesh" id="TuftMesh"]
+radius = 0.045
+height = 0.072
+radial_segments = 8
+rings = 4
+
+[sub_resource type="StandardMaterial3D" id="SeedMaterial"]
+albedo_color = Color(0.62, 0.57, 0.42, 1)
+roughness = 0.94
+
+[sub_resource type="StandardMaterial3D" id="TuftMaterial"]
+albedo_color = Color(0.83, 0.8, 0.68, 1)
+roughness = 0.98
+
+[node name="WillowSeedCarry" type="Node3D"]
+
+[node name="Seed" type="MeshInstance3D" parent="."]
+mesh = SubResource("SeedMesh")
+surface_material_override/0 = SubResource("SeedMaterial")
+
+[node name="Tuft" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.078, 0)
+scale = Vector3(0.84, 0.54, 0.84)
+mesh = SubResource("TuftMesh")
+surface_material_override/0 = SubResource("TuftMaterial")

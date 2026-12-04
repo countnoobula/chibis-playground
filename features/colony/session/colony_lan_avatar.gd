@@ -13,11 +13,25 @@ const CARRY_MAX_DIMENSION := 0.28
 const STRAWBERRY: ItemDefinition = preload("res://features/items/inventory/strawberry.tres")
 const RIVER_PEBBLE: ItemDefinition = preload("res://features/items/inventory/river_pebble.tres")
 const BIRCH_SEED: ItemDefinition = preload("res://features/items/inventory/birch_seed.tres")
+const OAK_SEED: ItemDefinition = preload("res://features/items/inventory/oak_seed.tres")
+const FIR_SEED: ItemDefinition = preload("res://features/items/inventory/fir_seed.tres")
+const ROWAN_SEED: ItemDefinition = preload("res://features/items/inventory/rowan_seed.tres")
+const ELDER_SEED: ItemDefinition = preload("res://features/items/inventory/elder_seed.tres")
+const CREEK_TREE_SEED: ItemDefinition = preload("res://features/items/inventory/creek_tree_seed.tres")
+const HAZEL_SEED: ItemDefinition = preload("res://features/items/inventory/hazel_seed.tres")
+const WILLOW_SEED: ItemDefinition = preload("res://features/items/inventory/willow_seed.tres")
 const BRANCH_WOOD: ItemDefinition = preload("res://features/items/branch_wood/branch_wood.tres")
 const CARRY_ITEMS: Dictionary = {
 	&"strawberry": STRAWBERRY,
 	&"material.river_pebble": RIVER_PEBBLE,
 	&"seed.birch": BIRCH_SEED,
+	&"seed.oak": OAK_SEED,
+	&"seed.fir": FIR_SEED,
+	&"seed.rowan": ROWAN_SEED,
+	&"seed.elder": ELDER_SEED,
+	&"seed.creek_tree": CREEK_TREE_SEED,
+	&"seed.hazel": HAZEL_SEED,
+	&"seed.willow": WILLOW_SEED,
 	&"material.branch_wood": BRANCH_WOOD,
 }
 

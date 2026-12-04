@@ -36,13 +36,15 @@ Gathering, planting, and building show earned Colony Craft XP on a card in the t
 
 ## Planting and growth
 
-A new Valley save starts with three Forked Birch seeds. Assign Birch Seed to a Gear shortcut and select it in the clearing. Aim at a spot ahead of Chibi. A green tree and footprint mark a valid spot. The preview explains blocked paths, water, steep ground, nearby objects, range, or missing seeds.
+A new Valley player starts with three Forked Birch seeds. Each player also receives one seed each for Hollow Oak, Woodland Fir, Berry Rowan, Broad Elder, Leaning Creek Tree, Tiered Hazel, and Weeping Willow. The seven new seeds are a one-time grant for new and existing players. If the inventory is full, the rest arrive as space becomes available when planting or returning to the Valley.
 
-Press F on keyboard or Y on controller to plant. Touch players can tap **Plant**, and mouse players can hold Alt to click it. Cancel with Q, the right shoulder button, or **Cancel**. Resume the preview with the same seed. One accepted planting spends one seed and places one sapling.
+Assign a seed to a Gear shortcut and select it in the clearing. There is room to plant one of every species together while leaving the trail open. Aim at the ground ahead of Chibi. A green sapling and footprint mark a valid spot. The preview explains blocked paths, water, steep ground, nearby objects, range, or missing seeds.
 
-The planted Forked Birch grows while it stays rooted. Its trunk and branches extend and new leaves unfurl. It reaches its young shape after 45 active Valley seconds and its mature shape after 120. A birch that reaches maturity while its chunk is loaded sheds one shower of gold glints. They drift from the leaves to the grass and fade. An already mature tree opens quietly. Planting earns the [Colony Craft credit](../player-skils/colony-demo.md).
+Press F on keyboard or Y on controller to plant. Touch players can tap **Plant**, and mouse players can hold Alt to click it. Cancel with Q, the right shoulder button, or **Cancel**. Resume the preview with the same seed. Each accepted planting spends one seed, places one sapling, and earns the planter 6 [Colony Craft XP](../player-skils/colony-demo.md).
 
-The world clock stops in pause and when the Valley is closed. A tree that grows while its chunk is unloaded reappears at the corresponding age. The Valley restores the same tree and inventory when you return through the Atlas. [Planting checkpoint](../../changelog/2026-12-02-colony-demo-06-planting.md) · [Smooth growth prototype](../../changelog/2026-12-04-forked-birch-growth.md)
+Each planted tree grows in place. Its trunk and branches extend and new leaves unfurl. It reaches its young shape after 45 active Valley seconds and its mature shape after 120. A tree that reaches maturity while its chunk is loaded sheds one shower of gold glints that drift from its canopy to the ground. Existing woodland trees start mature, and a planted tree that has already matured opens quietly.
+
+The world clock stops in pause and when the Valley is closed. A tree that grows while its chunk is unloaded reappears at the corresponding age. The Valley restores the same tree and inventory when you return through the Atlas. [Planting checkpoint](../../changelog/2026-12-02-colony-demo-06-planting.md) · [Eight plantable trees](../../changelog/2026-12-04-valley-tree-planting.md)
 
 ## Fairy villager and animation handoff
 
