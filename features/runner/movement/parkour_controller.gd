@@ -3,6 +3,7 @@ extends CharacterBody3D
 
 signal ground_footstep_planted(side: StringName, position: Vector3, normal: Vector3, forward: Vector3, support: Node3D, support_rid: RID)
 signal ground_footsteps_reset
+signal parkour_state_changed(previous_state: String, new_state: String)
 
 const ExpressionDirector := preload("res://features/runner/expressions/scripts/expression_director.gd")
 
@@ -398,7 +399,10 @@ func transition_to(new_state: String) -> void:
 	if _swim_recovery_time > 0.0 and new_state != "Locomotion":
 		_swim_recovery_time = 0.0
 		visual_pivot.transform = _visual_rest_transform
+	var previous_state := current_state
 	current_state = new_state
+	if parkour_state_changed.has_connections():
+		parkour_state_changed.emit(previous_state, new_state)
 	if new_state != "Locomotion":
 		land_anim_timer = 0.0
 		_air_anim_timer = 0.0

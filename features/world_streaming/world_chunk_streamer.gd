@@ -151,6 +151,22 @@ func is_chunk_ready(cell: Vector2i) -> bool:
 	return _records.get(cell, {}).get("state", "") == "ready"
 
 
+## Returns the cells whose chunk scenes are currently attached and ready.
+func get_loaded_cells() -> Array[Vector2i]:
+	var cells: Array[Vector2i] = []
+	for cell_value in _records.keys():
+		var cell: Vector2i = cell_value
+		var record: Dictionary = _records.get(cell, {})
+		if record.get("state", "") == "ready" and is_instance_valid(record.get("chunk")):
+			cells.append(cell)
+	cells.sort_custom(func(left: Vector2i, right: Vector2i) -> bool:
+		if left.x == right.x:
+			return left.y < right.y
+		return left.x < right.x
+	)
+	return cells
+
+
 func has_chunk_failed(cell: Vector2i) -> bool:
 	return _records.get(cell, {}).get("state", "") == "failed"
 

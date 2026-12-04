@@ -23,6 +23,7 @@ var chest_bone := -1
 var selected_root: Node3D
 var acknowledgement_root: Node3D
 var selected_item_id := &""
+var acknowledgement_item_id: StringName = &""
 var _ack_elapsed := -1.0
 var _ack_lift := 0.0
 var _pose_weight := 0.0
@@ -146,6 +147,7 @@ func _on_item_accepted(item_id: StringName, accepted_count: int) -> void:
 	acknowledgement_root = scene.instantiate() as Node3D
 	if acknowledgement_root == null:
 		return
+	acknowledgement_item_id = item_id
 	add_child(acknowledgement_root)
 	_fit_carry_visual(acknowledgement_root)
 	_ack_lift = PICKUP_LIFT_START
@@ -232,5 +234,6 @@ func _clear_acknowledgement() -> void:
 	if acknowledgement_root != null:
 		acknowledgement_root.queue_free()
 		acknowledgement_root = null
+	acknowledgement_item_id = &""
 	_ack_elapsed = -1.0
 	_ack_lift = 0.0

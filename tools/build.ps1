@@ -8,6 +8,9 @@ Build Chibi for Windows and Android using the project's Godot export presets.
 .EXAMPLE
 .\tools\build.ps1 -Target Android -GodotPath 'C:\Tools\Godot\Godot_console.exe'
 
+.EXAMPLE
+.\tools\build.ps1 -Target WindowsDebug -GodotPath 'C:\Tools\Godot\Godot_console.exe'
+
 .NOTES
 Install the export templates for your Godot version. For Android, configure Java SDK Path
 and Android SDK Path in Godot's Editor Settings, or provide JAVA_HOME and ANDROID_HOME
@@ -15,7 +18,7 @@ if Godot has no configured overrides. The APK uses Godot's debug signer for side
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet('All', 'Windows', 'Android')]
+    [ValidateSet('All', 'Windows', 'WindowsDebug', 'Android')]
     [string]$Target = 'All',
 
     [string]$GodotPath = $env:GODOT_PATH
@@ -51,8 +54,98 @@ if ($GodotPath -like '*.exe' -and $GodotPath -notlike '*_console.exe') {
 
 $exports = @(
     @{ Target = 'Windows'; Preset = 'Windows Desktop'; Mode = '--export-release'; Folder = 'windows'; File = 'Chibi.exe' }
+    @{ Target = 'WindowsDebug'; Preset = 'Windows Desktop'; Mode = '--export-debug'; Folder = 'windows-debug'; File = 'Chibi.exe' }
     @{ Target = 'Android'; Preset = 'Android'; Mode = '--export-debug'; Folder = 'android'; File = 'Chibi.apk' }
-) | Where-Object { $Target -eq 'All' -or $Target -eq $_.Target }
+) | Where-Object { ($Target -eq 'All' -and $_.Target -ne 'WindowsDebug') -or $Target -eq $_.Target }
+
+function Get-GitBuildState {
+    $state = @{
+        git_revision = $null
+        git_worktree_dirty = $null
+    }
+    $gitCommand = Get-Command git, git.exe -CommandType Application -ErrorAction SilentlyContinue |
+        Select-Object -First 1
+    if (-not $gitCommand) {
+        return $state
+    }
+
+    try {
+        $revisionLines = @(& $gitCommand.Source -C $projectRoot rev-parse HEAD 2>$null)
+        if ($LASTEXITCODE -eq 0) {
+            $revision = ($revisionLines -join "`n").Trim()
+            if ($revision) {
+                $state.git_revision = $revision
+            }
+        }
+    } catch {
+        # Build identity is optional when Git cannot inspect this checkout.
+    }
+
+    try {
+        $statusLines = @(& $gitCommand.Source -C $projectRoot status --porcelain --untracked-files=normal 2>$null)
+        if ($LASTEXITCODE -eq 0) {
+            $state.git_worktree_dirty = $statusLines.Count -gt 0
+        }
+    } catch {
+        # Keep the status unknown if Git is unavailable or the folder is not a worktree.
+    }
+
+    return $state
+}
+
+function Get-PathEntry {
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$LiteralPath
+    )
+
+    try {
+        return Get-Item -LiteralPath $LiteralPath -Force -ErrorAction Stop
+    } catch {
+        if ($_.CategoryInfo.Category -eq [System.Management.Automation.ErrorCategory]::ObjectNotFound) {
+            return $null
+        }
+        throw
+    }
+}
+
+function Get-GodotVersion {
+    try {
+        $versionLines = @(& $GodotPath --version 2>$null)
+        if ($LASTEXITCODE -eq 0) {
+            $version = ($versionLines -join "`n").Trim()
+            if ($version) {
+                return $version
+            }
+        }
+    } catch {
+        # The export itself remains authoritative; a missing version string is reported as unknown.
+    }
+    return 'unknown'
+}
+
+function Write-DebugBuildInfo {
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$OutputFolder
+    )
+
+    $gitState = Get-GitBuildState
+    $buildInfo = [ordered]@{
+        schema_version = 1
+        target = 'windows-debug'
+        preset = 'Windows Desktop'
+        export_mode = 'debug'
+        built_at_utc = [DateTime]::UtcNow.ToString('o', [Globalization.CultureInfo]::InvariantCulture)
+        godot_version = Get-GodotVersion
+        git_revision = $gitState.git_revision
+        git_worktree_dirty = $gitState.git_worktree_dirty
+    }
+    $json = ConvertTo-Json -InputObject $buildInfo -Depth 4
+    $metadataPath = Join-Path $OutputFolder 'build_info.json'
+    $utf8WithoutBom = New-Object System.Text.UTF8Encoding -ArgumentList $false
+    [IO.File]::WriteAllText($metadataPath, $json + [Environment]::NewLine, $utf8WithoutBom)
+}
 
 $buildRoot = Join-Path $projectRoot 'builds'
 $null = New-Item -Path $buildRoot -ItemType Directory -Force
@@ -87,28 +180,70 @@ try {
                 -not (Test-Path -LiteralPath (Join-Path $stagedFolder 'Chibi.pck') -PathType Leaf)) {
             throw 'Windows export did not produce Chibi.pck.'
         }
+        if ($export.Target -eq 'WindowsDebug') {
+            if (-not (Test-Path -LiteralPath (Join-Path $stagedFolder 'Chibi.pck') -PathType Leaf)) {
+                throw 'Windows debug export did not produce Chibi.pck.'
+            }
+            Write-DebugBuildInfo -OutputFolder $stagedFolder
+        }
     }
 
     # Publish complete directories so Windows sidecar files stay with the executable.
     foreach ($export in $exports) {
         $published = Join-Path $buildRoot $export.Folder
         $previous = Join-Path $staging ('previous-' + $export.Folder)
-        if (Test-Path -LiteralPath $published) {
+        if ($export.Target -eq 'WindowsDebug') {
+            $publishedEntry = Get-PathEntry -LiteralPath $published
+            if ($publishedEntry -and
+                    ($publishedEntry.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+                throw "Refusing to replace a linked Windows debug output folder: $published"
+            }
+            if ($publishedEntry) {
+                [IO.Directory]::Move($published, $previous)
+            }
+        } elseif (Test-Path -LiteralPath $published) {
             [IO.Directory]::Move($published, $previous)
         }
 
+        $reportsMoved = $false
+        $previousReports = Join-Path $previous 'bug-reports'
+        $stagedReports = Join-Path (Join-Path $staging $export.Folder) 'bug-reports'
         try {
-            [IO.Directory]::Move((Join-Path $staging $export.Folder), $published)
-        } catch {
-            if (Test-Path -LiteralPath $previous) {
-                try {
-                    [IO.Directory]::Move($previous, $published)
-                } catch {
-                    $keepStage = $true
-                    Write-Warning "The previous build is at $previous."
+            if ($export.Target -eq 'WindowsDebug') {
+                $previousReportsEntry = Get-PathEntry -LiteralPath $previousReports
+                if ($previousReportsEntry) {
+                    if (-not $previousReportsEntry.PSIsContainer) {
+                        throw "Existing debug bug-reports path is not a folder: $previousReports"
+                    }
+                    [IO.Directory]::Move($previousReports, $stagedReports)
+                    $reportsMoved = $true
                 }
             }
-            throw
+
+            [IO.Directory]::Move((Join-Path $staging $export.Folder), $published)
+        } catch {
+            $publishFailure = $_
+            $rollbackFailed = $false
+            if ($reportsMoved) {
+                try {
+                    [IO.Directory]::Move($stagedReports, $previousReports)
+                } catch {
+                    $rollbackFailed = $true
+                    Write-Warning "Could not restore existing reports to the previous build. Reports remain at $stagedReports."
+                }
+            }
+            try {
+                if (Get-PathEntry -LiteralPath $previous) {
+                    [IO.Directory]::Move($previous, $published)
+                }
+            } catch {
+                $rollbackFailed = $true
+                Write-Warning "Could not restore the previous build. It remains at $previous."
+            }
+            if ($rollbackFailed) {
+                $keepStage = $true
+            }
+            throw $publishFailure
         }
         Write-Host "Built $(Join-Path $published $export.File)"
     }

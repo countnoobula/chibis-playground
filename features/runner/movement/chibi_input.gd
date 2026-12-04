@@ -1,6 +1,8 @@
 class_name ChibiInput
 extends Node
 
+signal diagnostic_action(action: StringName, direction: StringName)
+
 ## Aggregates keyboard, mouse, gamepad, and Touch HUD inputs
 ## into a single clean per-frame interface.
 
@@ -38,6 +40,8 @@ var _guarded_movement_actions: Array[StringName] = []
 var _gameplay_input_suppressed := false
 var _camera_sensitivity: float = 1.0
 var _invert_y: bool = false
+var _last_diagnostic_movement: StringName = &""
+var _last_diagnostic_sprint_held := false
 
 
 func _ready() -> void:
@@ -221,6 +225,20 @@ func poll(delta: float) -> void:
 	if combined.length() > 1.0:
 		combined = combined.normalized()
 	move_vec = combined
+	var diagnostics_observed := diagnostic_action.has_connections()
+	if diagnostics_observed and not _menu_open:
+		var movement_label := _diagnostic_movement_label(move_vec)
+		if movement_label != _last_diagnostic_movement:
+			if _last_diagnostic_movement.is_empty():
+				if not movement_label.is_empty():
+					diagnostic_action.emit(&"movement_started", movement_label)
+			elif movement_label.is_empty():
+				diagnostic_action.emit(&"movement_stopped", &"")
+			else:
+				diagnostic_action.emit(&"movement_direction_changed", movement_label)
+			_last_diagnostic_movement = movement_label
+	elif diagnostics_observed:
+		_last_diagnostic_movement = &""
 
 	var gp_look := Vector2(
 		Input.get_joy_axis(0, JOY_AXIS_RIGHT_X),
@@ -245,6 +263,19 @@ func poll(delta: float) -> void:
 	slide_just_released = (device_slide and Input.is_action_just_released("slide_roll")) or _touch_slide_released_queued
 	pickup_just_pressed = (device_pickup and Input.is_action_just_pressed("pick_up")) or _touch_pickup_queued
 	sprint_held = not _menu_open and device_sprint and Input.is_action_pressed("sprint")
+	if diagnostics_observed:
+		if not _menu_open:
+			if jump_just_pressed:
+				diagnostic_action.emit(&"jump", &"")
+			if slide_just_pressed:
+				diagnostic_action.emit(&"slide_roll", &"")
+			elif slide_just_released:
+				diagnostic_action.emit(&"slide_released", &"")
+			if pickup_just_pressed:
+				diagnostic_action.emit(&"pick_up", &"")
+		if sprint_held != _last_diagnostic_sprint_held:
+			diagnostic_action.emit(&"sprint_started" if sprint_held else &"sprint_stopped", &"")
+			_last_diagnostic_sprint_held = sprint_held
 	if not _held_at_resume.is_empty():
 		_held_at_resume = _held_at_resume.filter(Input.is_action_pressed)
 
@@ -255,3 +286,15 @@ func poll(delta: float) -> void:
 	_touch_slide_queued = false
 	_touch_slide_released_queued = false
 	_touch_pickup_queued = false
+
+
+func _diagnostic_movement_label(direction: Vector2) -> StringName:
+	if direction.length_squared() < 0.04:
+		return &""
+	var horizontal := "right" if direction.x > 0.35 else ("left" if direction.x < -0.35 else "")
+	var vertical := "back" if direction.y > 0.35 else ("forward" if direction.y < -0.35 else "")
+	if not horizontal.is_empty() and not vertical.is_empty():
+		return StringName(vertical + "_" + horizontal)
+	if not horizontal.is_empty():
+		return StringName(horizontal)
+	return StringName(vertical)
