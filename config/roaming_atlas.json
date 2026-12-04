@@ -36,7 +36,7 @@
 		"image": "res://ui/menu/art/atlas/pins/rooftop_gym.png",
 		"scale": 0.65
 	  },
-	  "sticker": "res://ui/menu/art/atlas/postcards/rooftop_gym.png",
+	  "sticker": "res://ui/menu/art/atlas/postcards/rooftop_gym_the_jump.png",
 	  "title": "Rooftop Gym",
 	  "tagline": "Bet I can make that jump.",
 	  "description": "Jump and climb above the Mint Street rooftops.",

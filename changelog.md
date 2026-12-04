@@ -9,6 +9,8 @@ Add each active target here with its owner, status, and a short description. Che
 
 ## Completed work
 
+- **Rooftop Gym Atlas postcard · 2026-12-04** · User-approved. The Jump shows Chibi clearing the gap with her peach scarf trailing behind her. Verified in the desktop and simulated-touch Atlas layouts and from a Windows export pack. [Plan and verification](changelog/2026-12-04-rooftop-atlas-postcard.md)
+
 - **Muted development audio at startup · 2026-12-04** · User-approved. Editor play sessions and debug builds start with Master muted and preserve the saved volume. Release builds use saved audio preferences or standard defaults. Verified in the editor and native macOS debug and release exports. [Plan and evidence](changelog/2026-12-04-dev-audio-startup.md)
 
 - **Eight plantable Valley trees · 2026-12-04** · User-approved. All eight species can grow together in the Valley clearing, with 6 Colony Craft XP per tree and a one-time gold shower at maturity. New and existing saves receive the seven new seeds. Verified Gear and planting on keyboard, controller, and simulated landscape touch, plus save reopening and LAN inventory restoration. [Plan and evidence](changelog/2026-12-04-valley-tree-planting.md)
