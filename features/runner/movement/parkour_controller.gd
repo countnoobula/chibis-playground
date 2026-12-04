@@ -665,6 +665,13 @@ func _wind_gust_weight() -> float:
 	return clampf(wind_velocity.length() / maxf(wind_field.get_reference_speed(), 0.001), 0.0, 1.0)
 
 
+func _run_speed_limit(sprinting: bool) -> float:
+	var flow_speed := lerpf(config.base_run_speed, config.max_flow_speed, flow_level)
+	if sprinting:
+		flow_speed = config.max_flow_speed
+	return minf(flow_speed, external_walk_speed_cap)
+
+
 func _update_wind_pose_weights() -> void:
 	wind_brace_weight = 0.0
 	wind_recoil_weight = 0.0
@@ -689,10 +696,8 @@ func _update_wind_pose_weights() -> void:
 	if headwind_alignment <= 0.001:
 		return
 	wind_brace_weight = gust_weight * headwind_alignment * input_strength
-	var requested_speed := minf(
-		lerpf(config.base_run_speed, config.max_flow_speed, flow_level),
-		external_walk_speed_cap
-	) * input_strength
+	var sprinting := chibi_input.sprint_held and chibi_input.move_vec.length_squared() > 1e-4
+	var requested_speed := _run_speed_limit(sprinting) * input_strength
 	var actual_planar := Vector3(get_real_velocity().x, 0.0, get_real_velocity().z)
 	var actual_progress := actual_planar.dot(move_direction)
 	var progress_loss := clampf(
@@ -708,7 +713,9 @@ func _wind_tailwind_bonus(max_speed: float, heading_alignment: float, input_stre
 		* clampf(heading_alignment, 0.0, 1.0) * clampf(input_strength, 0.0, 1.0)
 
 
-func _wind_adjusted_flow_speed(actual_planar_speed: float, actual_velocity: Vector3, wish: Vector3) -> float:
+func _wind_adjusted_flow_speed(
+	actual_planar_speed: float, actual_velocity: Vector3, wish: Vector3, sprinting: bool = false
+) -> float:
 	var player_velocity := actual_velocity - _scarf_wind_flow_attribution_velocity
 	var player_planar_speed := Vector2(player_velocity.x, player_velocity.z).length()
 	if not _wind_field_inside or not is_on_floor():
@@ -729,12 +736,12 @@ func _wind_adjusted_flow_speed(actual_planar_speed: float, actual_velocity: Vect
 		)
 	else:
 		var alignment := wish.normalized().dot(flow_direction)
-		var max_speed := minf(
-			lerpf(config.base_run_speed, config.max_flow_speed, flow_level),
-			external_walk_speed_cap
-		)
+		var max_speed := _run_speed_limit(sprinting)
 		if alignment > 0.0:
 			assistance_speed = _wind_tailwind_bonus(max_speed, alignment, input_strength)
+			if sprinting:
+				var bonus_room := maxf(external_walk_speed_cap - max_speed * input_strength, 0.0)
+				assistance_speed = minf(assistance_speed, bonus_room)
 		elif alignment < 0.0:
 			var headwind_push := (max_speed + WIND_MAX_BACKSTEP_SPEED) * gust_weight \
 				* -alignment * input_strength
@@ -1011,8 +1018,9 @@ func _update_locomotion(delta: float) -> void:
 	var cam_right := camera_ctrl.get_right_xz() if camera_ctrl else global_transform.basis.x
 	var wish := cam_right * move_in.x - cam_fwd * move_in.y
 	var has_move_input := wish.length_squared() > 1e-4
+	var sprinting := on_floor and chibi_input != null and chibi_input.sprint_held and has_move_input
 
-	var max_speed := minf(lerpf(config.base_run_speed, config.max_flow_speed, flow_level), external_walk_speed_cap)
+	var max_speed := _run_speed_limit(sprinting)
 	var prior_horizontal := Vector3(velocity.x, 0.0, velocity.z)
 	var horiz := prior_horizontal
 	var scarf_glide_control_velocity := Vector3.ZERO
@@ -1021,10 +1029,14 @@ func _update_locomotion(delta: float) -> void:
 	var glide_open := _scarf_glide_open_amount()
 	if on_floor:
 		_scarf_wind_carry_velocity = Vector3.ZERO
+		var snap_sprint_speed := sprinting and _can_snap_sprint_speed(horiz, wish)
 		if _wind_field_inside and _wind_gust_weight() > 0.001:
-			horiz = _steer_ground_with_wind(horiz, wish, max_speed, delta)
+			horiz = _steer_ground_with_wind(horiz, wish, max_speed, delta, snap_sprint_speed)
 		else:
-			horiz = _steer_ground(horiz, wish, max_speed, delta)
+			horiz = _steer_ground(horiz, wish, max_speed, delta, snap_sprint_speed)
+		if sprinting:
+			# Keep the environment cap hard while allowing the authored tailwind bonus.
+			horiz = horiz.limit_length(external_walk_speed_cap)
 		if glide_open > 0.0:
 			_update_scarf_bank(0.0, delta, 0.0)
 	else:
@@ -1232,7 +1244,7 @@ func _update_locomotion(delta: float) -> void:
 			jump_buffer_timer = maxf(0.0, jump_buffer_timer - delta)
 
 	# Flow build / decay
-	var flow_scoring_speed := _wind_adjusted_flow_speed(planar_speed, actual_velocity, wish)
+	var flow_scoring_speed := _wind_adjusted_flow_speed(planar_speed, actual_velocity, wish, sprinting)
 	if flow_scoring_speed > 3.0:
 		flow_level = clampf(flow_level + config.flow_build_rate * delta, 0.0, 1.0)
 	elif flow_scoring_speed < 1.2 and not now_falling:
@@ -1255,13 +1267,17 @@ func _update_locomotion(delta: float) -> void:
 			current_anim_label = anim_ctrl.set_locomotion_gait(ground_speed, config, delta, _swim_controller.get_wade_pose_weight())
 
 
-func _steer_ground(horizontal: Vector3, wish: Vector3, max_speed: float, delta: float) -> Vector3:
+func _steer_ground(
+	horizontal: Vector3, wish: Vector3, max_speed: float, delta: float, sprint_immediate: bool = false
+) -> Vector3:
 	var input_strength := minf(wish.length(), 1.0)
 	if input_strength < 0.01:
 		return horizontal.move_toward(Vector3.ZERO, config.ground_decel * delta)
 	var direction := wish.normalized()
 	var target_speed := max_speed * input_strength
 	var speed := horizontal.length()
+	if sprint_immediate and speed < target_speed:
+		return direction * target_speed
 	if speed > target_speed * 1.01:
 		horizontal = horizontal.move_toward(horizontal.normalized() * target_speed, config.ground_decel * delta)
 		speed = horizontal.length()
@@ -1273,11 +1289,21 @@ func _steer_ground(horizontal: Vector3, wish: Vector3, max_speed: float, delta: 
 	return (horizontal + direction * input_strength * config.ground_accel * delta).limit_length(speed_limit)
 
 
-func _steer_ground_with_wind(horizontal: Vector3, wish: Vector3, max_speed: float, delta: float) -> Vector3:
+func _can_snap_sprint_speed(horizontal: Vector3, wish: Vector3) -> bool:
+	# Sprint adds speed immediately from rest or along the current heading. A sharp
+	# turn keeps the usual ground traction and acceleration response.
+	if horizontal.length_squared() <= 0.01:
+		return true
+	return horizontal.normalized().dot(wish.normalized()) >= 0.98
+
+
+func _steer_ground_with_wind(
+	horizontal: Vector3, wish: Vector3, max_speed: float, delta: float, sprint_immediate: bool = false
+) -> Vector3:
 	var flow_direction := _wind_flow_direction()
 	var gust_weight := _wind_gust_weight()
 	if flow_direction.is_zero_approx() or gust_weight <= 0.001:
-		return _steer_ground(horizontal, wish, max_speed, delta)
+		return _steer_ground(horizontal, wish, max_speed, delta, sprint_immediate)
 	var input_strength := minf(wish.length(), 1.0)
 	if input_strength <= 0.01:
 		var carry_target := flow_direction * WIND_IDLE_CARRY_SPEED * gust_weight
@@ -1294,17 +1320,22 @@ func _steer_ground_with_wind(horizontal: Vector3, wish: Vector3, max_speed: floa
 	# directional term leaves lateral steering intact and keeps the player's facing on input.
 	desired_velocity += flow_direction * (max_speed + WIND_MAX_BACKSTEP_SPEED) \
 		* gust_weight * headwind_alignment * input_strength
-	return _steer_ground_toward_velocity(horizontal, desired_velocity, input_strength, delta)
+	return _steer_ground_toward_velocity(
+		horizontal, desired_velocity, input_strength, delta, sprint_immediate
+	)
 
 
 func _steer_ground_toward_velocity(
-	horizontal: Vector3, target_velocity: Vector3, acceleration_scale: float, delta: float
+	horizontal: Vector3, target_velocity: Vector3, acceleration_scale: float, delta: float,
+	sprint_immediate: bool = false
 ) -> Vector3:
 	var target_speed := target_velocity.length()
 	if target_speed <= 0.001:
 		return horizontal.move_toward(Vector3.ZERO, config.ground_decel * delta)
-	var target_direction := target_velocity / target_speed
 	var speed := horizontal.length()
+	if sprint_immediate and speed < target_speed:
+		return target_velocity
+	var target_direction := target_velocity / target_speed
 	if speed > target_speed * 1.01:
 		horizontal = horizontal.move_toward(horizontal.normalized() * target_speed, config.ground_decel * delta)
 		speed = horizontal.length()

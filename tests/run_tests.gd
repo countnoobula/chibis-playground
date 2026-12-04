@@ -959,6 +959,7 @@ func _test_runner_motion(gym: Node3D, chibi: ParkourController, skeleton: Skelet
 		if not root_sm.has_node(state_key):
 			missing_state_nodes.append(state_key)
 	_assert_true(missing_state_nodes.is_empty(), "Live AnimationTree has every configured action state (missing=%s)" % str(missing_state_nodes))
+	await _test_shift_sprint(gym, chibi)
 	var ground_contacts: Array[StringName] = []
 	var record_contact := func(foot: StringName): ground_contacts.append(foot)
 	anim.ground_foot_contact.connect(record_contact)
@@ -1134,6 +1135,145 @@ func _test_runner_motion(gym: Node3D, chibi: ParkourController, skeleton: Skelet
 	_assert_true(chibi.current_state == "Locomotion" and chibi._current_half_height() > 0.55 and full_body_clear,
 		"Slide stands only after the capsule clears the gate edge (z=%.3f)" % chibi.global_position.z)
 	ceiling.queue_free()
+
+
+func _test_shift_sprint(gym: Node3D, chibi: ParkourController) -> void:
+	var right_shift := KEY_LOCATION_RIGHT
+	var left_shift := KEY_LOCATION_LEFT
+	var no_location := KEY_LOCATION_UNSPECIFIED
+	var spawn := Vector3(4.0, 0.06, 21.0)
+	_send_sprint_test_key(KEY_SHIFT, right_shift, false)
+	_send_sprint_test_key(KEY_SHIFT, left_shift, false)
+	_send_sprint_test_key(KEY_W, no_location, false)
+	chibi.chibi_input.set_touch_move(Vector2.ZERO)
+	chibi.chibi_input.set_touch_jump(false)
+	chibi.camera_ctrl.yaw = 0.0
+	chibi.external_walk_speed_cap = 99.0
+	chibi.flow_level = 0.0
+	chibi.reset_for_respawn(spawn)
+	await _wait_physics_frames(8)
+	_assert_true(InputMap.has_action("sprint"), "Sprint is registered as a desktop input action")
+
+	# Shift alone must not move Chibi. Adding W afterwards checks Shift-before-move.
+	_send_sprint_test_key(KEY_SHIFT, right_shift, true)
+	await physics_frame
+	var shift_only_speed := chibi.resolved_planar_speed
+	_assert_true(Input.is_action_pressed("sprint") and chibi.chibi_input.sprint_held and shift_only_speed < 0.05,
+		"Right Shift alone holds sprint without moving Chibi (speed %.3f m/s)" % shift_only_speed)
+	_send_sprint_test_key(KEY_W, no_location, true)
+	await physics_frame
+	var first_tick_speed := chibi.resolved_planar_speed
+	_assert_true(chibi.is_on_floor() and absf(first_tick_speed - chibi.config.max_flow_speed) < 0.05,
+		"Shift then W reaches configured top speed on the first grounded movement tick (%.3f / %.3f m/s)"
+		% [first_tick_speed, chibi.config.max_flow_speed])
+
+	var sprint_speed := chibi.resolved_planar_speed
+	var target_before_release := minf(
+		lerpf(chibi.config.base_run_speed, chibi.config.max_flow_speed, chibi.flow_level),
+		chibi.external_walk_speed_cap
+	)
+	_send_sprint_test_key(KEY_SHIFT, right_shift, false)
+	await physics_frame
+	var release_speed := chibi.resolved_planar_speed
+	_assert_true(not chibi.chibi_input.sprint_held and release_speed < sprint_speed - 0.10
+		and release_speed > target_before_release + 0.50,
+		"Releasing Shift eases toward the current Flow target (%.3f -> %.3f m/s; target %.3f)"
+		% [sprint_speed, release_speed, target_before_release])
+	await _wait_physics_frames(12)
+	var settled_flow_target := minf(
+		lerpf(chibi.config.base_run_speed, chibi.config.max_flow_speed, chibi.flow_level),
+		chibi.external_walk_speed_cap
+	)
+	var eased_speed := chibi.resolved_planar_speed
+	_assert_true(eased_speed < release_speed and absf(eased_speed - settled_flow_target) < 0.65,
+		"Released sprint settles near the live Flow speed instead of remaining boosted (%.3f m/s; target %.3f)"
+		% [eased_speed, settled_flow_target])
+	_send_sprint_test_key(KEY_W, no_location, false)
+
+	# Start with W held, then press the other Shift key while already moving.
+	chibi.reset_for_respawn(spawn)
+	chibi.flow_level = 0.0
+	await _wait_physics_frames(8)
+	_send_sprint_test_key(KEY_W, no_location, true)
+	await _wait_physics_frames(6)
+	var moving_speed := chibi.resolved_planar_speed
+	_send_sprint_test_key(KEY_SHIFT, left_shift, true)
+	await physics_frame
+	var moving_sprint_speed := chibi.resolved_planar_speed
+	_assert_true(moving_speed > 0.5 and moving_speed < chibi.config.max_flow_speed - 0.5
+		and chibi.chibi_input.sprint_held and chibi.is_on_floor()
+		and absf(moving_sprint_speed - chibi.config.max_flow_speed) < 0.05,
+		"W then left Shift reaches configured top speed on the first grounded sprint tick (%.3f -> %.3f m/s)"
+		% [moving_speed, moving_sprint_speed])
+	_send_sprint_test_key(KEY_SHIFT, left_shift, false)
+	_send_sprint_test_key(KEY_W, no_location, false)
+
+	# Sprint is ground-only: a Shift press after takeoff keeps ordinary air control.
+	chibi.reset_for_respawn(spawn)
+	chibi.flow_level = 0.0
+	await _wait_physics_frames(8)
+	_send_sprint_test_key(KEY_W, no_location, true)
+	await _wait_physics_frames(6)
+	chibi.chibi_input.set_touch_jump(true)
+	await physics_frame
+	chibi.chibi_input.set_touch_jump(false)
+	var airborne_before_shift := chibi.resolved_planar_speed
+	_send_sprint_test_key(KEY_SHIFT, right_shift, true)
+	await physics_frame
+	var airborne_after_shift := chibi.resolved_planar_speed
+	_assert_true(chibi.chibi_input.sprint_held and not chibi.is_on_floor() and airborne_before_shift > 0.5
+		and airborne_after_shift < chibi.config.max_flow_speed - 1.0,
+		"Shift pressed in the air adds no new sprint boost (%.3f -> %.3f m/s)"
+		% [airborne_before_shift, airborne_after_shift])
+	_send_sprint_test_key(KEY_SHIFT, right_shift, false)
+	_send_sprint_test_key(KEY_W, no_location, false)
+
+	# Exercise the cap produced by the real shallow-water fixture. Dry-ground
+	# swim preparation intentionally restores the default cap each physics tick.
+	var pool := gym.get_node_or_null("Zone5_SlopedSwimPool") as ChibiPool
+	if pool != null and pool.water_body != null:
+		var shelf_above := pool.to_global(Vector3(3.5, ChibiPool.WATER_Y + 0.20, 0.0))
+		var shelf_hit := pool.get_world_3d().direct_space_state.intersect_ray(
+			PhysicsRayQueryParameters3D.create(shelf_above, shelf_above - Vector3.UP, 1)
+		)
+		var wade_spawn: Vector3 = shelf_above if shelf_hit.is_empty() else shelf_hit.position + Vector3.UP * 0.025
+		chibi.reset_for_respawn(wade_spawn)
+		chibi.flow_level = 1.0
+		await _wait_physics_frames(12)
+		var grounded_before_sprint := chibi.is_on_floor()
+		_send_sprint_test_key(KEY_SHIFT, right_shift, true)
+		_send_sprint_test_key(KEY_W, no_location, true)
+		await physics_frame
+		var capped_speed := chibi.resolved_planar_speed
+		var wading_cap := chibi.external_walk_speed_cap
+		_assert_true(grounded_before_sprint and chibi.current_state == "Locomotion"
+			and chibi.chibi_input.sprint_held and chibi.is_on_floor()
+			and wading_cap > 1.7 and wading_cap < 4.2 and capped_speed <= wading_cap + 0.01
+			and absf(capped_speed - wading_cap) < 0.05,
+			"First-tick sprint honors the live Rooftop wading cap (%.3f / %.3f m/s)" % [capped_speed, wading_cap])
+	else:
+		_assert_true(false, "Rooftop wading fixture is available for the sprint cap regression")
+
+	print("[SPRINT] rest %.3f, moving %.3f, release %.3f, air %.3f m/s"
+		% [first_tick_speed, moving_sprint_speed, release_speed, airborne_after_shift])
+	_send_sprint_test_key(KEY_SHIFT, right_shift, false)
+	_send_sprint_test_key(KEY_SHIFT, left_shift, false)
+	_send_sprint_test_key(KEY_W, no_location, false)
+	chibi.chibi_input.set_touch_move(Vector2.ZERO)
+	chibi.chibi_input.set_touch_jump(false)
+	chibi.external_walk_speed_cap = 99.0
+	chibi.flow_level = 0.0
+	chibi.reset_for_respawn(spawn)
+	await _wait_physics_frames(2)
+
+
+func _send_sprint_test_key(physical_keycode: int, location: int, pressed: bool) -> void:
+	var event := InputEventKey.new()
+	event.physical_keycode = physical_keycode
+	event.location = location
+	event.pressed = pressed
+	Input.parse_input_event(event)
+	Input.flush_buffered_events()
 
 
 func _test_wall_run_and_roll(gym: Node3D, chibi: ParkourController) -> void:

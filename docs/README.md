@@ -12,6 +12,8 @@ The [world and scene architecture](references/world-architecture.md) records Chi
 
 Change the owning page when a mechanic changes. Cross-link related rules and update any affected pages in the same change. If approved direction and observed behavior diverge, record the discrepancy and its resolution in the active changelog record.
 
+[Running and sprinting](gameplay/running.md) describes how Flow builds speed and how to sprint with Shift.
+
 The proposed [First Steps colony demo skills](player-skils/colony-demo.md) records the user's XP and unlock choices for the demo.
 
 The proposed [First Steps colony demo gameplay](gameplay/first-steps-colony-demo.md) records the inventory layout, HUD feedback, and fairy behavior and animation handoff.

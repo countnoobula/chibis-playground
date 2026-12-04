@@ -11,6 +11,8 @@ Add each active target here with its owner, status, and a short description. Che
 
 - **Global Expressions menu · 2026-12-04** · User-approved. The shared HUD provides Expressions on every playable map, with a cream thought cloud below Pause on touch. Verified on desktop, simulated landscape touch, LAN and the Windows export. The signed Android package was verified. [Plan and verification](changelog/2026-12-04-global-expressions.md)
 
+- **Hold Shift to sprint · 2026-12-04** · User-approved. Either Shift key gives Chibi immediate grounded sprint speed from rest or straight-line running. Verified in Rooftop Gym and First Steps Valley, with all 420 gameplay checks passing. [Plan and verification](changelog/2026-12-04-hold-shift-sprint.md)
+
 - **Atlas drag hint artwork · 2026-12-04** · User-approved. Clean parchment and a smoother pointing hand make the Atlas drag cue easier to read. Verified on desktop, simulated landscape touch, and a Windows export pack. All 412 gameplay checks passed. [Plan and verification](changelog/2026-12-04-atlas-drag-hint.md)
 
 - **Rooftop Gym Atlas postcard · 2026-12-04** · User-approved. The Jump shows Chibi clearing the gap with her peach scarf trailing behind her. Verified in the desktop and simulated-touch Atlas layouts and from a Windows export pack. [Plan and verification](changelog/2026-12-04-rooftop-atlas-postcard.md)

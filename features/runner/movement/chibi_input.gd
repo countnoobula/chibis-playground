@@ -19,6 +19,7 @@ var slide_just_released: bool = false
 var pickup_just_pressed: bool = false
 var rise_held: bool = false
 var dive_held: bool = false
+var sprint_held: bool = false
 
 var _mouse_accum: Vector2 = Vector2.ZERO
 var _touch_move: Vector2 = Vector2.ZERO
@@ -61,7 +62,7 @@ func set_menu_open(open: bool) -> void:
 	if _menu_open and not open:
 		# A keyboard or gamepad button that closed the menu belongs to that menu.
 		_held_at_resume.clear()
-		for action in [&"jump", &"slide_roll", &"pick_up"]:
+		for action in [&"jump", &"slide_roll", &"pick_up", &"sprint"]:
 			if Input.is_action_pressed(action):
 				_held_at_resume.append(action)
 	_menu_open = open
@@ -83,7 +84,7 @@ func set_gameplay_input_suppressed(suppressed: bool) -> void:
 	if not suppressed:
 		for action: StringName in [
 			&"move_left", &"move_right", &"move_forward", &"move_back",
-			&"jump", &"slide_roll", &"pick_up",
+			&"jump", &"slide_roll", &"pick_up", &"sprint",
 		]:
 			if Input.is_action_pressed(action):
 				if action in [&"move_left", &"move_right", &"move_forward", &"move_back"]:
@@ -123,6 +124,7 @@ func clear_touch_input() -> void:
 	pickup_just_pressed = false
 	rise_held = false
 	dive_held = false
+	sprint_held = false
 
 
 func set_touch_move(vec: Vector2) -> void:
@@ -235,12 +237,14 @@ func poll(delta: float) -> void:
 	var device_jump := &"jump" not in _held_at_resume
 	var device_slide := &"slide_roll" not in _held_at_resume
 	var device_pickup := &"pick_up" not in _held_at_resume
+	var device_sprint := &"sprint" not in _held_at_resume
 	jump_just_pressed = (device_jump and Input.is_action_just_pressed("jump")) or _touch_jump_queued
 	jump_held = (device_jump and Input.is_action_pressed("jump")) or _touch_jump_held
 	slide_just_pressed = (device_slide and Input.is_action_just_pressed("slide_roll")) or _touch_slide_queued
 	slide_held = (device_slide and Input.is_action_pressed("slide_roll")) or _touch_slide_held
 	slide_just_released = (device_slide and Input.is_action_just_released("slide_roll")) or _touch_slide_released_queued
 	pickup_just_pressed = (device_pickup and Input.is_action_just_pressed("pick_up")) or _touch_pickup_queued
+	sprint_held = not _menu_open and device_sprint and Input.is_action_pressed("sprint")
 	if not _held_at_resume.is_empty():
 		_held_at_resume = _held_at_resume.filter(Input.is_action_pressed)
 
