@@ -100,7 +100,8 @@ func drive_from_zip_exit(
 	input.call("set_touch_mode", true)
 	input.call("clear_touch_input")
 	await _ticks(tree, int(options.get("settle_ticks", 16)))
-	var jump_x := trampoline.global_position.x - APPROACH_JUMP_OFFSET
+	var jump_offset := float(options.get("approach_jump_offset", APPROACH_JUMP_OFFSET))
+	var jump_x := trampoline.global_position.x - jump_offset
 	input.call("set_touch_move", FORWARD_STICK)
 	var approach_jump_sent := false
 	for _tick in APPROACH_LIMIT_TICKS:

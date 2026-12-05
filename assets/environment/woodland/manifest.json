@@ -1521,47 +1521,6 @@
       ],
       "role": "collision reference"
     },
-    "valley_trees/hazel_bough.glb": {
-      "source": "ValleyTrees/SM_Valley_HazelBough.fbx",
-      "editable_source": "ValleyTrees/Valley_ElderTree.blend",
-      "materials": {
-        "Woodland_00": {
-          "source_slot": "M_ElderBark",
-          "color": "#ffffff",
-          "roughness": 0.5,
-          "normal_strength": 0.65,
-          "albedo": "T_ElderBark_BaseColor",
-          "normal": "T_ElderBark_NormalGL",
-          "surface": "T_ElderBark_ORM"
-        },
-        "Woodland_01": {
-          "source_slot": "M_HazelLeaf",
-          "color": "#ffffff",
-          "roughness": 0.5,
-          "normal_strength": 0.65,
-          "albedo": "T_HazelLeaf_BaseColor",
-          "normal": "T_HazelLeaf_NormalGL",
-          "surface": "T_HazelLeaf_ORM",
-          "wind": 0.0,
-          "two_sided": true
-        }
-      },
-      "bounds_min": [
-        -5.02271,
-        -0.33092,
-        -10.82051
-      ],
-      "bounds_max": [
-        4.69816,
-        2.68892,
-        0.26216
-      ],
-      "dimensions": [
-        9.72087,
-        3.01984,
-        11.08267
-      ]
-    },
     "forest/autumn_leaf_bridge.glb": {
       "source": "FBX/Forest/SM_Forest_AutumnLeafBridge.fbx",
       "editable_source": "AutumnLeafBridge/AutumnLeafBridge.blend",
@@ -1691,36 +1650,6 @@
         1.30601,
         0.99464,
         1.36895
-      ]
-    },
-    "forest/giant_trunk.glb": {
-      "source": "FBX/Forest/SM_Forest_GiantTrunk.fbx",
-      "editable_source": "ForestKit.blend",
-      "materials": {
-        "Woodland_00": {
-          "source_slot": "MI_Forest_RootBark",
-          "color": "#906c50",
-          "roughness": 0.65,
-          "normal_strength": 0.65,
-          "albedo": "T_Forest_BarkGrooves_D",
-          "normal": "T_Forest_BarkGrooves_N",
-          "triplanar": true
-        }
-      },
-      "bounds_min": [
-        -4.23684,
-        -0.6,
-        -4.23685
-      ],
-      "bounds_max": [
-        4.23684,
-        18.5,
-        4.23684
-      ],
-      "dimensions": [
-        8.47369,
-        19.1,
-        8.47369
       ]
     },
     "forest/mushroom_cap_large.glb": {
@@ -1926,117 +1855,6 @@
         5.50328
       ]
     },
-    "forest/canopy_bough_a.glb": {
-      "source": "FBX/ForestFoliage/SM_Forest_CanopyBough_A.fbx",
-      "editable_source": "ForestFoliage_V3.blend",
-      "materials": {
-        "Woodland_00": {
-          "source_slot": "MI_Forest_RootBark",
-          "color": "#a68161",
-          "roughness": 0.72,
-          "normal_strength": 0.65,
-          "albedo": "T_Forest_BarkGrooves_D",
-          "normal": "T_Forest_BarkGrooves_N"
-        },
-        "Woodland_01": {
-          "source_slot": "MI_Forest_StrawberryLeaf",
-          "color": "#a2ce6f",
-          "roughness": 0.72,
-          "normal_strength": 0.65,
-          "wind": 0.0,
-          "two_sided": true
-        }
-      },
-      "bounds_min": [
-        -4.51621,
-        -0.44344,
-        -9.5433
-      ],
-      "bounds_max": [
-        4.69288,
-        2.82269,
-        0.18374
-      ],
-      "dimensions": [
-        9.20909,
-        3.26614,
-        9.72704
-      ]
-    },
-    "forest/canopy_bough_b.glb": {
-      "source": "FBX/ForestFoliage/SM_Forest_CanopyBough_B.fbx",
-      "editable_source": "ForestFoliage_V3.blend",
-      "materials": {
-        "Woodland_00": {
-          "source_slot": "MI_Forest_RootBark",
-          "color": "#a68161",
-          "roughness": 0.72,
-          "normal_strength": 0.65,
-          "albedo": "T_Forest_BarkGrooves_D",
-          "normal": "T_Forest_BarkGrooves_N"
-        },
-        "Woodland_01": {
-          "source_slot": "MI_Forest_StrawberryLeaf",
-          "color": "#a2ce6f",
-          "roughness": 0.72,
-          "normal_strength": 0.65,
-          "wind": 0.0,
-          "two_sided": true
-        }
-      },
-      "bounds_min": [
-        -2.70174,
-        -1.57466,
-        -8.90763
-      ],
-      "bounds_max": [
-        3.77609,
-        2.90831,
-        0.20002
-      ],
-      "dimensions": [
-        6.47784,
-        4.48297,
-        9.10765
-      ]
-    },
-    "forest/canopy_crown.glb": {
-      "source": "FBX/ForestFoliage/SM_Forest_CanopyCrown.fbx",
-      "editable_source": "ForestFoliage_V3.blend",
-      "materials": {
-        "Woodland_00": {
-          "source_slot": "MI_Forest_RootBark",
-          "color": "#a68161",
-          "roughness": 0.72,
-          "normal_strength": 0.65,
-          "albedo": "T_Forest_BarkGrooves_D",
-          "normal": "T_Forest_BarkGrooves_N"
-        },
-        "Woodland_01": {
-          "source_slot": "MI_Forest_StrawberryLeaf",
-          "color": "#a2ce6f",
-          "roughness": 0.72,
-          "normal_strength": 0.65,
-          "wind": 0.0,
-          "two_sided": true
-        }
-      },
-      "bounds_min": [
-        -8.16723,
-        -1.4433,
-        -8.12617
-      ],
-      "bounds_max": [
-        7.68305,
-        5.92184,
-        8.26746
-      ],
-      "dimensions": [
-        15.85028,
-        7.36514,
-        16.39363
-      ]
-    },
     "forest/clover_patch.glb": {
       "source": "FBX/ForestFoliage/SM_Forest_CloverPatch.fbx",
       "editable_source": "ForestFoliage_V3.blend",
@@ -2236,35 +2054,6 @@
         1.51069,
         0.05443,
         1.15117
-      ]
-    },
-    "forest/hero_tree_trunk.glb": {
-      "source": "FBX/ForestV2/SM_Forest_HeroTreeTrunk.fbx",
-      "editable_source": "ForestKit_V2.blend",
-      "materials": {
-        "Woodland_00": {
-          "source_slot": "MI_Forest_RootBark",
-          "color": "#997355",
-          "roughness": 0.68,
-          "normal_strength": 0.65,
-          "albedo": "T_Forest_BarkGrooves_D",
-          "normal": "T_Forest_BarkGrooves_N"
-        }
-      },
-      "bounds_min": [
-        -5.54586,
-        -0.8,
-        -5.51256
-      ],
-      "bounds_max": [
-        5.54586,
-        16.5,
-        5.51256
-      ],
-      "dimensions": [
-        11.09173,
-        17.3,
-        11.02512
       ]
     },
     "forest/moss_terrain.glb": {
@@ -2547,228 +2336,6 @@
         1.40991,
         6.2
       ]
-    },
-    "unreal_extract/first_steps_tree_01.glb": {
-      "source": "UnrealExtract/Meshes/SM_FirstSteps_Tree_01.glb",
-      "editable_source": null,
-      "materials": {
-        "Woodland_00": {
-          "source_slot": "MI_Forest_RootBark",
-          "color": "#906c50",
-          "roughness": 0.5,
-          "normal_strength": 0.65,
-          "albedo": "T_Forest_BarkGrooves_D",
-          "normal": "T_Forest_BarkGrooves_N"
-        },
-        "Woodland_01": {
-          "source_slot": "MI_Forest_StrawberryLeaf",
-          "color": "#a2ce6f",
-          "roughness": 0.5,
-          "normal_strength": 0.65,
-          "wind": 0.0,
-          "two_sided": true
-        }
-      },
-      "bounds_min": [
-        -19.66556,
-        -2.47593,
-        -20.41981
-      ],
-      "bounds_max": [
-        20.64575,
-        48.34759,
-        20.50095
-      ],
-      "dimensions": [
-        40.31131,
-        50.82352,
-        40.92076
-      ]
-    },
-    "unreal_extract/first_steps_tree_02.glb": {
-      "source": "UnrealExtract/Meshes/SM_FirstSteps_Tree_02.glb",
-      "editable_source": null,
-      "materials": {
-        "Woodland_00": {
-          "source_slot": "MI_Forest_RootBark",
-          "color": "#906c50",
-          "roughness": 0.5,
-          "normal_strength": 0.65,
-          "albedo": "T_Forest_BarkGrooves_D",
-          "normal": "T_Forest_BarkGrooves_N"
-        },
-        "Woodland_01": {
-          "source_slot": "MI_Forest_StrawberryLeaf",
-          "color": "#a2ce6f",
-          "roughness": 0.5,
-          "normal_strength": 0.65,
-          "wind": 0.0,
-          "two_sided": true
-        }
-      },
-      "bounds_min": [
-        -23.18124,
-        -2.6266,
-        -22.74754
-      ],
-      "bounds_max": [
-        22.29818,
-        55.82805,
-        23.41947
-      ],
-      "dimensions": [
-        45.47942,
-        58.45465,
-        46.16701
-      ]
-    },
-    "unreal_extract/first_steps_tree_03.glb": {
-      "source": "UnrealExtract/Meshes/SM_FirstSteps_Tree_03.glb",
-      "editable_source": null,
-      "materials": {
-        "Woodland_00": {
-          "source_slot": "MI_Forest_RootBark",
-          "color": "#906c50",
-          "roughness": 0.5,
-          "normal_strength": 0.65,
-          "albedo": "T_Forest_BarkGrooves_D",
-          "normal": "T_Forest_BarkGrooves_N"
-        },
-        "Woodland_01": {
-          "source_slot": "MI_Forest_StrawberryLeaf",
-          "color": "#a2ce6f",
-          "roughness": 0.5,
-          "normal_strength": 0.65,
-          "wind": 0.0,
-          "two_sided": true
-        }
-      },
-      "bounds_min": [
-        -21.40041,
-        -2.4222,
-        -20.65181
-      ],
-      "bounds_max": [
-        21.12451,
-        48.5515,
-        21.56956
-      ],
-      "dimensions": [
-        42.52492,
-        50.9737,
-        42.22137
-      ]
-    },
-    "unreal_extract/first_steps_tree_04.glb": {
-      "source": "UnrealExtract/Meshes/SM_FirstSteps_Tree_04.glb",
-      "editable_source": null,
-      "materials": {
-        "Woodland_00": {
-          "source_slot": "MI_Forest_RootBark",
-          "color": "#906c50",
-          "roughness": 0.5,
-          "normal_strength": 0.65,
-          "albedo": "T_Forest_BarkGrooves_D",
-          "normal": "T_Forest_BarkGrooves_N"
-        },
-        "Woodland_01": {
-          "source_slot": "MI_Forest_StrawberryLeaf",
-          "color": "#a2ce6f",
-          "roughness": 0.5,
-          "normal_strength": 0.65,
-          "wind": 0.0,
-          "two_sided": true
-        }
-      },
-      "bounds_min": [
-        -20.83123,
-        -2.32207,
-        -21.36752
-      ],
-      "bounds_max": [
-        21.1918,
-        45.75541,
-        20.50691
-      ],
-      "dimensions": [
-        42.02302,
-        48.07748,
-        41.87443
-      ]
-    },
-    "unreal_extract/first_steps_tree_05.glb": {
-      "source": "UnrealExtract/Meshes/SM_FirstSteps_Tree_05.glb",
-      "editable_source": null,
-      "materials": {
-        "Woodland_00": {
-          "source_slot": "MI_Forest_RootBark",
-          "color": "#906c50",
-          "roughness": 0.5,
-          "normal_strength": 0.65,
-          "albedo": "T_Forest_BarkGrooves_D",
-          "normal": "T_Forest_BarkGrooves_N"
-        },
-        "Woodland_01": {
-          "source_slot": "MI_Forest_StrawberryLeaf",
-          "color": "#a2ce6f",
-          "roughness": 0.5,
-          "normal_strength": 0.65,
-          "wind": 0.0,
-          "two_sided": true
-        }
-      },
-      "bounds_min": [
-        -25.5429,
-        -2.78055,
-        -25.34258
-      ],
-      "bounds_max": [
-        24.4561,
-        57.12414,
-        25.01587
-      ],
-      "dimensions": [
-        49.99899,
-        59.90469,
-        50.35845
-      ]
-    },
-    "unreal_extract/first_steps_tree_06.glb": {
-      "source": "UnrealExtract/Meshes/SM_FirstSteps_Tree_06.glb",
-      "editable_source": null,
-      "materials": {
-        "Woodland_00": {
-          "source_slot": "MI_Forest_RootBark",
-          "color": "#906c50",
-          "roughness": 0.5,
-          "normal_strength": 0.65,
-          "albedo": "T_Forest_BarkGrooves_D",
-          "normal": "T_Forest_BarkGrooves_N"
-        },
-        "Woodland_01": {
-          "source_slot": "MI_Forest_StrawberryLeaf",
-          "color": "#a2ce6f",
-          "roughness": 0.5,
-          "normal_strength": 0.65,
-          "wind": 0.0,
-          "two_sided": true
-        }
-      },
-      "bounds_min": [
-        -23.64928,
-        -2.9383,
-        -23.53461
-      ],
-      "bounds_max": [
-        24.47102,
-        54.53196,
-        24.24221
-      ],
-      "dimensions": [
-        48.1203,
-        57.47026,
-        47.77681
-      ]
     }
   },
   "textures": {
@@ -2833,19 +2400,6 @@
       "path": "textures/valley_understory/T_CushionMoss_ORM.png",
       "source": "ValleyUnderstory/T_CushionMoss_ORM.png"
     },
-    "T_ElderBark_BaseColor": {
-      "path": "textures/valley_trees/T_ElderBark_BaseColor.png",
-      "source": "ValleyTrees/T_ElderBark_BaseColor.png"
-    },
-    "T_ElderBark_NormalGL": {
-      "path": "textures/valley_trees/T_ElderBark_NormalGL.png",
-      "source": "ValleyTrees/T_ElderBark_NormalGL.png",
-      "normal_y": "opengl"
-    },
-    "T_ElderBark_ORM": {
-      "path": "textures/valley_trees/T_ElderBark_ORM.png",
-      "source": "ValleyTrees/T_ElderBark_ORM.png"
-    },
     "T_Forest_BarkGrooves_D": {
       "path": "textures/source_art/T_Forest_BarkGrooves_D.png",
       "source": "Textures/T_Forest_BarkGrooves_D.png"
@@ -2873,19 +2427,6 @@
       "source": "Textures/T_Forest_MossCarpet_N.png",
       "normal_y": "directx"
     },
-    "T_HazelLeaf_BaseColor": {
-      "path": "textures/valley_trees/T_HazelLeaf_BaseColor.png",
-      "source": "ValleyTrees/T_HazelLeaf_BaseColor.png"
-    },
-    "T_HazelLeaf_NormalGL": {
-      "path": "textures/valley_trees/T_HazelLeaf_NormalGL.png",
-      "source": "ValleyTrees/T_HazelLeaf_NormalGL.png",
-      "normal_y": "opengl"
-    },
-    "T_HazelLeaf_ORM": {
-      "path": "textures/valley_trees/T_HazelLeaf_ORM.png",
-      "source": "ValleyTrees/T_HazelLeaf_ORM.png"
-    },
     "T_LotusLeaf_Color": {
       "path": "textures/valley_lotus/T_LotusLeaf_Color.png",
       "source": "ValleyLotus/T_LotusLeaf_Color.png"
@@ -2894,23 +2435,6 @@
       "path": "textures/valley_lotus/T_LotusLeaf_Normal.png",
       "source": "ValleyLotus/T_LotusLeaf_Normal.png",
       "normal_y": "directx"
-    },
-    "T_MossGround01_Color": {
-      "path": "textures/valley_ground/T_MossGround01_Color.png",
-      "source": "ValleyGround/T_MossGround01_Color.png"
-    },
-    "T_MossGround01_Height": {
-      "path": "textures/valley_ground/T_MossGround01_Height.png",
-      "source": "ValleyGround/T_MossGround01_Height.png"
-    },
-    "T_MossGround01_Normal": {
-      "path": "textures/valley_ground/T_MossGround01_Normal.png",
-      "source": "ValleyGround/T_MossGround01_Normal.png",
-      "normal_y": "directx"
-    },
-    "T_MossGround01_ORM": {
-      "path": "textures/valley_ground/T_MossGround01_ORM.png",
-      "source": "ValleyGround/T_MossGround01_ORM.png"
     },
     "T_ValleyBoulderMoss_BaseColor": {
       "path": "textures/valley_cliffs/T_ValleyBoulderMoss_BaseColor.png",
@@ -2925,15 +2449,6 @@
       "path": "textures/valley_cliffs/T_ValleyBoulderMoss_Surface.png",
       "source": "ValleyCliffs/Textures/T_ValleyBoulderMoss_Surface.png"
     },
-    "T_ValleyCliff_D": {
-      "path": "textures/valley_ground/T_ValleyCliff_D.png",
-      "source": "ValleyGround/T_ValleyCliff_D.png"
-    },
-    "T_ValleyCliff_N": {
-      "path": "textures/valley_ground/T_ValleyCliff_N.png",
-      "source": "ValleyGround/T_ValleyCliff_N.png",
-      "normal_y": "directx"
-    },
     "T_ValleyCreekstone_BaseColor": {
       "path": "textures/valley_cliffs/T_ValleyCreekstone_BaseColor.png",
       "source": "ValleyCliffs/Textures/T_ValleyCreekstone_BaseColor.png"
@@ -2946,15 +2461,6 @@
     "T_ValleyCreekstone_Roughness": {
       "path": "textures/valley_cliffs/T_ValleyCreekstone_Roughness.png",
       "source": "ValleyCliffs/Textures/T_ValleyCreekstone_Roughness.png"
-    },
-    "T_ValleyEarth_D": {
-      "path": "textures/valley_ground/T_ValleyEarth_D.png",
-      "source": "ValleyGround/T_ValleyEarth_D.png"
-    },
-    "T_ValleyEarth_N": {
-      "path": "textures/valley_ground/T_ValleyEarth_N.png",
-      "source": "ValleyGround/T_ValleyEarth_N.png",
-      "normal_y": "directx"
     },
     "T_ValleyFlora_BC": {
       "path": "textures/valley_flora/T_ValleyFlora_BC.png",
@@ -2969,28 +2475,6 @@
       "path": "textures/valley_flora/T_ValleyFlora_R.png",
       "source": "ValleyFlora/T_ValleyFlora_R.png"
     },
-    "T_ValleyMoss_BaseColor": {
-      "path": "textures/valley_cliffs/T_ValleyMoss_BaseColor.png",
-      "source": "ValleyCliffs/Textures/T_ValleyMoss_BaseColor.png"
-    },
-    "T_ValleyMoss_D": {
-      "path": "textures/valley_ground/T_ValleyMoss_D.png",
-      "source": "ValleyGround/T_ValleyMoss_D.png"
-    },
-    "T_ValleyMoss_N": {
-      "path": "textures/valley_ground/T_ValleyMoss_N.png",
-      "source": "ValleyGround/T_ValleyMoss_N.png",
-      "normal_y": "directx"
-    },
-    "T_ValleyMoss_NormalGL": {
-      "path": "textures/valley_cliffs/T_ValleyMoss_NormalGL.png",
-      "source": "ValleyCliffs/Textures/T_ValleyMoss_NormalGL.png",
-      "normal_y": "opengl"
-    },
-    "T_ValleyMoss_Roughness": {
-      "path": "textures/valley_cliffs/T_ValleyMoss_Roughness.png",
-      "source": "ValleyCliffs/Textures/T_ValleyMoss_Roughness.png"
-    },
     "T_ValleyPebbles_D": {
       "path": "textures/valley_ground/T_ValleyPebbles_D.png",
       "source": "ValleyGround/T_ValleyPebbles_D.png"
@@ -2999,19 +2483,6 @@
       "path": "textures/valley_ground/T_ValleyPebbles_N.png",
       "source": "ValleyGround/T_ValleyPebbles_N.png",
       "normal_y": "directx"
-    },
-    "T_ValleyRootBark_BaseColor": {
-      "path": "textures/valley_root/T_ValleyRootBark_BaseColor.png",
-      "source": "ValleyRoot/Textures/T_ValleyRootBark_BaseColor.png"
-    },
-    "T_ValleyRootBark_NormalGL": {
-      "path": "textures/valley_root/T_ValleyRootBark_NormalGL.png",
-      "source": "ValleyRoot/Textures/T_ValleyRootBark_NormalGL.png",
-      "normal_y": "opengl"
-    },
-    "T_ValleyRootBark_Roughness": {
-      "path": "textures/valley_root/T_ValleyRootBark_Roughness.png",
-      "source": "ValleyRoot/Textures/T_ValleyRootBark_Roughness.png"
     },
     "T_WoodlandBotanical_BaseColor": {
       "path": "textures/valley_understory/T_WoodlandBotanical_BaseColor.png",
@@ -3025,19 +2496,6 @@
     "T_WoodlandBotanical_ORM": {
       "path": "textures/valley_understory/T_WoodlandBotanical_ORM.png",
       "source": "ValleyUnderstory/T_WoodlandBotanical_ORM.png"
-    },
-    "T_WoodlandPath_Color": {
-      "path": "textures/valley_ground/T_WoodlandPath_Color.png",
-      "source": "ValleyGround/T_WoodlandPath_Color.png"
-    },
-    "T_WoodlandPath_Normal": {
-      "path": "textures/valley_ground/T_WoodlandPath_Normal.png",
-      "source": "ValleyGround/T_WoodlandPath_Normal.png",
-      "normal_y": "directx"
-    },
-    "T_WoodlandPath_Surface": {
-      "path": "textures/valley_ground/T_WoodlandPath_Surface.png",
-      "source": "ValleyGround/T_WoodlandPath_Surface.png"
     },
     "T_ValleyBoulderMoss_Height": {
       "path": "textures/valley_cliffs/T_ValleyBoulderMoss_Height.png",

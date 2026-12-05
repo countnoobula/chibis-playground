@@ -147,24 +147,23 @@ func _run() -> void:
 	var pickup := PickupItem.new()
 	pickup.item_definition = definition
 	pickup.quantity = 25
-	pickup.source_id = &"test.pebble_source"
 	root.add_child(picker)
 	root.add_child(pickup)
 	picker.global_position = pickup.global_position
 	var pickup_events: Array[Array] = []
-	pickup.picked_up.connect(func(_actor: PhysicsBody3D, item_id: StringName, accepted_count: int, source_id: StringName) -> void:
-		pickup_events.append([item_id, accepted_count, source_id, pickup.remaining_count]))
+	pickup.picked_up.connect(func(_actor: PhysicsBody3D, item_id: StringName, accepted_count: int) -> void:
+		pickup_events.append([item_id, accepted_count, pickup.remaining_count]))
 	pickup.take(picker, pickup.global_position)
 	_check(bounded.get_quantity(definition.id) == 20 and pickup.remaining_count == 5
-		and pickup_events.size() == 1 and pickup_events[0] == [definition.id, 20, &"test.pebble_source", 5],
-		"A partial pickup commits inventory first, then reports accepted ID/count and source remainder")
+		and pickup_events.size() == 1 and pickup_events[0] == [definition.id, 20, 5],
+		"A partial pickup commits inventory first, then reports the accepted item/count and remainder")
 	pickup.take(picker, pickup.global_position)
 	_check(pickup.remaining_count == 5 and pickup_events.size() == 1,
 		"A full inventory rejects a retry without consuming the pickup source")
 	bounded.try_remove(definition.id, 10)
 	pickup.take(picker, pickup.global_position)
 	_check(bounded.get_quantity(definition.id) == 15 and pickup_events.size() == 2
-		and pickup_events[1][1] == 5 and pickup_events[1][3] == 0,
+		and pickup_events[1][1] == 5 and pickup_events[1][2] == 0,
 		"A later partial acceptance consumes the remaining source exactly once")
 	pickup.take(picker, pickup.global_position)
 	_check(pickup_events.size() == 2 and pickup.remaining_count == 0,

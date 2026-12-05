@@ -1,6 +1,6 @@
 # World and scene architecture
 
-This reference records current ownership boundaries for Chibi's world, colony, and actor systems, then gives defaults for systems that are not implemented yet. First Steps already has a saved colony authority, a solo-first LAN host and guest path, persistent planting, and Fern's gather job. The [reopened checkpoint record](../../changelog/2026-12-02-godot-master-chibi-architecture.md#reopened-checkpoint--2026-12-03) tracks the current typed-result work.
+First Steps currently hosts authored terrain and streamed test areas with optional player presence over LAN. The ownership and command rules below also apply to future systems that commit durable world edits. [Current First Steps gameplay](../gameplay/first-steps-valley.md)
 
 ## Ownership map
 
@@ -8,7 +8,7 @@ This reference records current ownership boundaries for Chibi's world, colony, a
 | --- | --- | --- |
 | Input and presentation | Input interpretation, placement preview, focus, HUD, sound, and pending feedback | Convert desktop and touch input into the same typed intent. Presentation may preview and request work, but does not authorize or commit it. |
 | Actor controller | One actor's motion, current activity, expression arbitration, and locally accepted job state | Expose typed commands such as `request_move_to()` or `request_expression()`. Report outcomes such as arrival, blockage, and interruption. A job asks the movement owner to act; it does not mutate movement internals. |
-| Loaded world session | Shared world clock, world edits, occupancy, persistent worker jobs, and operations spanning world and player records | `ColonyWorld` is the First Steps authority in solo play and on the LAN host. A guest has a read-only replica and submits intent through the host adapter. The host resolves the actor from its peer binding and invokes the same world command methods. |
+| Loaded world session | Shared world clock, world edits, occupancy, persistent worker jobs, and operations spanning world and player records | When a level adds durable gameplay, bind guest requests to the authenticated actor and validate at the host authority. Keep authored chunk presentation independent of that authority. |
 | Player record | Inventory and progression for one stable player ID | The world operation applies material debit and eligible credit together with its world edit. Other players cannot write this record by editing a view or sending a client-provided identity. |
 | Chunk view | Live nodes and local presentation for one loaded area | Rebuild from authored placements plus current world records. It may unload and reload without changing durable state. |
 | Authored definitions | Shared feature scenes and designer-authored parameters | Supply reusable, versioned definitions. Chunks own placements and local tuning. Runtime edits are saved as records or deltas, not mutations to shared definitions. |
@@ -47,38 +47,26 @@ Godot drops a connection when the connected Callable's object is freed. Rebindin
 
 ## Authority and multiplayer contract
 
-Keep the operation API independent of scene nodes and transport. First Steps uses one world operation path for the solo player and LAN guests. In solo play, the local process hosts `ColonyWorld`. On LAN, `ColonyCommandHost` maps an admitted peer to its registered actor and invokes that same world authority; a guest's claimed player ID is not authoritative. The guest replica is read-only. LAN packets and command intents are serialized data and are validated separately from local scene signals.
+Keep the operation API independent of scene nodes and transport. First Steps admits one LAN guest and shares live player presence. Future world operations should resolve the acting player from that admitted peer before applying a command.
 
 For a durable operation, define:
 
 - Stable world, player, actor, target-object, and request/edit identities. Scope a request ID to the world and acting player.
 - The inputs and validation context: current reach, terrain, permissions, unlocks, inventory, occupancy, and expected object revision where relevant.
-- A typed result for accepted or rejected work. The reopened checkpoint gives placement the `ColonyPlacementResult` type and Fern gather-order and cancellation commands the `ColonyGatherJobResult` type. Their `to_dictionary()` form is used at save-receipt and LAN boundaries. Other command APIs still return `Dictionary`; do not assume they have been migrated. A rejection includes a reason and makes no partial durable writes.
+- A typed result for accepted or rejected work. Return a rejection reason without making partial durable writes.
 - An idempotency rule: retrying an accepted request returns its recorded result and cannot repeat the debit, placement, delivery, or credit.
 - A commit boundary for every record that must change together. If storage spans files, specify crash recovery or a journal before relying on atomicity.
 - A versioned snapshot and ordered accepted change records for client views. Private inventory and progression stay scoped to their player. Shared placements, occupancy, clock, and villager state are published as shared world state.
 
 The LAN command adapter is a transport boundary. Validate every request on the host and publish accepted state after commit. A guest may show a local preview or pending indicator, but it does not announce durable success before the host result. Serialize typed placement and job results to dictionaries at that boundary. Scene-tree signals can refresh local views after the local owner commits; they do not replace host validation, serialization, revision handling, or persistence.
 
-## Worked example: planting
-
-1. Desktop or touch input confirms the same placement preview. `FirstStepsColonySession` injects `ColonyWorld` into the preview. The preview calls `request_placement()` with the local actor ID, stable request ID, selected item, target, and expected inventory revision. A LAN guest sends a serialized intent; the host resolves the actor from its admitted peer.
-2. `ColonyWorld` validates actor reach, the current terrain and occupancy, the selected definition's unlock, available materials, and inventory revision. It stages the placement record with the current world tick, material debit, receipt, and any eligible activity credit in the same saved snapshot. General edit permissions remain a design requirement for systems that add them; they are not a current placement check.
-3. On successful write and inventory installation, the world emits `placement_committed` for local views and returns a `ColonyPlacementResult`. A rejection such as stale inventory, occupied target, or save failure returns a reason without exposing a committed placement. Retrying the same actor/request/payload returns the saved result as replayed; it does not write or signal a second placement.
-4. A current chunk observer can update its placement view and the HUD can refresh player state after the owner resolves the command. Those callbacks present the result; they do not authorize it or perform required writes.
-5. A chunk that loads later reads `placements_for_cell()` and builds the view from the saved record. Its growth derives from `planted_tick` and the current shared tick. A LAN guest rebuilds from a fresh host snapshot and ordered revisioned patches; it does not need the original planting signal.
-
-The local `placement_committed` event carries the committed record with stable IDs and its planted tick; it does not carry a revision. The LAN packet has its own base and current revisions for snapshot/patch ordering. Do not put transaction-critical logic only in a signal callback: callback order and view lifetime must not decide whether the edit, inventory cost, or reward is saved. See the [runnable Godot signal example](../../.agents/skills/godot-master/scripts/signal_architecture_signal_up_call_down_pattern.gd), which exercises intent → command → state → outcome and a late snapshot read.
-
 ## Existing Chibi seams
 
-- `FirstStepsValleyController` passes a level-owned area heading through `TouchControlsHUD.bind_journal_level_progress()`. The loaded `ColonyWorld` records each authored source's remaining quantity alongside player inventory. `FirstStepsColonySession` rebuilds pickup and placement views when a chunk returns.
-- `ParkourController` owns a per-actor inventory and six shortcuts. Gear, the gameplay hotbar, and carry visuals read those records. A world pickup offers its items to the actor inventory, subtracts the accepted count, and reports the accepted pickup. The First Steps save boundary includes the inventory revision, quantities and shortcut IDs.
+- `FirstStepsValleyController` passes a level-owned area heading through `TouchControlsHUD.bind_journal_level_progress()`.
+- `ParkourController` owns a per-actor inventory and six shortcuts. Gear, the gameplay hotbar, and carry visuals read those records. A world pickup offers its items to the actor inventory, subtracts the accepted count, and reports the accepted pickup.
 - `ParkourController` owns motion and exposes typed request methods such as `request_jump()`. Keep movement state transitions and physics inside that controller.
 - `ExpressionDirector` owns request handles, priority arbitration, and timed release for runner expressions. The shared local-player HUD exposes [Expressions](../gameplay/expressions.md) and sends choices to that player's director. Playable maps receive the picker through that HUD.
 - `GameSettings` is an app-lifetime Autoload for preferences and wardrobe records. Do not put per-world mutable state there just because it is globally reachable.
-
-The First Steps colony world owns placement commands and receipts, the saved clock, Fern's persistent job phases and receipts, source stock, and bin delivery. `FairyGatherWorkerView` is a streamed presentation: it reads the saved job and world tick when the clearing loads, then displays movement and semantic animation cues. Local durable job notifications are flushed after a successful save. Accepted durable LAN command replies follow the host save; ordinary scoped patches carry host-owned live state and revisions, and are not acknowledgments that each tick was separately written to disk. A local `clock_advanced` signal is not a guarantee of remote delivery. See [actor state machines](actor-state-machines.md), [colony edits](colony-building.md#commit-player-edits), [world streaming and time](world-streaming-and-time.md), [activity progression](activity-progression.md), and [multiplayer acceptance](../../changelog/2026-12-02-colony-demo-11-multiplayer.md).
 
 ## Related design references
 

@@ -14,7 +14,6 @@ func _initialize() -> void:
 
 
 func _run() -> void:
-	ProjectSettings.set_setting("chibi/colony/save_path_override", "")
 	var level := VALLEY_SCENE.instantiate() as Node3D
 	root.add_child(level)
 	await _ticks(4)

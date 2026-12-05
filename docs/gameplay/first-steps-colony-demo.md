@@ -1,6 +1,6 @@
 # First Steps colony demo
 
-**Status** The clearing, inventory, saved planting, supply bin, Fern’s gather order and Colony Craft are playable. [Execution plan](../../changelog/2026-12-02-chibi-expansion-execution.md)
+**Status** Retired on 2026-12-05. This page records the old prototype. [Current Valley gameplay](first-steps-valley.md) [Execution plan](../../changelog/2026-12-02-chibi-expansion-execution.md)
 
 ## Playing solo or on local Wi-Fi
 

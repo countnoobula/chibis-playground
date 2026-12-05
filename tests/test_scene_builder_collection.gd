@@ -6,20 +6,9 @@ const BALANCE_BEAM_ITEM_PATH := "res://Data/scene_builder/items/first_steps_bala
 const BALANCE_BEAM_ITEM_UID := "uid://v6q3k2m4n5j0a"
 const RUNNER_SCENE_PATH := "res://features/runner/chibi_runner.tscn"
 const PLACEMENT_ACTION := preload("res://addons/scene_builder/scene_builder_placement.gd")
-const PROCEDURAL_TREE_SCRIPT := preload("res://features/trees/procedural/procedural_tree.gd")
 const WOODLAND_PATH := "res://assets/environment/woodland/"
 const STONES_AND_MOSS := "Stones & Moss"
-const PROCEDURAL_TREES := {
-	"Berry Rowan": {"uid": "uid://dmso2dkrowf2f", "id": "berry_rowan"},
-	"Broad Elder": {"uid": "uid://cncpp12w8fbxo", "id": "broad_elder"},
-	"Forked Birch": {"uid": "uid://c0v3bl542cq7b", "id": "forked_birch"},
-	"Hollow Oak": {"uid": "uid://m278e437wwm4", "id": "hollow_oak"},
-	"Leaning Creek Tree": {"uid": "uid://b2x718hopdekp", "id": "leaning_creek_tree"},
-	"Tiered Hazel": {"uid": "uid://bmn0w7yai7e0x", "id": "tiered_hazel"},
-	"Weeping Willow": {"uid": "uid://bc2eaic4h4id7", "id": "weeping_willow"},
-	"Woodland Fir": {"uid": "uid://ca3oqnk4gbl70", "id": "woodland_fir"},
-}
-const EXPECTED_COLLECTIONS := [STONES_AND_MOSS, "Flowers", "Plants & Leaves", "Strawberries", "Gameplay", "Procedural Trees"]
+const EXPECTED_COLLECTIONS := [STONES_AND_MOSS, "Flowers", "Plants & Leaves", "Strawberries", "Gameplay"]
 const WATER_ITEMS := {
 	"Still Water": ["Still Water", "res://Data/scene_builder/items/still_water.tscn"],
 	"Rooftop Pool": ["Rooftop Pool Fixture - Open Area", "res://levels/rooftop_gym/stations/chibi_pool.tscn"],
@@ -82,7 +71,6 @@ func _run() -> void:
 	for category: String in EXPECTED_COLLECTIONS:
 		_assert(database.has_collection(category), "%s has placeable items" % category)
 	_assert(not database.has_collection("Trees"), "the imported Trees collection is retired")
-	_verify_tree_export_filters()
 	var water_categories := WATER_ITEMS.keys()
 	for index in water_categories.size():
 		var category: String = water_categories[index]
@@ -102,7 +90,6 @@ func _run() -> void:
 	_assert(database.has_item("Gameplay", "Balance Beam"), "existing balance beam is in the collection")
 	_assert(database.get_item("Gameplay", "Balance Beam").get("uid", "") == BALANCE_BEAM_ITEM_UID,
 		"beam preview UID matches its scene")
-	await _verify_procedural_tree_entries(database)
 
 	var seen_uids := {}
 	for collection_name in database.get_collection_names():
@@ -158,112 +145,6 @@ func _assert(condition: bool, message: String) -> void:
 	else:
 		_failure_count += 1
 		push_error("FAIL: " + message)
-
-
-func _verify_tree_export_filters() -> void:
-	const FILTER := "assets/environment/woodland/valley_trees/approved/*"
-	const EDITOR_ONLY_RESOURCES := [
-		"levels/rooftop_gym/fixtures/tree_growth_garden/tree_growth_garden.tscn",
-		"levels/rooftop_gym/fixtures/tree_growth_garden/scripts/tree_growth_garden.gd",
-		"features/trees/procedural/growth/tree_growth_garden_roster.tres",
-		"features/trees/procedural/growth/tree_growth_garden_roster.gd",
-	]
-	var presets := ConfigFile.new()
-	var error := presets.load("res://export_presets.cfg")
-	_assert(error == OK, "the checked-in export presets load")
-	if error != OK:
-		return
-	for section: String in ["preset.0", "preset.1"]:
-		var exclusions := str(presets.get_value(section, "exclude_filter", ""))
-		var paths := exclusions.split(",", false)
-		_assert(paths.has(FILTER),
-			"%s excludes imported tree references from the game pack" % str(presets.get_value(section, "name", section)))
-		for editor_only_path: String in EDITOR_ONLY_RESOURCES:
-			_assert(paths.has(editor_only_path),
-				"%s excludes editor-only Growth Garden resource %s" % [
-					str(presets.get_value(section, "name", section)), editor_only_path])
-
-
-func _verify_procedural_tree_entries(database: SceneBuilderDatabase) -> void:
-	const COLLECTION := "Procedural Trees"
-	const BASE_SCENE_PATH := "res://features/trees/procedural/procedural_tree.tscn"
-	const BASE_DEFAULT_BAKE := "res://features/trees/procedural/baked/forked_birch_29_mature.res"
-
-	_assert(database.has_collection(COLLECTION), "Procedural Trees is a populated Scene Builder collection")
-	var item_names := database.get_item_names(COLLECTION)
-	item_names.sort()
-	var expected_names := PROCEDURAL_TREES.keys()
-	expected_names.sort()
-	_assert(item_names == expected_names, "Procedural Trees contains exactly the eight approved species")
-
-	_assert(not database.has_item("Gameplay", "Procedural Tree - Forked Birch"),
-		"the duplicate seed-29 Birch entry is removed from Gameplay")
-	_assert(database.get_item_names("Gameplay").has("Tree Growth Garden"),
-		"Tree Growth Garden remains available in the Gameplay palette")
-	var standard_birch := database.get_item(COLLECTION, "Forked Birch")
-	_assert(standard_birch.get("uid", "") == PROCEDURAL_TREES["Forked Birch"]["uid"],
-		"the standard Forked Birch entry remains in Procedural Trees")
-	var base_scene := load(BASE_SCENE_PATH) as PackedScene
-	var base_tree := base_scene.instantiate() as ProceduralTree3D if base_scene != null else null
-	var base_default_mesh := load(BASE_DEFAULT_BAKE) as ArrayMesh
-	_assert(base_tree != null and base_tree.baked_mesh == base_default_mesh,
-		"shared base scene retains its original seed-29 Birch default bake")
-	if base_tree:
-		base_tree.free()
-
-	for item_name: String in expected_names:
-		var expected: Dictionary = PROCEDURAL_TREES[item_name]
-		var species_id: String = expected["id"]
-		var expected_uid: String = expected["uid"]
-		var expected_scene_path := "res://features/trees/procedural/species/%s.tscn" % species_id
-		var expected_bake_path := "res://features/trees/procedural/baked/%s_11_mature.res" % species_id
-		var expected_bake := load(expected_bake_path) as ArrayMesh
-		_assert(expected_bake != null, "%s has its published seed-11 mature bake" % item_name)
-		if expected_bake == null:
-			continue
-		var item_data: Dictionary = database.get_item(COLLECTION, item_name)
-		var uid_id := ResourceUID.text_to_id(item_data.get("uid", ""))
-		_assert(item_data.get("uid", "") == expected_uid
-			and ResourceUID.has_id(uid_id)
-			and ResourceUID.get_id_path(uid_id) == expected_scene_path,
-			"%s resolves by its stable scene UID" % item_name)
-		_assert(bool(item_data.get("use_random_rotation", false))
-			and is_equal_approx(float(item_data.get("random_rot_y", 0.0)), 360.0)
-			and is_zero_approx(float(item_data.get("random_rot_x", 0.0)))
-			and is_zero_approx(float(item_data.get("random_rot_z", 0.0)))
-			and not bool(item_data.get("use_random_scale", true))
-			and not bool(item_data.get("use_random_vertical_offset", true))
-			and is_equal_approx(float(item_data.get("random_scale_min", 0.0)), 1.0)
-			and is_equal_approx(float(item_data.get("random_scale_max", 0.0)), 1.0)
-			and is_zero_approx(float(item_data.get("random_offset_y_min", 1.0)))
-			and is_zero_approx(float(item_data.get("random_offset_y_max", 1.0))),
-			"%s keeps authored scale and receives yaw-only placement rotation" % item_name)
-
-		var entry_scene := load(expected_scene_path) as PackedScene
-		var tree := entry_scene.instantiate() as ProceduralTree3D if entry_scene != null else null
-		_assert(tree != null, "%s entry scene instantiates the shared procedural tree" % item_name)
-		if tree == null:
-			continue
-		_assert(tree.scene_file_path == expected_scene_path
-			and tree.get_script() == PROCEDURAL_TREE_SCRIPT
-			and tree.baked_mesh == expected_bake,
-			"%s inherits the shared runtime script and assigns its seed-11 mature bake" % item_name)
-		root.add_child(tree)
-		await process_frame
-		var tree_mesh := tree.get_node_or_null("TreeMesh") as MeshInstance3D
-		var collision := tree.get_node_or_null("TrunkCollision") as CollisionShape3D
-		var cylinder := collision.shape as CylinderShape3D if collision != null else null
-		_assert(tree_mesh != null and tree_mesh.mesh == expected_bake,
-			"%s shows its assigned baked mesh after entering the tree" % item_name)
-		_assert(cylinder != null and collision != null and not collision.disabled
-			and is_equal_approx(cylinder.radius, float(expected_bake.get_meta("trunk_radius_m", -1.0)))
-			and is_equal_approx(cylinder.height, float(expected_bake.get_meta("trunk_height_m", -1.0)))
-			and is_equal_approx(collision.position.y, cylinder.height * 0.5),
-			"%s keeps matching trunk collision enabled at the baked height" % item_name)
-		_assert(expected_bake.get_surface_count() == 2 and tree.stage == "mature",
-			"%s uses the mature two-surface native bake" % item_name)
-		tree.free()
-		await process_frame
 
 
 func _verify_mound_placement_reopens(database: SceneBuilderDatabase) -> void:

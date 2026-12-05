@@ -265,7 +265,6 @@ func _capture(output: String) -> void:
 
 func _launch_from_title() -> bool:
 	ProjectSettings.set_setting("chibi/lan/port", 31000 + OS.get_process_id() % 20000)
-	ProjectSettings.set_setting("chibi/colony/save_path_override", "")
 	if current_scene == null:
 		change_scene_to_file(ProjectSettings.get_setting("application/run/main_scene"))
 		var title_deadline := Time.get_ticks_msec() + 15000

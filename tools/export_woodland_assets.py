@@ -39,7 +39,6 @@ FAMILIES = {
     "ValleyLotus": "ValleyLotus/Valley_LotusStep.blend",
     "ValleyMushrooms": "ValleyMushrooms/Valley_AmberStep.blend",
     "ValleyRoot": "ValleyRoot/ValleyRoot.blend",
-    "ValleyTrees": "ValleyTrees/Valley_ElderTree.blend",
     "FBX/Forest": "ForestKit.blend",
     "FBX/ForestFoliage": "ForestFoliage_V3.blend",
     "FBX/ForestV2": "ForestKit_V2.blend",
@@ -49,10 +48,12 @@ EXCLUDED = {
     "SM_Forest_RootAlcove", "SM_Forest_TwigBridge", "SM_Forest_TwigFence",
     "SM_Forest_SkyDome", "SM_Valley_ElderTrunk", "SM_Forest_MossMound",
     "SM_Forest_MossBoulder",
+    "SM_Forest_GiantTrunk", "SM_Forest_HeroTreeTrunk",
+    "SM_Forest_CanopyBough_A", "SM_Forest_CanopyBough_B", "SM_Forest_CanopyCrown",
 }
 TEXTURE_FAMILIES = (
     "CloverBank", "ValleyFlora", "ValleyUnderstory", "ValleyCliffs", "ValleyGround",
-    "ValleyLotus", "ValleyMushrooms", "ValleyRoot", "ValleyTrees", "Textures",
+    "ValleyLotus", "ValleyMushrooms", "ValleyRoot", "Textures",
 )
 PALETTES = {
     "ValleyFlora": {"Lining": "#fbe2ee", "Pollen": "#edc651"},
@@ -436,13 +437,7 @@ def model_sources(source, extraction):
                 yield path, family, "ForestStrawberryPlants/ForestStrawberryPlantV2.blend"
             else:
                 yield path, family, blend
-    metadata_path = extraction / "Metadata/unreal_asset_metadata.json"
-    metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
-    trees = metadata["proceduralTrees"]
-    if len(trees) != 6:
-        raise ValueError(f"Expected six procedural trees in {metadata_path}, found {len(trees)}")
     native_paths = [extraction / "Meshes" / (name + ".glb") for name in NATIVE_STATIC_SLOTS]
-    native_paths.extend(extraction / tree["outputFile"] for tree in trees)
     for path in native_paths:
         if not path.is_file():
             raise FileNotFoundError(f"Missing Unreal woodland export: {path}")

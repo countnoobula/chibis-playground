@@ -6,18 +6,16 @@ signal toggle_touch_requested
 signal toggle_inspector_requested
 signal colony_lan_access_mode_requested(mode: StringName)
 
-enum Page { GEAR, MAP, SKILLS, JOURNAL, OPTIONS }
+enum Page { GEAR, MAP, JOURNAL, OPTIONS }
 
 const DESKTOP_SIZE := Vector2(1280.0, 720.0)
 const MOBILE_SIZE := Vector2(923.0, 426.0)
 const JOURNAL_FONT: Font = preload("res://ui/menu/berry_journal_font.tres")
 const SAFE_AREA_SCRIPT := preload("res://ui/layout/safe_area.gd")
-const LOOKOUT_TRAVELLER_SCENE := preload("res://features/fairies/lookout_traveller.tscn")
 const BUTTON_STYLE := preload("res://ui/menu/journal/journal_button_style.gd")
 const SCARF_PREVIEW_SCRIPT := preload("res://ui/menu/journal/journal_scarf_preview.gd")
 const SETTINGS_SCENE := preload("res://ui/menu/options/options_content.tscn")
 const SettingsStore := preload("res://settings/game_settings.gd")
-const SKILLS_PAGE_SCRIPT := preload("res://ui/menu/journal/colony_skills_page.gd")
 const LevelProgressProvider := preload("res://ui/hud/journal_level_progress_provider.gd")
 const RooftopMap := preload("res://ui/menu/journal/rooftop_map_view.gd")
 const PICNIC_BUTTON_STYLE := preload("res://ui/menu/picnic_button_style.gd")
@@ -96,27 +94,6 @@ var _journal_heading_label: Label
 var _journal_area_label: Label
 var _pip_field_note_label: Label
 var _colony_lan_details: Dictionary = {}
-var _lookout_traveller_stage: StringName = &"undiscovered"
-var _lookout_traveller_guidance := ""
-var _lookout_traveller_entry: Panel
-var _lookout_traveller_frame: Panel
-var _lookout_traveller_details: VBoxContainer
-var _lookout_traveller_portrait: TextureRect
-var _lookout_traveller_portrait_viewport: SubViewport
-var _lookout_traveller_portrait_camera: Camera3D
-var _lookout_traveller_portrait_actor: LookoutTravellerView
-var _lookout_traveller_title: Label
-var _lookout_traveller_body: Label
-var _lookout_traveller_next_action: Label
-var _skills_page: ColonySkillsPage
-var _colony_skills_snapshot: Dictionary = {
-	"skill_name": "Colony Craft",
-	"xp": 0,
-	"level": 1,
-	"next_threshold": 20,
-	"unlock_name": "Trail Bench",
-	"unlocked": false,
-}
 
 var _settings_control: OptionsContent
 var _viewport: Viewport
@@ -138,7 +115,6 @@ func _ready() -> void:
 	_build_gear_page()
 	_build_map_page()
 	_build_journal_page()
-	_build_skills_page()
 	_build_settings_page()
 	_build_navigation()
 	_update_colony_lan_summary()
@@ -163,8 +139,6 @@ func configure(mobile: bool) -> void:
 	if not is_node_ready():
 		return
 	_settings_control.set_compact_layout(_mobile)
-	if _skills_page != null:
-		_skills_page.configure(_mobile)
 	if _rooftop_map != null:
 		_rooftop_map.configure(_mobile)
 	_update_artwork()
@@ -230,23 +204,6 @@ func _notification(what: int) -> void:
 			_sync_rooftop_map_interaction()
 
 
-## Show the saved Lookout visitor stage without making the journal authoritative.
-func set_lookout_traveller_stage(stage: StringName) -> void:
-	match stage:
-		&"discovered", &"resting":
-			_lookout_traveller_stage = stage
-		_:
-			_lookout_traveller_stage = &"undiscovered"
-	_update_lookout_traveller_entry()
-
-
-## Show the active Valley player's next useful action in the traveller entry.
-## The session owns the context; this view only formats and presents it.
-func set_lookout_traveller_guidance(text: String) -> void:
-	_lookout_traveller_guidance = text.strip_edges()
-	_update_lookout_traveller_entry()
-
-
 ## Gear and the gameplay hotbar share the runner-owned inventory and shortcuts.
 func bind_player_inventory(inventory: PlayerInventory, hotbar: PlayerHotbar) -> void:
 	if _inventory != null and _inventory.changed.is_connected(_on_inventory_changed):
@@ -263,14 +220,6 @@ func bind_player_inventory(inventory: PlayerInventory, hotbar: PlayerHotbar) -> 
 		_hotbar.changed.connect(_on_hotbar_changed)
 		_hotbar.selection_changed.connect(_on_hotbar_selected)
 	_refresh_inventory()
-
-
-## Supply a player's durable Colony Craft display facts. Missing progress uses
-## the default level-one, zero-XP track on levels without colony progression.
-func set_colony_skills_snapshot(snapshot: Dictionary) -> void:
-	_colony_skills_snapshot = snapshot.duplicate(true)
-	if _skills_page != null:
-		_skills_page.apply_snapshot(_colony_skills_snapshot)
 
 
 ## Present level-owned network status in the narrow space below the journal tabs.
@@ -398,7 +347,6 @@ func _build_journal_page() -> void:
 	_journal_area_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_pip_field_note_label = _new_label(_journal_overlay, "PipFieldNoteLabel", 27)
 	_pip_field_note_label.text = "Pip Field Note"
-	_build_lookout_traveller_entry()
 
 
 func _update_colony_lan_summary() -> void:
@@ -456,169 +404,6 @@ func _close_colony_lan_access_dialog() -> void:
 		_colony_lan_access_button.grab_focus.call_deferred()
 
 
-func _build_lookout_traveller_entry() -> void:
-	_lookout_traveller_entry = Panel.new()
-	_lookout_traveller_entry.name = "LookoutTravellerEntry"
-	_lookout_traveller_entry.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_lookout_traveller_entry.hide()
-	_set_accessibility_name(_lookout_traveller_entry, "Creek Lookout visitor journal entry")
-	_lookout_traveller_entry.accessibility_description = "A visitor at Creek Lookout needs a place to rest."
-	var entry_style := _highlight_style(Color("#fff0db"), Color("#d895a3"), 1, 12)
-	_lookout_traveller_entry.add_theme_stylebox_override("panel", entry_style)
-	_journal_overlay.add_child(_lookout_traveller_entry)
-
-	_lookout_traveller_frame = Panel.new()
-	_lookout_traveller_frame.name = "LookoutTravellerPortraitFrame"
-	_lookout_traveller_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_lookout_traveller_frame.add_theme_stylebox_override("panel", _highlight_style(Color("#f4dfd8"), Color("#d895a3"), 1, 10))
-	_lookout_traveller_entry.add_child(_lookout_traveller_frame)
-
-	_lookout_traveller_portrait = TextureRect.new()
-	_lookout_traveller_portrait.name = "LookoutTravellerPortrait"
-	_lookout_traveller_portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_lookout_traveller_portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_lookout_traveller_portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	_set_accessibility_name(_lookout_traveller_portrait, "Tired traveller illustration")
-	_lookout_traveller_portrait.accessibility_description = "The traveller waiting at Creek Lookout."
-	_lookout_traveller_frame.add_child(_lookout_traveller_portrait)
-	_lookout_traveller_portrait.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 4)
-	_lookout_traveller_portrait.visibility_changed.connect(_sync_lookout_traveller_portrait)
-
-	_lookout_traveller_portrait_viewport = SubViewport.new()
-	_lookout_traveller_portrait_viewport.name = "LookoutTravellerPortraitViewport"
-	_lookout_traveller_portrait_viewport.size = Vector2i(192, 256)
-	_lookout_traveller_portrait_viewport.transparent_bg = true
-	_lookout_traveller_portrait_viewport.own_world_3d = true
-	_lookout_traveller_portrait_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
-	_lookout_traveller_portrait.add_child(_lookout_traveller_portrait_viewport)
-	_lookout_traveller_portrait.texture = _lookout_traveller_portrait_viewport.get_texture()
-
-
-
-	var environment := Environment.new()
-	environment.background_mode = Environment.BG_COLOR
-	environment.background_color = Color(0.0, 0.0, 0.0, 0.0)
-	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	environment.ambient_light_color = Color("#fff0db")
-	environment.ambient_light_energy = 0.8
-	var world_environment := WorldEnvironment.new()
-	world_environment.environment = environment
-	_lookout_traveller_portrait_viewport.add_child(world_environment)
-
-	var key_light := DirectionalLight3D.new()
-	key_light.name = "LookoutTravellerPortraitLight"
-	key_light.position = Vector3(0.55, 0.9, -1.15)
-	key_light.light_color = Color("#fff1df")
-	key_light.light_energy = 1.0
-	key_light.shadow_enabled = false
-	_lookout_traveller_portrait_viewport.add_child(key_light)
-	key_light.look_at(Vector3(0.0, 0.35, 0.0), Vector3.UP)
-
-	_lookout_traveller_portrait_camera = Camera3D.new()
-	_lookout_traveller_portrait_camera.name = "LookoutTravellerPortraitCamera"
-	_lookout_traveller_portrait_camera.fov = 38.0
-	_lookout_traveller_portrait_camera.near = 0.01
-	_lookout_traveller_portrait_camera.far = 20.0
-	_lookout_traveller_portrait_camera.current = true
-	_lookout_traveller_portrait_viewport.add_child(_lookout_traveller_portrait_camera)
-
-	_lookout_traveller_details = VBoxContainer.new()
-	_lookout_traveller_details.name = "LookoutTravellerDetails"
-	_lookout_traveller_details.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_lookout_traveller_entry.add_child(_lookout_traveller_details)
-	_lookout_traveller_details.minimum_size_changed.connect(_fit_traveller_card_height, CONNECT_DEFERRED)
-
-	_lookout_traveller_title = _new_label(_lookout_traveller_details, "LookoutTravellerTitle", 24)
-	_lookout_traveller_title.text = "Tired traveller"
-	_lookout_traveller_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	_set_accessibility_name(_lookout_traveller_title, "Tired traveller")
-	_lookout_traveller_body = _new_label(_lookout_traveller_details, "LookoutTravellerBody", 18)
-	_lookout_traveller_body.text = "At the Lookout oak, build a Trail Bench with 1 Branch Wood and 2 River Pebbles."
-	_lookout_traveller_body.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	_lookout_traveller_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_lookout_traveller_next_action = _new_label(_lookout_traveller_details, "LookoutTravellerNextAction", 18)
-	_lookout_traveller_next_action.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	_lookout_traveller_next_action.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_lookout_traveller_next_action.add_theme_color_override("font_color", Color("#8f3c68"))
-	_set_accessibility_name(_lookout_traveller_next_action, "Next action")
-	_update_lookout_traveller_entry()
-
-
-func _frame_lookout_traveller_portrait() -> void:
-	if not is_instance_valid(_lookout_traveller_portrait_actor) or not is_instance_valid(_lookout_traveller_portrait_camera):
-		return
-	var bounds := AABB()
-	var has_mesh := false
-	for child in _lookout_traveller_portrait_actor.find_children("*", "MeshInstance3D", true, false):
-		var mesh_instance := child as MeshInstance3D
-		if mesh_instance.mesh == null:
-			continue
-		var mesh_bounds := mesh_instance.global_transform * mesh_instance.get_aabb()
-		bounds = mesh_bounds if not has_mesh else bounds.merge(mesh_bounds)
-		has_mesh = true
-	if not has_mesh:
-		bounds = AABB(Vector3(-0.24, 0.0, -0.1), Vector3(0.48, 0.8, 0.2))
-	var target := bounds.get_center() + Vector3(0.0, bounds.size.y * 0.03, 0.0)
-	var half_height := maxf(0.28, maxf(bounds.size.y * 0.5, bounds.size.x * 2.0 / 3.0))
-	var distance := half_height / tan(deg_to_rad(_lookout_traveller_portrait_camera.fov * 0.5)) * 1.16
-	_lookout_traveller_portrait_camera.position = target + Vector3(distance * 0.12, distance * 0.04, -distance)
-	_lookout_traveller_portrait_camera.look_at(target, Vector3.UP)
-
-
-func _sync_lookout_traveller_portrait() -> void:
-	if _lookout_traveller_portrait_viewport == null:
-		return
-	if not _lookout_traveller_portrait.is_visible_in_tree():
-		_lookout_traveller_portrait_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
-		return
-	if not is_instance_valid(_lookout_traveller_portrait_actor):
-		_lookout_traveller_portrait_actor = LOOKOUT_TRAVELLER_SCENE.instantiate() as LookoutTravellerView
-		_lookout_traveller_portrait_actor.name = "LookoutTravellerPortraitActor"
-		_lookout_traveller_portrait_viewport.add_child(_lookout_traveller_portrait_actor)
-	_lookout_traveller_portrait_actor.set_stage(_lookout_traveller_stage, null)
-	_frame_lookout_traveller_portrait()
-	_lookout_traveller_portrait_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-
-
-func _update_lookout_traveller_entry() -> void:
-	if _lookout_traveller_entry == null:
-		return
-	var discovered := _lookout_traveller_stage == &"discovered" or _lookout_traveller_stage == &"resting"
-	_lookout_traveller_entry.visible = discovered
-	if not discovered:
-		return
-	_sync_lookout_traveller_portrait()
-	if _lookout_traveller_stage == &"resting":
-		_lookout_traveller_title.text = "A place to rest"
-		_lookout_traveller_title.accessibility_description = "A place to rest"
-		_lookout_traveller_body.text = "With Fern’s Branch Wood and two River Pebbles, you built a Trail Bench beneath the Lookout oak. The traveller can rest here."
-		_lookout_traveller_next_action.hide()
-		_lookout_traveller_entry.accessibility_description = "With Fern’s Branch Wood and two River Pebbles, you built a Trail Bench beneath the Lookout oak. The traveller can rest here."
-		_lookout_traveller_portrait.accessibility_description = "The traveller resting beneath the Lookout oak."
-	else:
-		_lookout_traveller_title.text = "Tired traveller"
-		_lookout_traveller_title.accessibility_description = "Tired traveller"
-		_lookout_traveller_body.text = "At the Lookout oak, build a Trail Bench with 1 Branch Wood and 2 River Pebbles."
-		var guidance := _lookout_traveller_guidance
-		_lookout_traveller_next_action.visible = not guidance.is_empty()
-		if not guidance.is_empty():
-			_lookout_traveller_next_action.text = "Next · %s" % guidance
-			_lookout_traveller_next_action.accessibility_description = "Next action: %s" % guidance
-			_lookout_traveller_entry.accessibility_description = "%s Build a Trail Bench at the Lookout oak with one Branch Wood and two River Pebbles." % guidance
-		else:
-			_lookout_traveller_entry.accessibility_description = "The tired traveller is waiting at Creek Lookout. The Trail Bench needs one Branch Wood and two River Pebbles."
-		_lookout_traveller_portrait.accessibility_description = "The tired traveller waiting at Creek Lookout."
-
-
-func _build_skills_page() -> void:
-	_skills_page = SKILLS_PAGE_SCRIPT.new() as ColonySkillsPage
-	_skills_page.name = "SkillsPage"
-	_skills_page.configure(_mobile)
-	_design_canvas.add_child(_skills_page)
-	_skills_page.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_skills_page.apply_snapshot(_colony_skills_snapshot)
-
-
 func _build_map_page() -> void:
 	_map_overlay = _new_overlay("MapContent")
 	_map_art = _add_artwork(_map_overlay, "MapIllustration")
@@ -649,7 +434,7 @@ func _build_settings_page() -> void:
 
 
 func _build_navigation() -> void:
-	for label in ["Gear", "Map", "Skills", "Journal", "Options"]:
+	for label in ["Gear", "Map", "Journal", "Options"]:
 		var index := _tab_buttons.size()
 		var tab := _new_button(label + "TabButton", _design_canvas, label)
 		tab.text = label
@@ -720,7 +505,7 @@ func _wire_rooftop_map_focus() -> void:
 	var map_tab := _tab_buttons[Page.MAP]
 	var entry := _rooftop_map.get_entry_focus() if _active_page == Page.MAP else null
 	map_tab.focus_neighbor_bottom = map_tab.get_path_to(entry) if entry != null else NodePath()
-	map_tab.focus_next = map_tab.get_path_to(entry if entry != null else _tab_buttons[Page.SKILLS])
+	map_tab.focus_next = map_tab.get_path_to(entry if entry != null else _tab_buttons[Page.JOURNAL])
 
 
 func _wire_options_focus(active_tab: Button) -> void:
@@ -815,7 +600,6 @@ func _layout_controls() -> void:
 		_map_title_label.text = "Woodland Field Guide"
 		_layout_label(_map_title_label, Rect2(214, 130, 391, 70), 34)
 
-	_layout_lookout_traveller_entry()
 	_map_route_label.visible = not _mobile
 	_map_start_label.visible = not _mobile
 	var equipment_size := Vector2(105, 45) if _mobile else Vector2(124, 53)
@@ -897,29 +681,6 @@ func _layout_label(label: Label, bounds: Rect2, font_size: int) -> void:
 	label.size = bounds.size
 
 
-func _layout_lookout_traveller_entry() -> void:
-	if _lookout_traveller_entry == null:
-		return
-	_lookout_traveller_title.add_theme_font_size_override("font_size", 17 if _mobile else 24)
-	_lookout_traveller_body.add_theme_font_size_override("font_size", 14 if _mobile else 18)
-	_lookout_traveller_next_action.add_theme_font_size_override("font_size", 14 if _mobile else 18)
-	_lookout_traveller_entry.position = Vector2(135, 165) if _mobile else Vector2(185, 324)
-	_lookout_traveller_entry.size = Vector2(315, 177) if _mobile else Vector2(432, 194)
-	_lookout_traveller_frame.size = Vector2(76, 132) if _mobile else Vector2(116, 174)
-	_lookout_traveller_details.add_theme_constant_override("separation", 3 if _mobile else 6)
-	var text_left := _lookout_traveller_frame.size.x + 20.0
-	_lookout_traveller_details.position = Vector2(text_left, 10)
-	_lookout_traveller_details.size = Vector2(_lookout_traveller_entry.size.x - text_left - 10.0, 0)
-	_fit_traveller_card_height()
-
-
-func _fit_traveller_card_height() -> void:
-	var text_height := _lookout_traveller_details.get_combined_minimum_size().y + 20.0
-	var height := clampf(text_height, 177.0, 227.0) if _mobile else clampf(text_height, 194.0, 254.0)
-	_lookout_traveller_entry.size.y = height
-	_lookout_traveller_frame.position = Vector2(10, (height - _lookout_traveller_frame.size.y) * 0.5)
-
-
 func _layout_gear_details() -> void:
 	var center_x := _gear_preview.get_rect().get_center().x
 	var title_width := 223.0 if _mobile else 360.0
@@ -950,8 +711,6 @@ func _update_content() -> void:
 	_update_page_visibility()
 	if _active_page == Page.JOURNAL:
 		_update_journal_content()
-	elif _active_page == Page.SKILLS and _skills_page != null:
-		_skills_page.apply_snapshot(_colony_skills_snapshot)
 	_update_gear_details()
 
 
@@ -963,7 +722,6 @@ func _update_page_visibility() -> void:
 		_sync_rooftop_map_interaction()
 		_wire_rooftop_map_focus()
 	_journal_overlay.visible = _active_page == Page.JOURNAL
-	_skills_page.visible = _active_page == Page.SKILLS
 	for index in _tab_buttons.size():
 		var selected := index == _active_page
 		BUTTON_STYLE.apply(_tab_buttons[index], BUTTON_STYLE.Role.TAB, selected)

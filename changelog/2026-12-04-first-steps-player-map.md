@@ -2,6 +2,8 @@
 
 Owner: Codex. Checkpoint 3 of 3. Plan approved on 2026-12-04. Queued after review of per-level LAN.
 
+**2026-12-05 · Deferred for a separate map review.** Use the Valley's reviewed nature and mechanics layout when resuming this work. [Valley test level](2026-12-05-first-steps-scenic-trees.md)
+
 ## Player experience
 
 The First Steps journal shows a top-down map of the playable Valley with the same zoom and pan controls as Rooftop Gym. On either map, each player in the loaded level has a face marker at their current location. Hovering shows their character name. A friend can move while you have the journal open and their marker follows. Their marker disappears when they leave.

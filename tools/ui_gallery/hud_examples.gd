@@ -17,9 +17,6 @@ var _columns: BoxContainer
 var _compact: CheckButton
 var _hint: HudInputHint
 var _hint_label: Label
-var _award_label: Label
-var _meter: PaperProgress
-var _xp := 4
 
 
 func _ready() -> void:
@@ -69,7 +66,6 @@ func _ready() -> void:
 	_update_columns()
 	_refresh_slots()
 	_refresh_hint()
-	_update_award()
 	back.grab_focus.call_deferred()
 
 
@@ -111,31 +107,22 @@ func _build_slots(column: VBoxContainer) -> void:
 
 	_label(column, "Input hints", &"SectionHeading")
 	_hint_label = _label(column, "")
-	_label(column, "Keyboard: Gather wood · H")
-	_label(column, "Controller: Gather wood · Left shoulder")
-	_label(column, "Touch: Gather wood")
+	_label(column, "Keyboard: Pick up · E")
+	_label(column, "Controller: Pick up · South button")
+	_label(column, "Touch: Pick up")
 
 
 func _build_feedback(column: VBoxContainer) -> void:
-	_label(column, "Checkpoint and XP together", &"SectionHeading")
+	_label(column, "Checkpoint and pickup feedback", &"SectionHeading")
 	var checkpoint := _card(column)
 	_label(checkpoint, "Checkpoint · Creek Lookout")
 	var retry := _action(checkpoint, "Retry")
-	retry.pressed.connect(_reset_award)
-	var award := _card(column)
-	_award_label = _label(award, "")
-	_meter = PaperProgress.new()
-	_meter.custom_minimum_size.y = 12.0
-	_meter.show_percentage = false
-	award.add_child(_meter)
-	var gather := _action(award, "Preview +4 XP")
-	gather.pressed.connect(_add_award)
-	_label(column, "Context and failure", &"SectionHeading")
-	var context := _card(column)
-	_label(context, "A tired traveller")
-	_label(context, "Bring Branch Wood from Fern’s Supply Bin and two River Pebbles. Open Gear to choose a shortcut, then return to the oak to build the Trail Bench.")
+	retry.pressed.connect(_reset_checkpoint)
+	var pickup := _card(column)
+	_label(pickup, "+1 River Pebble")
+	_label(column, "Network and failure", &"SectionHeading")
 	var loading := _card(column)
-	_label(loading, "Preparing the journal")
+	_label(loading, "Reconnecting to the host")
 	var loading_meter := PaperProgress.new()
 	loading_meter.loading_palette = true
 	loading.add_child(loading_meter)
@@ -217,7 +204,7 @@ func _refresh_slots() -> void:
 
 
 func _refresh_hint() -> void:
-	_hint_label.text = "Active hint: " + _hint.caption("Gather wood", "H", "Left shoulder")
+	_hint_label.text = "Active hint: " + _hint.caption("Pick up", "E", "South button")
 
 
 func _on_compact_changed(_enabled: bool) -> void:
@@ -228,16 +215,5 @@ func _update_columns() -> void:
 	_columns.vertical = size.x < 780.0 or _compact.button_pressed
 
 
-func _add_award() -> void:
-	_xp = mini(20, _xp + 4)
-	_update_award()
-
-
-func _reset_award() -> void:
-	_xp = 4
-	_update_award()
-
-
-func _update_award() -> void:
-	_award_label.text = "Colony Craft · %d / 20 XP" % _xp
-	_meter.report(_xp, 20, _award_label.text)
+func _reset_checkpoint() -> void:
+	_hint_label.text = "Checkpoint ready · Creek Lookout"

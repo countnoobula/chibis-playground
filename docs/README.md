@@ -8,7 +8,7 @@
 | `player-skils/` | What earns XP, how levels are reached, what unlocks, and who receives credit. |
 | [References](references/) | Current system behavior, architecture, and technical verification guidance. |
 
-The [world and scene architecture](references/world-architecture.md) records Chibi's current ownership and command boundaries, including the First Steps colony authority, and marks design defaults for systems that are not implemented yet.
+The [world and scene architecture](references/world-architecture.md) records Chibi's current ownership and command boundaries, including First Steps streaming and LAN. It also records design defaults for future shared-world features.
 
 Change the owning page when a mechanic changes. Cross-link related rules and update any affected pages in the same change. If approved direction and observed behavior diverge, record the discrepancy and its resolution in the active changelog record.
 
@@ -16,9 +16,7 @@ Change the owning page when a mechanic changes. Cross-link related rules and upd
 
 [Gameplay camera](gameplay/camera.md) describes mouse-wheel zoom during play.
 
-The proposed [First Steps colony demo skills](player-skils/colony-demo.md) records the user's XP and unlock choices for the demo.
-
-The proposed [First Steps colony demo gameplay](gameplay/first-steps-colony-demo.md) records the inventory layout, HUD feedback, and fairy behavior and animation handoff.
+[First Steps Valley](gameplay/first-steps-valley.md) is the nature and movement test level. Its creek, meadows, roots, and fairy scale guide new nature assets.
 
 [Expressions](gameplay/expressions.md) describes how to open the shared picker and use manual expressions during play.
 

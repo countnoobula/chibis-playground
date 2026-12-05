@@ -10,7 +10,7 @@ const TOUCH_PALETTE := preload("res://ui/hud/touch_hud_palette.gd")
 const TITLE_SCENE_PATH := "res://ui/menu/main_menu.tscn"
 const SYSTEM_BACK_INTERVAL := 0.2
 
-enum Role { NONE, MOVE, LOOK, JUMP, SLIDE, PICKUP, GEAR, EXPRESSIONS, HOTBAR_1, HOTBAR_2, HOTBAR_3, HOTBAR_4, HOTBAR_5, HOTBAR_6, COLONY_AWARD }
+enum Role { NONE, MOVE, LOOK, JUMP, SLIDE, PICKUP, GEAR, EXPRESSIONS, HOTBAR_1, HOTBAR_2, HOTBAR_3, HOTBAR_4, HOTBAR_5, HOTBAR_6 }
 
 const STICK_RANGE := 48.0
 const STICK_DEADZONE := 7.0
@@ -19,7 +19,6 @@ const ACTION_ROLES := [Role.JUMP, Role.SLIDE, Role.PICKUP]
 const Journal := preload("res://ui/menu/journal/pause_journal.gd")
 const LevelProgressProvider := preload("res://ui/hud/journal_level_progress_provider.gd")
 const HotbarHUD := preload("res://ui/hud/inventory_hotbar_hud.gd")
-const ColonyAward := preload("res://ui/hud/colony_xp_notification.gd")
 const PaperStatusCard := preload("res://ui/hud/paper_status_card.gd")
 const PickupFeedbackScript := preload("res://ui/hud/pickup_feedback.gd")
 const EmojiPicker := preload("res://ui/emoji_picker.gd")
@@ -45,15 +44,10 @@ var _journal: Journal
 var _expression_picker: EmojiPicker
 var _hotbar_hud: InventoryHotbarHUD
 var _pickup_feedback: PickupFeedback
-var _colony_award_layer: Control
-var _colony_award: ColonyXPNotification
 var _chunk_unavailable_alert: PaperStatusCard
 var _chunk_alert_timer: Timer
-var _colony_skills_snapshot: Dictionary = {}
 var _colony_lan_details: Dictionary = {}
 var _colony_lan_status_message := ""
-var _lookout_traveller_stage: StringName = &"undiscovered"
-var _lookout_traveller_guidance := ""
 var _placement_touch: Callable
 var _placement_menu_state: Callable
 var _placement_cancel_touches: Callable
@@ -129,10 +123,6 @@ func _ready() -> void:
 	_hotbar_hud.name = "InventoryHotbarHUD"
 	_hotbar_hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(_hotbar_hud)
-	_colony_award_layer = _full_control(_root, "ColonyAwardLayer")
-	_colony_award = ColonyAward.new()
-	_colony_award.name = "ColonyXPNotification"
-	_colony_award_layer.add_child(_colony_award)
 	_build_chunk_unavailable_alert()
 	get_viewport().size_changed.connect(_layout)
 	SAFE_AREA_SCRIPT.watch(self, _layout)
@@ -371,9 +361,6 @@ func _prepare_journal() -> void:
 		_journal.configure(_mobile)
 	_journal.bind_level_progress_provider(journal_level_progress_provider)
 	_journal.bind_player_inventory(_hotbar_hud.inventory, _hotbar_hud.hotbar)
-	_journal.set_colony_skills_snapshot(_colony_skills_snapshot)
-	_journal.set_lookout_traveller_stage(_lookout_traveller_stage)
-	_journal.set_lookout_traveller_guidance(_lookout_traveller_guidance)
 	_journal.set_colony_lan_status(_colony_lan_status_message)
 	_journal.set_colony_lan_details(_colony_lan_details)
 	_refresh_menu_labels()
@@ -410,26 +397,6 @@ func bind_placement_controls(touch_event: Callable, menu_state: Callable, cancel
 	_placement_touch = touch_event
 	_placement_menu_state = menu_state
 	_placement_cancel_touches = cancel_touches
-
-
-func set_colony_skills_snapshot(snapshot: Dictionary) -> void:
-	_colony_skills_snapshot = snapshot.duplicate(true)
-	if _journal != null:
-		_journal.set_colony_skills_snapshot(_colony_skills_snapshot)
-
-
-## The active world supplies the saved Lookout visitor stage.
-func set_lookout_traveller_stage(stage: StringName) -> void:
-	_lookout_traveller_stage = stage
-	if _journal != null:
-		_journal.set_lookout_traveller_stage(stage)
-
-
-## Cache and forward context-specific Valley guidance for the traveller entry.
-func set_lookout_traveller_guidance(text: String) -> void:
-	_lookout_traveller_guidance = text.strip_edges()
-	if _journal != null:
-		_journal.set_lookout_traveller_guidance(_lookout_traveller_guidance)
 
 
 ## Forward the active First Steps LAN state to the journal when it is open.
@@ -518,13 +485,6 @@ func _return_to_first_steps_atlas() -> void:
 		push_error("Could not return to the First Steps postcard: %s" % error_string(result))
 
 
-func show_colony_award(award: Dictionary) -> void:
-	set_colony_skills_snapshot(award.get("snapshot", {}))
-	if _colony_award != null:
-		_colony_award.show_award(award)
-		_position_colony_award()
-
-
 ## Show one short, non-modal alert after the Valley confirms a missing chunk asset.
 func show_chunk_unavailable_alert() -> void:
 	if _chunk_unavailable_alert == null or _chunk_alert_timer == null or _chunk_alert_timer.time_left > 0.0:
@@ -532,15 +492,6 @@ func show_chunk_unavailable_alert() -> void:
 	_chunk_alert_timer.start()
 	_sync_visibility()
 	_position_chunk_unavailable_alert()
-	_position_colony_award()
-
-
-func _position_colony_award() -> void:
-	var offset := 76.0
-	if is_instance_valid(_chunk_unavailable_alert) and _chunk_unavailable_alert.is_visible_in_tree():
-		var alert_bottom := _chunk_unavailable_alert.get_global_rect().end.y
-		offset = maxf(offset, alert_bottom - _bounds.position.y + 12.0)
-	_colony_award.set_safe_top_offset(offset)
 
 
 func _layout() -> void:
@@ -553,9 +504,7 @@ func _layout() -> void:
 	_hotbar_hud.layout_slots(_bounds)
 	if _pickup_feedback != null:
 		_pickup_feedback.set_safe_bounds(_bounds)
-	_colony_award.set_safe_bounds(_bounds)
 	_position_chunk_unavailable_alert()
-	_position_colony_award()
 	var corner := _bounds.end
 	_place_circle(_circles[Role.JUMP], corner + Vector2(-85, -85) * _layout_scale, 110.0)
 	_place_circle(_circles[Role.SLIDE], corner + Vector2(-214, -79) * _layout_scale, 92.0)
@@ -668,18 +617,12 @@ func _sync_visibility() -> void:
 	_circles[Role.EXPRESSIONS].visible = (_mobile or touch_visible) and not menu_open and not _colony_network_waiting \
 		and not _gameplay_input_suppressed and is_instance_valid(_expression_picker)
 	_hotbar_hud.visible = not menu_open and not _colony_network_waiting
-	if _colony_award != null:
-		_colony_award.set_touch_hint(_mobile or touch_visible)
 	if _pickup_feedback != null:
 		_pickup_feedback.set_enabled(not menu_open and not _colony_network_waiting)
-	_colony_award_layer.visible = not menu_open and not _colony_network_waiting
 	if _chunk_unavailable_alert != null:
 		_chunk_unavailable_alert.visible = not menu_open and not _colony_network_waiting and _chunk_alert_timer != null \
 			and _chunk_alert_timer.time_left > 0.0
 	_menu_root.visible = menu_open
-	if _colony_award != null and _colony_award.visible:
-		_position_colony_award()
-
 
 func _set_accessibility_label(control: Control, accessible_name: String) -> void:
 	for property: Dictionary in control.get_property_list():
@@ -916,10 +859,6 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			if event.device != InputEvent.DEVICE_ID_EMULATION and not _journal.handle_map_raw_touch(event):
 				_journal_pointer.forward(get_viewport(), event)
-	elif (event is InputEventScreenTouch or event is InputEventScreenDrag) and _is_colony_award_touch(event):
-		var handled := _handle_touch(event) if event is InputEventScreenTouch else _handle_drag(event)
-		if handled:
-			get_viewport().set_input_as_handled()
 	elif event is InputEventScreenTouch or event is InputEventScreenDrag:
 		var handled := _placement_touch.is_valid() and bool(_placement_touch.call(event))
 		if not handled:
@@ -938,23 +877,7 @@ func _page_for_menu_shortcut(event: InputEventKey) -> int:
 		return Journal.Page.JOURNAL
 	if event.is_action_pressed(&"open_inventory", false, true):
 		return Journal.Page.GEAR
-	if event.is_action_pressed(&"open_skills", false, true):
-		return Journal.Page.SKILLS
 	return -1
-
-
-func _is_colony_award_touch(event: InputEvent) -> bool:
-	if menu_open:
-		return false
-	if event is InputEventScreenTouch:
-		var touch := event as InputEventScreenTouch
-		if _owners.get(touch.index, Role.NONE) == Role.COLONY_AWARD:
-			return true
-		return _colony_award != null and _colony_award.is_visible_in_tree() \
-			and touch.pressed and not touch.canceled and _colony_award.get_global_rect().has_point(touch.position)
-	if event is InputEventScreenDrag:
-		return _owners.get((event as InputEventScreenDrag).index, Role.NONE) == Role.COLONY_AWARD
-	return false
 
 
 func _handle_touch(event: InputEventScreenTouch) -> bool:
@@ -976,9 +899,6 @@ func _handle_touch(event: InputEventScreenTouch) -> bool:
 
 
 func _role_at(point: Vector2) -> int:
-	if _colony_award != null and _colony_award.is_visible_in_tree() \
-			and _colony_award.get_global_rect().has_point(point):
-		return Role.COLONY_AWARD
 	if _hotbar_hud != null and _hotbar_hud.is_visible_in_tree() \
 			and _hotbar_hud.get_global_rect().has_point(point):
 		var hotbar_slot := _hotbar_hud.slot_at(point)
@@ -1053,10 +973,6 @@ func _release_role(role: int, point: Vector2, canceled: bool) -> void:
 		Role.EXPRESSIONS:
 			if not canceled and _circles[role].contains_point(point) and is_instance_valid(_expression_picker):
 				_expression_picker.open_picker()
-		Role.COLONY_AWARD:
-			if not canceled and _colony_award != null and _colony_award.is_visible_in_tree() \
-					and _colony_award.get_global_rect().has_point(point):
-				_open_journal_page(Journal.Page.SKILLS)
 
 func _handle_drag(event: InputEventScreenDrag) -> bool:
 	if not _owners.has(event.index):
@@ -1064,8 +980,6 @@ func _handle_drag(event: InputEventScreenDrag) -> bool:
 	if chibi_input == null:
 		return true
 	match _owners[event.index]:
-		Role.COLONY_AWARD:
-			pass
 		Role.MOVE:
 			var reach := STICK_RANGE * _layout_scale
 			var deadzone := STICK_DEADZONE * _layout_scale

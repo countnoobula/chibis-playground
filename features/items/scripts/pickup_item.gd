@@ -1,8 +1,7 @@
 extends Node3D
 
-## World source that a player can gather when it is visible and within reach.
-## The ID/count identify accepted inventory work; source_id identifies this world source.
-signal picked_up(picker: PhysicsBody3D, item_id: StringName, accepted_count: int, source_id: StringName)
+## World item that a player can pick up when it is visible and within reach.
+signal picked_up(picker: PhysicsBody3D, item_id: StringName, accepted_count: int)
 
 const GROUP := &"parkour_pickups"
 const BLOCKING_MASK := 1 | 4 # World and Climbable
@@ -10,12 +9,7 @@ const BLOCKING_MASK := 1 | 4 # World and Climbable
 @export var reach: float = 1.2
 @export var item_definition: ItemDefinition
 @export_range(1, 999, 1) var quantity: int = 1
-## Authored per placed instance. Keep blank on reusable scene assets so duplicate
-## placements cannot accidentally share one world source identity.
-@export var source_id: StringName
-
 var _taken := false
-var _world_take: Callable
 
 var remaining_count: int:
 	get:
@@ -39,11 +33,6 @@ func is_reachable(picker: PhysicsBody3D, origin: Vector3) -> bool:
 func take(picker: PhysicsBody3D, origin: Vector3) -> void:
 	if _taken or item_definition == null or quantity <= 0:
 		return
-	if _world_take.is_valid():
-		var accepted := int(_world_take.call(picker, source_id))
-		if accepted > 0:
-			picked_up.emit(picker, item_definition.id, accepted, source_id)
-		return
 	if not picker.has_method("accept_pickup") or not is_reachable(picker, origin):
 		return
 	_taken = true
@@ -59,21 +48,4 @@ func take(picker: PhysicsBody3D, origin: Vector3) -> void:
 		queue_free()
 	else:
 		_taken = false
-	picked_up.emit(picker, item_definition.id, accepted_count, source_id)
-
-
-func bind_world_take(command: Callable) -> void:
-	_world_take = command
-
-
-func apply_world_remaining_count(count: int) -> void:
-	restore_remaining_count(count)
-	if remaining_count == 0:
-		queue_free()
-
-
-func restore_remaining_count(count: int) -> void:
-	## Rebuild the source view from the current authoritative count.
-	quantity = maxi(count, 0)
-	_taken = quantity == 0
-	visible = quantity > 0
+	picked_up.emit(picker, item_definition.id, accepted_count)

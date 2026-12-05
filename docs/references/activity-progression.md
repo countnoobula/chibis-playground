@@ -1,6 +1,6 @@
 # Activity progression
 
-First Steps implements the first runtime track, [Colony Craft](../player-skils/colony-demo.md), in [ColonyWorld](../../features/colony/colony_world.gd). The world stores private XP and applied completions in each saved player record. The First Steps session routes the local actor’s committed progress to the XP notification and pause journal. The design below also applies to future activities.
+These rules describe progression for future activities. The old First Steps Colony Craft track is recorded in the [retired prototype rules](../player-skils/colony-demo.md).
 
 ## Player intent
 

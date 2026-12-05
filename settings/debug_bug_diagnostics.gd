@@ -11,7 +11,7 @@ const ALLOWED_DETAIL_KEYS := [
 	"outcome", "result", "scene", "slot", "source", "stage", "state", "to",
 ]
 const OBSERVED_INPUT_ACTIONS: Array[StringName] = [
-	&"open_map", &"open_journal", &"open_inventory", &"open_skills",
+	&"open_map", &"open_journal", &"open_inventory",
 	&"toggle_touch", &"hotbar_slot_1", &"hotbar_slot_2", &"hotbar_slot_3",
 	&"hotbar_slot_4", &"hotbar_slot_5", &"hotbar_slot_6",
 ]
@@ -146,7 +146,6 @@ var _build_info: Dictionary = {}
 var _observed_scene: Node
 var _observed_runner: Node
 var _observed_input: Node
-var _observed_world: Node
 var _observed_streamer: Node
 var _last_scene_path := ""
 var _last_menu_open: Variant = null
@@ -221,7 +220,6 @@ func _sync_scene_observers() -> void:
 	_observed_scene = scene
 	_observed_runner = _find_runner(scene)
 	_observed_input = _get_property(_observed_runner, &"chibi_input") as Node
-	_observed_world = null
 	_observed_streamer = null
 	var scene_path := String(scene.scene_file_path) if is_instance_valid(scene) else ""
 	if scene_path != _last_scene_path:
@@ -243,19 +241,7 @@ func _sync_scene_observers() -> void:
 func _bind_valley_observers(scene: Node) -> void:
 	if not is_instance_valid(scene):
 		return
-	var session := _get_property(scene, &"colony_session") as Node
-	if not is_instance_valid(session):
-		return
-	_observed_world = _get_property(session, &"world") as Node
-	_observed_streamer = _get_property(session, &"_streamer") as Node
-	if is_instance_valid(_observed_world):
-		_connect_signal(_observed_world, &"placement_committed", Callable(self, "_on_placement_committed"))
-		_connect_signal(_observed_world, &"source_remaining_changed", Callable(self, "_on_source_remaining_changed"))
-		_connect_signal(_observed_world, &"gather_order_updated", Callable(self, "_on_gather_order_updated"))
-		_connect_signal(_observed_world, &"bin_supplies_changed", Callable(self, "_on_bin_supplies_changed"))
-		_connect_signal(_observed_world, &"progression_awarded", Callable(self, "_on_progression_awarded"))
-		_connect_signal(_observed_world, &"pickup_committed", Callable(self, "_on_pickup_committed"))
-		_connect_signal(_observed_world, &"lookout_traveller_stage_changed", Callable(self, "_on_lookout_stage_changed"))
+	_observed_streamer = _get_property(scene, &"_chunk_streamer") as Node
 	if is_instance_valid(_observed_streamer):
 		_connect_signal(_observed_streamer, &"chunk_activated", Callable(self, "_on_chunk_activated"))
 		_connect_signal(_observed_streamer, &"chunk_retiring", Callable(self, "_on_chunk_retiring"))
@@ -348,40 +334,6 @@ func _on_input_action(action_name: StringName, detail: StringName) -> void:
 
 func _on_runner_state_changed(previous_state: String, new_state: String) -> void:
 	record_action("runner_state_changed", {"from": previous_state, "to": new_state})
-
-
-func _on_placement_committed(record: Dictionary) -> void:
-	record_action("placement_committed", {"item": record.get("item_id", ""), "outcome": "accepted"})
-
-
-func _on_source_remaining_changed(source_id: StringName, remaining_count: int) -> void:
-	record_action("pickup_source_changed", {"source": source_id, "count": remaining_count})
-
-
-func _on_gather_order_updated(record: Dictionary) -> void:
-	record_action("gather_job_updated", {"state": record.get("phase", record.get("state", ""))})
-
-
-func _on_bin_supplies_changed(_object_id: StringName, count: int) -> void:
-	record_action("bin_supplies_changed", {"count": count})
-
-
-func _on_progression_awarded(_actor_id: StringName, award: Dictionary) -> void:
-	record_action("progression_awarded", {
-		"source": award.get("track_id", award.get("activity", "")),
-		"amount": award.get("amount", award.get("xp", 0)),
-	})
-
-
-func _on_pickup_committed(_actor_id: StringName, result: Dictionary) -> void:
-	record_action("pickup_committed", {
-		"item": result.get("item_id", ""),
-		"count": result.get("accepted_count", result.get("count", 0)),
-	})
-
-
-func _on_lookout_stage_changed(stage: StringName) -> void:
-	record_action("lookout_traveller_stage_changed", {"stage": stage})
 
 
 func _on_chunk_activated(cell: Vector2i, _chunk: Node3D) -> void:
@@ -514,8 +466,6 @@ func _player_snapshot() -> Dictionary:
 
 func _world_snapshot() -> Dictionary:
 	var world_data := {}
-	if is_instance_valid(_observed_world):
-		world_data["clock_tick"] = int(_get_property(_observed_world, &"world_clock_tick", 0))
 	var streamer := _observed_streamer
 	if is_instance_valid(streamer):
 		var cells: Array = []
@@ -525,19 +475,6 @@ func _world_snapshot() -> Dictionary:
 		world_data["loaded_chunks"] = cells
 		if is_instance_valid(_observed_runner) and streamer.has_method("cell_for_position"):
 			world_data["current_cell"] = _vector2i_json(streamer.call("cell_for_position", _observed_runner.global_position))
-	var session := _get_property(_observed_scene, &"colony_session") as Node
-	if is_instance_valid(session):
-		var preview := _get_property(session, &"_placement_preview") as Node
-		if is_instance_valid(preview):
-			var preview_result: Variant = _get_property(preview, &"_last_preview", {})
-			var preview_data := {
-				"active": _as_bool(_get_property(preview, &"_preview_enabled", false)),
-				"item": _as_string(_get_property(preview, &"_selected_item_id", "")),
-			}
-			if preview_result is Dictionary:
-				preview_data["valid"] = _as_bool(preview_result.get("ok", false))
-				preview_data["result"] = _safe_label(_as_string(preview_result.get("reason", "")))
-			world_data["placement"] = preview_data
 	world_data["lan"] = _lan_snapshot()
 	return world_data
 

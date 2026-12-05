@@ -1,15 +1,10 @@
-[gd_scene load_steps=24 format=3]
+[gd_scene load_steps=14 format=3]
 
-[ext_resource type="PackedScene" path="res://features/trees/procedural/species/forked_birch.tscn" id="1_birch"]
-[ext_resource type="PackedScene" path="res://features/trees/procedural/species/tiered_hazel.tscn" id="2_hazel"]
-[ext_resource type="PackedScene" path="res://features/trees/procedural/species/berry_rowan.tscn" id="3_rowan"]
-[ext_resource type="PackedScene" path="res://features/trees/procedural/species/woodland_fir.tscn" id="4_fir"]
 [ext_resource type="PackedScene" path="res://assets/environment/woodland/valley_understory/painted_mixed_blooms.glb" id="5_blooms"]
 [ext_resource type="PackedScene" path="res://assets/environment/woodland/valley_understory/painted_clover.glb" id="6_clover"]
+[ext_resource type="PackedScene" path="res://assets/environment/woodland/valley_flora/crossing_arching_bellflowers.glb" id="13_arching"]
+[ext_resource type="PackedScene" path="res://assets/environment/woodland/mound_variants/creek_bank_mat.glb" id="14_mound"]
 [ext_resource type="PackedScene" path="res://features/items/river_pebble/river_pebble_pickup.tscn" id="7_pebbles"]
-[ext_resource type="PackedScene" path="res://features/items/branch_wood/branch_wood_pickup.tscn" id="8_pickup_wood"]
-[ext_resource type="PackedScene" path="res://features/items/branch_wood/branch_wood_carry.tscn" id="9_patch_wood"]
-[ext_resource type="PackedScene" path="res://levels/first_steps/chunks/colony_clearing/first_steps_mixed_grove.tscn" id="10_grove"]
 [ext_resource type="PackedScene" path="res://features/scenery/woodland_waymark/woodland_waymark.tscn" id="11_waymark"]
 [ext_resource type="PackedScene" path="res://features/fairies/fairy_visual.tscn" id="12_fairy_visual"]
 
@@ -19,14 +14,6 @@ radius = 0.12
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_sign_board"]
 size = Vector3(1.65, 0.72, 0.14)
-
-[sub_resource type="CylinderShape3D" id="CylinderShape3D_tree_small"]
-height = 2.4
-radius = 0.48
-
-[sub_resource type="CylinderShape3D" id="CylinderShape3D_tree_large"]
-height = 3.0
-radius = 0.62
 
 [sub_resource type="CylinderMesh" id="CylinderMesh_post"]
 top_radius = 0.09
@@ -45,7 +32,7 @@ roughness = 0.94
 albedo_color = Color(0.73, 0.65, 0.43, 1)
 roughness = 0.9
 
-[node name="ColonyClearing" type="Node3D"]
+[node name="MeadowClearing" type="Node3D"]
 
 [node name="ApproachStart" type="Marker3D" parent="."]
 position = Vector3(11, 3.12, 24)
@@ -91,88 +78,13 @@ position = Vector3(0, 1.52, 0.115)
 pixel_size = 0.007
 font_size = 42
 outline_size = 5
-text = "COLONY\nCLEARING"
+text = "MEADOW\nTRAIL"
 horizontal_alignment = 1
 vertical_alignment = 1
 modulate = Color(0.2, 0.24, 0.17, 1)
 
 [node name="RiverPebblePickup" parent="." instance=ExtResource("7_pebbles")]
 position = Vector3(33, 4.66, 16)
-source_id = &"first_steps.clearing.river_pebble_01"
-
-[node name="BranchWoodPickup" parent="." instance=ExtResource("8_pickup_wood")]
-position = Vector3(34.2, 4.87, 17.3)
-source_id = &"first_steps.clearing.branch_wood_01"
-
-[node name="FernWoodPatch" type="Node3D" parent="."]
-position = Vector3(34, 4.97, 20.5)
-
-[node name="WoodPile" parent="FernWoodPatch" instance=ExtResource("9_patch_wood")]
-scale = Vector3(1.5, 1.5, 1.5)
-
-[node name="LooseWood" parent="FernWoodPatch" instance=ExtResource("9_patch_wood")]
-position = Vector3(0.44, -0.02, 0.16)
-rotation = Vector3(0, -0.7, 0)
-
-[node name="Trees" type="Node3D" parent="."]
-
-[node name="WestBirch" type="StaticBody3D" parent="Trees"]
-position = Vector3(25, 3.45, 19)
-collision_layer = 1
-collision_mask = 1
-
-[node name="CollisionShape3D" type="CollisionShape3D" parent="Trees/WestBirch"]
-position = Vector3(0, 1.2, 0)
-shape = SubResource("CylinderShape3D_tree_small")
-
-[node name="Tree" parent="Trees/WestBirch" instance=ExtResource("1_birch")]
-collision_layer = 0
-collision_mask = 0
-use_first_steps_breeze = true
-
-[node name="NorthHazel" type="StaticBody3D" parent="Trees"]
-position = Vector3(36, 5.04, 22)
-collision_layer = 1
-collision_mask = 1
-
-[node name="CollisionShape3D" type="CollisionShape3D" parent="Trees/NorthHazel"]
-position = Vector3(0, 1.5, 0)
-shape = SubResource("CylinderShape3D_tree_small")
-
-[node name="Tree" parent="Trees/NorthHazel" instance=ExtResource("2_hazel")]
-position = Vector3(0, 0.2083, 0)
-collision_layer = 0
-collision_mask = 0
-use_first_steps_breeze = true
-
-[node name="EastRowan" type="StaticBody3D" parent="Trees"]
-position = Vector3(42, 5.86, 14)
-collision_layer = 1
-collision_mask = 1
-
-[node name="CollisionShape3D" type="CollisionShape3D" parent="Trees/EastRowan"]
-position = Vector3(0, 1.5, 0)
-shape = SubResource("CylinderShape3D_tree_large")
-
-[node name="Tree" parent="Trees/EastRowan" instance=ExtResource("3_rowan")]
-collision_layer = 0
-collision_mask = 0
-use_first_steps_breeze = true
-
-[node name="SouthFir" type="StaticBody3D" parent="Trees"]
-position = Vector3(29, 3.82, 7)
-collision_layer = 1
-collision_mask = 1
-
-[node name="CollisionShape3D" type="CollisionShape3D" parent="Trees/SouthFir"]
-position = Vector3(0, 1.5, 0)
-shape = SubResource("CylinderShape3D_tree_small")
-
-[node name="Tree" parent="Trees/SouthFir" instance=ExtResource("4_fir")]
-position = Vector3(0, -0.0784, 0)
-collision_layer = 0
-collision_mask = 0
-use_first_steps_breeze = true
 
 [node name="Understory" type="Node3D" parent="."]
 
@@ -185,8 +97,6 @@ transform = Transform3D(0.8, 0, -0.2, 0, 0.8, 0, 0.2, 0, 0.8, 37, 5.18, 8)
 [node name="EastFlowers" parent="Understory" instance=ExtResource("5_blooms")]
 transform = Transform3D(-0.62, 0, 0.38, 0, 0.78, 0, -0.38, 0, -0.62, 43, 6.04, 20)
 
-[node name="FirstStepsMixedGrove" parent="." instance=ExtResource("10_grove")]
-
 [node name="LookoutTrailhead" parent="." instance=ExtResource("11_waymark")]
 position = Vector3(24, 3.24, 13.5)
 rotation = Vector3(0, 0.57, 0)
@@ -198,3 +108,49 @@ rotation = Vector3(0, 1.14, 0)
 
 [node name="FairyVisual" parent="Pip" instance=ExtResource("12_fairy_visual")]
 scale = Vector3(0.72, 0.72, 0.72)
+
+[node name="CreeksideFlowers" parent="Understory" instance=ExtResource("5_blooms")]
+transform = Transform3D(0.84, 0, 0.28, 0, 0.72, 0, -0.28, 0, 0.84, 31.5, 4.2, 10.5)
+
+[node name="ClearingClover" parent="Understory" instance=ExtResource("6_clover")]
+transform = Transform3D(0.92, 0, -0.2, 0, 0.9, 0, 0.2, 0, 0.92, 39, 5.5, 18)
+
+[node name="MeadowBellflowersWest" parent="Understory" instance=ExtResource("13_arching")]
+position = Vector3(26, 3.45, 19)
+scale = Vector3(1.32, 1.32, 1.32)
+
+[node name="MeadowBellflowersNorth" parent="Understory" instance=ExtResource("13_arching")]
+position = Vector3(36, 5.04, 22)
+rotation = Vector3(0, 1.1, 0)
+scale = Vector3(1.48, 1.48, 1.48)
+
+[node name="MeadowBellflowersEast" parent="Understory" instance=ExtResource("13_arching")]
+position = Vector3(42, 5.86, 14)
+rotation = Vector3(0, -0.6, 0)
+scale = Vector3(1.34, 1.34, 1.34)
+
+[node name="MeadowMound" parent="Understory" instance=ExtResource("14_mound")]
+position = Vector3(24, 3.5, 15)
+scale = Vector3(0.72, 0.72, 0.72)
+
+[node name="SignClover" parent="Understory" instance=ExtResource("6_clover")]
+position = Vector3(39.5, 5.5, 12)
+scale = Vector3(0.8, 0.8, 0.8)
+
+[node name="ApproachBellflowersNear" parent="Understory" instance=ExtResource("13_arching")]
+position = Vector3(30.5, 4.02, 14)
+rotation = Vector3(0, 0.52, 0)
+scale = Vector3(1.22, 1.28, 1.22)
+
+[node name="ApproachCloverNear" parent="Understory" instance=ExtResource("6_clover")]
+position = Vector3(30.5, 4.0, 14)
+scale = Vector3(0.92, 0.9, 0.92)
+
+[node name="ApproachBellflowersMid" parent="Understory" instance=ExtResource("13_arching")]
+position = Vector3(32.5, 4.51, 20)
+rotation = Vector3(0, -0.48, 0)
+scale = Vector3(1.34, 1.4, 1.34)
+
+[node name="ApproachMossMound" parent="Understory" instance=ExtResource("14_mound")]
+position = Vector3(32.5, 4.45, 20)
+scale = Vector3(0.58, 0.56, 0.58)

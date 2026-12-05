@@ -1,6 +1,6 @@
 # First Steps colony demo skills
 
-**Status** Playable in First Steps Valley. The user approved these three progression rules on 2026-12-02.
+**Status** Retired on 2026-12-05. The user approved these rules for the old prototype on 2026-12-02. [Current Valley gameplay](../gameplay/first-steps-valley.md)
 
 - Gathering, planting, and building earn XP when Chibi successfully completes an eligible action.
 - Skill nodes unlock automatically at XP thresholds.

@@ -14,6 +14,7 @@ const ROOFTOP_GYM_SCENE := "res://levels/rooftop_gym/rooftop_parkour_gym.tscn"
 
 func _run() -> void:
 	Engine.physics_ticks_per_second = 60
+	ProjectSettings.set_setting("chibi/lan/port", 25000 + OS.get_process_id() % 20000)
 	_capture_dir = ""
 	var startup_path: String = str(ProjectSettings.get_setting("application/run/main_scene", ""))
 	if not await _expect(startup_path.ends_with(".tscn"), "Project config supplies a startup scene"):
@@ -185,7 +186,11 @@ func _run() -> void:
 		await _abort_run()
 		return
 
-	var wind_result := await Wind.new().drive_from_zip_exit(self, level, player, _check)
+	# The uninterrupted zip exit carries more speed than the Wind Overlook fixture.
+	# Jump from farther back to land on the trampoline at that speed.
+	var wind_result := await Wind.new().drive_from_zip_exit(self, level, player, _check, "", {
+		"approach_jump_offset": 3.05,
+	})
 	_check(bool(wind_result.get("field_entered", false)), "The live route enters the bounded wind field")
 	_check(bool(wind_result.get("field_exited", false)), "The live route exits the bounded wind field")
 	_check(bool(wind_result.get("landed", false))
@@ -254,6 +259,16 @@ func _run() -> void:
 	var gym_runner := current_scene.get_node_or_null("ChibiRunner") as ParkourController
 	if not await _expect(gym_runner != null and gym_runner.touch_hud != null,
 			"Rooftop Gym provides the runner and pause HUD"):
+		await _abort_run()
+		return
+	for _frame in 240:
+		if root.get_node_or_null("AtlasCloudTransition") == null \
+				and root.get_node_or_null("TransitionRevealOwner") == null:
+			break
+		await process_frame
+	if not await _expect(root.get_node_or_null("AtlasCloudTransition") == null
+			and root.get_node_or_null("TransitionRevealOwner") == null,
+			"The Gym cloud reveal clears before gameplay input"):
 		await _abort_run()
 		return
 	if not await _exercise_pause_resume(gym_runner):

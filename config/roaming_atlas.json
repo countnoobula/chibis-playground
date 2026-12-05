@@ -50,10 +50,10 @@
 		"image": "res://ui/menu/art/atlas/pins/first_steps.png",
 		"scale": 0.89
 	  },
-	  "sticker": "res://ui/menu/art/atlas/postcards/first_steps.png",
+	  "sticker": "res://ui/menu/art/atlas/postcards/first_steps_meadow.png",
 	  "title": "First Steps Valley",
 	  "tagline": "I wonder how cold the creek is.",
-	  "description": "Follow the creek to a tired traveller and help build a place to rest.",
+	  "description": "Explore the creek and meadow. Test balance, climbing, swimming, and gliding.",
 	  "enabled": true,
 	  "scene": "res://levels/first_steps/first_steps_valley.tscn"
 	}

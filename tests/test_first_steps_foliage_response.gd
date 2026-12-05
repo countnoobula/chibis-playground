@@ -21,7 +21,6 @@ func _initialize() -> void:
 
 func _run() -> void:
 	ProjectSettings.set_setting("chibi/lan/port", 31000 + OS.get_process_id() % 20000)
-	ProjectSettings.set_setting("chibi/colony/save_path_override", "")
 	if change_scene_to_file(LEVEL) != OK:
 		_check(false, "First Steps Valley loads")
 		quit(1)
@@ -39,7 +38,6 @@ func _run() -> void:
 	await _check_painted_bellflowers()
 	await _check_moss_catalog()
 	await _check_walkable_moss()
-	_check_tree_material()
 	unload_current_scene()
 	await process_frame
 	print("Foliage response: %d checks, %d failures" % [_checks, _failures])
@@ -171,33 +169,6 @@ func _registered_moss(prop: Node3D) -> ShaderMaterial:
 			if _moss.is_surface_registered(mesh, surface):
 				return mesh.get_active_material(surface) as ShaderMaterial
 	return null
-
-
-func _check_tree_material() -> void:
-	var tree := _valley.get_node_or_null("Dressing/Bend/BendTreeWest/Trunk/LeaningCreekTree") as ProceduralTree3D
-	_check(tree != null, "The creek tree uses its shared native procedural scene")
-	if tree == null:
-		return
-	var tree_mesh := tree.get_node_or_null("TreeMesh") as MeshInstance3D
-	_check(tree_mesh != null and tree_mesh.mesh != null and tree_mesh.mesh.get_surface_count() == 2,
-		"The creek tree keeps separate native wood and foliage surfaces")
-	if tree_mesh == null or tree_mesh.mesh == null or tree_mesh.mesh.get_surface_count() != 2:
-		return
-	var wood := tree_mesh.get_active_material(0)
-	var foliage := tree_mesh.get_active_material(1) as ShaderMaterial
-	_check(wood is StandardMaterial3D and foliage != null and foliage.shader == FOLIAGE_SHADER,
-		"The creek tree uses standard wood with the shared wind foliage material")
-	if foliage == null:
-		return
-	_check(tree.use_first_steps_breeze
-		and foliage.get_shader_parameter("use_first_steps_breeze") == true
-		and foliage.get_shader_parameter("use_ambient_wind_phase") == true
-		and foliage.get_shader_parameter("use_vertex_wind_weight") == true,
-		"The creek tree opts into Valley wind with phase and vertex anchoring enabled")
-	_check(not _moss.is_surface_registered(tree_mesh, 0) and not _moss.is_surface_registered(tree_mesh, 1),
-		"The creek tree's native wood and foliage stay outside moss response")
-	_check(float(foliage.get_shader_parameter("wind_amplitude")) > 0.0,
-		"The creek tree's foliage remains wind-driven")
 
 
 func _sample_moss_pressure(material: ShaderMaterial, ticks: int) -> float:

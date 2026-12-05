@@ -9,17 +9,12 @@ const PaperStatusCard := preload("res://ui/hud/paper_status_card.gd")
 
 const ACCEPTED_SECONDS := 1.8
 const REJECTED_SECONDS := 2.4
-const FIRST_GEAR_HINT_SECONDS := 3.0
-const CLEARING_BRANCH_WOOD_SOURCE := &"first_steps.clearing.branch_wood_01"
-const BRANCH_WOOD_ITEM := &"material.branch_wood"
-const FIRST_GEAR_HINT := "In Gear, assign wood to a shortcut."
 
 var _input_hint: HudInputHint
 var _inventory: PlayerInventory
 var _card: PaperStatusCard
 var _icon: TextureRect
 var _label: Label
-var _contextual_hint_label: Label
 var _available := false
 var _touch_controls_visible := false
 var _enabled := true
@@ -31,8 +26,6 @@ var _toast_icon: Texture2D
 var _toast_failed := false
 var _toast_time := 0.0
 var _safe_bounds := Rect2()
-var _contextual_hint_text := ""
-var _first_gear_hint_shown := false
 
 
 func _ready() -> void:
@@ -99,27 +92,6 @@ func show_rejected(message: String) -> void:
 	_toast_icon = null
 	_toast_failed = true
 	_toast_time = REJECTED_SECONDS
-	_contextual_hint_text = ""
-	_refresh()
-
-
-## Adds a short Gear hint to the current accepted-pickup card for the first
-## durable clearing Branch Wood pickup. `source_revision` is saved by the
-## colony world, so partial later pickups, receipts and reconnects do not replay it.
-func show_first_steps_gear_hint_for_pickup(
-		result: Dictionary, already_assigned: bool = false) -> void:
-	if _first_gear_hint_shown or already_assigned or _toast_failed or _toast_time <= 0.0:
-		return
-	if not bool(result.get("ok", false)) or bool(result.get("replayed", false)):
-		return
-	if StringName(str(result.get("source_id", ""))) != CLEARING_BRANCH_WOOD_SOURCE \
-			or StringName(str(result.get("item_id", ""))) != BRANCH_WOOD_ITEM \
-			or int(result.get("accepted_count", 0)) <= 0 \
-			or int(result.get("source_revision", 0)) != 1:
-		return
-	_first_gear_hint_shown = true
-	_contextual_hint_text = FIRST_GEAR_HINT
-	_toast_time = maxf(_toast_time, FIRST_GEAR_HINT_SECONDS)
 	_refresh()
 
 
@@ -131,7 +103,6 @@ func _process(delta: float) -> void:
 		_toast_text = ""
 		_toast_icon = null
 		_toast_failed = false
-		_contextual_hint_text = ""
 		_refresh()
 
 
@@ -152,10 +123,9 @@ func _build_card() -> void:
 	_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(_icon)
-	var text_column := VBoxContainer.new()
+	var text_column := HBoxContainer.new()
 	text_column.name = "PickupFeedbackTextColumn"
 	text_column.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	text_column.add_theme_constant_override("separation", 0)
 	text_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(text_column)
 	_label = Label.new()
@@ -168,17 +138,6 @@ func _build_card() -> void:
 	_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	text_column.add_child(_label)
-	_contextual_hint_label = Label.new()
-	_contextual_hint_label.name = "PickupContextHint"
-	_contextual_hint_label.add_theme_font_override("font", JOURNAL_FONT)
-	_contextual_hint_label.add_theme_font_size_override("font_size", 12)
-	_contextual_hint_label.add_theme_color_override("font_color", Color("#665b48"))
-	_contextual_hint_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_contextual_hint_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	_contextual_hint_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_contextual_hint_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_contextual_hint_label.hide()
-	text_column.add_child(_contextual_hint_label)
 	_card.hide()
 
 
@@ -188,7 +147,7 @@ func _layout() -> void:
 	var viewport := _safe_bounds if _safe_bounds.has_area() else SAFE_AREA_SCRIPT.view_bounds(get_viewport())
 	var scale := clampf(minf(viewport.size.x / 760.0, viewport.size.y / 450.0), 0.78, 1.0)
 	var width := minf(340.0 * scale, maxf(220.0, viewport.size.x - 32.0))
-	var height := (66.0 if not _contextual_hint_text.is_empty() else 52.0) * scale
+	var height := 52.0 * scale
 	position = Vector2.ZERO
 	size = get_viewport_rect().size
 	var card_position := Vector2(viewport.get_center().x - width * 0.5, viewport.end.y - 260.0 * scale)
@@ -208,7 +167,7 @@ func _refresh() -> void:
 		_card.hide()
 		return
 	if _toast_time > 0.0 and not _toast_text.is_empty():
-		_show_card(_toast_text, _toast_icon, _toast_failed, _contextual_hint_text)
+		_show_card(_toast_text, _toast_icon, _toast_failed)
 		return
 	var mode_is_touch := _input_hint != null and _input_hint.mode == HudInputHint.Mode.TOUCH
 	if not _available or (_touch_controls_visible and mode_is_touch):
@@ -220,11 +179,9 @@ func _refresh() -> void:
 	_show_card(prompt, _item_icon, false)
 
 
-func _show_card(message: String, icon: Texture2D, failed: bool, contextual_hint: String = "") -> void:
+func _show_card(message: String, icon: Texture2D, failed: bool) -> void:
 	_label.text = message
 	_label.add_theme_color_override("font_color", PaperStatusCard.status_color(failed) if failed else Color("#302b3d"))
-	_contextual_hint_label.text = contextual_hint
-	_contextual_hint_label.visible = not contextual_hint.is_empty()
 	_icon.texture = icon
 	_icon.visible = icon != null
 	_card.set_emphasis(false)
@@ -235,7 +192,6 @@ func _show_card(message: String, icon: Texture2D, failed: bool, contextual_hint:
 func _on_item_accepted(item_id: StringName, accepted_count: int) -> void:
 	if accepted_count <= 0:
 		return
-	_contextual_hint_text = ""
 	var definition := _inventory.get_definition(item_id) if _inventory != null else null
 	var item_name := definition.display_name if definition != null else String(item_id).replace("_", " ").capitalize()
 	_toast_text = "+%d %s" % [accepted_count, item_name]

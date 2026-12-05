@@ -129,10 +129,6 @@ func _run() -> void:
 	_root_transforms.clear()
 	_rooted_foliage_mesh = rooted_sample.mesh as MeshInstance3D
 	_root_transforms[_rooted_foliage_mesh.get_instance_id()] = _rooted_foliage_mesh.global_transform
-	var trunk := _level.get_node_or_null("Dressing/Bend/BendTreeWest/Trunk") as Node3D
-	if trunk != null:
-		_root_transforms[trunk.get_instance_id()] = trunk.global_transform
-	_check(trunk != null, "The valley exposes a fixed tree trunk to check anchoring")
 
 	var still_off := await _sample_idle_bones(false, "idle_breeze_off")
 	var still_on := await _sample_idle_bones(true, "idle_breeze_on")
@@ -312,10 +308,6 @@ func _check_roots_anchored() -> void:
 			_rooted_foliage_mesh.get_instance_id(), _rooted_foliage_mesh.global_transform)
 		_check(_rooted_foliage_mesh.global_transform.is_equal_approx(plant_before),
 			"Foliage root transform stays fixed at %s" % str(_rooted_foliage_mesh.get_path()))
-	var trunk := _level.get_node_or_null("Dressing/Bend/BendTreeWest/Trunk") as Node3D
-	if trunk != null:
-		var before: Transform3D = _root_transforms.get(trunk.get_instance_id(), trunk.global_transform)
-		_check(trunk.global_transform.is_equal_approx(before), "Valley tree trunk remains anchored while its canopy moves")
 
 
 func _capture(label: String) -> void:

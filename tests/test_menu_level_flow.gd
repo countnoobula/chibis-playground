@@ -36,8 +36,6 @@ func _run() -> void:
 	if DisplayServer.get_name() == "headless" or review_layouts:
 		root.size = LANDSCAPE_SIZES["reference"]
 	ProjectSettings.set_setting("chibi/lan/port", 31000 + OS.get_process_id() % 20000)
-	ProjectSettings.set_setting("chibi/colony/save_path_override",
-		"user://menu-flow-%d.json" % OS.get_process_id())
 	var settings := root.get_node("GameSettings") as SettingsStore
 	settings.settings_path_override = "user://menu-options-%d-%d.cfg" % [
 		OS.get_process_id(), Time.get_ticks_usec()]
@@ -1365,28 +1363,26 @@ func _check_rooftop_marker_screen_sizes(world_map: Control, opening_sizes: Dicti
 
 func _verify_pause_pages(hud: TouchControlsHUD, touch_input: bool) -> bool:
 	var tabs: Array[BaseButton] = []
-	for label in ["Gear", "Map", "Skills", "Journal", "Options"]:
+	for label in ["Gear", "Map", "Journal", "Options"]:
 		tabs.append(hud.find_child(label + "TabButton", true, false) as BaseButton)
 	var resume := hud.find_child("ResumeButton", true, false) as Button
-	if not _check(not tabs.has(null) and resume != null, "The journal exposes five tabs and one Resume action."):
+	if not _check(not tabs.has(null) and resume != null, "The journal exposes four tabs and one Resume action."):
 		return false
 	var resume_rect := _viewport_rect(resume)
 	var previous: BaseButton
-	var page_names := ["GearContent", "RooftopMapContent", "SkillsPage", "JournalContent", "SettingsPage"]
-	hud.set_lookout_traveller_stage(&"discovered")
-	hud.set_lookout_traveller_guidance("Gather Branch Wood by the clearing sign, then use a Gear shortcut to build a Supply Bin.")
+	var page_names := ["GearContent", "RooftopMapContent", "JournalContent", "SettingsPage"]
 	var journal := tabs[0].get_parent().get_parent() as Control
 	var book_art := journal.get_node("DesignCanvas/JournalArtwork") as TextureRect
 	var map_art := journal.get_node("DesignCanvas/MapContent/MapIllustration") as TextureRect
 	var journal_art := journal.get_node("DesignCanvas/JournalContent/JournalIllustration") as TextureRect
-	var capture_names := ["gear", "map", "skills", "journal", "options"]
+	var capture_names := ["gear", "map", "journal", "options"]
 	for index in tabs.size():
 		var tab := tabs[index]
 		if previous != null and not _check(
 				_center(previous).x < _center(tab).x
 				and previous.get_node(previous.focus_neighbor_right) == tab
 				and tab.get_node(tab.focus_neighbor_left) == previous,
-				"Tab bounds and navigation follow Gear, Map, Skills, Journal, Options."):
+				"Tab bounds and navigation follow Gear, Map, Journal, Options."):
 			return false
 		previous = tab
 		_click(_center(tab), touch_input)
@@ -1399,50 +1395,11 @@ func _verify_pause_pages(hud: TouchControlsHUD, touch_input: bool) -> bool:
 			return false
 		if not _check(book_art.texture == OptionsContent.book_art(touch_input)
 				and map_art.texture != null and not map_art.is_visible_in_tree()
-				and journal_art.texture != null and journal_art.is_visible_in_tree() == (index == 3),
+				and journal_art.texture != null and journal_art.is_visible_in_tree() == (index == 2),
 				"Rooftop Map hides the Valley illustration while the Journal keeps its own artwork."):
 			return false
 		if not await _capture_layout(_input_layout(touch_input), "journal-" + capture_names[index]):
 			return false
-		if index == 2:
-			var badge := hud.find_child("LevelBadgeLabel", true, false) as Label
-			var status := hud.find_child("UnlockStatus", true, false) as Label
-			if not _check(badge.text == "Lv. 1" and status.text == "Next unlock · 20 XP",
-					"Skills shows a locked Trail Bench for a new player."):
-				return false
-			hud.set_colony_skills_snapshot({
-				"xp": 24, "level": 2, "next_threshold": -1,
-				"unlock_name": "Trail Bench", "unlocked": true,
-			})
-			if not _check(badge.text == "Lv. 2" and status.text == "Trail Bench unlocked",
-					"Skills updates to the earned Trail Bench and level."):
-				return false
-		elif index == 3:
-			await process_frame
-			var entry := hud.find_child("LookoutTravellerEntry", true, false) as Control
-			var guidance := entry.find_child("LookoutTravellerNextAction", true, false) as Label
-			var portrait := hud.find_child("LookoutTravellerPortraitViewport", true, false) as SubViewport
-			var ink_bounds := Rect2(123, 150, 337, 248) if touch_input else Rect2(153, 300, 472, 301)
-			var entry_transform := page.get_global_transform_with_canvas().affine_inverse() * entry.get_global_transform_with_canvas()
-			var entry_rect := Rect2(entry_transform.origin, entry_transform.basis_xform(entry.size))
-			if not _check(ink_bounds.encloses(entry_rect)
-					and _viewport_rect(entry).encloses(_viewport_rect(guidance)) and portrait.own_world_3d
-					and portrait.render_target_update_mode == SubViewport.UPDATE_ALWAYS
-					and portrait.has_node("LookoutTravellerPortraitActor"),
-					"The traveller card fits its page and frames a live isolated portrait (rect %s, viewport %d, actor %s)."
-					% [entry_rect, portrait.render_target_update_mode, portrait.has_node("LookoutTravellerPortraitActor")]):
-				return false
-			if DisplayServer.get_name() != "headless":
-				for _frame in 4:
-					await RenderingServer.frame_post_draw
-				var image := portrait.get_texture().get_image()
-				if not _check(image != null and image.get_used_rect().has_area(),
-						"Forward Mobile draws the traveller portrait."):
-					return false
-			hud.set_lookout_traveller_stage(&"resting")
-			var title := hud.find_child("LookoutTravellerTitle", true, false) as Label
-			if not _check(title.text == "A place to rest", "The card shows the saved resting stage."):
-				return false
 	if not await _verify_stitched_options(hud, touch_input):
 		return false
 	var controls := hud.find_child("ViewControlsButton", true, false) as Button
@@ -1463,11 +1420,11 @@ func _verify_pause_pages(hud: TouchControlsHUD, touch_input: bool) -> bool:
 
 
 func _verify_gameplay_menu_shortcuts(hud: TouchControlsHUD, touch_input: bool, level_name: String) -> bool:
-	var keys: Array[Key] = [KEY_M, KEY_J, KEY_I, KEY_K]
-	var labels := ["M", "J", "I", "K"]
-	var tab_names := ["MapTabButton", "JournalTabButton", "GearTabButton", "SkillsTabButton"]
+	var keys: Array[Key] = [KEY_M, KEY_J, KEY_I]
+	var labels := ["M", "J", "I"]
+	var tab_names := ["MapTabButton", "JournalTabButton", "GearTabButton"]
 	var page_names := ["RooftopMapContent" if level_name == "Rooftop Gym" else "MapContent",
-		"JournalContent", "GearContent", "SkillsPage"]
+		"JournalContent", "GearContent"]
 	for index in keys.size():
 		if not _check(not paused and not hud.menu_open,
 				"%s shortcut %s should start from closed gameplay." % [level_name, labels[index]]):
@@ -1535,14 +1492,14 @@ func _verify_gameplay_menu_shortcuts(hud: TouchControlsHUD, touch_input: bool, l
 			if not _check(is_equal_approx(float(rooftop_map.call("get_map_zoom")), 1.0),
 					"The direct M map-interaction check should restore Rooftop to its 100% opening zoom."):
 				return false
-		if index == 3:
+		if index == 1:
 			_key_event(KEY_M, true)
 			_key_event(KEY_M, false)
 			await process_frame
 			var map_page := hud.find_child(page_names[0], true, false) as Control
 			if not _check(paused and hud.menu_open and page.is_visible_in_tree()
 					and map_page != null and not map_page.is_visible_in_tree(),
-					"%s ignores M while the Skills page is paused." % level_name):
+					"%s ignores M while the Journal is paused." % level_name):
 				return false
 			_key_event(KEY_ESCAPE, true)
 			_key_event(KEY_ESCAPE, false)
@@ -1736,61 +1693,6 @@ func _verify_expressions_access(runner: ParkourController, touch_input: bool, le
 			and not bool(picker.get("_game_input_suspended")),
 		"%s close should return movement and camera input without opening Pause." % level_name):
 		return false
-	if level_name == "First Steps Valley" and not touch_input:
-		return await _verify_expressions_f_priority_with_active_placement(runner, picker)
-	return true
-
-
-func _verify_expressions_f_priority_with_active_placement(runner: ParkourController, picker: Node) -> bool:
-	var placement := current_scene.find_child("ColonyPlacementPreview", true, false) as ColonyPlacementPreview
-	if not _check(placement != null, "First Steps should provide its existing colony placement preview."):
-		return false
-	var saved_hotbar := runner.hotbar.snapshot()
-	if not _check(runner.inventory.get_quantity(&"seed.birch") > 0
-			and runner.hotbar.assign(5, &"seed.birch") and runner.hotbar.select(5),
-		"The F-priority regression should activate a real selected seed placement."):
-		runner.hotbar.restore_snapshot(saved_hotbar, runner.inventory)
-		return false
-	await process_frame
-	if not _check(placement._preview_enabled,
-		"Selecting a seed should activate its Valley placement preview."):
-		runner.hotbar.restore_snapshot(saved_hotbar, runner.inventory)
-		return false
-	# Force one invalid confirmation so the real F placement action refreshes its
-	# target without committing a tree or depending on the camera's current aim.
-	var starting_seed_count := runner.inventory.get_quantity(&"seed.birch")
-	placement._last_preview["ok"] = false
-	_key_event(KEY_F, true)
-	_key_event(KEY_F, false)
-	await process_frame
-	if not _check(not picker.call("is_open") and placement._preview_enabled and not placement._cancelled
-			and runner.inventory.get_quantity(&"seed.birch") == starting_seed_count,
-		"An active placeable preview keeps F for its confirmation path instead of opening Expressions."):
-		runner.hotbar.restore_snapshot(saved_hotbar, runner.inventory)
-		return false
-	_key_event(KEY_F, true, false, false, true)
-	_key_event(KEY_F, false, false, false, true)
-	await process_frame
-	if not _check(picker.call("is_open") and placement._preview_enabled,
-		"Shift+F opens Expressions while the placeable preview remains active."):
-		runner.hotbar.restore_snapshot(saved_hotbar, runner.inventory)
-		return false
-	# Leave a marker in the preview record: if placement sees F while the picker
-	# is open, its refresh path replaces the record before the picker can close.
-	placement._last_preview["ok"] = false
-	placement._last_preview["expressions_test_marker"] = true
-	placement._preview_timer = 1.0
-	_key_event(KEY_F, true)
-	var closed_without_placement: bool = not picker.call("is_open") \
-		and bool(placement._last_preview.get("expressions_test_marker", false)) \
-		and runner.inventory.get_quantity(&"seed.birch") == starting_seed_count
-	_key_event(KEY_F, false)
-	if not _check(closed_without_placement,
-		"F closes Expressions without invoking the active placement preview."):
-		runner.hotbar.restore_snapshot(saved_hotbar, runner.inventory)
-		return false
-	runner.hotbar.restore_snapshot(saved_hotbar, runner.inventory)
-	await process_frame
 	return true
 
 
@@ -2725,7 +2627,7 @@ func _review_gameplay_layouts(hud: TouchControlsHUD, level_name: String) -> bool
 			return false
 		if not await _capture_layout(profile, "journal-gear"):
 			return false
-		for page_name in ["Map", "Skills", "Journal"]:
+		for page_name in ["Map", "Journal"]:
 			var tab := hud.find_child(page_name + "TabButton", true, false) as BaseButton
 			if not _check_controls_fit([tab], profile + " Journal tabs"):
 				return false

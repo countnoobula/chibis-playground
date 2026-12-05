@@ -1,7 +1,0 @@
-[gd_scene load_steps=3 format=3 uid="uid://dmso2dkrowf2f"]
-
-[ext_resource type="PackedScene" uid="uid://bv76fqnjmakn3" path="res://features/trees/procedural/procedural_tree.tscn" id="1_base"]
-[ext_resource type="ArrayMesh" path="res://features/trees/procedural/baked/berry_rowan_11_mature.res" id="2_bake"]
-
-[node name="ProceduralTree" instance=ExtResource("1_base")]
-baked_mesh = ExtResource("2_bake")

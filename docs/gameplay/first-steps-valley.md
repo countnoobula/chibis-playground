@@ -1,0 +1,17 @@
+# First Steps Valley
+
+Open First Steps Valley from the Atlas to explore the creek and try nature interactions and advanced movement. The scene uses Chibi’s gameplay camera and the existing course to judge the scale of new plants, rocks, water, and creatures.
+
+At the Trailhead, follow the path through the root arch for the course. Balance across the fallen birch, swim the creek, climb the root ledges, and test gliding at the Wind Overlook. Take the trail beside the arch to the clearing and Pip. Follow the lower bank to Creek Lookout, cross the footbridge, then take the signed high trail back. After a fall, Chibi returns to the Trailhead.
+
+Walk through the meadow and along the creek to test plant bending, rooted wind motion, and moss response. Check that the path and footholds are legible from the gameplay camera in landscape touch. Taller hand-placed flowers mark places. Shorter terrain scatter keeps the walking route visible. [Interactive Meadow](first-steps-meadow.md) · [Art direction](../art-direction/README.md)
+
+## Play with one friend
+
+Choose **Play** to start in **Private**. In pause Options, use **Valley access** to switch to **Public**. Your friend chooses **Join by IP** on the First Steps postcard and enters the host’s local address. Both players can explore while the Valley is open. Set the Valley back to **Private** to close the guest slot. A guest can wait to reconnect or return to the Atlas.
+
+## Authoring and test coverage
+
+The Valley owns the course, creek, and Trailhead. The clearing and Creek Lookout are gameplay chunks over the shared terrain. Reuse the flower and terrain palettes for new nature fixtures. Capture close and gameplay-distance views, then repeat the route with landscape-touch controls and compare against the last reviewed layout. [Scene Builder](../../Data/scene_builder/README.md) · [Streaming](../references/world-streaming-and-time.md)
+
+The tree and colony demos were retired on 2026-12-05. Growable flowers and the Valley map are planned as separate passes. [Valley test level milestone](../../changelog/2026-12-05-first-steps-scenic-trees.md)

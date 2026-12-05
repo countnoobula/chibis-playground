@@ -8,18 +8,7 @@ extends Resource
 @export var icon: Texture2D
 @export var carry_scene: PackedScene
 @export_range(1, 999, 1) var max_stack: int = 99
-@export var placeable_definition: Resource
-@export_file("*.tres") var placeable_definition_path := ""
 
 
 func is_valid() -> bool:
 	return not id.is_empty() and max_stack > 0
-
-
-func get_placeable_definition() -> ColonyPlaceableDefinition:
-	var embedded := placeable_definition as ColonyPlaceableDefinition
-	if embedded != null:
-		return embedded
-	if placeable_definition_path.is_empty():
-		return null
-	return load(placeable_definition_path) as ColonyPlaceableDefinition

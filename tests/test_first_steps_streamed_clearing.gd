@@ -8,8 +8,6 @@ const TITLE_SCENE := "res://ui/menu/main_menu.tscn"
 const VALLEY_SCENE := "res://levels/first_steps/first_steps_valley.tscn"
 const CLEARING_CELL := Vector2i.ZERO
 const CLEARING_PATH := "res://levels/first_steps/chunks/colony_clearing.tscn"
-const PEBBLE_ITEM := &"material.river_pebble"
-const PEBBLE_PATH := "RiverPebblePickup"
 const APPROACH: Array[Vector2] = [
 	Vector2(11.0, 24.0), Vector2(20.0, 18.0), Vector2(26.0, 15.0), Vector2(32.0, 15.0),
 ]
@@ -21,15 +19,12 @@ const RETURN_ROUTE: Array[Vector2] = [
 	Vector2(-30.0, 34.0), Vector2(0.0, 34.0), Vector2(11.0, 24.0),
 	Vector2(20.0, 18.0), Vector2(26.0, 15.0), Vector2(32.0, 15.0),
 ]
-const PEBBLE_SOURCE_ID := &"first_steps.clearing.river_pebble_01"
-const SAVE_OVERRIDE := "chibi/colony/save_path_override"
 const LAN_PORT_SETTING := "chibi/lan/port"
 
 var _passed := 0
 var _failed := 0
 var _touch := false
 var _capture_path := ""
-var _save_path := ""
 
 
 func _initialize() -> void:
@@ -40,8 +35,6 @@ func _run() -> void:
 	Engine.physics_ticks_per_second = 60
 	_touch = OS.get_cmdline_user_args().has("--mobile-menu")
 	_capture_path = _capture_argument()
-	_save_path = "user://worlds/test-clearing-%d.save" % OS.get_process_id()
-	ProjectSettings.set_setting(SAVE_OVERRIDE, _save_path)
 	ProjectSettings.set_setting(LAN_PORT_SETTING, 25000 + OS.get_process_id() % 20000)
 	var level := await _open_through_atlas()
 	if level == null:
@@ -93,19 +86,12 @@ func _run() -> void:
 		and runner.get_active_water() == null,
 		"Chibi arrives in the clearing on supported dry ground under real physics")
 	_check(is_instance_valid(pip) and pip.global_position.distance_to(pip_home) < 0.05,
-		"Pip stays at Fern's clearing perch while Chibi walks in from the Trailhead")
+		"Pip stays at the clearing perch while Chibi walks in from the Trailhead")
 	_assert_single_chunk(level, controller)
-	_check(_ray_hits_prop(first_chunk),
-		"the clearing tree has a live physics collider that blocks a real ray query")
+	_check(_old_trunk_position_is_clear(first_chunk),
+		"the former clearing trunk position is clear above the ground")
 	_assert_no_section_recovery(level, controller, runner)
 	await _capture()
-
-	await _gather_pebbles(controller, runner, input, camera)
-	_check(runner.inventory.get_quantity(PEBBLE_ITEM) == 3
-		and not FileAccess.file_exists(_save_path + ".pending"),
-		"the accepted pickup writes the player inventory to the configured persistent save")
-	_check(controller.colony_session.world.source_remaining_count(PEBBLE_SOURCE_ID, 3) == 0,
-		"the persistent world records the clearing pickup source as collected")
 
 	# Return over the trail, then continue past the cell's complete 88 m unload radius.
 	for point in RETREAT:
@@ -141,10 +127,6 @@ func _run() -> void:
 		"walking back streams the clearing before Chibi needs its collision")
 	_assert_single_chunk(level, controller)
 	_assert_no_section_recovery(level, controller, runner)
-	_check(returned_chunk != null and returned_chunk.get_node_or_null(PEBBLE_PATH) == null
-		and runner.inventory.get_quantity(PEBBLE_ITEM) == 3,
-		"the saved gather stays in inventory and its authored source stays depleted after re-entry")
-
 	# This begins just above the real fall boundary and lets normal physics cross it.
 	var fall_limit := float(controller.get("fall_limit_y"))
 	var fall_start := runner.global_position
@@ -167,9 +149,6 @@ func _run() -> void:
 	var retry_chunk := controller.get_streamed_chunk(CLEARING_CELL)
 	_check(_pip_in_chunk(retry_chunk) != null and _count_pips(retry_chunk) == 1,
 		"fall recovery leaves exactly one Pip with the loaded clearing")
-	_check(runner.inventory.get_quantity(PEBBLE_ITEM) == 3
-		and controller.colony_session.world.source_remaining_count(PEBBLE_SOURCE_ID, 3) == 0,
-		"fall recovery keeps the saved colony inventory and source record intact")
 	_assert_no_section_recovery(level, controller, runner)
 	var position_after_fall := runner.global_position
 	await _move_forward(input, 24)
@@ -186,10 +165,6 @@ func _run() -> void:
 		var reopened_runner := level.get_node_or_null("ChibiRunner") as ParkourController
 		await _wait_for_chunk(controller, CLEARING_CELL, 180)
 		var reopened_chunk := controller.get_streamed_chunk(CLEARING_CELL)
-		_check(controller.colony_session != null and reopened_runner != null
-			and reopened_chunk != null and reopened_runner.inventory.get_quantity(PEBBLE_ITEM) == 3
-			and reopened_chunk.get_node_or_null(PEBBLE_PATH) == null,
-			"a real save reopens through Startup and Atlas with the gathered state restored")
 		_assert_single_chunk(level, controller)
 		var new_pip := _pip_in_chunk(reopened_chunk)
 		_check(not is_instance_valid(pip) and new_pip != null
@@ -275,29 +250,6 @@ func _exercise_pause_resume(runner: ParkourController) -> void:
 			"Resume returns the player to the same Valley session")
 	else:
 		_check(false, "the pause journal exposes Resume")
-
-
-func _gather_pebbles(controller: FirstStepsValleyController, runner: ParkourController,
-		input: ChibiInput, camera: ChibiCameraController) -> void:
-	var chunk := controller.get_streamed_chunk(CLEARING_CELL)
-	var source := chunk.get_node_or_null(PEBBLE_PATH) as Node3D if chunk != null else null
-	if not _check(source != null, "the streamed clearing includes its authored pebble source"):
-		return
-	var target := source.global_position + Vector3(-0.65, 0.0, 0.0)
-	if not _check(await _drive_to_point(runner, input, camera, target, 0.30, 240),
-			"Chibi walks to the authored pebble source"):
-		return
-	await _ticks(4)
-	if _touch:
-		input.trigger_touch_pickup()
-	else:
-		Input.action_press(&"pick_up")
-	await _ticks(2)
-	if not _touch:
-		Input.action_release(&"pick_up")
-	await _ticks(6)
-	_check(not is_instance_valid(source) and runner.inventory.get_quantity(PEBBLE_ITEM) == 3,
-		"one player pickup collects the three clearing pebbles")
 
 
 func _drive_to_point(runner: CharacterBody3D, input: ChibiInput,
@@ -390,16 +342,13 @@ func _has_method(node: Object, method: StringName) -> bool:
 	return false
 
 
-func _ray_hits_prop(chunk: Node3D) -> bool:
-	var prop := chunk.get_node_or_null("Trees/WestBirch") as StaticBody3D
-	if prop == null:
+func _old_trunk_position_is_clear(chunk: Node3D) -> bool:
+	if chunk == null:
 		return false
 	var query := PhysicsRayQueryParameters3D.create(
-		Vector3(25.0, 8.0, 19.0), Vector3(25.0, 3.0, 19.0), 1
+		Vector3(24.0, 4.2, 19.0), Vector3(26.0, 4.2, 19.0), 1
 	)
-	var hit := chunk.get_world_3d().direct_space_state.intersect_ray(query)
-	var collider := hit.get("collider") as Node
-	return collider != null and (collider == prop or prop.is_ancestor_of(collider))
+	return chunk.get_world_3d().direct_space_state.intersect_ray(query).is_empty()
 
 
 func _wait_for_chunk(controller: FirstStepsValleyController, cell: Vector2i,
@@ -460,9 +409,5 @@ func _check(condition: bool, description: String) -> bool:
 func _finish() -> void:
 	paused = false
 	_input_release_keyboard()
-	for suffix in ["", ".pending", ".previous"]:
-		if FileAccess.file_exists(_save_path + suffix):
-			DirAccess.remove_absolute(_save_path + suffix)
-	ProjectSettings.set_setting(SAVE_OVERRIDE, "")
 	print("=== First Steps streamed clearing: %d passed, %d failed ===" % [_passed, _failed])
 	quit(0 if _failed == 0 else 1)

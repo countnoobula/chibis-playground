@@ -21,7 +21,6 @@ func _initialize() -> void:
 
 
 func _run() -> void:
-	ProjectSettings.set_setting("chibi/colony/save_path_override", "")
 	Engine.physics_ticks_per_second = 60
 	var level := VALLEY.instantiate() as Node3D
 	root.add_child(level)

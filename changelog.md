@@ -8,7 +8,7 @@ Owner: Codex. The user approved the three plans on 2026-12-04. Rooftop Gym portr
 
 - [x] [Rooftop Gym portrait and book repair](changelog/2026-12-04-player-map-portraits-book.md#2026-12-05-rendered-and-gameplay-verification). User-approved. Verified the customized portrait and name, waypoint separation and Travel, and the shared book repair.
 - [ ] [LAN for each playable level](changelog/2026-12-04-level-lan.md). Start each loaded level in Private, let the host open it to a friend, and end that level's session on exit. Share admitted players' names, appearance, and positions.
-- [ ] [First Steps map and live player tracking](changelog/2026-12-04-first-steps-player-map.md). Replace and remove the old placeholder artwork. Verify real-time player markers on both playable maps.
+- [ ] [First Steps map and live player tracking](changelog/2026-12-04-first-steps-player-map.md). Deferred on 2026-12-05 for a separate map review after the Valley test level pass.
 
 ### Other active work
 
@@ -16,6 +16,8 @@ Owner: Codex. The user approved the three plans on 2026-12-04. Rooftop Gym portr
 Add each active target here with its owner, status, and a short description. Check the current project and reread this file before editing. Update your own entry and preserve edits from other agents. When work is verified, move it to the relevant section below with the date and the checks that ran.
 
 ## Completed work
+
+- **First Steps Valley nature and mechanics test level · 2026-12-05** · User-approved. Retired the standing trees and colony demo, added meadow dressing and trail signs, and preserved the logs, roots, Pip, and one-friend LAN. All 419 core checks and 72 full-route checks passed, along with two-process LAN and Windows and Android resource-pack checks on macOS. [Plan, verification, and approval](changelog/2026-12-05-first-steps-scenic-trees.md#2026-12-05-implementation-and-verification)
 
 - **Rooftop Gym portrait and book repair · 2026-12-05** · User-approved. The journal map shows the player's customized face at their location and reveals their name on hover, focus, or tap. A leader separates the portrait from nearby waypoints. The shared desktop book has a repaired top binding. Verified desktop and simulated landscape touch in Forward Mobile, all five Travel destinations, and all 420 gameplay checks. [Plan, verification, and approval](changelog/2026-12-04-player-map-portraits-book.md)
 

@@ -10,7 +10,6 @@ const FootprintSurfaceShader := preload("res://levels/first_steps/terrain/materi
 const ValleyFootsteps := preload("res://levels/first_steps/terrain/valley_footsteps.gd")
 const BoulderMossResponse := preload("res://levels/first_steps/environment/scripts/boulder_moss_response.gd")
 const WorldChunkStreamer := preload("res://features/world_streaming/world_chunk_streamer.gd")
-const COLONY_SAVE_OVERRIDE := "chibi/colony/save_path_override"
 const CHUNK_INDEX_PATH := "res://config/first_steps_chunks.json"
 const WATER_CAUSTIC_RECEIVER_GROUP: StringName = &"water_caustic_receivers"
 const DEVELOPER_START_GROUP: StringName = &"first_steps_developer_starts"
@@ -18,7 +17,6 @@ const DEFAULT_CAMERA_PITCH := -0.22
 
 @export var runner_path: NodePath = NodePath("ChibiRunner")
 @export var safe_spawn_path: NodePath = NodePath("SafeSpawn")
-@export var colony_save_path := ColonySaveStore.FIRST_STEPS_PATH
 @export_range(-100.0, 0.0, 0.5) var fall_limit_y: float = -24.0
 @export_group("Developer start")
 @export var developer_section_start_path: NodePath = NodePath("DryCrossing/DeveloperStart")
@@ -36,7 +34,7 @@ var _developer_starts: Dictionary[StringName, Node3D] = {}
 var _journal_progress_provider: LevelProgressProvider
 var _chunk_streamer: WorldChunkStreamer
 var _chunk_paths: Dictionary[Vector2i, String] = {}
-var colony_session: FirstStepsColonySession
+var lan_session: FirstStepsLanSession
 var _unavailable_chunk_alerted_cells: Dictionary[Vector2i, bool] = {}
 
 
@@ -65,7 +63,7 @@ func _ready() -> void:
 		push_error("First Steps Valley could not find its SafeSpawn marker.")
 	_bind_developer_starts()
 	_setup_chunk_streaming()
-	_setup_colony_session()
+	_setup_lan_session()
 	_configure_terrain_relief()
 	var creek_terrain := get_node_or_null("CreekTerrain") as Terrain3D
 	var use_stock_terrain_shader := _requires_stock_terrain_shader()
@@ -281,22 +279,16 @@ func _setup_chunk_streaming() -> void:
 	_chunk_streamer.update_interest(_runner.global_position if _runner != null else global_position)
 
 
-func _setup_colony_session() -> void:
-	var terrain := get_node_or_null("CreekTerrain") as Terrain3D
-	if _runner == null or _chunk_streamer == null or terrain == null:
+func _setup_lan_session() -> void:
+	if _runner == null or _safe_spawn == null:
 		return
-	var save_path := String(ProjectSettings.get_setting(COLONY_SAVE_OVERRIDE, colony_save_path))
-	for argument in OS.get_cmdline_user_args():
-		if argument.begins_with("--colony-save="):
-			save_path = argument.trim_prefix("--colony-save=")
-	var session := FirstStepsColonySession.new()
-	session.name = "ColonySession"
+	var session := FirstStepsLanSession.new()
+	session.name = "LanSession"
 	add_child(session)
-	var water := get_node_or_null(water_body_path) as WaterBody3D
-	if session.configure(_runner, terrain, water, _chunk_streamer, save_path):
-		colony_session = session
+	if session.configure(_runner, _safe_spawn):
+		lan_session = session
 	else:
-		push_warning("First Steps could not open the colony save. Planting is unavailable.")
+		push_warning("First Steps could not initialize its optional LAN presence session.")
 		session.queue_free()
 
 

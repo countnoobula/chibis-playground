@@ -4,12 +4,6 @@ const VALLEY := "res://levels/first_steps/first_steps_valley.tscn"
 const TITLE_SCENE_PATH := "res://ui/menu/main_menu.tscn"
 const CLEARING := Vector2i.ZERO
 const LOOKOUT := Vector2i(0, -1)
-const PLAYER := &"local_player"
-const SEED := &"seed.birch"
-const PEBBLE := &"material.river_pebble"
-const WOOD := &"material.branch_wood"
-const SUPPLY_BIN := &"colony.supply_bin"
-const FERN := &"fern"
 const APPROACH: Array[Vector2] = [Vector2(11, 24), Vector2(20, 18), Vector2(26, 15), Vector2(32, 15)]
 const LOWER_TRAIL: Array[Vector2] = [
 	Vector2(26, 15), Vector2(24, 10), Vector2(25, -4), Vector2(27, -20),
@@ -26,7 +20,6 @@ const EASTBOUND: Array[Vector2] = [
 const HIGH_TRAIL: Array[Vector2] = [Vector2(42, -35), Vector2(44, -28), Vector2(44, -20),
 	Vector2(44, -10), Vector2(44, 0), Vector2(44, 10), Vector2(40, 13)]
 
-var _save_path := ""
 var _capture_dir := ""
 var _passed := 0
 var _failed := 0
@@ -42,8 +35,6 @@ func _initialize() -> void:
 
 
 func _run() -> void:
-	_save_path = "user://worlds/test-lookout-%d.save" % OS.get_process_id()
-	ProjectSettings.set_setting("chibi/colony/save_path_override", _save_path)
 	ProjectSettings.set_setting("chibi/lan/port", 25000 + OS.get_process_id() % 20000)
 	_touch = OS.get_cmdline_user_args().has("--mobile-menu")
 	for argument in OS.get_cmdline_user_args():
@@ -51,13 +42,14 @@ func _run() -> void:
 			_capture_dir = argument.trim_prefix("--lookout-capture=")
 	process_frame.connect(_sample_frame)
 	var level := await _open_valley()
-	if not _check(level != null and level.colony_session != null, "Title and Atlas launch the playable Valley"):
+	if not _check(level != null, "Title and Atlas launch the playable Valley"):
 		await _finish()
 		return
 	var runner := level.get_node("ChibiRunner") as ParkourController
 	var terrain := level.get_node("CreekTerrain") as Terrain3D
 	_check(terrain.data.get_regions_active().size() == 4, "the Valley loads the original four resident terrain regions")
 	runner.chibi_input.set_touch_mode(true)
+	runner.touch_hud.set_touch_visible(_touch)
 	if OS.get_cmdline_user_args().has("--failure-probe"):
 		await _run_chunk_failure_probe(level, runner)
 		await _finish()
@@ -75,17 +67,6 @@ func _run() -> void:
 	var clearing_pip_visual := clearing_pip.get_node_or_null("FairyVisual") as FairyVisual \
 		if clearing_pip != null else null
 	var clearing_pip_home := clearing_pip.global_position if clearing_pip != null else Vector3.ZERO
-	var world := level.colony_session.world
-	_check(world.lookout_traveller_stage() == &"undiscovered"
-		and not world.request_discover_lookout_traveller(PLAYER, &"lookout-too-far").ok,
-		"Chibi cannot discover the traveller remotely from the clearing")
-	var plant := world.request_placement(PLAYER, &"lookout-fixture-seed", SEED, Vector3(31.5, 0, 18.5),
-		runner.inventory.revision)
-	if not _check(plant.ok, "the clearing still accepts and saves a plant"):
-		await _finish()
-		return
-	var planted_id := StringName(plant.record.object_id)
-
 	if not await _follow(level, runner, LOWER_TRAIL, 0.48, "the lower trail reaches the east bridge approach"):
 		await _finish()
 		return
@@ -102,58 +83,15 @@ func _run() -> void:
 		and absf((deck.position as Vector3).y - 5.225) < 0.08,
 		"the bridge has a continuous walkable deck at the center above the creek")
 	await _capture(runner, "bridge-approach.png", Vector3(26, 7.2, -55))
-	if not await _follow(level, runner, WESTBOUND, 0.32, "Chibi walks west over the creek and reaches the oak"):
+	if not await _follow(level, runner, WESTBOUND, 0.32, "Chibi walks west over the creek and reaches Creek Lookout"):
 		await _finish()
 		return
-	var traveller := chunk.get_node_or_null("LookoutTraveller") as Node3D
-	_check(traveller != null and traveller.is_visible_in_tree()
-		and world.lookout_traveller_stage() == &"undiscovered",
-		"the tired traveller is visible before Chibi has met them")
-	await _ticks(4)
 	var pip_animation := clearing_pip_visual.find_child("AnimationPlayer", true, false) as AnimationPlayer \
 		if clearing_pip_visual != null else null
-	_check(pip_animation != null and pip_animation.current_animation == &"fairy_runtime/hover",
-		"approaching the undiscovered traveller leaves clearing Pip in its ordinary hover")
-	if _touch:
-		var discover := level.find_child("DiscoverLookoutTraveller", true, false) as BaseButton
-		if _check(discover != null and discover.is_visible_in_tree(), "touch shows a discover action near the oak"):
-			var center := discover.get_global_transform_with_canvas() * (discover.size * 0.5)
-			for pressed in [true, false]:
-				var touch := InputEventScreenTouch.new()
-				touch.index = 5
-				touch.position = center
-				touch.pressed = pressed
-				root.push_input(touch, true)
-				await process_frame
-	else:
-		for pressed in [true, false]:
-			var interact := InputEventKey.new()
-			interact.physical_keycode = KEY_E
-			interact.pressed = pressed
-			root.push_input(interact, true)
-			await process_frame
-	_check(world.lookout_traveller_stage() == &"discovered", "the normal interaction discovers the traveller at the oak")
 	_check(is_instance_valid(clearing_pip) and clearing_pip.get_parent() == clearing
-		and clearing_pip.global_position.distance_to(clearing_pip_home) < 0.05,
-		"the Lookout interaction leaves Pip at its clearing perch by Fern")
-	var repeated := world.request_discover_lookout_traveller(PLAYER, &"lookout-repeat")
-	_check(repeated.ok and world.lookout_traveller_stage() == &"discovered"
-		and world.progression_snapshot(PLAYER).xp == 6,
-		"repeated discovery preserves the single stage and grants no XP")
-	var hud := runner.touch_hud
-	hud.set_menu_open(true)
-	await process_frame
-	var journal_tab := hud.find_child("JournalTabButton", true, false) as Button
-	if _check(journal_tab != null, "the pause journal tab is available after discovery"):
-		journal_tab.pressed.emit()
-		await process_frame
-		var entry := hud.find_child("LookoutTravellerEntry", true, false) as Control
-		var next_action := hud.find_child("LookoutTravellerNextAction", true, false) as Label
-		_check(entry != null and entry.is_visible_in_tree() and next_action != null
-			and "Gear shortcut" in next_action.text and "Supply Bin" in next_action.text,
-			"the journal explains how to make Fern's bin on a fresh save")
-	hud.set_menu_open(false)
-	await process_frame
+		and clearing_pip.global_position.distance_to(clearing_pip_home) < 0.05
+		and pip_animation != null and pip_animation.current_animation == &"fairy_runtime/hover",
+		"Pip stays in the clearing and keeps hovering during the Lookout visit")
 	await _capture(runner, "creek-lookout.png", Vector3(32, 4, -43))
 
 	# Walk back over the bridge and beyond the Lookout's unload radius. The
@@ -174,9 +112,6 @@ func _run() -> void:
 	_check(level.get_streamed_chunk(LOOKOUT) == null and not is_instance_valid(first_lookout_chunk)
 		and level.get_streamed_chunk(CLEARING) == clearing,
 		"walking out of 88 m unloads only the Lookout while the clearing remains ready")
-	_check(world.lookout_traveller_stage() == &"discovered",
-		"the traveller discovery remains in world state after the Lookout scene retires")
-
 	var reentry_route: Array[Vector2] = [Vector2(0, 34)]
 	reentry_route.append_array(APPROACH)
 	reentry_route.append_array(LOWER_TRAIL)
@@ -185,11 +120,9 @@ func _run() -> void:
 		await _finish()
 		return
 	chunk = level.get_streamed_chunk(LOOKOUT)
-	traveller = chunk.get_node_or_null("LookoutTraveller") as Node3D if chunk != null else null
-	_check(chunk != null and chunk != first_lookout_chunk and is_instance_valid(chunk)
-		and traveller != null and world.lookout_traveller_stage() == &"discovered",
-		"walking back reactivates the Lookout and restores the saved discovered traveller")
-	if not await _follow(level, runner, WESTBOUND, 0.33, "the second visit reaches the same oak by walking"):
+	_check(chunk != null and chunk != first_lookout_chunk and chunk.has_node("Footbridge"),
+		"walking back reactivates the Lookout and its footbridge")
+	if not await _follow(level, runner, WESTBOUND, 0.33, "the second visit reaches Creek Lookout by walking"):
 		await _finish()
 		return
 	if not await _follow(level, runner, EASTBOUND, 0.33, "the second visit returns east across the bridge"):
@@ -198,8 +131,6 @@ func _run() -> void:
 	if not await _follow(level, runner, HIGH_TRAIL, 0.45, "the second return takes the high bank trail"):
 		await _finish()
 		return
-	_check(level.get_streamed_chunk(CLEARING) != null and level.colony_session.get_placement_view(planted_id) != null
-		and world.progression_snapshot(PLAYER).xp == 6, "returning keeps the same planted tree and Colony Craft credit")
 	_check(_peak_chunks == 2, "the route visits both chunks while terrain residency stays at four regions")
 	if not _frame_ms.is_empty():
 		_frame_ms.sort()
@@ -208,32 +139,6 @@ func _run() -> void:
 			_frame_ms.back(),
 		])
 
-	var build_project := OS.get_cmdline_user_args().has("--traveller-project")
-	if build_project and not await _build_traveller_project(level, runner):
-		await _finish()
-		return
-	level = await _open_valley()
-	if _check(level != null and level.colony_session != null, "the saved Valley reopens through Title and Atlas"):
-		var reopened := level.colony_session.world
-		var records := reopened.placements_for_cell(CLEARING)
-		var expected_placements := 2 if build_project else 1
-		var expected_xp := 34 if build_project else 6
-		_check(records.size() == expected_placements and records[0].object_id == planted_id
-			and reopened.progression_snapshot(PLAYER).xp == expected_xp,
-			"the planted ID and credit survive the lookout route and save reopen")
-		var expected_stage := &"resting" if build_project else &"discovered"
-		_check(reopened.lookout_traveller_stage() == expected_stage,
-			"the traveller stage survives save reopen")
-		if build_project:
-			var reopened_runner := level.get_node("ChibiRunner") as ParkourController
-			reopened_runner.reset_for_respawn(Vector3(22.0, 5.42, -50.0))
-			if _check(await level.ensure_streamed_cell_ready(LOOKOUT), "the built site streams again after reopening"):
-				var reopened_chunk := level.get_streamed_chunk(LOOKOUT)
-				var bench := reopened_chunk.get_node_or_null("Bench") as Node3D
-				var resting_traveller := reopened_chunk.get_node_or_null("LookoutTraveller") as Node3D
-				_check(bench != null and bench.is_visible_in_tree() and resting_traveller != null
-					and resting_traveller.global_position.distance_to(bench.global_position) < 0.7,
-					"the saved bench and seated traveller are reconstructed at the oak")
 	await _finish()
 
 
@@ -276,18 +181,6 @@ func _run_chunk_failure_probe(level: FirstStepsValleyController, runner: Parkour
 		print("CHUNK_ALERT_SIZE=%s" % str(alert.get_global_rect().size))
 	_check(alert != null and alert.get_global_rect().size.y <= 100.0,
 		"the two-line streaming alert stays compact on the HUD")
-	hud.show_colony_award({
-		"amount": 3,
-		"activity_label": "Gathering",
-		"snapshot": {"skill_name": "Colony Craft", "level": 1, "xp": 6,
-			"next_threshold": 20, "unlock_name": "Trail Bench"},
-	})
-	await process_frame
-	var award_card := hud.find_child("ColonyXPAwardCard", true, false) as Control
-	_check(alert != null and award_card != null and alert.is_visible_in_tree()
-		and award_card.is_visible_in_tree()
-		and not alert.get_global_rect().intersects(award_card.get_global_rect()),
-		"the missing-trail alert stacks cleanly with the colony XP award")
 	var movement_start := runner.global_position
 	runner.chibi_input.set_touch_move(Vector2(0.0, 0.8))
 	await _ticks(45)
@@ -303,7 +196,6 @@ func _run_chunk_failure_probe(level: FirstStepsValleyController, runner: Parkour
 			"ordinary movement continues from the clearing to the Lookout despite missing content"):
 		return
 	var safe_spawn := level.get_node("SafeSpawn") as Marker3D
-	var persistent_world := level.colony_session.world
 	var fall_position := runner.global_position
 	fall_position.y = level.fall_limit_y + 0.35
 	runner.global_position = fall_position
@@ -314,9 +206,8 @@ func _run_chunk_failure_probe(level: FirstStepsValleyController, runner: Parkour
 		if runner.global_position.distance_to(safe_spawn.global_position) < 1.0 and runner.is_on_floor():
 			fell_to_trailhead = true
 			break
-	_check(fell_to_trailhead and level.colony_session.world == persistent_world
-			and runner.is_physics_processing(),
-		"a real fall recovers at Trailhead without replacing the active colony session")
+	_check(fell_to_trailhead and current_scene == level and runner.is_physics_processing(),
+		"a real fall recovers at Trailhead without replacing the active Valley")
 	var controls_start := runner.global_position
 	runner.chibi_input.set_touch_move(Vector2(0.0, -1.0))
 	await _ticks(36)
@@ -358,130 +249,6 @@ func _run_chunk_failure_probe(level: FirstStepsValleyController, runner: Parkour
 		streamer.chunk_failed.disconnect(failure_callback)
 	if streamer.chunk_activated.is_connected(activation_callback):
 		streamer.chunk_activated.disconnect(activation_callback)
-
-
-func _build_traveller_project(level: FirstStepsValleyController, runner: ParkourController) -> bool:
-	var world := level.colony_session.world
-	runner.reset_for_respawn(Vector3(33.65, 4.68, 17.3))
-	await _ticks(12)
-	runner.chibi_input.trigger_touch_pickup()
-	await _ticks(6)
-	if not _check(runner.inventory.get_quantity(WOOD) == 6, "the clearing pickup supplies wood for the bin"):
-		return false
-	_check("Assign Branch Wood" in await _journal_hint(runner), "the journal updates after gathering the wood")
-	runner.hotbar.assign(0, WOOD)
-	runner.reset_for_respawn(Vector3(34.25, 4.79, 15.5))
-	runner.global_rotation.y = PI
-	runner.camera_ctrl.yaw = PI
-	runner.camera_ctrl.reset_after_teleport()
-	await _ticks(16)
-	await _project_action(level, KEY_F, "PlantButton")
-	await _ticks(12)
-	var bin_id := &""
-	for placement: Dictionary in world.placements_for_cell(CLEARING):
-		if placement.definition_id == SUPPLY_BIN:
-			bin_id = StringName(placement.object_id)
-			break
-	if not _check(not bin_id.is_empty() and world.progression_snapshot(PLAYER).xp == 20,
-		"the normal Build input places the Supply Bin and unlocks the Trail Bench"):
-		return false
-	runner.hotbar.select(1)
-	_check("Ask Fern" in await _journal_hint(runner), "the journal points to Fern after the bin is built")
-	runner.reset_for_respawn(Vector3(37.1, 5.43, 17.6))
-	await _ticks(14)
-	await _project_action(level, KEY_H, "FernOrderButton")
-	await _ticks(4)
-	if not _check(not world.gather_job_for_worker(FERN).is_empty(), "the normal Fern action accepts the wood order"):
-		return false
-	_check("on the job" in await _journal_hint(runner), "the journal shows that Fern is delivering the wood")
-	var delivery_deadline := Time.get_ticks_msec() + 32_000
-	while world.get_bin_delivered_count(bin_id) == 0 and Time.get_ticks_msec() < delivery_deadline:
-		await physics_frame
-	if not _check(world.get_bin_delivered_count(bin_id) == 3, "Fern's ordinary job delivers three wood into the bin"):
-		return false
-	_check("Take one Branch Wood" in await _journal_hint(runner), "the journal points to the bin after delivery")
-	runner.reset_for_respawn(Vector3(34.25, 5.0, 18.0))
-	await _ticks(14)
-	var wood_before := runner.inventory.get_quantity(WOOD)
-	await _project_action(level, KEY_E, "FernWithdrawButton")
-	await _ticks(4)
-	if not _check(runner.inventory.get_quantity(WOOD) == wood_before + 1
-		and world.get_bin_delivered_count(bin_id) == 2, "the normal Take Wood input transfers one item to Chibi"):
-		return false
-	_check("2 more River Pebbles" in await _journal_hint(runner), "the journal counts the missing pebbles after withdrawal")
-	runner.reset_for_respawn(Vector3(32.4, 4.53, 16.0))
-	await _ticks(12)
-	runner.chibi_input.trigger_touch_pickup()
-	await _ticks(6)
-	if not _check(runner.inventory.get_quantity(PEBBLE) == 3, "the clearing pickup supplies the bench pebbles"):
-		return false
-	_check("Return to the oak" in await _journal_hint(runner), "the journal points back to the oak when the recipe is ready")
-	if not await _follow(level, runner, LOWER_TRAIL, 0.48, "Chibi takes the lower trail back to the Lookout") \
-		or not await _follow(level, runner, WESTBOUND, 0.32, "the bridge brings Chibi back to the oak for the build"):
-		return false
-	await _ticks(14)
-	var bench := level.get_streamed_chunk(LOOKOUT).get_node_or_null("Bench") as Node3D
-	if not _check(bench != null and not bench.is_visible_in_tree(), "the authored oak bench stays hidden before building"):
-		return false
-	var traveller := level.get_streamed_chunk(LOOKOUT).get_node("LookoutTraveller") as Node3D
-	var waiting_position := traveller.global_position
-	var pebble_before := runner.inventory.get_quantity(PEBBLE)
-	await _project_action(level, KEY_E, "BuildLookoutBench")
-	_check(world.lookout_traveller_stage() == &"resting" and bench.is_visible_in_tree()
-		and runner.inventory.get_quantity(WOOD) == wood_before
-		and runner.inventory.get_quantity(PEBBLE) == pebble_before - 2
-		and world.progression_snapshot(PLAYER).xp == 34,
-		"the normal Build Bench action spends the recipe once and records the resting stage")
-	_check(traveller.global_position.distance_to(waiting_position) < 0.7,
-		"the live traveller begins the ending at the waiting spot")
-	await create_timer(2.5).timeout
-	if not _check(traveller.global_position.distance_to(bench.global_position) < 0.7,
-			"the traveller finishes the ending on the bench"):
-		return false
-	await _capture(runner, "traveller-at-rest.png", bench.global_position)
-	await _ticks(18)
-	return _check(world.lookout_traveller_stage() == &"resting"
-		and traveller.global_position.distance_to(bench.global_position) < 0.7,
-		"the resting traveller stays seated after the ending completes")
-
-
-func _journal_hint(runner: ParkourController) -> String:
-	var hud := runner.touch_hud
-	hud.set_menu_open(true)
-	await process_frame
-	var tab := hud.find_child("JournalTabButton", true, false) as Button
-	if tab != null:
-		tab.pressed.emit()
-		await process_frame
-	var next_action := hud.find_child("LookoutTravellerNextAction", true, false) as Label
-	var hint := next_action.text if next_action != null and next_action.is_visible_in_tree() else ""
-	hud.set_menu_open(false)
-	await process_frame
-	return hint
-
-
-func _project_action(level: FirstStepsValleyController, key: Key, button_name: String) -> void:
-	if _touch:
-		var control := level.find_child(button_name, true, false) as BaseButton
-		if not _check(control != null and control.is_visible_in_tree() and not control.disabled,
-				button_name + " is available on touch"):
-			return
-		var point := control.get_global_transform_with_canvas() * (control.size * 0.5)
-		for pressed in [true, false]:
-			var touch := InputEventScreenTouch.new()
-			touch.position = point
-			touch.index = 5
-			touch.pressed = pressed
-			root.push_input(touch, true)
-			await process_frame
-	else:
-		for pressed in [true, false]:
-			var event := InputEventKey.new()
-			event.keycode = key
-			event.physical_keycode = key
-			event.pressed = pressed
-			root.push_input(event, true)
-			await process_frame
 
 
 func _open_valley() -> FirstStepsValleyController:
@@ -581,8 +348,5 @@ func _finish() -> void:
 		unload_current_scene()
 	await process_frame
 	await process_frame
-	for suffix in ["", ".pending", ".previous"]:
-		if FileAccess.file_exists(_save_path + suffix):
-			DirAccess.remove_absolute(_save_path + suffix)
 	print("FIRST_STEPS_LOOKOUT: %d passed, %d failed" % [_passed, _failed])
 	quit(0 if _failed == 0 else 1)
