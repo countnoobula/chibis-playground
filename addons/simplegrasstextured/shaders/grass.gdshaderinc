@@ -90,8 +90,8 @@ float wrap(float value, float min, float max) {
 
 
 void vertex() {
-#ifdef CREEK_GRASS_TINT
-	creek_grass_tint = creek_grass_tint_at(NODE_POSITION_WORLD.xz);
+#ifdef REACTIVE_GRASS_TINT
+	reactive_grass_tint = reactive_grass_tint_at(NODE_POSITION_WORLD.xz);
 #endif
 	float lev = pow(abs((VERTEX.y - NODE_POSITION_WORLD.y) / grass_size_y), 1.7 + sgt_wind_strength);
 	float rand = wrap(dot(NODE_POSITION_WORLD, NODE_POSITION_WORLD * 10.0), 0.0, 256.0);
@@ -158,8 +158,8 @@ void fragment() {
 	vec2 uv = (UV * uv_scale) + uv_align;
 	vec4 albedo_tex = texture(texture_albedo, uv);
 	ALBEDO = albedo.rgb * albedo_tex.rgb;
-#ifdef CREEK_GRASS_TINT
-	ALBEDO *= creek_grass_tint;
+#ifdef REACTIVE_GRASS_TINT
+	ALBEDO *= reactive_grass_tint;
 #endif
 	NORMAL_MAP = texture(texture_normal, uv).rgb;
 	NORMAL_MAP_DEPTH = normal_scale;

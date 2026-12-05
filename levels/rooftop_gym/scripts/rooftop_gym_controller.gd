@@ -45,6 +45,9 @@ func _ready() -> void:
 	_player = get_node_or_null(player_path) as ParkourController
 	if _player != null:
 		_arm_covered_load_input_guard()
+		var meadow := get_node_or_null("RaisedMeadow") as RaisedMeadow
+		if meadow != null:
+			meadow.bind_runner(_player)
 		_setup_rooftop_footprints()
 		var reactions := preload("res://levels/rooftop_gym/scripts/rooftop_reactions.gd").new()
 		reactions.name = "RooftopReactions"

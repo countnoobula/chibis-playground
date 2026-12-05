@@ -8,7 +8,7 @@ The checked-in Scene Builder palette lists First Steps scenery in these collecti
 - **Flowers** contains 14 imported bloom and petal scenes from Valley Flora, Valley Understory, Valley Lotus, and the woodland forest kit.
 - **Plants & Leaves** contains 9 groundcover, shrub, grass, and leaf scenes. Autumn Leaf Bridge and Lotus Step are larger scenery pieces; place and align them deliberately.
 - **Strawberries** contains four decorative strawberry models. These are scenery items, separate from the collectible strawberry.
-- **Gameplay** contains the balance-beam preview item, which instantiates the shared [balance-beam scene](../../features/stations/balance_beam/parkour_balance_beam.tscn) at runtime.
+- **Gameplay** contains the balance-beam preview item, which instantiates the shared [balance-beam scene](../../features/stations/balance_beam/parkour_balance_beam.tscn) at runtime, and the [raised meadow](../../features/vegetation/raised_meadow/raised_meadow.tscn) used in Rooftop Gym.
 
 ## Water palette
 
@@ -22,6 +22,10 @@ In First Steps play, the moss boulder and mound variants, rooted flowers, and so
 If the collection changes, use **Reload all items** in the Scene Builder dock. Placement uses generated collision surfaces; on Terrain3D, generate or rebuild terrain collision in the editor after sculpting before placing props.
 
 Use the entry scene in `features/stations/` or `features/items/` when adding a reusable gameplay item. The collection owns the palette entry. Each level owns its placement and instance settings.
+
+## Raised meadow
+
+Place **Raised Meadow** from **First Steps → Gameplay** on a flat surface. Leave room on its local +X side for the ramp and on the other sides to step off onto the deck. The scene includes the grass bed, the moss patch, and the moss-capped stone with its collision shape. The level binds its local runner to the meadow to enable grass bending in play.
 
 ## Balance rope
 

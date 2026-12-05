@@ -24,6 +24,8 @@ Change the owning page when a mechanic changes. Cross-link related rules and upd
 
 [Rooftop Gym rope swing](gameplay/rooftop-rope-swing.md) covers catching the moving handle and jumping to the far pad.
 
+[Rooftop Gym raised meadow](gameplay/rooftop-raised-meadow.md) is a practice area for reactive grass and moss-covered footing.
+
 [Rooftop Gym map and waypoints](gameplay/rooftop-gym-map.md) covers inspecting the roof and travelling to a practice area.
 
 [Roaming Atlas](gameplay/roaming-atlas.md) describes zooming, panning, and choosing a destination.

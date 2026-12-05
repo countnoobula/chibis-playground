@@ -3,9 +3,8 @@ extends Node3D
 const MOSS_SHADER := preload("res://levels/first_steps/shaders/creek_cushion_response.gdshader")
 const FOLIAGE_SHADER: Shader = preload("res://assets/environment/woodland/foliage.gdshader")
 const LOTUS_BLOOM_SCENE := "res://assets/environment/woodland/valley_lotus/lotus_bloom.glb"
-const GRASS_ENTER_RADIUS := 9.0
-const GRASS_EXIT_RADIUS := 11.0
 const FLOWER_RESPONSE_RADIUS := 1.5
+const LOCAL_PLANT_EXIT_RADIUS := 11.0
 const ROOTED_PLANT_ACTIVE_RADIUS := 2.2
 const ROOTED_PLANT_CELL_SIZE := 8.0
 
@@ -94,10 +93,7 @@ var _cushion: MeshInstance3D
 var _moss_material: ShaderMaterial
 var _moss_bounds: AABB
 var _cushion_velocity := Vector3.ZERO
-var _grass_system: Node
-var _grass_proxy: MeshInstance3D
-var _grass_active := false
-var _render_grass_interaction := false
+var _grass_interaction: ReactiveGrassInteraction
 var _local_plants_active := false
 var _meadow_flowers: Dictionary[int, PlantSpring] = {}
 var _rooted_plants: Dictionary[int, PlantSpring] = {}
@@ -140,36 +136,10 @@ func _ready() -> void:
 
 
 func _setup_grass() -> void:
-	_grass_system = get_tree().root.get_node("SimpleGrass")
-	_grass_system.set_process(true)
-	_render_grass_interaction = response_enabled and DisplayServer.get_name() != "headless"
-	if not _render_grass_interaction:
-		return
-	var sphere := SphereMesh.new()
-	sphere.radius = 0.37
-	sphere.height = 0.74
-	_grass_proxy = MeshInstance3D.new()
-	_grass_proxy.name = "GrassInteractionProxy"
-	_grass_proxy.mesh = sphere
-	_grass_proxy.layers = 1 << (ChibiCameraController.GRASS_INTERACTION_LAYER - 1)
-	_grass_proxy.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_grass_proxy.position.y = 0.24
-	_grass_proxy.visible = false
-	runner.add_child(_grass_proxy)
-
-
-func _process(_delta: float) -> void:
-	if not _render_grass_interaction:
-		return
-	var player := runner.get_global_transform_interpolated().origin
-	var active_radius := GRASS_EXIT_RADIUS if _grass_active else GRASS_ENTER_RADIUS
-	var near_grass: bool = _meadow.update_grass_interaction(player, active_radius)
-	if near_grass:
-		_grass_system.set_player_position(player)
-	if near_grass != _grass_active:
-		_grass_active = near_grass
-		_grass_proxy.visible = near_grass
-		_grass_system.set_interactive(near_grass)
+	_grass_interaction = ReactiveGrassInteraction.new()
+	_grass_interaction.name = "GrassInteraction"
+	add_child(_grass_interaction)
+	_grass_interaction.bind_runner(runner, [_meadow])
 
 
 func _exit_tree() -> void:
@@ -178,9 +148,6 @@ func _exit_tree() -> void:
 		tree.node_added.disconnect(_on_scene_node_added)
 	if tree.node_removed.is_connected(_on_scene_node_removed):
 		tree.node_removed.disconnect(_on_scene_node_removed)
-	if is_instance_valid(_grass_system):
-		_grass_system.set_interactive(false)
-		_grass_system.set_process(false)
 	_rooted_plants.clear()
 	_rooted_plant_buckets.clear()
 	_active_rooted_plants.clear()
@@ -433,7 +400,7 @@ func _physics_process(delta: float) -> void:
 	var dry := runner.get_active_water() == null
 	_tick_rooted_plants(player, dry, delta)
 	_tick_meadow_flowers(player, dry, delta)
-	if player.distance_squared_to(_cushion.global_position) > GRASS_EXIT_RADIUS * GRASS_EXIT_RADIUS:
+	if player.distance_squared_to(_cushion.global_position) > LOCAL_PLANT_EXIT_RADIUS * LOCAL_PLANT_EXIT_RADIUS:
 		if _local_plants_active:
 			_local_plants_active = false
 			flower.reset()

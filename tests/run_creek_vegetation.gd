@@ -83,7 +83,7 @@ func _run() -> void:
 	for grass in grass_batches:
 		var material := grass.material_override as ShaderMaterial
 		grass_ready = grass_ready and grass.multimesh.instance_count > 0 \
-			and material.shader.resource_path.ends_with("/creek_grass_tinted.gdshader") \
+			and material.shader.resource_path.ends_with("/reactive_grass_tinted.gdshader") \
 			and material.get_shader_parameter("interactive_mode") == active
 	if not grass_ready:
 		_fail("The grass geometry, tint, or interactive render pass is absent.")

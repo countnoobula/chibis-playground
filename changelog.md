@@ -17,6 +17,8 @@ Add each active target here with its owner, status, and a short description. Che
 
 ## Completed work
 
+- **Rooftop Gym reactive grass field · 2026-12-05** · User-approved. Added a raised field with a walk-up ramp, reactive Valley grass, a moss patch, and a solid moss-capped stone. Verified desktop and simulated landscape touch in Forward Mobile, Scene Builder placement, the First Steps creek, both export data packs, and 419 gameplay checks. [Plan, verification, and approval](changelog/2026-12-05-rooftop-reactive-grass-field.md#2026-12-05-implementation-and-verification)
+
 - **First Steps Valley nature and mechanics test level · 2026-12-05** · User-approved. Retired the standing trees and colony demo, added meadow dressing and trail signs, and preserved the logs, roots, Pip, and one-friend LAN. All 419 core checks and 72 full-route checks passed, along with two-process LAN and Windows and Android resource-pack checks on macOS. [Plan, verification, and approval](changelog/2026-12-05-first-steps-scenic-trees.md#2026-12-05-implementation-and-verification)
 
 - **Rooftop Gym portrait and book repair · 2026-12-05** · User-approved. The journal map shows the player's customized face at their location and reveals their name on hover, focus, or tap. A leader separates the portrait from nearby waypoints. The shared desktop book has a repaired top binding. Verified desktop and simulated landscape touch in Forward Mobile, all five Travel destinations, and all 420 gameplay checks. [Plan, verification, and approval](changelog/2026-12-04-player-map-portraits-book.md)

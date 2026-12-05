@@ -9,9 +9,9 @@ const REFRESH_BUDGET_USEC := 3200
 const CHECK_INTERVAL := 0.20
 const FOOTPRINT_MARGIN := 0.08
 const FLOWER_DRAW_DISTANCE := 26.0
-const GRASS_STYLE := preload("res://levels/first_steps/terrain/creek_grass.scn")
-const GRASS_MATERIAL := preload("res://addons/simplegrasstextured/materials/grass.tres")
-const GRASS_TINT := preload("res://levels/first_steps/terrain/creek_grass_tinted.gdshader")
+const GRASS_STYLE := preload("res://features/vegetation/reactive_grass/reactive_grass_style.tscn")
+const GRASS_STYLE_HELPER := preload("res://features/vegetation/reactive_grass/reactive_grass_style.gd")
+const DEFAULT_GRASS_MESH: Mesh = preload("res://addons/simplegrasstextured/default_mesh.tres")
 const FLOWER := preload("res://assets/environment/woodland/valley_flora/valley_bellflowers.glb")
 const WOODLAND := "res://assets/environment/woodland/"
 
@@ -362,25 +362,13 @@ func _create_grass(mesh: MultiMesh, style: MultiMeshInstance3D) -> MultiMeshInst
 	var grass := style
 	if Engine.is_editor_hint():
 		grass = MultiMeshInstance3D.new()
-		var material := GRASS_MATERIAL.duplicate() as ShaderMaterial
-		for setting in [&"albedo", &"texture_albedo", &"alpha_scissor_threshold", &"light_mode",
-				&"specular", &"scale_h", &"scale_w", &"scale_var", &"grass_strength"]:
-			material.set_shader_parameter(setting, style.get(setting))
-		grass.material_override = material
+		grass.material_override = GRASS_STYLE_HELPER.make_tinted_material(style)
 		style.free()
 	else:
 		grass.set("baked_height_map", null)
 	grass.multimesh = mesh
 	add_child(grass)
-	var material := grass.material_override as ShaderMaterial
-	var values: Dictionary[StringName, Variant] = {}
-	for property in material.shader.get_shader_uniform_list():
-		var uniform_name := StringName(property["name"])
-		values[uniform_name] = material.get_shader_parameter(uniform_name)
-	material.shader = GRASS_TINT
-	for uniform_name in values:
-		material.set_shader_parameter(uniform_name, values[uniform_name])
-	material.set_shader_parameter("interactive_mode", false)
+	GRASS_STYLE_HELPER.apply_tint(grass)
 	return grass
 
 
@@ -405,7 +393,9 @@ func _refresh_grass(batch: Batch, transforms: Array[Transform3D]) -> void:
 		style = GRASS_STYLE.instantiate() as MultiMeshInstance3D
 	var mesh := MultiMesh.new()
 	mesh.transform_format = MultiMesh.TRANSFORM_3D
-	mesh.mesh = style.multimesh.mesh if style != null else batch.grass.multimesh.mesh
+	mesh.mesh = style.get("mesh") as Mesh if style != null else batch.grass.multimesh.mesh
+	if mesh.mesh == null:
+		mesh.mesh = DEFAULT_GRASS_MESH
 	mesh.instance_count = transforms.size()
 	for index in transforms.size():
 		var transform := transforms[index]
@@ -490,6 +480,12 @@ func update_grass_interaction(player: Vector3, radius: float) -> bool:
 			grass.set("interactive", false)
 	_interactive = nearby
 	return not _interactive.is_empty()
+
+
+func deactivate_interaction() -> void:
+	for grass in _interactive:
+		grass.set("interactive", false)
+	_interactive.clear()
 
 
 func flowers_near(player: Vector3, radius: float) -> Array[MeshInstance3D]:
