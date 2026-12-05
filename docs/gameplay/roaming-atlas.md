@@ -2,9 +2,11 @@
 
 Choose **Play** from the title screen to open the Roaming Atlas. Select a pin to read its postcard, then choose **Play** on an available destination to visit it.
 
-Scroll up over the map to zoom toward the cursor and scroll down to zoom out. On a touchscreen, spread two fingers on the map to zoom in and pinch them together to zoom out around their midpoint.
+Drag the zoom slider in the map's lower-right corner to zoom around the center of the visible map. The slider sits beside an open postcard, or just above it if the postcard is below the map. Its percentage follows the map as you zoom. With the slider focused, use Up and Down for small adjustments.
 
-The opening view is the widest view. Zoom goes up to 1.6× the opening scale. Drag with the mouse or swipe with one finger to explore, including vertically when zoomed in. The postcard and Back button stay in place. Opening the Atlas again restores the opening scale.
+Scroll up over the map to zoom smoothly toward the cursor and scroll down to zoom out. On a touchscreen, spread two fingers to zoom in and pinch them together to zoom out around their moving midpoint. Near an edge, the map stops at its bounds.
+
+The opening view is 100% and zoom goes up to 160%. Drag the map with the mouse or swipe with one finger to explore, including vertically when zoomed in. Pins and labels keep their size and follow their map locations. Opening the Atlas again restores 100%.
 
 ## Play with one friend
 

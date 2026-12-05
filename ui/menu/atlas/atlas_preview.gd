@@ -20,9 +20,15 @@ const MAP_PAN_STEP := 160.0
 const DRAG_THRESHOLD := 12.0
 const MAP_ZOOM_MIN := 1.0
 const MAP_ZOOM_MAX := 1.6
-const WHEEL_ZOOM_STEP := 1.2
+const ZOOM_FINE_STEP := 0.01
+const WHEEL_ZOOM_STEP := 1.08
+const WHEEL_ZOOM_EASE_SECONDS := 0.12
 const MAP_REVEAL_MARGIN := 22.0
 const MIN_PINCH_DISTANCE := 8.0
+const ZOOM_CONTROL_SIZE := Vector2(48.0, 146.0)
+const ZOOM_CONTROL_GAP := 12.0
+const SLIDER_THUMB: Texture2D = preload("res://ui/menu/art/mobile_options/slider_thumb.png")
+const JOURNAL_FONT: Font = preload("res://ui/menu/berry_journal_font.tres")
 const CATALOG = preload("res://ui/menu/atlas/atlas_catalog.gd")
 const PIN_SCENE := preload("res://ui/menu/atlas/atlas_map_pin.tscn")
 const POSTCARD_SCENE_PATH := "res://ui/menu/atlas/atlas_postcard.tscn"
@@ -39,6 +45,10 @@ const Wardrobe := preload("res://features/runner/appearance/runner_appearance.gd
 @onready var world_map: Control = $DesignCanvas/MapViewport/WorldMap
 @onready var back_button: TextureButton = $DesignCanvas/BackButton
 @onready var drag_hint: TextureRect = $DesignCanvas/DragHint
+@onready var _zoom_control: Panel = $DesignCanvas/MapZoomControl
+@onready var _zoom_slider: VSlider = $DesignCanvas/MapZoomControl/MapZoomSlider
+@onready var _zoom_label: Label = $DesignCanvas/MapZoomControl/ZoomLabel
+@onready var _zoom_focus_outline: Panel = $DesignCanvas/MapZoomControl/MapZoomSlider/FocusOutline
 @onready var _settings := get_node("/root/GameSettings")
 
 var selected_destination_id: StringName = &""
@@ -64,6 +74,9 @@ var map_scroll_y: float:
 var map_zoom: float:
 	get:
 		return _map_zoom
+var map_zoom_target: float:
+	get:
+		return _wheel_zoom_target if _wheel_zoom_active else _map_zoom
 
 var _map_scroll_x := INITIAL_MAP_SCROLL_X
 var _map_scroll_max_x := 600.0
@@ -71,6 +84,13 @@ var _map_scroll_y := 0.0
 var _map_scroll_max_y := 0.0
 var _map_scale := 1.0
 var _map_zoom := 1.0
+var _wheel_zoom_target := 1.0
+var _wheel_zoom_start := 1.0
+var _wheel_zoom_elapsed := 0.0
+var _wheel_zoom_direction := 0
+var _wheel_zoom_active := false
+var _wheel_zoom_anchor_world := Vector2.ZERO
+var _wheel_zoom_anchor_view := Vector2.ZERO
 var _layout_scale := 1.0
 var _safe_bounds := Rect2()
 var _map_bounds := Rect2()
@@ -87,6 +107,7 @@ var _pin_tips_world: Dictionary = {}
 var _postcard_motion: Tween
 var _pointer_down := false
 var _pointer_dragging := false
+var _slider_pointer_down := false
 var _pointer_press_local := Vector2.ZERO
 var _scroll_at_pointer_press := INITIAL_MAP_SCROLL_X
 var _scroll_y_at_pointer_press := 0.0
@@ -118,6 +139,7 @@ var is_bottom_postcard: bool:
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	_setup_zoom_control()
 	back_button.accessibility_name = "Back"
 	back_button.accessibility_description = "Return to the title screen."
 	back_button.tooltip_text = "Back to title"
@@ -145,7 +167,67 @@ func _ready() -> void:
 	_apply_map_scroll()
 
 
+func _setup_zoom_control() -> void:
+	_zoom_control.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_zoom_control.z_index = 10
+	_zoom_control.add_theme_stylebox_override("panel", _make_zoom_style(
+		Color("#fff3de"), Color("#d89980"), 1, 9
+	))
+	var plus_label := _zoom_control.get_node("ZoomInLabel") as Label
+	var minus_label := _zoom_control.get_node("ZoomOutLabel") as Label
+	for label in [plus_label, minus_label, _zoom_label]:
+		label.add_theme_font_override("font", JOURNAL_FONT)
+		label.add_theme_color_override("font_color", Color("#642044"))
+		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	plus_label.add_theme_font_size_override("font_size", 19)
+	minus_label.add_theme_font_size_override("font_size", 19)
+	_zoom_label.add_theme_font_size_override("font_size", 13)
+
+	_zoom_slider.min_value = MAP_ZOOM_MIN
+	_zoom_slider.max_value = MAP_ZOOM_MAX
+	_zoom_slider.step = 0.01
+	_zoom_slider.value = MAP_ZOOM_MIN
+	_zoom_slider.focus_mode = Control.FOCUS_ALL
+	_zoom_slider.mouse_filter = Control.MOUSE_FILTER_STOP
+	_zoom_slider.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_zoom_slider.accessibility_name = "Map zoom"
+	_zoom_slider.accessibility_description = "Zoom from 100 to 160 percent."
+	_zoom_slider.tooltip_text = "Map zoom · 100% to 160%"
+	_zoom_slider.add_theme_stylebox_override("slider", _make_zoom_style(
+		Color("#fae2cb"), Color("#d89980"), 1, 9
+	))
+	_zoom_slider.add_theme_stylebox_override("grabber_area", _make_zoom_style(
+		Color("#dc8f9e"), Color.TRANSPARENT, 0, 9
+	))
+	_zoom_slider.add_theme_stylebox_override("grabber_area_highlight", _make_zoom_style(
+		Color("#e83f5b"), Color.TRANSPARENT, 0, 9
+	))
+	var thumb_image := SLIDER_THUMB.get_image()
+	thumb_image.resize(30, 30, Image.INTERPOLATE_LANCZOS)
+	var thumb_texture := ImageTexture.create_from_image(thumb_image)
+	for icon in [&"grabber", &"grabber_highlight", &"grabber_disabled"]:
+		_zoom_slider.add_theme_icon_override(icon, thumb_texture)
+	_zoom_slider.value_changed.connect(_on_zoom_slider_changed)
+	_zoom_focus_outline.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_zoom_focus_outline.add_theme_stylebox_override("panel", _make_zoom_style(
+		Color.TRANSPARENT, Color("#fff8e8"), 2, 10
+	))
+	_zoom_slider.focus_entered.connect(_zoom_focus_outline.show)
+	_zoom_slider.focus_exited.connect(_zoom_focus_outline.hide)
+	_update_zoom_controls()
+
+
+func _make_zoom_style(background: Color, border: Color, border_width: int, radius: int) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = background
+	style.border_color = border
+	style.set_border_width_all(border_width)
+	style.set_corner_radius_all(radius)
+	return style
+
+
 func _process(delta: float) -> void:
+	_advance_wheel_zoom(delta)
 	if _session_notice_time <= 0.0:
 		return
 	_session_notice_time -= delta
@@ -153,6 +235,26 @@ func _process(delta: float) -> void:
 		_session_notice_panel.queue_free()
 		_session_notice_panel = null
 		_session_notice_label = null
+
+
+func _advance_wheel_zoom(delta: float) -> void:
+	if not _wheel_zoom_active:
+		return
+	_wheel_zoom_elapsed = minf(_wheel_zoom_elapsed + delta, WHEEL_ZOOM_EASE_SECONDS)
+	var progress := _wheel_zoom_elapsed / WHEEL_ZOOM_EASE_SECONDS
+	var eased_progress := 1.0 - pow(1.0 - progress, 3.0)
+	var zoom := lerpf(_wheel_zoom_start, _wheel_zoom_target, eased_progress)
+	_set_map_zoom_around_world(zoom, _wheel_zoom_anchor_world, _wheel_zoom_anchor_view)
+	if progress >= 1.0:
+		_wheel_zoom_active = false
+		_wheel_zoom_direction = 0
+		_wheel_zoom_target = _map_zoom
+
+
+func _cancel_wheel_zoom() -> void:
+	_wheel_zoom_active = false
+	_wheel_zoom_direction = 0
+	_wheel_zoom_target = _map_zoom
 
 
 func show_session_notice(message: String, duration: float = 7.0) -> void:
@@ -421,8 +523,10 @@ func _fit_design_canvas() -> void:
 		design_canvas.position = viewport_bounds.position
 		design_canvas.size = viewport_bounds.size / _layout_scale
 		design_canvas.scale = Vector2.ONE * _layout_scale
+		_layout_zoom_control()
 		_layout_session_notice()
 		return
+	_cancel_wheel_zoom()
 	if _pinch_active or not _raw_touches.is_empty():
 		_clear_touch_tracking()
 	if _pointer_down:
@@ -454,6 +558,7 @@ func _fit_design_canvas() -> void:
 	else:
 		_layout_side_postcard(safe_local, postcard_scale)
 	_map_scale = minf(1.0, _map_bounds.size.y / MAP_DESIGN_SIZE.y)
+	_layout_zoom_control()
 	var display_scale := _effective_map_scale()
 	var map_geometry_changed := not _layout_initialized or previous_map_bounds != _map_bounds \
 		or not is_equal_approx(previous_map_scale, display_scale)
@@ -506,6 +611,39 @@ func _layout_bottom_postcard(safe_local: Rect2) -> void:
 	back_button.position = safe_local.position + Vector2(0.0, 10.0)
 	drag_hint.scale = Vector2.ONE * _map_scale
 	drag_hint.position = _map_bounds.position + Vector2(5.0, _map_bounds.size.y - 77.0 * _map_scale)
+
+
+func _layout_zoom_control() -> void:
+	if not is_instance_valid(_zoom_control) or not _map_bounds.has_area():
+		return
+	var design_to_window_scale := _design_to_window_scale()
+	var local_width := maxf(ZOOM_CONTROL_SIZE.x, 44.0 / design_to_window_scale.x)
+	_zoom_control.scale = Vector2.ONE
+	_zoom_control.size = Vector2(local_width, ZOOM_CONTROL_SIZE.y)
+	_zoom_control.position = Vector2(
+		_map_bounds.end.x - local_width - ZOOM_CONTROL_GAP / design_to_window_scale.x,
+		_map_bounds.end.y - ZOOM_CONTROL_SIZE.y - ZOOM_CONTROL_GAP / design_to_window_scale.y
+	)
+	_zoom_control.get_node("ZoomInLabel").position = Vector2.ZERO + Vector2.DOWN * 2.0
+	_zoom_control.get_node("ZoomInLabel").size = Vector2(local_width, 18.0)
+	_zoom_slider.position = Vector2.ZERO + Vector2.DOWN * 20.0
+	_zoom_slider.size = Vector2(local_width, 82.0)
+	_zoom_control.get_node("ZoomOutLabel").position = Vector2.DOWN * 100.0
+	_zoom_control.get_node("ZoomOutLabel").size = Vector2(local_width, 18.0)
+	_zoom_label.position = Vector2(0.0, 120.0)
+	_zoom_label.size = Vector2(local_width, 20.0)
+	_zoom_label.add_theme_font_size_override(
+		"font_size", 17 if design_to_window_scale.y < 0.75 else 13
+	)
+	_update_zoom_controls()
+
+
+func _design_to_window_scale() -> Vector2:
+	var final_scale := get_viewport().get_final_transform().get_scale()
+	return Vector2(
+		maxf(0.001, _layout_scale * absf(final_scale.x)),
+		maxf(0.001, _layout_scale * absf(final_scale.y))
+	)
 
 
 func _layout_modal(modal: Control) -> void:
@@ -603,11 +741,15 @@ func show_region_transfer_countdown(seconds: int) -> void:
 func set_interaction_enabled(enabled: bool) -> void:
 	if not enabled:
 		cancel_touch_gesture()
+		_cancel_wheel_zoom()
+		_slider_pointer_down = false
 	_android_map_touch.set_active(enabled)
 	_interaction_enabled = enabled
 	back_button.mouse_filter = Control.MOUSE_FILTER_STOP if enabled else Control.MOUSE_FILTER_IGNORE
 	back_button.focus_mode = Control.FOCUS_ALL if enabled else Control.FOCUS_NONE
 	map_viewport.focus_mode = Control.FOCUS_ALL if enabled else Control.FOCUS_NONE
+	_zoom_slider.mouse_filter = Control.MOUSE_FILTER_STOP if enabled else Control.MOUSE_FILTER_IGNORE
+	_zoom_slider.focus_mode = Control.FOCUS_ALL if enabled else Control.FOCUS_NONE
 	for pin in _pin_nodes.values():
 		pin.mouse_filter = Control.MOUSE_FILTER_STOP if enabled else Control.MOUSE_FILTER_IGNORE
 		pin.focus_mode = Control.FOCUS_ALL if enabled else Control.FOCUS_NONE
@@ -654,6 +796,9 @@ func handle_raw_touch_event(event: InputEvent) -> bool:
 		return false
 	if not _interaction_enabled or is_instance_valid(_join_dialog) \
 			or is_instance_valid(_character_picker) or is_instance_valid(_character_editor):
+		return false
+	if _slider_pointer_down:
+		_clear_touch_tracking()
 		return false
 	if event is InputEventScreenTouch:
 		var touch := event as InputEventScreenTouch
@@ -707,6 +852,7 @@ func cancel_touch_gesture() -> void:
 func _begin_pinch(first_id: int, second_id: int) -> void:
 	var first: Dictionary = _raw_touches[first_id]
 	var second: Dictionary = _raw_touches[second_id]
+	_cancel_wheel_zoom()
 	_pinch_active = true
 	_pinch_pair_ids = Vector2i(first_id, second_id)
 	var first_position: Vector2 = first["position"]
@@ -760,13 +906,22 @@ func _is_interactive_map_position(screen_position: Vector2) -> bool:
 	var map_rect := map_viewport.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, map_viewport.size)
 	if not map_rect.has_point(screen_position):
 		return false
-	for control in [back_button, _postcard]:
+	for control in [back_button, _postcard, _zoom_control]:
 		if not is_instance_valid(control) or not control.is_visible_in_tree():
 			continue
 		var control_rect: Rect2 = control.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, control.size)
 		if control_rect.has_point(screen_position):
 			return false
 	return true
+
+
+func _is_zoom_control_position(screen_position: Vector2) -> bool:
+	if not is_instance_valid(_zoom_control) or not _zoom_control.is_visible_in_tree():
+		return false
+	var zoom_rect := _zoom_control.get_global_transform_with_canvas() * Rect2(
+		Vector2.ZERO, _zoom_control.size
+	)
+	return zoom_rect.has_point(screen_position)
 
 
 func _set_selected_destination(destination_id: StringName) -> void:
@@ -807,26 +962,64 @@ func _reveal_focused_pin(destination_id: StringName) -> void:
 	var visible_top := _map_scroll_y - vertical_offset / maxf(display_scale, 0.001)
 	var next_scroll_x := _map_scroll_x
 	var next_scroll_y := _map_scroll_y
-	var pin_left := pin.position.x - _map_scroll_x
-	var pin_right := pin_left + pin.size.x
+	var pin_world_rect := Rect2(pin.position, pin.size / maxf(_map_zoom, 0.001))
+	var pin_left := pin_world_rect.position.x - _map_scroll_x
+	var pin_right := pin_left + pin_world_rect.size.x
 	if pin_left < margin:
 		next_scroll_x = pin.position.x - margin
 	elif pin_right > visible_width - margin:
-		next_scroll_x = pin.position.x + pin.size.x - visible_width + margin
-	var pin_top := pin.position.y
-	var pin_bottom := pin_top + pin.size.y
+		next_scroll_x = pin_world_rect.end.x - visible_width + margin
+	var pin_top := pin_world_rect.position.y
+	var pin_bottom := pin_world_rect.end.y
 	if pin_top < visible_top + margin:
 		next_scroll_y = pin_top - margin + vertical_offset / maxf(display_scale, 0.001)
 	elif pin_bottom > visible_top + visible_height - margin:
 		next_scroll_y = pin_bottom - visible_height + margin + vertical_offset / maxf(display_scale, 0.001)
+	var zoom_control_global := _zoom_control.get_global_transform_with_canvas() * Rect2(
+		Vector2.ZERO, _zoom_control.size
+	)
+	var zoom_control_view := map_viewport.get_global_transform_with_canvas().affine_inverse() * zoom_control_global
+	var pin_view_rect := Rect2(
+		Vector2(
+			(pin_world_rect.position.x - next_scroll_x) * display_scale,
+			vertical_offset + (pin_world_rect.position.y - next_scroll_y) * display_scale
+		),
+		pin_world_rect.size * display_scale
+	)
+	if pin_view_rect.intersects(zoom_control_view):
+		var view_margin := MAP_REVEAL_MARGIN * _map_scale
+		if pin_view_rect.get_center().x <= zoom_control_view.get_center().x:
+			next_scroll_x = pin_world_rect.end.x - (zoom_control_view.position.x - view_margin) / display_scale
+		else:
+			next_scroll_x = pin_world_rect.position.x - (zoom_control_view.end.x + view_margin) / display_scale
+	next_scroll_x = clampf(next_scroll_x, MAP_SCROLL_MIN_X, _map_scroll_max_x)
+	next_scroll_y = clampf(next_scroll_y, 0.0, _map_scroll_max_y)
+	var projected_pin_rect := Rect2(
+		Vector2(
+			(pin_world_rect.position.x - next_scroll_x) * display_scale,
+			vertical_offset + (pin_world_rect.position.y - next_scroll_y) * display_scale
+		),
+		pin_world_rect.size * display_scale
+	)
+	if projected_pin_rect.intersects(zoom_control_view):
+		var view_margin := MAP_REVEAL_MARGIN * _map_scale
+		var scroll_above_slider := pin_world_rect.end.y \
+			- (zoom_control_view.position.y - view_margin - vertical_offset) / display_scale
+		next_scroll_y = maxf(next_scroll_y, clampf(scroll_above_slider, 0.0, _map_scroll_max_y))
 	_set_map_scroll_position(next_scroll_x, next_scroll_y)
 
 
 func _update_focus_links() -> void:
+	_zoom_slider.focus_mode = Control.FOCUS_ALL if _interaction_enabled else Control.FOCUS_NONE
 	if destination_order.is_empty():
-		var empty_target := back_button
-		back_button.focus_neighbor_right = back_button.get_path_to(empty_target)
-		back_button.focus_neighbor_bottom = back_button.get_path_to(empty_target)
+		back_button.focus_neighbor_right = back_button.get_path_to(_zoom_slider)
+		back_button.focus_neighbor_bottom = back_button.get_path_to(_zoom_slider)
+		back_button.focus_previous = back_button.get_path_to(_zoom_slider)
+		back_button.focus_next = back_button.get_path_to(_zoom_slider)
+		_zoom_slider.focus_previous = _zoom_slider.get_path_to(back_button)
+		_zoom_slider.focus_next = _zoom_slider.get_path_to(back_button)
+		_zoom_slider.focus_neighbor_left = _zoom_slider.get_path_to(map_viewport)
+		_zoom_slider.focus_neighbor_right = _zoom_slider.get_path_to(back_button)
 		return
 	var selected_pin := _pin_nodes.get(selected_destination_id) as Control
 	if selected_pin == null:
@@ -836,7 +1029,7 @@ func _update_focus_links() -> void:
 	back_button.focus_neighbor_left = back_button.get_path_to(back_button)
 	back_button.focus_neighbor_top = back_button.get_path_to(back_button)
 	back_button.focus_next = back_button.get_path_to(selected_pin)
-	back_button.focus_previous = back_button.get_path_to(back_button)
+	back_button.focus_previous = back_button.get_path_to(_zoom_slider)
 	if not is_instance_valid(_postcard):
 		return
 	var launch_button := _postcard.get_node_or_null("LaunchButton") as BaseButton
@@ -855,7 +1048,7 @@ func _update_focus_links() -> void:
 			join_button.focus_neighbor_left = join_button.get_path_to(_portrait_button)
 			join_button.focus_neighbor_right = join_button.get_path_to(map_viewport)
 			join_button.focus_previous = join_button.get_path_to(launch_button)
-			join_button.focus_next = join_button.get_path_to(back_button)
+			join_button.focus_next = join_button.get_path_to(_zoom_slider)
 	for id in _pin_nodes:
 		var pin := _pin_nodes[id] as Control
 		for action in [&"ui_left", &"ui_right", &"ui_up", &"ui_down"]:
@@ -875,18 +1068,22 @@ func _update_focus_links() -> void:
 		pin.focus_previous = pin.get_path_to(previous_node)
 	launch_button.focus_neighbor_left = launch_button.get_path_to(_portrait_button)
 	launch_button.focus_neighbor_top = launch_button.get_path_to(join_button if join_enabled else selected_pin)
-	launch_button.focus_neighbor_right = launch_button.get_path_to(map_viewport)
-	launch_button.focus_neighbor_bottom = launch_button.get_path_to(map_viewport)
+	launch_button.focus_neighbor_right = launch_button.get_path_to(_zoom_slider)
+	launch_button.focus_neighbor_bottom = launch_button.get_path_to(_zoom_slider)
 	launch_button.focus_previous = launch_button.get_path_to(_portrait_button)
-	launch_button.focus_next = launch_button.get_path_to(join_button if join_enabled else back_button)
-	if join_enabled:
-		back_button.focus_previous = back_button.get_path_to(join_button)
-	else:
-		back_button.focus_previous = back_button.get_path_to(back_button)
+	launch_button.focus_next = launch_button.get_path_to(join_button if join_enabled else _zoom_slider)
+	var last_card_action: Control = join_button if join_enabled else (launch_button if launch_enabled else _portrait_button)
+	_zoom_slider.focus_previous = _zoom_slider.get_path_to(last_card_action)
+	_zoom_slider.focus_next = _zoom_slider.get_path_to(back_button)
+	_zoom_slider.focus_neighbor_left = _zoom_slider.get_path_to(selected_pin)
+	_zoom_slider.focus_neighbor_right = _zoom_slider.get_path_to(back_button)
+	_zoom_slider.focus_neighbor_top = _zoom_slider.get_path_to(_zoom_slider)
+	_zoom_slider.focus_neighbor_bottom = _zoom_slider.get_path_to(_zoom_slider)
+	back_button.focus_previous = back_button.get_path_to(_zoom_slider)
 	_portrait_button.focus_neighbor_left = _portrait_button.get_path_to(selected_pin)
 	_portrait_button.focus_neighbor_right = _portrait_button.get_path_to(launch_button if launch_enabled else back_button)
 	_portrait_button.focus_previous = _portrait_button.get_path_to(selected_pin)
-	_portrait_button.focus_next = _portrait_button.get_path_to(launch_button if launch_enabled else back_button)
+	_portrait_button.focus_next = _portrait_button.get_path_to(launch_button if launch_enabled else _zoom_slider)
 	map_viewport.focus_neighbor_left = map_viewport.get_path_to(map_viewport)
 	map_viewport.focus_neighbor_right = map_viewport.get_path_to(map_viewport)
 	map_viewport.focus_neighbor_top = map_viewport.get_path_to(map_viewport)
@@ -961,6 +1158,8 @@ func _input(event: InputEvent) -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
 		cancel_touch_gesture()
+		_cancel_wheel_zoom()
+		_slider_pointer_down = false
 		_android_map_touch.set_active(false)
 	elif what == NOTIFICATION_APPLICATION_FOCUS_IN and _interaction_enabled:
 		_android_map_touch.set_active(true)
@@ -973,14 +1172,15 @@ func _exit_tree() -> void:
 
 func _handle_map_mouse_button(event: InputEventMouseButton) -> bool:
 	if event.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+		if _is_zoom_control_position(event.position):
+			get_viewport().set_input_as_handled()
+			return true
 		if not event.pressed or not _is_interactive_map_position(event.position):
 			return false
 		var wheel_amount := event.factor if event.factor > 0.0 else 1.0
-		var zoom_step := pow(WHEEL_ZOOM_STEP, wheel_amount)
-		if event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			zoom_step = 1.0 / zoom_step
+		var direction := 1 if event.button_index == MOUSE_BUTTON_WHEEL_UP else -1
 		var map_point := _screen_to_map_viewport(event.position)
-		_zoom_at_map_point(_map_zoom * zoom_step, map_point)
+		_queue_wheel_zoom(map_point, direction, wheel_amount)
 		get_viewport().set_input_as_handled()
 		return true
 	if event.button_index != MOUSE_BUTTON_LEFT:
@@ -988,6 +1188,11 @@ func _handle_map_mouse_button(event: InputEventMouseButton) -> bool:
 	var map_point := _screen_to_map_viewport(event.position)
 	var inside_map := _is_interactive_map_position(event.position)
 	if event.pressed:
+		if _is_zoom_control_position(event.position):
+			_cancel_wheel_zoom()
+			_clear_touch_tracking()
+			_slider_pointer_down = true
+			return false
 		if event.canceled or not inside_map:
 			return false
 		_pointer_down = true
@@ -995,6 +1200,9 @@ func _handle_map_mouse_button(event: InputEventMouseButton) -> bool:
 		_pointer_press_local = map_point
 		_scroll_at_pointer_press = _map_scroll_x
 		_scroll_y_at_pointer_press = _map_scroll_y
+		return false
+	if _slider_pointer_down:
+		_slider_pointer_down = false
 		return false
 	if not _pointer_down:
 		return false
@@ -1008,11 +1216,14 @@ func _handle_map_mouse_button(event: InputEventMouseButton) -> bool:
 
 
 func _handle_map_mouse_motion(event: InputEventMouseMotion) -> bool:
+	if _slider_pointer_down:
+		return false
 	if not _pointer_down:
 		return false
 	var map_point := _screen_to_map_viewport(event.position)
 	var delta := map_point - _pointer_press_local
 	if not _pointer_dragging and delta.length() >= DRAG_THRESHOLD:
+		_cancel_wheel_zoom()
 		_pointer_dragging = true
 		_cancel_pressed_pins()
 		map_viewport.grab_focus()
@@ -1053,6 +1264,21 @@ func _handle_navigation_action(event: InputEvent) -> void:
 				selected_pin.grab_focus()
 				get_viewport().set_input_as_handled()
 		return
+	if focus_owner == _zoom_slider:
+		if direction == &"ui_up":
+			_zoom_slider.value = clampf(_map_zoom + ZOOM_FINE_STEP, MAP_ZOOM_MIN, MAP_ZOOM_MAX)
+			get_viewport().set_input_as_handled()
+			return
+		if direction == &"ui_down":
+			_zoom_slider.value = clampf(_map_zoom - ZOOM_FINE_STEP, MAP_ZOOM_MIN, MAP_ZOOM_MAX)
+			get_viewport().set_input_as_handled()
+			return
+		if direction == &"ui_left":
+			_focus_selected_pin()
+		elif direction == &"ui_right":
+			focus_back()
+		get_viewport().set_input_as_handled()
+		return
 	if focus_owner == back_button:
 		if direction in [&"ui_right", &"ui_down"]:
 			_focus_selected_pin()
@@ -1089,6 +1315,8 @@ func _handle_navigation_action(event: InputEvent) -> void:
 	if is_instance_valid(_postcard) and focus_owner == _postcard.get_node_or_null("LaunchButton"):
 		if direction == &"ui_left":
 			_portrait_button.grab_focus()
+		elif direction in [&"ui_right", &"ui_down"]:
+			_zoom_slider.grab_focus()
 		elif direction == &"ui_up":
 			var join_button := _postcard.get_node_or_null("JoinByIPButton") as BaseButton
 			if join_button != null and join_button.visible and _join_is_enabled():
@@ -1172,6 +1400,41 @@ func _map_viewport_to_world(map_point: Vector2) -> Vector2:
 	)
 
 
+func _queue_wheel_zoom(map_point: Vector2, direction: int, wheel_amount: float) -> void:
+	var same_direction := _wheel_zoom_active and _wheel_zoom_direction == direction
+	var base_zoom := _wheel_zoom_target if same_direction else _map_zoom
+	if not same_direction or _wheel_zoom_anchor_view.distance_to(map_point) >= 1.0:
+		_wheel_zoom_anchor_view = map_point
+		_wheel_zoom_anchor_world = _map_viewport_to_world(map_point)
+	_wheel_zoom_start = _map_zoom
+	_wheel_zoom_target = clampf(
+		base_zoom * pow(WHEEL_ZOOM_STEP, float(direction) * wheel_amount),
+		MAP_ZOOM_MIN,
+		MAP_ZOOM_MAX
+	)
+	_wheel_zoom_elapsed = 0.0
+	_wheel_zoom_active = not is_equal_approx(_wheel_zoom_target, _map_zoom)
+	_wheel_zoom_direction = direction if _wheel_zoom_active else 0
+	if not _wheel_zoom_active:
+		_wheel_zoom_target = _map_zoom
+		_update_zoom_controls()
+
+
+func _on_zoom_slider_changed(value: float) -> void:
+	if not _interaction_enabled:
+		return
+	_cancel_wheel_zoom()
+	var center := map_viewport.size * 0.5
+	_set_map_zoom_around_world(value, _map_viewport_to_world(center), center)
+
+
+func _update_zoom_controls() -> void:
+	if not is_instance_valid(_zoom_slider) or not is_instance_valid(_zoom_label):
+		return
+	_zoom_slider.set_value_no_signal(_map_zoom)
+	_zoom_label.text = "%d%%" % roundi(_map_zoom * 100.0)
+
+
 func _zoom_at_map_point(zoom: float, map_point: Vector2) -> void:
 	_set_map_zoom_around_world(zoom, _map_viewport_to_world(map_point), map_point)
 
@@ -1199,6 +1462,18 @@ func _apply_map_scroll() -> void:
 		-_map_scroll_x * display_scale,
 		vertical_offset - _map_scroll_y * display_scale
 	)
+	_update_pin_visual_transforms()
+	_update_zoom_controls()
+
+
+func _update_pin_visual_transforms() -> void:
+	var inverse_zoom := 1.0 / maxf(_map_zoom, 0.001)
+	for id in _pin_nodes:
+		var pin := _pin_nodes[id] as Control
+		var tip: Vector2 = _pin_tips_world[id]
+		var tip_offset: Vector2 = pin.get("tip_offset")
+		pin.scale = Vector2.ONE * inverse_zoom
+		pin.position = tip - tip_offset * inverse_zoom
 
 
 func _launch_is_enabled() -> bool:

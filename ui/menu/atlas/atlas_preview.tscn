@@ -77,3 +77,55 @@ texture = ExtResource("6_finger")
 expand_mode = 1
 stretch_mode = 0
 script = ExtResource("7_swipe")
+
+[node name="MapZoomControl" type="Panel" parent="DesignCanvas"]
+offset_right = 48.0
+offset_bottom = 146.0
+mouse_filter = 2
+z_index = 10
+
+[node name="ZoomInLabel" type="Label" parent="DesignCanvas/MapZoomControl"]
+offset_left = 4.0
+offset_top = 2.0
+offset_right = 44.0
+offset_bottom = 20.0
+mouse_filter = 2
+text = "+"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="MapZoomSlider" type="VSlider" parent="DesignCanvas/MapZoomControl"]
+offset_top = 20.0
+offset_right = 48.0
+offset_bottom = 102.0
+mouse_default_cursor_shape = 2
+focus_mode = 2
+
+[node name="FocusOutline" type="Panel" parent="DesignCanvas/MapZoomControl/MapZoomSlider"]
+visible = false
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -3.0
+offset_top = -3.0
+offset_right = 3.0
+offset_bottom = 3.0
+mouse_filter = 2
+
+[node name="ZoomOutLabel" type="Label" parent="DesignCanvas/MapZoomControl"]
+offset_left = 4.0
+offset_top = 100.0
+offset_right = 44.0
+offset_bottom = 118.0
+mouse_filter = 2
+text = "−"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="ZoomLabel" type="Label" parent="DesignCanvas/MapZoomControl"]
+offset_top = 120.0
+offset_right = 48.0
+offset_bottom = 140.0
+mouse_filter = 2
+text = "100%"
+horizontal_alignment = 1
+vertical_alignment = 1
