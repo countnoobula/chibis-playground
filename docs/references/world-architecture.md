@@ -1,6 +1,6 @@
 # World and scene architecture
 
-First Steps currently hosts authored terrain and streamed test areas with optional player presence over LAN. The ownership and command rules below also apply to future systems that commit durable world edits. [Current First Steps gameplay](../gameplay/first-steps-valley.md)
+First Steps hosts authored terrain and streamed test areas. Its optional LAN session shares live player presence and supports reconnecting. The ownership and command rules below apply to future systems that commit durable world edits. See [current First Steps gameplay](../gameplay/first-steps-valley.md).
 
 ## Ownership map
 
@@ -47,7 +47,7 @@ Godot drops a connection when the connected Callable's object is freed. Rebindin
 
 ## Authority and multiplayer contract
 
-Keep the operation API independent of scene nodes and transport. First Steps admits one LAN guest and shares live player presence. Future world operations should resolve the acting player from that admitted peer before applying a command.
+Keep the operation API independent of scene nodes and transport. Current First Steps admits one LAN guest, shares live player presence, and supports reconnecting to that presence. Future durable world operations should resolve the acting player from that admitted peer before applying a command.
 
 For a durable operation, define:
 
@@ -60,6 +60,12 @@ For a durable operation, define:
 
 The LAN command adapter is a transport boundary. Validate every request on the host and publish accepted state after commit. A guest may show a local preview or pending indicator, but it does not announce durable success before the host result. Serialize typed placement and job results to dictionaries at that boundary. Scene-tree signals can refresh local views after the local owner commits; they do not replace host validation, serialization, revision handling, or persistence.
 
+## Historical Valley LAN save and reconnect behavior
+
+In the retired prototype, the host's Valley save owned shared colony state. The Valley started in Private. Switching it to Public admitted one friend, who saw the shared saved placements and supplies. Switching to Private ended the visit and let the host keep playing. Each guest's inventory, shortcuts, XP, and unlocks were restored when that guest rejoined the same Valley. If the connection dropped or the host closed the Valley, the guest could wait to reconnect or return to the Atlas. After the host reopened the same Valley and made it public again, the waiting guest could rejoin, while the host continued playing if the guest left.
+
+The project retired the prototype save format without migration. General durable progress and reconnect snapshots follow [state snapshots and notifications](#state-snapshots-and-notifications) and [activity progression](activity-progression.md). Future shared edits follow [colony-building transaction rules](colony-building.md#commit-player-edits).
+
 ## Existing Chibi seams
 
 - `FirstStepsValleyController` passes a level-owned area heading through `TouchControlsHUD.bind_journal_level_progress()`.
@@ -71,7 +77,7 @@ The LAN command adapter is a transport boundary. Validate every request on the h
 ## Related design references
 
 - [World streaming and time](world-streaming-and-time.md) owns clock, chunk, and measurement rules.
-- [Colony building](colony-building.md) owns placement eligibility, edit records, transaction requirements, and open terrain-edit decisions.
-- [Activity progression](activity-progression.md) owns completion credit and per-player XP records, including the open co-op credit rule.
-- [Actor state machines](actor-state-machines.md) describes current runner motion, expression ownership, and Fern's saved worker order, plus defaults for future actor systems.
+- [Colony building](colony-building.md) owns placement eligibility, edit records, transaction requirements, historical planting behavior, and open terrain-edit decisions.
+- [Activity progression](activity-progression.md) owns completion credit and per-player XP records, including the open co-op credit rule and the historical [Colony Craft balance](../player-skils/colony-craft.md#retired-prototype-balance-evidence).
+- [Actor state machines](actor-state-machines.md) describes current runner motion and expression ownership, plus typed transition defaults for future actor and villager jobs.
 - [Godot signal architecture](../../.agents/skills/godot-master/references/signal-architecture.md) covers signal syntax, lifetimes, and connection details.

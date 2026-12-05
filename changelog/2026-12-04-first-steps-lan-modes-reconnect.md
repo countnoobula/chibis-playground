@@ -18,7 +18,7 @@ The guest can participate in gathering, placement, Fern's work, and Creek Lookou
 
 ## Dependencies and evidence
 
-Start from the existing [shared authority](2026-12-02-colony-demo-11-multiplayer.md), [LAN evidence and closeout](2026-12-02-tired-traveller-06-local-lan.md), [player flow](../docs/gameplay/first-steps-colony-demo.md), and [device verification guide](../docs/references/desktop-mobile-verification.md). Use the existing Godot 4.7.2 Forward Mobile project, ENet, and Windows and Android presets. Extend the existing authority, UI, and live LAN fixtures where practical.
+Start from the existing [shared authority](https://github.com/countnoobula/chibis-playground/blob/584f281451ffe3c970cb56ead4f2e3baf0cb3d79/changelog/2026-12-02-colony-demo-11-multiplayer.md), [LAN evidence and closeout](https://github.com/countnoobula/chibis-playground/blob/584f281451ffe3c970cb56ead4f2e3baf0cb3d79/changelog/2026-12-02-tired-traveller-06-local-lan.md), [historical LAN save and reconnect behavior](../docs/references/world-architecture.md#historical-valley-lan-save-and-reconnect-behavior), and [device verification guide](../docs/references/desktop-mobile-verification.md). Use the existing Godot 4.7.2 Forward Mobile project, ENet, and Windows and Android presets. Extend the existing authority, UI, and live LAN fixtures where practical.
 
 Record changed paths, core and targeted test results, renderer, resolution, network state and role, screenshots or logs for each mode and reconnect outcome, and any remaining gaps. The prior Windows and S11 Ultra checks are historical evidence. Add physical device and native build details when the deferred device pass runs.
 

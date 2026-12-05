@@ -18,7 +18,7 @@ Chibi should read as a small fairy. Launch the Valley from the Atlas to explore 
 
 The user clarified that the removal applies at the code and asset level and that growable flowers should support the small-fairy direction. The earlier scenic-only proposal would have kept the Lookout oak and planted trees. The revised scope includes both.
 
-- **Medium progression impact.** Removing planting removes one path to the 20 XP Trail Bench unlock. Existing gathering and building can supply that XP. Preserve the current rewards for those actions. [Colony Craft rules](../docs/player-skils/colony-demo.md)
+- **Medium progression impact.** Removing planting removes one path to the 20 XP Trail Bench unlock. Existing gathering and building can supply that XP. Preserve the current rewards for those actions. [Colony Craft rules](../docs/player-skils/colony-craft.md)
 - **High save and LAN dependency.** Existing records include the retired tree definitions, grant history, shortcuts and placement receipts. Handle that data at the authoritative world boundary while retaining earned XP and unlocks. [Colony save and placement rules](../docs/references/colony-building.md) · [World authority](../docs/references/world-architecture.md) · [Progression](../docs/references/activity-progression.md)
 - **Low presentation impact.** Creek Lookout signs and quest copy currently name the oak. The traveller and bench are authored as independent nodes. [Lookout scene](../levels/first_steps/chunks/creek_lookout.tscn)
 

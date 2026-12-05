@@ -58,4 +58,4 @@ The diagnostic config was removed. The installed APK SHA-256 matched the signed 
 
 ## 2026-12-04 · User-accepted closure
 
-The standing-jump trials identified takeoff dust as the first-use hitch trigger on the S11 Ultra. The later warmup implementation and comparison show the improvement on the same tablet. [Dust warmup](2026-12-01-rooftop-jump-dust-warmup.md) · [Integrated results](2026-12-02-tired-traveller-05-startup-performance-exports.md)
+The standing-jump trials identified takeoff dust as the first-use hitch trigger on the S11 Ultra. The later warmup implementation and comparison show the improvement on the same tablet. [Dust warmup](2026-12-01-rooftop-jump-dust-warmup.md) · [Integrated results](https://github.com/countnoobula/chibis-playground/blob/584f281451ffe3c970cb56ead4f2e3baf0cb3d79/changelog/2026-12-02-tired-traveller-05-startup-performance-exports.md)

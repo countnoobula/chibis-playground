@@ -39,4 +39,4 @@ Planning only. The user requested a Luna Max review and the proposed verificatio
 
 ## 2026-12-04 · User-accepted closure
 
-The covered warmup shipped in `0ad8d5c`. In the six-process S11 Ultra comparison, first-jump worst frame intervals were 16.77–16.90 ms with warmup and 147.71–162.63 ms when skipped. The median load cost was about 0.26 seconds. The user waived the Fold5 first-jump follow-up. [Comparison results](2026-12-02-tired-traveller-05-startup-performance-exports.md#2026-12-02--s11-matched-jump-comparison)
+The covered warmup shipped in `0ad8d5c`. In the six-process S11 Ultra comparison, first-jump worst frame intervals were 16.77–16.90 ms with warmup and 147.71–162.63 ms when skipped. The median load cost was about 0.26 seconds. The user waived the Fold5 first-jump follow-up. [Comparison results](https://github.com/countnoobula/chibis-playground/blob/584f281451ffe3c970cb56ead4f2e3baf0cb3d79/changelog/2026-12-02-tired-traveller-05-startup-performance-exports.md#2026-12-02--s11-matched-jump-comparison)

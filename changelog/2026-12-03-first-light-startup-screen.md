@@ -13,7 +13,7 @@ On 2026-12-03 the user selected **First Light at the Creek**, option 2 of the st
 - [Godot project settings](../project.godot#L11) configure the current strawberry splash and the startup loader entry point.
 - [Startup scene](../ui/menu/startup/startup_loader.tscn), [startup script](../ui/menu/startup/startup_loader.gd), and [shared progress control](../ui/hud/paper_progress.gd) provide presentation, title art preload, and progress. Keep the current timeout, retry, and title handoff behavior.
 - [First Steps reference art](../ui/menu/art/atlas/postcards/first_steps.png) and [current title art](../ui/menu/art/title/title_background.png) inform the creek illustration and wordmark.
-- [Startup regression](../tests/test_startup_loader.gd), [menu flow regression](../tests/test_menu_level_flow.gd), and [export presets](../export_presets.cfg) cover verification. Coordinate package checks with the [startup and export checkpoint](2026-12-02-tired-traveller-05-startup-performance-exports.md).
+- [Startup regression](../tests/test_startup_loader.gd), [menu flow regression](../tests/test_menu_level_flow.gd), and [export presets](../export_presets.cfg) cover verification. Coordinate package checks with the [startup and export checkpoint](https://github.com/countnoobula/chibis-playground/blob/584f281451ffe3c970cb56ead4f2e3baf0cb3d79/changelog/2026-12-02-tired-traveller-05-startup-performance-exports.md).
 - Godot 4.7.2's native custom boot splash and Control scene cover the two stages. The project uses the Mobile renderer.
 
 ## Implementation and verification

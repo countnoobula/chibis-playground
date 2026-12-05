@@ -1,6 +1,6 @@
 # Colony building
 
-These design rules apply to future colony and planting systems. The First Steps colony prototype was retired when the Valley became a nature and movement test level. Scene Builder remains the editor placement catalog, and Terrain3D region data holds authored terrain. [Current Valley gameplay](../gameplay/first-steps-valley.md) · [Prototype record](../../changelog/2026-12-02-colony-demo-06-planting.md)
+These design rules define reusable foundations for future colony and planting systems. The First Steps colony prototype was retired when the Valley became a nature and movement test level. Scene Builder remains the editor placement catalog, and Terrain3D region data holds authored terrain. See [current Valley gameplay](../gameplay/first-steps-valley.md), [Colony Craft prototype balance](../player-skils/colony-craft.md#retired-prototype-balance-evidence), and [world architecture](world-architecture.md).
 
 ## Shared definitions and eligibility
 
@@ -22,7 +22,7 @@ Layer these records over the level's authored chunk data. Placement and planting
 
 ## Commit player edits
 
-Confirmation runs through one logical transaction. Material debit, the durable world edit, and any activity completion credit succeed together or leave the saved state unchanged. The loaded world authority owns this transaction. Resolve the acting player from the bound connection and send the same commands to the host. Scope replicated views to the current owner and subscribed cells. [Multiplayer authority record](../../changelog/2026-12-02-colony-demo-11-multiplayer.md)
+Confirmation runs through one logical transaction. Material debit, the durable world edit, and any activity completion credit succeed together or leave the saved state unchanged. The loaded world authority owns this transaction. Resolve the acting player from the bound connection and send the same commands to the host. Scope replicated views to the current owner and subscribed cells. See the [world authority and multiplayer contract](world-architecture.md#authority-and-multiplayer-contract).
 
 Use the edit ID as an idempotency key. A repeated accepted request returns its recorded result and cannot place a second object, spend materials twice, or grant XP twice. Check an expected object revision before applying an upgrade, move, or removal. A stale revision, newly occupied footprint, missing material, changed unlock, or revoked permission returns a rejection reason and leaves the world, materials, and XP unchanged. Competing requests for one object resolve through the authoritative revision check.
 
@@ -36,9 +36,19 @@ Store a plant's start time using the [authoritative world clock](world-streaming
 
 For example, place a planter and plant a seed. Leave the chunk, advance world time, and return. Check that the planter retains its ID and the crop derives its new growth stage from the planting timestamp. Retrying the planting edit returns the original result with one seed spent and one award. After a move succeeds, a second move based on the planter’s old revision must be rejected.
 
+## Historical planting prototype
+
+**Retired prototype behavior:** First Steps Valley once granted each player three Forked Birch seeds and one seed each for Hollow Oak, Woodland Fir, Berry Rowan, Broad Elder, Leaning Creek Tree, Tiered Hazel, and Weeping Willow. The seven non-starting species were a one-time grant for new and existing players. If the inventory was full, remaining seeds were granted once room became available through planting or returning to the Valley.
+
+The planting preview marked a valid footprint with a green sapling. It explained known restrictions such as a blocked path, water, steep ground, nearby objects, out-of-range placement, or a missing seed. Confirmation revalidated the current placement and inventory. Each accepted planting spent exactly one seed, created one tree, and awarded 6 XP to its planter under the [retired Colony Craft balance](../player-skils/colony-craft.md#retired-prototype-balance-evidence). Rejected or cancelled attempts spent no seed and granted no XP.
+
+Trees reached their young shape after 45 active Valley seconds and their mature shape after 120 active Valley seconds from planting. The shared clock paused while the game was paused or the Valley was closed. Growth was derived from the saved planting time and shared world clock, so a tree continued to age while its chunk was unloaded and returned at the corresponding stage. A tree that matured while its chunk was loaded produced one shower of gold glints. Existing mature trees and trees that matured while unloaded did not replay that effect when loaded. The initial seed grant and growth itself awarded no XP.
+
+These details record prototype behavior. Current Valley development remains focused on nature and movement testing, with no prototype save migration or colony restoration. The reusable clock and edit requirements remain in [shared world time and chunk return](#shared-world-time-and-chunk-return), [activity progression](activity-progression.md), and [world architecture](world-architecture.md).
+
 ## Open decisions
 
-The rule for shared work credit in co-op still needs a decision. Preserve the actor and completion IDs in each accepted edit so the rule can be applied consistently after it is set.
+The rule for shared work credit in co-op still needs a decision. Preserve the actor and completion IDs in each accepted edit so the rule can be applied consistently after it is set. See [activity progression](activity-progression.md#open-co-op-credit-decision).
 
 Player terrain deformation is also open. Decide how sculpting and texture-paint edits compose with the authored Terrain3D region files, save as chunk deltas, and interact with undo and conflicting edits before exposing those tools to players.
 

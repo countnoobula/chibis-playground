@@ -8,6 +8,8 @@
 | `player-skils/` | What earns XP, how levels are reached, what unlocks, and who receives credit. |
 | [References](references/) | Current system behavior, architecture, and technical verification guidance. |
 
+[Recorded device and rendering benchmarks](benchmarks/README.md) collects measured Chibi cases with their setup, comparisons, timing scope, and limits.
+
 The [world and scene architecture](references/world-architecture.md) records Chibi's current ownership and command boundaries, including First Steps streaming and LAN. It also records design defaults for future shared-world features.
 
 Change the owning page when a mechanic changes. Cross-link related rules and update any affected pages in the same change. If approved direction and observed behavior diverge, record the discrepancy and its resolution in the active changelog record.

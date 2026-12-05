@@ -10,7 +10,7 @@ The same shortcut is recognizable in Gear and the live hotbar. Keyboard, control
 
 ## Work and acceptance
 
-- [x] Compare Gear and live hotbar before the change. Capture the baseline Retry and XP placement. [Earlier HUD review](2026-12-02-tired-traveller-02-illustrated-journal.md) · [Baseline Retry and XP capture](C:/Users/count/.codex/visualizations/2026/12/02/01a2384c-3270-71e0-a5e3-9beb8722c6c0/shared-gear-hud/baseline/gather-xp.png)
+- [x] Compare Gear and live hotbar before the change. Capture the baseline Retry and XP placement. [Earlier HUD review](https://github.com/countnoobula/chibis-playground/blob/584f281451ffe3c970cb56ead4f2e3baf0cb3d79/changelog/2026-12-02-tired-traveller-02-illustrated-journal.md) · [Baseline Retry and XP capture](C:/Users/count/.codex/visualizations/2026/12/02/01a2384c-3270-71e0-a5e3-9beb8722c6c0/shared-gear-hud/baseline/gather-xp.png)
 - [x] Share icon, amount, number, empty slot, and selected marker presentation through the existing inventory and hotbar. Preserve Gear assignment and gameplay activation. [Slot component](../ui/hud/inventory_slot_button.gd)
 - [x] Add input hints, a progress meter and paper status with optional actions. Apply shared presentation to Expressions, Skills and XP, Retry, First Steps prompts, startup, and applicable Atlas and connection feedback. [Input hints](../ui/hud/hud_input_hint.gd) · [Progress](../ui/hud/paper_progress.gd) · [Status card](../ui/hud/paper_status_card.gd) · [Safe area](../ui/layout/safe_area.gd)
 - [x] Add interactive gallery examples for slot states, long text, simultaneous Retry and XP, progress and failure. Provide compact and keyboard, controller, and touch examples. [Gallery scene](../tools/ui_gallery/ui_gallery.tscn)

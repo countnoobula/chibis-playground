@@ -1,6 +1,6 @@
 # Activity progression
 
-These rules describe progression for future activities. The old First Steps Colony Craft track is recorded in the [retired prototype rules](../player-skils/colony-demo.md).
+These rules describe progression for future activities. The retired First Steps Colony Craft values are preserved as [prototype balance evidence](../player-skils/colony-craft.md#retired-prototype-balance-evidence). See [world architecture](world-architecture.md) for ownership, snapshots, and authority boundaries.
 
 ## Player intent
 
@@ -16,19 +16,17 @@ Keep IDs independent of names and balance values. A renamed skill or translated 
 
 ## Player records
 
-Store a versioned progress record per stable player ID. Key cumulative XP by skill ID. Keep progress in player data so it survives a scene unload, restart, or reconnect. A level and its threshold unlocks can be derived from cumulative XP and the matching definition version.
+Store a versioned progress record per stable player ID. Key cumulative XP by skill ID. Keep progress in player data so it survives a scene or chunk unload, restart, and reconnect. A reconnecting view reads the current owner snapshot and revision before applying newer accepted changes. Notifications prompt a refresh, while the record itself remains authoritative. A level and its threshold unlocks can be derived from cumulative XP and the matching definition version. See [state snapshots and notifications](world-architecture.md#state-snapshots-and-notifications).
 
 Load and validate saved records before use. Keep editable definitions separate from live per-player state so changing one player's XP cannot mutate a shared Resource. If reward or threshold definitions change after release, migrate saved records deliberately and preserve earned unlocks.
 
 ## Stable completion credit
 
-When an activity finishes successfully, resolve a stable player ID, skill ID, and completion ID. A completion ID identifies one finished unit of work and stays the same when the request is retried. Use the pair of player ID and completion ID as the idempotency key. A retry of an applied completion returns its previous result without another award.
+When an activity finishes successfully, validate it through its owning authority, then resolve a stable player ID, skill ID, and completion ID. A completion ID identifies one finished unit of work and stays the same when the request is retried. Use the pair of player ID and completion ID as the idempotency key. A retry of an applied completion returns its previous result without another award. Rejected or cancelled activity and replays that do not represent a new accepted completion award no XP.
 
-Apply an eligible reward once, update cumulative XP, and evaluate every threshold in ascending order. Grant every crossed unlock once, even when one reward crosses several thresholds. Save the updated XP, unlock result, and applied completion ID together. Failed or cancelled activities receive no completion award.
+Apply an eligible reward once, update cumulative XP, and evaluate every threshold in ascending order. Grant every crossed unlock once, even when one reward crosses several thresholds. Save the updated XP, unlock result, and applied completion ID together as one accepted progress update. When activity credit belongs to a world edit, commit the reward with the edit and material debit under the [colony edit transaction](colony-building.md#commit-player-edits) and [world authority contract](world-architecture.md#authority-and-multiplayer-contract).
 
 For example, `player-17` has 90 XP in `weaving` and finishes a web that awards 170 XP. With example thresholds at 100, 250, and 500, the new total is 260 and the first two unlocks are granted. Retry completion `web-42`, restart from a save, and retry `web-42` again. The player still has 260 XP and both unlocks. Painting and harvesting use the same completion path with their own skill IDs and rewards.
-
-When a world edit also grants activity XP, award the completion through the same commit described in [Commit player edits](colony-building.md#commit-player-edits).
 
 ## Open co-op credit decision
 

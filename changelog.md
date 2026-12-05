@@ -33,3 +33,5 @@ Add each active target here with its owner, status, and a short description. Che
 ## History and retention
 
 Older completed index entries have been removed. Recover the former index and any tracked record from baseline `2fa7d9b8de863998e4c920cc58741cacc035585f` with `git show 2fa7d9b8de863998e4c920cc58741cacc035585f:changelog.md` and `git show 2fa7d9b8de863998e4c920cc58741cacc035585f:changelog/2026-12-05-bug-reporter-alt-b.md`. See the [cleanup record](changelog/2026-12-05-changelog-cleanup.md).
+
+The [documentation consolidation record](changelog/2026-12-05-changelog-docs-consolidation.md) covers the retired walkthrough and the second archive pass. Revision `584f281451ffe3c970cb56ead4f2e3baf0cb3d79` contains those source files.
