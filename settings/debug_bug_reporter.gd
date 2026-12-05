@@ -71,8 +71,8 @@ func _input(event: InputEvent) -> void:
 				if not event.is_echo():
 					_move_dialog_focus(previous_focus)
 				return
-		# Consume only repeat events from the Shift+B chord that opened this
-		# report. After that chord is released, Shift+B is ordinary note text.
+		# Consume the opening B event until it is released. After the Alt+B chord
+		# is released, B is available for note text.
 		if _report_key_held and event is InputEventKey \
 				and _is_report_key_event(event):
 			get_viewport().set_input_as_handled()
@@ -459,16 +459,22 @@ func _restore_report_state() -> void:
 		node.set_process_unhandled_input(bool(saved.get("unhandled", false)))
 		node.set_process_unhandled_key_input(bool(saved.get("unhandled_key", false)))
 	_suspended_input_nodes.clear()
+	var mouse_mode_restored_by_chibi_input := false
 	for saved: Dictionary in _suppressed_inputs:
 		var node_ref: WeakRef = saved.get("node")
 		var node := node_ref.get_ref() as Node if node_ref != null else null
 		if is_instance_valid(node) and node.has_method("set_gameplay_input_suppressed"):
-			node.call("set_gameplay_input_suppressed", bool(saved.get("was_suppressed", false)))
+			var was_suppressed := bool(saved.get("was_suppressed", false))
+			node.call("set_gameplay_input_suppressed", was_suppressed)
+			mouse_mode_restored_by_chibi_input = mouse_mode_restored_by_chibi_input or not was_suppressed
 	_suppressed_inputs.clear()
 	if _pause_state_saved and is_inside_tree():
 		get_tree().paused = _tree_was_paused
 	_pause_state_saved = false
-	Input.mouse_mode = _mouse_mode_before_report
+	# A live ChibiInput owns pointer visibility and resyncs Alt after modal
+	# suppression. Keep the cached mode as fallback for title/non-runner screens.
+	if not mouse_mode_restored_by_chibi_input:
+		Input.mouse_mode = _mouse_mode_before_report
 
 
 func _restore_previous_focus() -> void:

@@ -17,6 +17,8 @@ Add each active target here with its owner, status, and a short description. Che
 
 ## Completed work
 
+- **Alt+B for Windows bug reports · 2026-12-05** · User-approved for publication. Alt+B opens the reporter during live play and from the pause journal. Mouse look resumes after the report closes. Verified on Windows debug and release, in both levels, with all 419 gameplay checks passing. [Plan, verification, and approval](changelog/2026-12-05-bug-reporter-alt-b.md#2026-12-05--publication-approval)
+
 - **First Steps zipline reach · 2026-12-05** · User-approved after playtesting. The Canopy Gap cable starts 40 cm lower. Chibi can jump from the swing landing after coming to a stop or with a running approach. Verified keyboard, simulated landscape touch, and the full Valley route. [Plan, verification, and approval](changelog/2026-12-05-first-steps-zipline-reach.md#2026-12-05-approval-for-publication)
 
 - **Shared moss and flower response · 2026-12-05** · User-approved in both levels. Soft moss and flowers sway, bend when Chibi walks through them, and spring back. Moss on solid surfaces moves with its support intact. Verified the Scene Builder inventory, authored and streamed placements, desktop and simulated landscape touch, and the full Valley route. [Plan, verification, and approval](changelog/2026-12-05-shared-moss-flower-response.md#2026-12-05-approval-for-publication)

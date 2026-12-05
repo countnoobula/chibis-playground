@@ -87,6 +87,9 @@ func set_gameplay_input_suppressed(suppressed: bool) -> void:
 	_held_at_resume.clear()
 	_guarded_movement_actions.clear()
 	if not suppressed:
+		# Alt may have been released while a modal had runner input suspended.
+		# Reconcile its pointer hold from the current device state on resume.
+		_pointer_held = Input.is_key_pressed(KEY_ALT) and not _menu_open
 		for action: StringName in [
 			&"move_left", &"move_right", &"move_forward", &"move_back",
 			&"jump", &"slide_roll", &"pick_up", &"sprint",

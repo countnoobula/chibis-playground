@@ -31,7 +31,7 @@ When adding a gameplay interaction, send the same gameplay request from both lay
 
 [The checked-in presets](../../export_presets.cfg) define Windows Desktop as x86_64 and export the executable plus its PCK to `builds/windows/Chibi.exe`. The Android preset exports a signed arm64 debug APK to `builds/android/Chibi.apk`. The same Windows Desktop preset supports release and debug exports; `--export-debug` selects the debug template.
 
-The build script’s default `All` target exports Windows release and Android debug. `WindowsDebug` exports the Windows debug build. Press **Shift+B** to open the bug reporter in either rendered Windows export. When several Godot versions are installed, pass the 4.7.2 console executable explicitly. Android exports use the configured Android SDK and Java paths.
+The build script’s default `All` target exports Windows release and Android debug. `WindowsDebug` exports the Windows debug build. Press **Alt+B** to open the bug reporter in either rendered Windows export. Check both Alt/B release orders: mouse look resumes if Alt is released while the dialog is open, and the cursor stays visible if Alt remains held when it closes. After the opening Alt+B chord is released, B can be entered in the report notes. When several Godot versions are installed, pass the 4.7.2 console executable explicitly. Android exports use the configured Android SDK and Java paths.
 
 ```powershell
 .\tools\build.ps1 -Target WindowsDebug -GodotPath 'C:\Tools\Godot\Godot_v4.7.2-stable_win64_console.exe'
