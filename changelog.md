@@ -9,6 +9,7 @@ Add each active target here with its owner, status, and a short description. Che
 
 ## Completed work
 
+- **Rounded ledge shimmy · 2026-12-05** · User-approved after playtesting · Chibi follows the Rooftop mushroom cap with shorter reaches, keeps a hand on the outer bevel, and settles into a two-hand hang. Verified in both directions on desktop and simulated landscape touch. [Plan, verification, and approval](changelog/2026-12-05-rounded-ledge-shimmy.md#2026-12-05-playtest-approval-and-publication)
 - **Roaming Atlas zoom · 2026-12-05** · User-approved · A vertical slider sits beside the open postcard, wheel zoom eases around the cursor, and pins and labels keep their size. Verified on desktop and simulated landscape touch. [Plan, verification, and approval](changelog/2026-12-05-roaming-atlas-zoom.md#2026-12-05-publication-approval)
 - **Live companion markers on both maps · 2026-12-05** · User-approved · A friend's portrait follows their position on either map, clears when they leave, and returns at the destination spawn after following a region transfer. Verified on desktop and simulated landscape touch. [Plan, verification, and approval](changelog/2026-12-04-first-steps-player-map.md)
 - **LAN for both levels and region transfers · 2026-12-05** · User-approved · The host can admit one friend in either level and change regions from the strawberry tab. Guests can follow to the destination spawn or disconnect to their Atlas. [Plan, verification, and approval](changelog/2026-12-04-level-lan.md)
@@ -20,7 +21,6 @@ Add each active target here with its owner, status, and a short description. Che
 - **Rooftop Gym reactive grass field · 2026-12-05** · User-approved · A walk-up ramp leads into a Rooftop Gym field of reactive grass, moss, and a solid moss-capped stone. [Plan, verification, and approval](changelog/2026-12-05-rooftop-reactive-grass-field.md#2026-12-05-implementation-and-verification)
 - **First Steps Valley nature and mechanics test level · 2026-12-05** · User-approved · First Steps now has meadow dressing and trail signs while keeping its logs, roots, Pip, and one-friend LAN. [Plan, verification, and approval](changelog/2026-12-05-first-steps-scenic-trees.md#2026-12-05-implementation-and-verification)
 - **Rooftop Gym portrait and book repair · 2026-12-05** · User-approved · The journal map shows Chibi’s customized portrait and name beside separated waypoints, and the shared desktop book has a repaired binding. [Plan, verification, and approval](changelog/2026-12-04-player-map-portraits-book.md)
-- **Rooftop Gym map and waypoints · 2026-12-04** · User-approved · The journal map shows five named waypoints on a zoomable two-page spread that opens Travel cards. [Plan, approval and verification](changelog/2026-12-04-rooftop-gym-map-waypoints.md#2026-12-04--two-page-map-revision)
 
 ## History and retention
 
@@ -33,3 +33,5 @@ Revision `82ae36bf3a46858702ca1c810cc5a2ac2ccc40f2` contains the completed index
 Revision `5efe46dd9e53c2a1f50f9b7c65a3fdf0856f3243` contains the completed index before the [live companion marker checkpoint closed](changelog/2026-12-04-first-steps-player-map.md#2026-12-05-publication-approval). The [First Steps one-friend LAN record](changelog/2026-12-04-first-steps-lan-modes-reconnect.md) remains in the archive.
 
 Revision `7fc546802d23f5113a485f7d0d92574d45a6637c` contains the completed index before the [Roaming Atlas zoom checkpoint closed](changelog/2026-12-05-roaming-atlas-zoom.md#2026-12-05-publication-approval). The [Shared Windows bug reports record](changelog/2026-12-04-shared-bug-reports.md) remains in the archive.
+
+Revision `f897212e276b2e5b5e6a9904ac78e14099bae33d` contains the completed index before the rounded ledge shimmy checkpoint closed. The [Rooftop Gym map and waypoints record](changelog/2026-12-04-rooftop-gym-map-waypoints.md) remains in the archive.

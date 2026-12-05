@@ -6,7 +6,7 @@ extends Node
 signal ground_foot_contact(side: StringName)
 
 const GAIT_PATH := "parameters/LocomotionGait/"
-const TRAVERSAL_STATES := ["SpeedVault", "MantleUp"]
+const TRAVERSAL_STATES := ["SpeedVault", "MantleUp", "ShimmyL", "ShimmyR"]
 const ROPE_CUT_STATES := ["RopeHang", "RopeClimb", "RopeDrop"]
 const LEFT_STRIKE_PHASE := 0.0
 const RIGHT_STRIKE_PHASE := 0.5

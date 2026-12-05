@@ -4,6 +4,7 @@ var _tree: SceneTree
 var _gym: Node3D
 var _runner: ParkourController
 var _check: Callable
+var _rounded_cap: StaticBody3D
 
 
 func run(tree: SceneTree, gym: Node3D, runner: ParkourController, check: Callable) -> void:
@@ -11,6 +12,9 @@ func run(tree: SceneTree, gym: Node3D, runner: ParkourController, check: Callabl
 	_gym = gym
 	_runner = runner
 	_check = check
+	_rounded_cap = gym.get_node("RaisedMeadow/FungusBlock/SolidBody") as StaticBody3D
+	await _rounded_cap_shimmy(-1.0)
+	await _rounded_cap_shimmy(1.0)
 	for bar_name in ["VaultBar_Low", "VaultBar_Med", "VaultBar_High"]:
 		var bar := gym.get_node("Zone1_FlowAndSlides/" + bar_name) as StaticBody3D
 		for flow in [0.0, 1.0]:
@@ -121,6 +125,161 @@ func _grab_flat_ledge() -> void:
 			break
 		await _ticks(1)
 	_runner.chibi_input.set_touch_move(Vector2.ZERO)
+
+
+func _grab_rounded_cap() -> bool:
+	_reset(Vector3(-19.528, 0.67, 16.978), deg_to_rad(-45.0))
+	await _ticks(12)
+	await _jump()
+	# _jump waits one physics tick with jump held; wait six more so movement starts
+	# seven physics ticks after the jump input, matching the reproduced route.
+	await _ticks(6)
+	_runner.chibi_input.set_touch_move(Vector2.UP)
+	for _tick in 42:
+		if _runner.current_state == "LedgeHang":
+			_runner.chibi_input.set_touch_move(Vector2.ZERO)
+			await _ticks(10)
+			return true
+		await _ticks(1)
+	_runner.chibi_input.set_touch_move(Vector2.ZERO)
+	return false
+
+
+func _rounded_cap_shimmy(direction: float) -> void:
+	var grabbed := await _grab_rounded_cap()
+	var valid_start := grabbed and _runner.current_state == "LedgeHang"
+	var start := _runner.global_position
+	var previous_angle := _rounded_cap_angle()
+	var angular_travel := 0.0
+	var max_tick_travel := 0.0
+	var max_yaw_gap := 0.0
+	var normal_samples := 0
+	var clear := true
+	var no_false_corner := true
+	var state_ok := true
+	var corner_frames := 0
+	var invalid_state_frames := 0
+	var same_support := true
+	var contact_frames := 0
+	var empty_contact_run := 0
+	var max_empty_contact_run := 0
+	var previous_position := start
+	_runner.chibi_input.set_touch_move(Vector2(direction, 0.0))
+	for _tick in 120:
+		await _ticks(1)
+		var state := _runner.current_state
+		no_false_corner = no_false_corner and state != "LedgeCorner"
+		state_ok = state_ok and state in ["LedgeHang", "LedgeShimmy"]
+		corner_frames += int(state == "LedgeCorner")
+		invalid_state_frames += int(state not in ["LedgeHang", "LedgeShimmy"])
+		clear = clear and _clear_capsule()
+		max_tick_travel = maxf(max_tick_travel, previous_position.distance_to(_runner.global_position))
+		previous_position = _runner.global_position
+		var angle := _rounded_cap_angle()
+		angular_travel += angle_difference(previous_angle, angle)
+		previous_angle = angle
+		var yaw_gap := _rounded_cap_yaw_gap()
+		if yaw_gap >= 0.0:
+			normal_samples += 1
+			max_yaw_gap = maxf(max_yaw_gap, yaw_gap)
+		var planted := 0
+		for side in 2:
+			var contact: Dictionary = _runner.pose_mod.get_hand_press_contact(side)
+			if not contact.is_empty():
+				planted += 1
+				contact_frames += 1
+				same_support = same_support and contact.get("support") == _rounded_cap
+		if planted == 0:
+			empty_contact_run += 1
+			max_empty_contact_run = maxi(max_empty_contact_run, empty_contact_run)
+		else:
+			empty_contact_run = 0
+	_runner.chibi_input.set_touch_move(Vector2.ZERO)
+	var stopped_positions: Array[Vector3] = []
+	var stable_both_frames := 0
+	for tick in 56:
+		await _ticks(1)
+		if tick >= 44:
+			stopped_positions.append(_runner.global_position)
+		var left_contact: Dictionary = _runner.pose_mod.get_hand_press_contact(0)
+		var right_contact: Dictionary = _runner.pose_mod.get_hand_press_contact(1)
+		if _runner.current_state == "LedgeHang" and not left_contact.is_empty() and not right_contact.is_empty() \
+				and left_contact.get("support") == _rounded_cap and right_contact.get("support") == _rounded_cap:
+			stable_both_frames += 1
+	var stable_position := not stopped_positions.is_empty()
+	if not stopped_positions.is_empty():
+		for position in stopped_positions:
+			stable_position = stable_position and position.distance_to(stopped_positions[0]) < 0.035
+	var supported_motion := max_empty_contact_run <= 1 and contact_frames > 0
+	var directional_progress := angular_travel * direction > 0.45
+	_check.call(valid_start and state_ok and no_false_corner and directional_progress and clear
+		and same_support and supported_motion and normal_samples >= 90 and max_yaw_gap < deg_to_rad(20.0)
+		and max_tick_travel < 0.10,
+		"The mushroom rim shimmy %s follows the cap with clearance, local facing, and continuous planted contact (angle %.2f rad, max gap %.1f deg, empty-contact run %d, corner frames %d, invalid states %d, normals %d, same support %s)"
+		% ["right" if direction > 0.0 else "left", angular_travel, rad_to_deg(max_yaw_gap), max_empty_contact_run,
+			corner_frames, invalid_state_frames, normal_samples, str(same_support)])
+	_check.call(_runner.current_state == "LedgeHang" and stable_both_frames >= 10 and stable_position,
+		"Stopping the mushroom rim shimmy %s settles into a still two-hand hang (both-contact frames %d)"
+		% ["right" if direction > 0.0 else "left", stable_both_frames])
+	var reverse_previous_angle := _rounded_cap_angle()
+	var reverse_angular_travel := 0.0
+	var reverse_empty_run := 0
+	var reverse_max_empty_run := 0
+	var reverse_clear := true
+	var reverse_no_corner := true
+	var reverse_same_support := true
+	var reverse_corner_frames := 0
+	var reverse_max_yaw_gap := 0.0
+	var reverse_normal_samples := 0
+	_runner.chibi_input.set_touch_move(Vector2(-direction, 0.0))
+	for _tick in 30:
+		await _ticks(1)
+		reverse_no_corner = reverse_no_corner and _runner.current_state != "LedgeCorner"
+		reverse_corner_frames += int(_runner.current_state == "LedgeCorner")
+		reverse_clear = reverse_clear and _clear_capsule()
+		var angle := _rounded_cap_angle()
+		reverse_angular_travel += angle_difference(reverse_previous_angle, angle)
+		reverse_previous_angle = angle
+		var yaw_gap := _rounded_cap_yaw_gap()
+		if yaw_gap >= 0.0:
+			reverse_normal_samples += 1
+			reverse_max_yaw_gap = maxf(reverse_max_yaw_gap, yaw_gap)
+		var planted := 0
+		for side in 2:
+			var contact: Dictionary = _runner.pose_mod.get_hand_press_contact(side)
+			if not contact.is_empty():
+				planted += 1
+				reverse_same_support = reverse_same_support and contact.get("support") == _rounded_cap
+		if planted == 0:
+			reverse_empty_run += 1
+			reverse_max_empty_run = maxi(reverse_max_empty_run, reverse_empty_run)
+		else:
+			reverse_empty_run = 0
+	_runner.chibi_input.set_touch_move(Vector2.ZERO)
+	_check.call(reverse_no_corner and reverse_clear and reverse_same_support and reverse_max_empty_run <= 1
+		and reverse_angular_travel * direction < -0.10 and reverse_normal_samples >= 20
+		and reverse_max_yaw_gap < deg_to_rad(20.0),
+		"A planted mushroom rim hang reverses the %s shimmy with cap contact and clearance (reverse angle %.2f rad, max gap %.1f deg, empty-contact run %d, corner frames %d, normals %d, same support %s)"
+		% ["right" if direction > 0.0 else "left", reverse_angular_travel, rad_to_deg(reverse_max_yaw_gap),
+			reverse_max_empty_run, reverse_corner_frames, reverse_normal_samples, str(reverse_same_support)])
+
+
+func _rounded_cap_angle() -> float:
+	var radial := _runner.global_position - _rounded_cap.global_position
+	return atan2(radial.x, radial.z)
+
+
+func _rounded_cap_yaw_gap() -> float:
+	var inward := (_rounded_cap.global_position - _runner.global_position).slide(Vector3.UP).normalized()
+	if inward.is_zero_approx():
+		return -1.0
+	var from := _runner.global_position + Vector3.UP * 0.39
+	var query := PhysicsRayQueryParameters3D.create(from, from + inward * 1.5, 1, [_runner.get_rid()])
+	var hit := _runner.get_world_3d().direct_space_state.intersect_ray(query)
+	if hit.is_empty() or hit.collider != _rounded_cap:
+		return -1.0
+	var normal: Vector3 = hit.normal.slide(Vector3.UP).normalized()
+	return _runner.global_basis.z.angle_to(normal)
 
 
 func _directional_ledge_drop(key: Key, direction: float) -> void:

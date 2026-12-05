@@ -123,7 +123,10 @@ var _vault_exit_velocity := Vector3.ZERO
 # Ledge / Shimmy / Corner / Mantle state
 var ledge_edge_point: Vector3 = Vector3.ZERO
 var ledge_wall_normal: Vector3 = Vector3.FORWARD
+var ledge_support: Node3D = null
+var ledge_capsule_pad: float = 0.0
 var ledge_hang_time: float = 0.0
+var ledge_shimmy_cooldown: float = 0.0
 var mantle_alpha: float = 0.0
 var _mantle_duration: float = 0.88
 var _mantle_start: Vector3 = Vector3.ZERO
@@ -131,8 +134,11 @@ var _mantle_hang: Vector3 = Vector3.ZERO
 var _mantle_lift: Vector3 = Vector3.ZERO
 var _mantle_end: Vector3 = Vector3.ZERO
 var shimmy_phase: float = 0.0
+var shimmy_step_duration: float = 0.0
 var shimmy_start_edge: Vector3 = Vector3.ZERO
 var shimmy_end_edge: Vector3 = Vector3.ZERO
+var shimmy_path_samples: Array[Dictionary] = []
+var shimmy_path_is_curved: bool = false
 var _ledge_travel_velocity := Vector3.ZERO
 var _ledge_drop_coast_axis := Vector3.ZERO
 var _ledge_drop_coast_time := 0.0
@@ -144,6 +150,7 @@ var _corner_start_yaw: float = 0.0
 var _corner_end_yaw: float = 0.0
 var _corner_new_edge: Vector3 = Vector3.ZERO
 var _corner_new_normal: Vector3 = Vector3.FORWARD
+var _corner_new_support: Node3D = null
 
 # WallRun state
 var _wall_run_entry_armed: bool = false
@@ -482,7 +489,13 @@ func reset_for_respawn(spawn_position: Vector3) -> void:
 	super_bounce_grace_timer = 0.0
 	super_bounce_active = false
 	ledge_grab_cooldown = 0.0
+	ledge_shimmy_cooldown = 0.0
 	_ledge_travel_velocity = Vector3.ZERO
+	ledge_support = null
+	ledge_capsule_pad = 0.0
+	shimmy_path_samples.clear()
+	shimmy_path_is_curved = false
+	shimmy_step_duration = 0.0
 	_ledge_drop_coast_time = 0.0
 	_wall_climb_cooldown = 0.0
 	_wall_climb_probe_timer = 0.0
@@ -617,6 +630,7 @@ func _tick_cooldowns(delta: float) -> void:
 	_wall_jump_buffer = maxf(0.0, _wall_jump_buffer - delta)
 	wall_run_cooldown = maxf(0.0, wall_run_cooldown - delta)
 	corner_turn_cooldown = maxf(0.0, corner_turn_cooldown - delta)
+	ledge_shimmy_cooldown = maxf(0.0, ledge_shimmy_cooldown - delta)
 	_air_anim_timer = maxf(0.0, _air_anim_timer - delta)
 	roll_buffer_timer = maxf(0.0, roll_buffer_timer - delta)
 	trampoline_cooldown = maxf(0.0, trampoline_cooldown - delta)
@@ -1557,6 +1571,10 @@ func try_grab_ledge() -> bool:
 		return false
 	ledge_edge_point = ledge["edge"]
 	ledge_wall_normal = ledge["normal"]
+	ledge_support = ledge.get("support") as Node3D
+	ledge_capsule_pad = 0.0
+	ledge_shimmy_cooldown = 0.0
+	shimmy_path_is_curved = false
 	ledge_hang_time = 0.0
 	_ledge_travel_velocity = Vector3.ZERO
 	shimmy_phase = 0.0
@@ -1614,7 +1632,7 @@ func _find_ledge() -> Dictionary:
 
 		var edge := Vector3(wp.x, tp.y, wp.z)
 		if traversal_segment_clear(global_position, _ledge_feet(edge, wn_xz)):
-			return {"edge": edge, "normal": wn_xz}
+			return {"edge": edge, "normal": wn_xz, "support": hit_wall["collider"] as Node3D}
 	return {}
 
 
@@ -1622,8 +1640,9 @@ func _ledge_feet(edge: Vector3, wn: Vector3) -> Vector3:
 	return edge + wn * (config.capsule_radius + 0.015) + Vector3.UP * (0.06 - _current_half_height())
 
 
-func _try_move_to_ledge(edge: Vector3, wn: Vector3) -> bool:
-	if not try_move_traversal(_ledge_feet(edge, wn)):
+func _try_move_to_ledge(edge: Vector3, wn: Vector3, capsule_pad: float = 0.0) -> bool:
+	var target_edge := edge + wn.normalized() * capsule_pad
+	if not try_move_traversal(_ledge_feet(target_edge, wn)):
 		return false
 	var face := (-wn).normalized()
 	rotation.y = atan2(-face.x, -face.z)
@@ -1633,7 +1652,7 @@ func _try_move_to_ledge(edge: Vector3, wn: Vector3) -> bool:
 func _update_ledge_hang(delta: float) -> void:
 	ledge_hang_time += delta
 	_ledge_travel_velocity = Vector3.ZERO
-	if not _try_move_to_ledge(ledge_edge_point, ledge_wall_normal):
+	if not _try_move_to_ledge(ledge_edge_point, ledge_wall_normal, ledge_capsule_pad):
 		_drop_ledge_traversal()
 		return
 	_play_anim("LedgeHang")
@@ -1647,7 +1666,7 @@ func _update_ledge_hang(delta: float) -> void:
 		transition_to("Locomotion")
 		velocity = ledge_wall_normal * 1.4
 		return
-	if absf(move_in.x) > 0.35:
+	if absf(move_in.x) > 0.35 and ledge_shimmy_cooldown <= 0.0:
 		var sign_x := 1.0 if move_in.x > 0.0 else -1.0
 		if not _try_start_shimmy(sign_x) and corner_turn_cooldown <= 0.0:
 			_try_start_ledge_corner(sign_x)
@@ -1655,60 +1674,259 @@ func _update_ledge_hang(delta: float) -> void:
 
 func _try_start_shimmy(dir_sign: float) -> bool:
 	var space := get_world_3d().direct_space_state
-	var exc: Array[RID] = [get_rid()]
-	var inward := (-ledge_wall_normal).normalized()
-	var right := inward.cross(Vector3.UP).normalized()
 	var step_dist := config.ledge_shimmy_speed * config.ledge_shimmy_step_duration # ~0.35 m
-	var next_edge := ledge_edge_point + right * (dir_sign * step_dist)
-
-	var wall_probe := next_edge - Vector3.UP * 0.12
-	var hit_w := space.intersect_ray(PhysicsRayQueryParameters3D.create(
-		wall_probe - inward * 0.35, wall_probe + inward * 0.35, WORLD_MASK, exc
-	))
-	if hit_w.is_empty():
+	var samples := _sample_ledge_shimmy_path(space, dir_sign, step_dist)
+	if samples.size() < 2:
 		return false
-	var wn: Vector3 = hit_w["normal"]
-	var wn_xz := Vector3(wn.x, 0.0, wn.z).normalized()
-	if wn_xz.dot(ledge_wall_normal) < 0.7:
-		return false
-	var wp: Vector3 = hit_w["position"]
-	var top_xz := wp + inward * 0.10
-	var hit_t := space.intersect_ray(PhysicsRayQueryParameters3D.create(
-		Vector3(top_xz.x, next_edge.y + 0.30, top_xz.z),
-		Vector3(top_xz.x, next_edge.y - 0.30, top_xz.z),
-		WORLD_MASK, exc
-	))
-	if hit_t.is_empty() or (hit_t["normal"] as Vector3).y < 0.65:
-		return false
-
-	var end_edge := Vector3(wp.x, (hit_t["position"] as Vector3).y, wp.z)
-	if not traversal_segment_clear(global_position, _ledge_feet(end_edge, ledge_wall_normal)):
-		return false
-	shimmy_start_edge = ledge_edge_point
-	shimmy_end_edge = end_edge
+	var start_normal: Vector3 = samples[0]["normal"]
+	var end_normal: Vector3 = samples[samples.size() - 1]["normal"]
+	shimmy_path_is_curved = start_normal.dot(end_normal) < cos(deg_to_rad(5.0))
+	var step_duration := config.ledge_shimmy_step_duration
+	if shimmy_path_is_curved:
+		var full_path_distance := _ledge_shimmy_path_distance(samples)
+		var shorter_path := _trim_ledge_shimmy_path(samples, 0.21)
+		var shorter_path_distance := _ledge_shimmy_path_distance(shorter_path)
+		if shorter_path.size() >= 2 and full_path_distance > 0.001 and shorter_path_distance > 0.001:
+			step_duration *= shorter_path_distance / full_path_distance
+			samples = shorter_path
+	shimmy_step_duration = step_duration
+	shimmy_path_samples = samples
+	shimmy_start_edge = samples[0]["edge"]
+	shimmy_end_edge = samples[samples.size() - 1]["edge"]
 	shimmy_phase = 0.0
-	_ledge_travel_velocity = right * dir_sign * config.ledge_shimmy_speed
+	_ledge_travel_velocity = (shimmy_end_edge - shimmy_start_edge).slide(Vector3.UP).normalized() * config.ledge_shimmy_speed
 	if juice:
 		juice.play_sfx("Shimmy")
-	_play_anim("ShimmyR" if dir_sign > 0.0 else "ShimmyL")
+	_play_action("ShimmyR" if dir_sign > 0.0 else "ShimmyL", shimmy_step_duration)
 	transition_to("LedgeShimmy")
 	return true
 
 
+func _ledge_shimmy_path_distance(samples: Array[Dictionary]) -> float:
+	var distance := 0.0
+	for index in range(1, samples.size()):
+		var previous_feet: Vector3 = samples[index - 1]["feet"]
+		var next_feet: Vector3 = samples[index]["feet"]
+		distance += previous_feet.distance_to(next_feet)
+	return distance
+
+
+func _trim_ledge_shimmy_path(samples: Array[Dictionary], max_distance: float) -> Array[Dictionary]:
+	if samples.size() < 2 or max_distance <= 0.0 or _ledge_shimmy_path_distance(samples) <= max_distance:
+		return samples.duplicate()
+
+	var trimmed: Array[Dictionary] = [samples[0]]
+	var travelled := 0.0
+	for index in range(1, samples.size()):
+		var previous: Dictionary = samples[index - 1]
+		var next: Dictionary = samples[index]
+		var previous_feet: Vector3 = previous["feet"]
+		var next_feet: Vector3 = next["feet"]
+		var segment_distance := previous_feet.distance_to(next_feet)
+		if travelled + segment_distance >= max_distance:
+			var previous_error := absf(max_distance - travelled)
+			var next_error := absf(max_distance - travelled - segment_distance)
+			if next_error < previous_error:
+				trimmed.append(next)
+			return trimmed
+		trimmed.append(next)
+		travelled += segment_distance
+	return trimmed
+
+
+func _sample_ledge_shimmy_path(
+	space: PhysicsDirectSpaceState3D, dir_sign: float, step_dist: float
+) -> Array[Dictionary]:
+	var samples: Array[Dictionary] = [{
+		"edge": ledge_edge_point,
+		"normal": ledge_wall_normal,
+		"pad": ledge_capsule_pad,
+		"feet": global_position,
+	}]
+	var exclude: Array[RID] = [get_rid()]
+	var previous_edge := ledge_edge_point
+	var previous_raw_normal := ledge_wall_normal
+	var previous_smooth_normal := ledge_wall_normal
+	var previous_feet := global_position
+	var support := ledge_support
+	var sample_count := maxi(2, ceili(step_dist / 0.04))
+	var sample_step := step_dist / float(sample_count)
+
+	for _sample_index in sample_count:
+		var tangent := -previous_raw_normal.cross(Vector3.UP).normalized() * dir_sign
+		var expected_edge := previous_edge + tangent * sample_step
+		var best: Dictionary = {}
+		var best_score := INF
+		for drop: float in [0.12, 0.18, 0.08, 0.22, 0.27, 0.32, 0.04]:
+			var lower := expected_edge - Vector3.UP * drop
+			var wall_hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(
+				lower + previous_raw_normal * 0.40,
+				lower - previous_raw_normal * 0.40,
+				WORLD_MASK,
+				exclude
+			))
+			if wall_hit.is_empty():
+				continue
+			var hit_support := wall_hit["collider"] as Node3D
+			if not is_instance_valid(hit_support) or (is_instance_valid(support) and hit_support != support):
+				continue
+			if support == null:
+				support = hit_support
+
+			var wall_normal: Vector3 = wall_hit["normal"]
+			var raw_normal := wall_normal.slide(Vector3.UP).normalized()
+			var wall_point: Vector3 = wall_hit["position"]
+			var horizontal_error := (wall_point - expected_edge).slide(Vector3.UP).length()
+			if absf(wall_normal.y) > 0.65 or horizontal_error > 0.16 \
+					or raw_normal.dot(previous_raw_normal) < 0.50:
+				continue
+			var advance := (wall_point - previous_edge).slide(Vector3.UP).dot(tangent)
+			if advance < sample_step * 0.20:
+				continue
+
+			for inset: float in [0.10, 0.14, 0.18, 0.07]:
+				var top_probe := Vector3(wall_point.x, expected_edge.y, wall_point.z) - raw_normal * inset
+				var top_hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(
+					top_probe + Vector3.UP * 0.30,
+					top_probe - Vector3.UP * 0.30,
+					WORLD_MASK,
+					exclude
+				))
+				if top_hit.is_empty() or top_hit["collider"] != support \
+						or (top_hit["normal"] as Vector3).y < 0.65:
+					continue
+				var edge := Vector3(wall_point.x, (top_hit["position"] as Vector3).y, wall_point.z)
+				var height_delta := absf(edge.y - previous_edge.y)
+				if height_delta > 0.10:
+					continue
+
+				var smooth_normal := previous_smooth_normal.slerp(raw_normal, 0.48).normalized()
+				var base_score := horizontal_error + height_delta * 0.35 \
+					+ absf(wall_normal.y) * 0.05 + absf(0.10 - inset) * 0.10 \
+					+ absf(0.12 - drop) * 0.20
+				for pad: float in [0.0, 0.025, 0.055, 0.085]:
+					var score := base_score + pad * 0.65
+					if score >= best_score:
+						break
+					var target_feet := _ledge_feet(edge + smooth_normal * pad, smooth_normal)
+					if not traversal_segment_clear(previous_feet, target_feet):
+						continue
+					best_score = score
+					best = {
+						"edge": edge,
+						"raw_normal": raw_normal,
+						"normal": smooth_normal,
+						"pad": pad,
+						"feet": target_feet,
+					}
+					break
+
+		if best.is_empty():
+			return []
+		var edge: Vector3 = best["edge"]
+		var raw_normal: Vector3 = best["raw_normal"]
+		var smooth_normal: Vector3 = best["normal"]
+		previous_feet = best["feet"]
+		samples.append({"edge": edge, "normal": smooth_normal, "pad": best["pad"], "feet": previous_feet})
+		previous_edge = edge
+		previous_raw_normal = raw_normal
+		previous_smooth_normal = smooth_normal
+
+	return samples
+
+
 func _update_ledge_shimmy(delta: float) -> void:
-	shimmy_phase = minf(1.0, shimmy_phase + delta / config.ledge_shimmy_step_duration)
-	var u := clampf(inverse_lerp(0.3, 0.7, shimmy_phase), 0.0, 1.0)
-	var s := u * u * (3.0 - 2.0 * u)
-	var edge := shimmy_start_edge.lerp(shimmy_end_edge, s)
+	var step_duration := maxf(shimmy_step_duration, 0.001)
+	shimmy_phase = minf(1.0, shimmy_phase + delta / step_duration)
+	if anim_ctrl != null:
+		anim_ctrl.set_traversal_phase(current_anim_label, minf(shimmy_phase, 0.999))
+	var body_phase := shimmy_phase
+	if not shimmy_path_is_curved:
+		body_phase = clampf(inverse_lerp(0.3, 0.7, shimmy_phase), 0.0, 1.0)
+	var s := smoothstep(0.0, 1.0, body_phase)
+	var sample_position := s * float(shimmy_path_samples.size() - 1)
+	var sample_index := mini(floori(sample_position), shimmy_path_samples.size() - 2)
+	var sample_weight := clampf(sample_position - float(sample_index), 0.0, 1.0)
+	var from_sample: Dictionary = shimmy_path_samples[sample_index]
+	var to_sample: Dictionary = shimmy_path_samples[sample_index + 1]
+	var edge: Vector3 = (from_sample["edge"] as Vector3).lerp(to_sample["edge"], sample_weight)
+	var normal: Vector3 = (from_sample["normal"] as Vector3).slerp(to_sample["normal"], sample_weight).normalized()
+	var capsule_pad := lerpf(float(from_sample.get("pad", 0.0)), float(to_sample.get("pad", 0.0)), sample_weight)
+	var target_feet: Vector3 = (from_sample["feet"] as Vector3).lerp(to_sample["feet"] as Vector3, sample_weight)
 	var previous := global_position
-	if not _try_move_to_ledge(edge, ledge_wall_normal):
+	if not try_move_traversal(target_feet):
+		if _settle_ledge_shimmy_after_block():
+			return
 		_drop_ledge_traversal()
 		return
+	var face := (-normal).normalized()
+	rotation.y = atan2(-face.x, -face.z)
 	_remember_ledge_travel(previous, delta)
 	ledge_edge_point = edge
+	ledge_wall_normal = normal
+	ledge_capsule_pad = capsule_pad
 	if shimmy_phase >= 1.0:
 		ledge_edge_point = shimmy_end_edge
+		var end_sample: Dictionary = shimmy_path_samples[shimmy_path_samples.size() - 1]
+		ledge_wall_normal = end_sample["normal"]
+		ledge_capsule_pad = float(end_sample.get("pad", 0.0))
+		_play_anim("LedgeHang")
 		transition_to("LedgeHang")
+
+
+func _ledge_supports_current_edge() -> bool:
+	if not is_instance_valid(ledge_support):
+		return false
+	var space := get_world_3d().direct_space_state
+	var exclude: Array[RID] = [get_rid()]
+	var expected_normal := ledge_wall_normal.normalized()
+	for drop: float in [0.12, 0.18, 0.08, 0.22, 0.27, 0.32, 0.04]:
+		var lower := ledge_edge_point - Vector3.UP * drop
+		var wall_hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(
+			lower + expected_normal * 0.40,
+			lower - expected_normal * 0.40,
+			WORLD_MASK,
+			exclude
+		))
+		if wall_hit.is_empty() or wall_hit["collider"] != ledge_support:
+			continue
+		var wall_normal: Vector3 = wall_hit["normal"]
+		var raw_normal := wall_normal.slide(Vector3.UP).normalized()
+		if absf(wall_normal.y) > 0.65 or raw_normal.dot(expected_normal) < 0.35:
+			continue
+		var wall_point: Vector3 = wall_hit["position"]
+		for inset: float in [0.10, 0.14, 0.18, 0.07]:
+			var top_probe := Vector3(wall_point.x, ledge_edge_point.y, wall_point.z) - raw_normal * inset
+			var top_hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(
+				top_probe + Vector3.UP * 0.30,
+				top_probe - Vector3.UP * 0.30,
+				WORLD_MASK,
+				exclude
+			))
+			if not top_hit.is_empty() and top_hit["collider"] == ledge_support \
+					and (top_hit["normal"] as Vector3).y >= 0.65:
+				return true
+	return false
+
+
+func _settle_ledge_shimmy_after_block() -> bool:
+	if not _ledge_supports_current_edge() or not traversal_segment_clear(global_position, global_position):
+		return false
+	var normal := ledge_wall_normal.normalized()
+	var hang_edge := ledge_edge_point + normal * ledge_capsule_pad
+	var hang_feet := _ledge_feet(hang_edge, normal)
+	if not traversal_segment_clear(global_position, hang_feet) or not try_move_traversal(hang_feet):
+		return false
+	var face := (-normal).normalized()
+	rotation.y = atan2(-face.x, -face.z)
+	if pose_mod != null:
+		pose_mod.settle_shimmy_grips()
+	ledge_shimmy_cooldown = 0.30
+	shimmy_phase = 0.0
+	shimmy_path_samples.clear()
+	_play_anim("LedgeHang")
+	transition_to("LedgeHang")
+	return true
 
 
 func _try_start_ledge_corner(dir_sign: float) -> bool:
@@ -1742,6 +1960,7 @@ func _try_start_ledge_corner(dir_sign: float) -> bool:
 
 	_corner_new_edge = Vector3(sp.x, (hit_top["position"] as Vector3).y, sp.z)
 	_corner_new_normal = new_wn_xz
+	_corner_new_support = hit_side["collider"] as Node3D
 	_corner_start_pos = global_position
 	_corner_end_pos = _ledge_feet(_corner_new_edge, _corner_new_normal)
 	var away_from_corner := (ledge_wall_normal + _corner_new_normal).normalized()
@@ -1773,6 +1992,9 @@ func _update_ledge_corner(delta: float) -> void:
 	if _corner_alpha >= 1.0:
 		ledge_edge_point = _corner_new_edge
 		ledge_wall_normal = _corner_new_normal
+		ledge_support = _corner_new_support
+		ledge_capsule_pad = 0.0
+		shimmy_path_is_curved = false
 		corner_turn_cooldown = 0.16
 		shimmy_phase = 0.0
 		transition_to("LedgeHang")
@@ -1792,6 +2014,7 @@ func _remember_ledge_travel(previous: Vector3, delta: float) -> void:
 
 func _drop_ledge_traversal(exit_velocity: Vector3 = Vector3.DOWN) -> void:
 	ledge_grab_cooldown = 0.42
+	ledge_capsule_pad = 0.0
 	_finish_traversal(exit_velocity)
 
 
@@ -1802,7 +2025,10 @@ func start_ledge_mantle() -> bool:
 func _try_ledge_mantle(edge: Vector3, normal: Vector3) -> bool:
 	var space := get_world_3d().direct_space_state
 	_mantle_start = global_position
-	_mantle_hang = _ledge_feet(edge, normal)
+	var hang_edge := edge
+	if edge.distance_squared_to(ledge_edge_point) <= 0.000001:
+		hang_edge += normal.normalized() * ledge_capsule_pad
+	_mantle_hang = _ledge_feet(hang_edge, normal)
 	for inset in [0.44, 0.32, 0.24, 0.16]:
 		var landing_probe: Vector3 = edge - normal * inset
 		var floor := space.intersect_ray(PhysicsRayQueryParameters3D.create(
@@ -1816,6 +2042,7 @@ func _try_ledge_mantle(edge: Vector3, normal: Vector3) -> bool:
 			continue
 		ledge_edge_point = edge
 		ledge_wall_normal = normal
+		ledge_capsule_pad = 0.0
 		var facing := -normal
 		rotation.y = atan2(-facing.x, -facing.z)
 		_begin_mantle()
@@ -3086,6 +3313,8 @@ func _sync_pose_modifier(delta: float) -> void:
 	pose_mod.shimmy_start_edge = shimmy_start_edge
 	pose_mod.shimmy_end_edge = shimmy_end_edge
 	pose_mod.shimmy_phase = shimmy_phase
+	pose_mod.shimmy_path_samples = shimmy_path_samples
+	pose_mod.ledge_curve_weight = 1.0 if shimmy_path_is_curved else 0.0
 	pose_mod.wade_weight_target = _swim_controller.get_wade_pose_weight() if current_state == "Locomotion" and is_on_floor() else 0.0
 	var water := get_active_water()
 	if is_instance_valid(water):

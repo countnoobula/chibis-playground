@@ -10,6 +10,15 @@ const SCARF_LANDING_TOE_OFF_START := 0.80
 const BALANCE_PELVIS_COMPRESSION_MAX := 0.090
 const GROUND_TARGET_AHEAD_MIN := 0.120
 const GROUND_TARGET_AHEAD_MAX := 0.130
+const LEDGE_OUTER_BEVEL_MIN_UP := 0.18
+const LEDGE_BEVEL_SURFACE_ALLOWANCE := 0.020
+const LEDGE_MAX_INWARD_ROOT_SHIFT := 0.055
+const LEDGE_MAX_TOTAL_ROOT_SHIFT := 0.055
+const LEDGE_MAX_SHOULDER_PROTRACTION := 0.050
+const LEDGE_CURVED_HAND_ARC := 0.075
+const LEDGE_CURVE_PROBE_DISTANCE := 0.12
+const LEDGE_CURVE_MIN_NORMAL_TURN := 4.0
+const LEDGE_CURVE_MAX_NORMAL_TURN := 24.0
 const WALL_CLIMB_BODY_INSET := 0.16
 # Preserve the original hand-and-foot grip plane while clearing the cable with her head.
 const SLOTH_HEAD_CLEARANCE := 0.017
@@ -62,6 +71,12 @@ class ArmIKState:
 	var rest_basis: Basis = Basis.IDENTITY
 	var grip: GripFrame = GripFrame.new()
 	var from_grip: GripFrame = GripFrame.new()
+	var target_grip: GripFrame = GripFrame.new()
+	var shimmy_path: Array[GripFrame] = []
+	var shimmy_reaching: bool = false
+	var shimmy_curved: bool = false
+	var rounded_grip_initialized: bool = false
+	var active_frame_world: Transform3D = Transform3D.IDENTITY
 	var wrist_world: Vector3 = Vector3.ZERO
 	var hand_basis_world: Basis = Basis.IDENTITY
 	var active: bool = false
@@ -156,6 +171,9 @@ var vault_alpha: float = 0.0
 var shimmy_start_edge: Vector3 = Vector3.ZERO
 var shimmy_end_edge: Vector3 = Vector3.ZERO
 var shimmy_phase: float = 0.0
+var shimmy_path_samples: Array[Dictionary] = []
+var ledge_curve_weight: float = 0.0
+var rounded_ledge_pose_weight: float = 0.0
 
 # Slide dive arc state
 var slide_dive_phase: float = 1.0
@@ -546,7 +564,8 @@ static func find_grip_in_space(
 	exclude: Array[RID],
 	edge: Vector3,
 	inward: Vector3,
-	collision_mask: int
+	collision_mask: int,
+	min_top_up: float = 0.58
 ) -> GripFrame:
 	var result := GripFrame.new()
 	if space == null or inward.length_squared() < 1e-6:
@@ -598,9 +617,9 @@ static func find_grip_in_space(
 		)
 		if not hit.is_empty():
 			var top_n: Vector3 = hit["normal"]
-			if top_n.y >= 0.58:
+			if top_n.y >= min_top_up:
 				if not found_top:
-					search_end = mini(search_end, depth + 12)
+					search_end = mini(search_end, depth + (8 if min_top_up < 0.58 else 12))
 				found_top = true
 				var dsq := edge.distance_squared_to(hit["position"])
 				if dsq < best_dist_sq:
@@ -619,6 +638,69 @@ static func find_grip_in_space(
 	result.local_point = inv_t * (best_hit["position"] as Vector3)
 	result.local_inward = (inv_t.basis * tangent).normalized()
 	result.local_normal = (inv_t.basis * best_n).normalized()
+	return result
+
+
+## Finds the nearest reachable point on the same visible ledge bevel using direct vertical rays.
+## The controller edge is the origin for each hand fan; offsets run from just outside the rim inward.
+static func find_outer_bevel_grip_in_space(
+	space: PhysicsDirectSpaceState3D,
+	exclude: Array[RID],
+	edge: Vector3,
+	inward: Vector3,
+	collision_mask: int,
+	support: Node3D,
+	shoulder_world: Vector3
+) -> GripFrame:
+	var result := GripFrame.new()
+	if space == null or not is_instance_valid(support) or inward.length_squared() < 1e-6:
+		return result
+
+	var in_dir := Vector3(inward.x, 0.0, inward.z).normalized()
+	var best_hit: Dictionary = {}
+	var best_tangent := in_dir
+	var best_score := INF
+	for inset: float in [-0.04, -0.02, 0.0, 0.01, 0.02, 0.03, 0.04, 0.05, 0.06]:
+		var probe := edge + in_dir * inset
+		var hit := _raycast_specific_collider(
+			space,
+			probe + Vector3.UP * 0.24,
+			probe - Vector3.UP * 0.28,
+			collision_mask,
+			exclude,
+			support
+		)
+		if hit.is_empty():
+			continue
+		var normal: Vector3 = (hit["normal"] as Vector3).normalized()
+		var point: Vector3 = hit["position"]
+		if normal.y < LEDGE_OUTER_BEVEL_MIN_UP or point.y < edge.y - 0.16:
+			continue
+		var tangent := in_dir.slide(normal)
+		if tangent.length_squared() < 1e-6:
+			continue
+		tangent = tangent.normalized()
+		if tangent.dot(in_dir) < 0.0:
+			tangent = -tangent
+
+		# Score the palm target rather than the surface point so finger length is included.
+		var palm_target := point + normal * (LEDGE_BEVEL_SURFACE_ALLOWANCE + 0.0278) - tangent * 0.0342
+		var score := shoulder_world.distance_to(palm_target) + maxf(inset, 0.0) * 0.10
+		if score >= best_score:
+			continue
+		best_score = score
+		best_hit = hit
+		best_tangent = tangent
+
+	if best_hit.is_empty():
+		return result
+
+	var best_normal: Vector3 = (best_hit["normal"] as Vector3).normalized()
+	var inv_support := support.global_transform.affine_inverse()
+	result.support = support
+	result.local_point = inv_support * ((best_hit["position"] as Vector3) + best_normal * LEDGE_BEVEL_SURFACE_ALLOWANCE)
+	result.local_inward = (inv_support.basis * best_tangent).normalized()
+	result.local_normal = (inv_support.basis * best_normal).normalized()
 	return result
 
 
@@ -646,6 +728,56 @@ static func _raycast_specific_collider(
 	return {}
 
 
+func _has_smooth_rounded_ledge(space: PhysicsDirectSpaceState3D, exclude: Array[RID]) -> bool:
+	var support: Node3D = null
+	for arm in _arms:
+		if arm.grip.is_valid():
+			support = arm.grip.support
+			break
+	if not is_instance_valid(support):
+		return false
+
+	var outward := Vector3(ledge_wall_normal_world.x, 0.0, ledge_wall_normal_world.z).normalized()
+	if outward.length_squared() < 1e-6:
+		return false
+	var tangent := Vector3(-outward.z, 0.0, outward.x).normalized()
+	var turn_angles: Array[float] = []
+	for side_sign: float in [-1.0, 1.0]:
+		var sample_outward := Vector3.ZERO
+		var sample_center := ledge_edge_world + tangent * (LEDGE_CURVE_PROBE_DISTANCE * side_sign)
+		for drop: float in [0.12, 0.18, 0.08, 0.22]:
+			var lower := sample_center - Vector3.UP * drop
+			var hit := _raycast_specific_collider(
+				space,
+				lower + outward * 0.40,
+				lower - outward * 0.40,
+				ledge_collision_mask,
+				exclude,
+				support
+			)
+			if hit.is_empty():
+				continue
+			var wall_normal: Vector3 = hit["normal"]
+			if absf(wall_normal.y) > 0.65:
+				continue
+			var candidate := wall_normal.slide(Vector3.UP).normalized()
+			if candidate.dot(outward) < 0.35:
+				continue
+			sample_outward = candidate
+			break
+		if sample_outward.length_squared() < 1e-6:
+			return false
+		turn_angles.append(atan2(outward.cross(sample_outward).y, outward.dot(sample_outward)))
+
+	if turn_angles.size() != 2 or turn_angles[0] * turn_angles[1] >= 0.0:
+		return false
+	for turn in turn_angles:
+		var degrees := absf(rad_to_deg(turn))
+		if degrees < LEDGE_CURVE_MIN_NORMAL_TURN or degrees > LEDGE_CURVE_MAX_NORMAL_TURN:
+			return false
+	return true
+
+
 func update_ledge_targets(delta: float) -> void:
 	_last_delta = delta
 	if not _bones_ready:
@@ -667,7 +799,13 @@ func update_ledge_targets(delta: float) -> void:
 		for arm in _arms:
 			arm.grip.clear()
 			arm.from_grip.clear()
+			arm.target_grip.clear()
+			arm.shimmy_path.clear()
+			arm.shimmy_reaching = false
+			arm.shimmy_curved = false
+			arm.rounded_grip_initialized = false
 			arm.active = false
+		rounded_ledge_pose_weight = 0.0
 		return
 
 	var inward := Vector3(-ledge_wall_normal_world.x, 0.0, -ledge_wall_normal_world.z)
@@ -682,6 +820,12 @@ func update_ledge_targets(delta: float) -> void:
 	if not _was_holding and acquiring:
 		for arm in _arms:
 			arm.grip.clear()
+			arm.from_grip.clear()
+			arm.target_grip.clear()
+			arm.shimmy_path.clear()
+			arm.shimmy_reaching = false
+			arm.shimmy_curved = false
+			arm.rounded_grip_initialized = false
 	_was_holding = acquiring
 	_ledge_weight = minf(target_w, _ledge_weight + delta * 14.0)
 
@@ -690,54 +834,165 @@ func update_ledge_targets(delta: float) -> void:
 	var step_phase := shimmy_phase if is_shimmy else -1.0
 	var start_edge := shimmy_start_edge if is_shimmy else ledge_edge_world
 	var end_edge := shimmy_end_edge if is_shimmy else ledge_edge_world
+	var completing_shimmy := is_hang and _prev_shimmy_phase >= 0.0 and shimmy_phase >= 1.0
 	var new_step := is_shimmy and (_prev_shimmy_phase < 0.0 or step_phase < _prev_shimmy_phase)
 	_prev_shimmy_phase = step_phase
 	var lead_hand := 1 if (end_edge - start_edge).dot(across_right) >= 0.0 else 0
 
 	var space := runner_body.get_world_3d().direct_space_state
 	var exclude: Array[RID] = [runner_body.get_rid()]
+	var rounded_ledge_active := on_edge and (
+		ledge_curve_weight > 0.05 or _has_smooth_rounded_ledge(space, exclude)
+	)
+	rounded_ledge_pose_weight = 1.0 if rounded_ledge_active else 0.0
 	var skel := get_skeleton()
+	var skel_world := skel.get_global_transform_interpolated()
 	var mesh_scale := skel.global_transform.basis.get_scale().abs().max_axis_index()
 	var scale_val := skel.global_transform.basis.get_scale().abs()[mesh_scale]
+	var min_top_up := LEDGE_OUTER_BEVEL_MIN_UP if rounded_ledge_active else 0.58
 
 	for side in 2:
 		var arm := _arms[side]
-		var hand_offset := across_right * (0.11 if side == 1 else -0.11)
+		var shoulder_world := (skel_world * skel.get_bone_global_pose(arm.bones[0])).origin
+		if completing_shimmy and arm.target_grip.is_valid() \
+				and arm.target_grip.support == arm.grip.support:
+			arm.grip.copy_from(arm.target_grip)
+			arm.rounded_grip_initialized = true
+			arm.target_grip.clear()
+			arm.shimmy_path.clear()
+			arm.shimmy_reaching = false
 		if acquiring and not arm.grip.is_valid():
+			var hand_offset := across_right * (0.11 if side == 1 else -0.11)
 			var grip_edge := start_edge + hand_offset
 			if is_vault:
 				grip_edge += inward * 0.06
-			arm.grip = find_grip_in_space(space, exclude, grip_edge, inward, ledge_collision_mask)
+			arm.grip = find_grip_in_space(space, exclude, grip_edge, inward, ledge_collision_mask, min_top_up)
+
+		if rounded_ledge_active and arm.grip.is_valid() and not arm.rounded_grip_initialized:
+			var grip_offset := across_right * (0.11 if side == 1 else -0.11)
+			var outer_grip := find_outer_bevel_grip_in_space(
+				space, exclude, ledge_edge_world + grip_offset, inward, ledge_collision_mask,
+				arm.grip.support, shoulder_world
+			)
+			if outer_grip.is_valid():
+				arm.grip.copy_from(outer_grip)
+				arm.rounded_grip_initialized = true
 
 		if new_step:
 			arm.from_grip.copy_from(arm.grip)
-			var next_grip := find_grip_in_space(space, exclude, end_edge + hand_offset, inward, ledge_collision_mask)
-			if next_grip.is_valid():
-				arm.grip = next_grip
-			elif arm.grip.is_valid():
-				var cur_loc := arm.grip.world_transform().origin
-				if absf((cur_loc - end_edge - hand_offset).dot(across_right)) > 0.15:
-					arm.grip.clear()
+			arm.target_grip.clear()
+			arm.shimmy_path.clear()
+			arm.shimmy_reaching = false
+			arm.shimmy_curved = rounded_ledge_active
+			if arm.grip.is_valid() and shimmy_path_samples.size() >= 2:
+				var hand_path: Array[GripFrame] = []
+				var start_grip := GripFrame.new()
+				start_grip.copy_from(arm.grip)
+				hand_path.append(start_grip)
+				var midpoint_index := maxi(1, roundi(float(shimmy_path_samples.size() - 1) * 0.5))
+				var grip_sample_indices := [midpoint_index, shimmy_path_samples.size() - 1]
+				var path_valid := true
+				for sample_index: int in grip_sample_indices:
+					var rim_sample: Dictionary = shimmy_path_samples[sample_index]
+					var sample_edge: Vector3 = rim_sample["edge"]
+					var sample_normal: Vector3 = rim_sample["normal"]
+					var sample_inward := -sample_normal
+					var sample_right := sample_inward.cross(Vector3.UP).normalized()
+					var hand_offset := sample_right * (0.11 if side == 1 else -0.11)
+					var current_outward := Vector3(-inward.x, 0.0, -inward.z).normalized()
+					var sample_outward := -sample_inward.normalized()
+					var yaw_delta := atan2(current_outward.cross(sample_outward).y, current_outward.dot(sample_outward))
+					var sample_shoulder := sample_edge + (shoulder_world - ledge_edge_world).rotated(Vector3.UP, yaw_delta)
+					var next_grip := find_outer_bevel_grip_in_space(
+						space, exclude, sample_edge + hand_offset, sample_inward, ledge_collision_mask,
+						arm.grip.support, sample_shoulder
+					)
+					if not next_grip.is_valid() or next_grip.support != arm.grip.support:
+						path_valid = false
+						break
+					hand_path.append(next_grip)
+				if path_valid and hand_path.size() == grip_sample_indices.size() + 1:
+					arm.shimmy_path = hand_path
+					arm.target_grip.copy_from(hand_path[hand_path.size() - 1])
 
 		arm.active = arm.grip.is_valid()
+		arm.shimmy_reaching = false
 		if not arm.active:
 			continue
 
 		var frame := arm.grip.world_transform()
-		if is_shimmy and arm.from_grip.is_valid():
-			var reach := smoothstep(0.04, 0.46, step_phase) if side == lead_hand else smoothstep(0.52, 0.94, step_phase)
-			var from_t := arm.from_grip.world_transform()
-			var lift := minf(0.02, 0.18 * from_t.origin.distance_to(frame.origin))
-			var blended_origin := from_t.origin.lerp(frame.origin, reach)
-			var blended_basis := Basis(from_t.basis.get_rotation_quaternion().slerp(frame.basis.get_rotation_quaternion(), reach))
-			frame = Transform3D(blended_basis, blended_origin + blended_basis.y * (4.0 * reach * (1.0 - reach) * lift))
+		if is_shimmy and arm.target_grip.is_valid() and arm.shimmy_path.size() >= 2:
+			var reach_start := 0.04 if side == lead_hand else 0.54
+			var reach_end := 0.46 if side == lead_hand else 0.96
+			var reach := smoothstep(reach_start, reach_end, step_phase)
+			if step_phase >= reach_end:
+				arm.grip.copy_from(arm.target_grip)
+				arm.rounded_grip_initialized = arm.shimmy_curved
+				frame = arm.grip.world_transform()
+			elif step_phase > reach_start:
+				arm.shimmy_reaching = true
+				frame = _sample_shimmy_grip_path(arm.shimmy_path, reach)
+				var from_t := arm.from_grip.world_transform()
+				var lift := LEDGE_CURVED_HAND_ARC if arm.shimmy_curved \
+					else minf(0.02, 0.18 * from_t.origin.distance_to(frame.origin))
+				frame.origin += frame.basis.y * (4.0 * reach * (1.0 - reach) * lift)
 
 		var fwd := (-frame.basis.z).normalized()
 		var nrm := frame.basis.y.normalized()
 		arm.hand_basis_world = (frame.basis * arm.rest_basis.inverse()).orthonormalized()
+		arm.active_frame_world = frame
 		# Mitten contact marker in bind pose: 3.42 cm along fingers and 2.78 cm toward palm
 		var palm_height := 0.014 if is_vault else 0.0278
 		arm.wrist_world = frame.origin + (nrm * palm_height - fwd * 0.0342) * scale_val
+
+
+func _sample_shimmy_grip_path(path: Array[GripFrame], phase: float) -> Transform3D:
+	if path.is_empty():
+		return Transform3D.IDENTITY
+	if path.size() == 1:
+		return path[0].world_transform()
+	var position := clampf(phase, 0.0, 1.0) * float(path.size() - 1)
+	var index := mini(floori(position), path.size() - 2)
+	var weight := clampf(position - float(index), 0.0, 1.0)
+	var from_frame := path[index].world_transform()
+	var to_frame := path[index + 1].world_transform()
+	var basis := Basis(from_frame.basis.get_rotation_quaternion().slerp(to_frame.basis.get_rotation_quaternion(), weight))
+	return Transform3D(basis, from_frame.origin.lerp(to_frame.origin, weight))
+
+
+func settle_shimmy_grips() -> void:
+	if runner_body == null:
+		return
+	var space := runner_body.get_world_3d().direct_space_state
+	var exclude: Array[RID] = [runner_body.get_rid()]
+	var skel := get_skeleton()
+	var skel_world := skel.get_global_transform_interpolated()
+	for arm in _arms:
+		if arm.shimmy_reaching:
+			var target_inward := -arm.active_frame_world.basis.z
+			target_inward.y = 0.0
+			var shoulder_world := (skel_world * skel.get_bone_global_pose(arm.bones[0])).origin
+			var current_grip := find_outer_bevel_grip_in_space(
+				space, exclude, arm.active_frame_world.origin, target_inward, ledge_collision_mask,
+				arm.grip.support, shoulder_world
+			)
+			if current_grip.is_valid() and current_grip.support == arm.grip.support:
+				arm.grip.copy_from(current_grip)
+				arm.rounded_grip_initialized = true
+			else:
+				var active_point := arm.active_frame_world.origin
+				var from_distance := active_point.distance_squared_to(arm.from_grip.world_transform().origin) \
+					if arm.from_grip.is_valid() else INF
+				var target_distance := active_point.distance_squared_to(arm.target_grip.world_transform().origin) \
+					if arm.target_grip.is_valid() else INF
+				if target_distance < from_distance:
+					arm.grip.copy_from(arm.target_grip)
+				elif arm.from_grip.is_valid():
+					arm.grip.copy_from(arm.from_grip)
+		arm.target_grip.clear()
+		arm.shimmy_path.clear()
+		arm.shimmy_reaching = false
+		arm.shimmy_curved = false
 
 
 ## Capture the naturally leading reachable boot when a dry scarf glide lands into a run.
@@ -1037,7 +1292,7 @@ func get_hand_press_contact(side: int) -> Dictionary:
 	if _ledge_weight < 0.5 or side < 0 or side >= _arms.size():
 		return {}
 	var arm := _arms[side]
-	if not arm.active or not arm.grip.is_valid():
+	if not arm.active or arm.shimmy_reaching or not arm.grip.is_valid():
 		return {}
 	var grip := arm.grip
 	var frame := grip.world_transform()
@@ -2622,7 +2877,7 @@ func _apply_wall_climb_gaze(
 
 
 func _apply_ledge_ik(skel: Skeleton3D) -> void:
-	var skel_world := skel.global_transform
+	var skel_world := skel.get_global_transform_interpolated()
 	var skel_inv := skel_world.affine_inverse()
 
 	var chains: Array = [[], []]
@@ -2639,8 +2894,12 @@ func _apply_ledge_ik(skel: Skeleton3D) -> void:
 
 	# 3-pass chest reach projection so rounded corners never leave a hand hovering
 	var body_shift := Vector3.ZERO
+	var reach_order: Array[int] = [0, 1]
+	if _arms[0].shimmy_reaching != _arms[1].shimmy_reaching:
+		var reaching_side := 0 if _arms[0].shimmy_reaching else 1
+		reach_order = [reaching_side, 1 - reaching_side]
 	for _pass in 3:
-		for side in 2:
+		for side: int in reach_order:
 			if not _arms[side].active:
 				continue
 			var shoulder_pos: Vector3 = chains[side][0].origin
@@ -2653,13 +2912,24 @@ func _apply_ledge_ik(skel: Skeleton3D) -> void:
 	if body_shift.length() > max_shift and max_shift > 0.0:
 		body_shift = body_shift.normalized() * max_shift
 	body_shift *= _ledge_weight
+	var rounded_ledge_active := parkour_state in ["LedgeHang", "LedgeShimmy"] and rounded_ledge_pose_weight > 0.05
+	if rounded_ledge_active:
+		var outward := Vector3(ledge_wall_normal_world.x, 0.0, ledge_wall_normal_world.z).normalized()
+		if outward.length_squared() > 1e-6:
+			var inward_shift := maxf(0.0, -body_shift.dot(outward))
+			var max_inward := LEDGE_MAX_INWARD_ROOT_SHIFT * rounded_ledge_pose_weight
+			if inward_shift > max_inward:
+				body_shift += outward * (inward_shift - max_inward)
+		var max_root_shift := LEDGE_MAX_TOTAL_ROOT_SHIFT * rounded_ledge_pose_weight
+		if body_shift.length() > max_root_shift and max_root_shift > 0.0:
+			body_shift = body_shift.normalized() * max_root_shift
 
 	if _root_bone >= 0 and body_shift.length_squared() > 1e-8:
 		var root_pose := skel.get_bone_global_pose(_root_bone)
 		root_pose.origin += skel_inv.basis * body_shift
 		skel.set_bone_global_pose(_root_bone, root_pose)
 
-	var actor_basis := runner_body.global_transform.basis if runner_body else skel_world.basis
+	var actor_basis := runner_body.get_global_transform_interpolated().basis if runner_body else skel_world.basis
 	for side in 2:
 		if not _arms[side].active:
 			continue
@@ -2673,8 +2943,15 @@ func _apply_ledge_ik(skel: Skeleton3D) -> void:
 		# Elbow pole points back (+Z), outward (+/-X), and slightly down (-Y) in Godot actor space
 		var pole_local := Vector3(0.13 if side == 1 else -0.13, -0.09, 0.10)
 		var pole_world := actor_basis * pole_local
+		if rounded_ledge_active:
+			var outward := Vector3(ledge_wall_normal_world.x, 0.0, ledge_wall_normal_world.z).normalized()
+			var side_sign := 1.0 if side == 1 else -1.0
+			pole_world = outward * 0.18 + actor_basis.x.normalized() * side_sign * 0.08 - Vector3.UP * 0.05
 
-		var solved := TwoBoneIK.solve_chain(c[0], c[1], c[2], wrist_target, pole_world, false)
+		var solved := TwoBoneIK.solve_chain(
+			c[0], c[1], c[2], wrist_target, pole_world,
+			rounded_ledge_active, LEDGE_MAX_SHOULDER_PROTRACTION * rounded_ledge_pose_weight
+		)
 		var hand_q := (c[2] as Transform3D).basis.get_rotation_quaternion().slerp(
 			_arms[side].hand_basis_world.get_rotation_quaternion(), _ledge_weight
 		)
