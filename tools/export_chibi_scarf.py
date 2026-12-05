@@ -1,26 +1,20 @@
 """Bake the gameplay scarf canopy, hand pins, and approved cloth artwork for Godot.
 
 Run with Blender 5.3:
-  blender --background --python tools/export_chibi_scarf.py
+  blender --background --python tools/export_chibi_scarf.py -- --source-root ART --output-dir DEST
 The concept blend supplies the posed grips and artwork and is never saved.
 """
 
+import argparse
 import math
+import sys
 from pathlib import Path
 
 import bpy
 from mathutils import Vector
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
-SOURCE_BLEND = (
-    PROJECT_ROOT / "source_art" / "concept_art" / "Chibi" / "Parachute" / "Scarf"
-    / "Chibi Scarf Parachute.blend"
-)
-OUTPUT_DIR = PROJECT_ROOT / "assets" / "characters"
-CANOPY_PATH = OUTPUT_DIR / "chibi_scarf_canopy.glb"
-PRINT_PATH = OUTPUT_DIR / "chibi_scarf_print.png"
-WEAVE_PATH = OUTPUT_DIR / "chibi_scarf_weave.png"
-LAYOUT_PATH = OUTPUT_DIR / "chibi_scarf_layout.tres"
+DEFAULT_SOURCE_ROOT = PROJECT_ROOT.parent / "source-art"
 CANOPY_OBJECT = "Scarf • two gathered ends"
 ARMATURE_OBJECT = "Chibi • glide pose"
 PRINT_IMAGE = "Strawberry Hollow • unbacked scarf print • 4096 px"
@@ -45,17 +39,17 @@ def godot_vector(value):
     return [float(value.x), float(value.z), float(-value.y)]
 
 
-def save_packed_print():
+def save_packed_print(print_path):
     image = bpy.data.images[PRINT_IMAGE].copy()
     image.name = "Chibi Scarf Strawberry Hollow Print"
     image.scale(PRINT_SIZE, PRINT_SIZE)
     image.file_format = "PNG"
-    image.filepath_raw = str(PRINT_PATH)
+    image.filepath_raw = str(print_path)
     image.save()
     return image
 
 
-def save_weave_lookup(material):
+def save_weave_lookup(material, weave_path):
     ramp = next(node.color_ramp for node in material.node_tree.nodes if node.type == "VALTORGB")
     image = bpy.data.images.new("Chibi Scarf Peach Weave Lookup", width=WEAVE_SIZE, height=1, alpha=True)
     pixels = []
@@ -64,7 +58,7 @@ def save_weave_lookup(material):
         pixels.extend(color)
     image.pixels = pixels
     image.file_format = "PNG"
-    image.filepath_raw = str(WEAVE_PATH)
+    image.filepath_raw = str(weave_path)
     image.save()
     return image
 
@@ -183,9 +177,13 @@ def make_canopy(pins):
     return canopy
 
 
-def export():
-    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-    bpy.ops.wm.open_mainfile(filepath=str(SOURCE_BLEND))
+def export(source_blend, output_dir):
+    output_dir.mkdir(parents=True, exist_ok=True)
+    canopy_path = output_dir / "chibi_scarf_canopy.glb"
+    print_path = output_dir / "chibi_scarf_print.png"
+    weave_path = output_dir / "chibi_scarf_weave.png"
+    layout_path = output_dir / "chibi_scarf_layout.tres"
+    bpy.ops.wm.open_mainfile(filepath=str(source_blend))
     source = bpy.data.objects.get(CANOPY_OBJECT)
     armature = bpy.data.objects.get(ARMATURE_OBJECT)
     if source is None or armature is None:
@@ -195,8 +193,8 @@ def export():
     bpy.context.view_layer.update()
 
     original_material = source.data.materials[0]
-    save_packed_print()
-    save_weave_lookup(original_material)
+    save_packed_print(print_path)
+    save_weave_lookup(original_material, weave_path)
 
     pins = make_pin_layout(armature)
     canopy = make_canopy(pins)
@@ -210,7 +208,7 @@ def export():
     bpy.context.view_layer.objects.active = canopy
 
     bpy.ops.export_scene.gltf(
-        filepath=str(CANOPY_PATH),
+        filepath=str(canopy_path),
         export_format="GLB",
         use_selection=True,
         export_yup=True,
@@ -239,13 +237,19 @@ source_pin_points = PackedVector3Array({points})
 bone_local_offsets = PackedVector3Array({offsets})
 pin_bones = PackedStringArray({bones})
 '''
-    LAYOUT_PATH.write_text(resource_text, encoding="utf-8")
-    print(f"[Scarf] Wrote {CANOPY_PATH.name}: {len(canopy.data.vertices)} vertices, {triangle_count} triangles")
-    print(f"[Scarf] Packed print at {PRINT_SIZE}²; four gathered corner pins written to {LAYOUT_PATH.name}")
+    layout_path.write_text(resource_text, encoding="utf-8")
+    print(f"[Scarf] Wrote {canopy_path.name}: {len(canopy.data.vertices)} vertices, {triangle_count} triangles")
+    print(f"[Scarf] Packed print at {PRINT_SIZE}²; four gathered corner pins written to {layout_path.name}")
 
 
 if __name__ == "__main__":
-    export()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--source-root", type=Path, default=DEFAULT_SOURCE_ROOT)
+    parser.add_argument("--source-blend", type=Path)
+    parser.add_argument("--output-dir", type=Path, required=True)
+    args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
+    source_blend = args.source_blend or args.source_root / "gear/scarf/fitted/Chibi Scarf Parachute.blend"
+    export(source_blend.resolve(), args.output_dir.resolve())
 
 
 

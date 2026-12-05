@@ -4,8 +4,8 @@ Usage:
     blender --background --python tools/export_parkour_assets.py
     blender --background --python tools/export_parkour_assets.py -- --source-root PATH --output-root PATH
 
-The default source is the project's source_art directory. A checkout without
-that directory can use the sibling Parkour-Art-Archive/SourceArt. Blender
+The default source is the sibling source-art checkout. Existing source_art and
+Parkour-Art-Archive/SourceArt layouts also work through --source-root. Blender
 writes under the Godot project's assets directory unless given another output root.
 """
 
@@ -22,7 +22,24 @@ from mathutils import Euler, Matrix
 GODOT_ROOT = Path(__file__).resolve().parent.parent
 LOCAL_SOURCE_ART = GODOT_ROOT / "source_art"
 ARCHIVE_PARKOUR_SRC = GODOT_ROOT.parent / "Parkour-Art-Archive" / "SourceArt"
-PARKOUR_SRC = LOCAL_SOURCE_ART if LOCAL_SOURCE_ART.is_dir() else ARCHIVE_PARKOUR_SRC
+SIBLING_SOURCE_ART = GODOT_ROOT.parent / "source-art"
+PARKOUR_SRC = next(
+    (path for path in (SIBLING_SOURCE_ART, LOCAL_SOURCE_ART) if path.is_dir()),
+    ARCHIVE_PARKOUR_SRC,
+)
+
+
+def runner_source():
+    relocated = PARKOUR_SRC / "characters/chibi/ChibiRunner.blend"
+    return relocated if relocated.is_file() else PARKOUR_SRC / "ChibiRunner.blend"
+
+
+def animation_source(relative_path):
+    master = runner_source()
+    if master.parent == PARKOUR_SRC:
+        return PARKOUR_SRC / relative_path
+    return master.parent / "animation" / Path(relative_path).name
+
 OUTPUT_ROOT = GODOT_ROOT
 ASSETS_DIR = OUTPUT_ROOT / "assets"
 
@@ -53,7 +70,7 @@ def configure_paths():
 
     if not PARKOUR_SRC.is_dir():
         parser.error(f"Source root does not exist or is not a directory: {PARKOUR_SRC}")
-    required_input = PARKOUR_SRC / "ChibiRunner.blend"
+    required_input = runner_source()
     if not required_input.is_file():
         parser.error(f"Source root is missing required input: {required_input}")
     try:
@@ -356,7 +373,7 @@ def measure_pose_motion(arm_obj, action):
 
 def export_chibi_runner():
     print("[Export] Loading ChibiRunner.blend (read-only)...")
-    bpy.ops.wm.open_mainfile(filepath=str(PARKOUR_SRC / "ChibiRunner.blend"))
+    bpy.ops.wm.open_mainfile(filepath=str(runner_source()))
 
     arm = bpy.data.objects["Armature"]
     mesh = bpy.data.objects["SKM_ChibiRunner"]
@@ -380,7 +397,7 @@ def export_chibi_runner():
     # Import all 14 FBX override/extra animations
     existing_actions = set(bpy.data.actions.keys())
     for target_name, rel_fbx in FBX_ANIM_OVERRIDES.items():
-        fbx_path = PARKOUR_SRC / rel_fbx
+        fbx_path = animation_source(rel_fbx)
         if not fbx_path.exists():
             print(f"[Export][WARN] Missing FBX: {fbx_path}")
             continue
@@ -507,7 +524,9 @@ def export_chibi_runner():
 
 
 def copy_audio():
-    src_audio = PARKOUR_SRC / "Audio"
+    src_audio = PARKOUR_SRC / "audio" / "sfx"
+    if not src_audio.is_dir():
+        src_audio = PARKOUR_SRC / "Audio"
     dst_audio = ASSETS_DIR / "audio"
     dst_audio.mkdir(parents=True, exist_ok=True)
     for wav in sorted(src_audio.glob("*.wav")):

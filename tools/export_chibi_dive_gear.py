@@ -1,6 +1,6 @@
 """Export the three runtime dive-gear meshes from the fitted Blender scene.
 
-From Blender, open source_art/ChibiDiveMask/Chibi_Dive_Mask_Swimming.blend
+From Blender, open gear/dive_mask/Chibi_Dive_Mask_Swimming.blend
 and run this script.
 strip_runner_goggles() is also used by the character exporter.
 """
@@ -168,7 +168,8 @@ def make_shared_strap(character_mesh, band_faces, wet_source, make_prop):
     return strap
 
 
-def export_gear():
+def export_gear(output_dir=ASSETS):
+    output_dir.mkdir(parents=True, exist_ok=True)
     import bpy
     import bmesh
     from mathutils import Matrix, Vector
@@ -286,9 +287,15 @@ def export_gear():
     outlet.select_set(True)
     strap.select_set(True)
 
-    bpy.ops.export_scene.gltf(filepath=str(ASSETS / "chibi_dive_gear.glb"), export_format="GLB",
+    bpy.ops.export_scene.gltf(filepath=str(output_dir / "chibi_dive_gear.glb"), export_format="GLB",
                               use_selection=True, export_animations=False, export_apply=False, export_morph=True, export_yup=True)
 
 
 if __name__ == "__main__":
-    export_gear()
+    import argparse
+    import sys
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output-dir", type=Path, required=True)
+    args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
+    export_gear(args.output_dir.resolve())

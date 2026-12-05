@@ -83,7 +83,7 @@ Start with the Chibi skills above for project-specific work. Apply the [world ar
 | `levels/first_steps/` | Play `first_steps_valley.tscn`. Course sections, environment, level scripts, shaders, and Terrain3D data have their own subfolders. Follow the [terrain starter guide](levels/first_steps/terrain/README.md) to give each new level its own editable region directory. |
 | `Data/scene_builder/` | Editor placement catalog. The current [collection guide](Data/scene_builder/README.md) covers First Steps woodland props and reusable gameplay scenes. Register gym fixtures here when they are added. |
 | `ui/` and `settings/` | Start at `ui/menu/main_menu.tscn`. The controller lives in `ui/menu/scripts/`. Under `ui/menu/`, use `title/` for title presentation, `atlas/` for destinations and launch transitions, `options/` for title settings, `journal/` for pause and Gear, and `character/` for the editor and thumbnails. Menu art lives in `ui/menu/art/`, touch controls in `ui/hud/`, and persisted preferences in the GameSettings autoload. |
-| `assets/` and `source_art/` | Shared runtime models, audio, fonts, and the self-contained woodland kit. Editable Blender masters and regeneration inputs live under the Godot-ignored `source_art/` root. |
+| `assets/` and sibling `source-art/` | Shared runtime models, audio, fonts, and the self-contained woodland kit live in `assets/`. Editable masters and regeneration inputs live in the separate sibling source-art checkout. |
 | `addons/` | Vendored Godot integrations and editor plugins. Keep upstream files, version information, and licenses together. |
 
 - Compose levels from feature scenes. Keep the geometry and tuning unique to a course in its level folder. A reusable feature should load without the rooftop scene.

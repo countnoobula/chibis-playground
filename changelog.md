@@ -4,13 +4,17 @@
 
 ### Source art organization and repository split
 
-- **Owner** Codex · **Checkpoint** 1 of 2 · **Status** Woodland cleanup approved for publication, with the broader layout in discussion · **Verified checkpoints approved** 0 of 2. [Layout and export plan](changelog/2026-12-05-source-art-layout.md) · [Woodland verification and approval](changelog/2026-12-05-source-art-layout.md#woodland-approval-on-2026-12-06) · [Repository cutover plan](changelog/2026-12-05-source-art-repository.md)
+- **Owner** Codex · **Checkpoint** 2 of 2 · **Status** Source art and browser published, game integration verified and awaiting review · **Verified checkpoints approved** 1 of 2. [Layout and export plan](changelog/2026-12-05-source-art-layout.md) · [Full layout verification](changelog/2026-12-05-source-art-layout.md#remaining-assets-and-full-inventory-on-2026-12-06) · [Repository cutover plan](changelog/2026-12-05-source-art-repository.md)
 - [x] Inventory source files, Blender dependencies, and game export paths.
 - [x] Record the nine Unreal assets to keep, verify their existing Scene Builder entries, and confirm the Woodland scripts belong in the game repo.
-- [ ] Approve the layout, move source families, and verify exports from an external directory.
+- [x] Complete the approved local folder moves and verify the exporters against the external art tree.
 - [x] Remove the five retired Unreal meshes from the working tree and drop the exporter's legacy mesh inputs. Verify the nine retained catalog items after a clean import.
 - [x] Verify the Woodland changes through both playable levels and a Windows release pack.
 - [x] Record the user's approval to publish the verified Woodland cleanup in a dedicated commit.
+- [x] Rehearse the Clover Bank and Valley Flora moves locally and verify all nine re-exported Scene Builder assets. [Pilot evidence](changelog/2026-12-05-source-art-layout.md#local-folder-pilot-on-2026-12-06)
+- [x] Reorganize the remaining Woodland families in the local copy and verify the layout-driven exports and Scene Builder. [Woodland rehearsal](changelog/2026-12-05-source-art-layout.md#remaining-woodland-reorganization-on-2026-12-06)
+- [x] Reorganize characters, wardrobe, and gear locally and verify the Blender links and export handoff. [Character rehearsal](changelog/2026-12-05-source-art-layout.md#characters-wardrobe-and-gear-on-2026-12-06)
+- [x] Reorganize the remaining props, pickup, audio, concepts, and reviews, then verify every tracked source file. [Full layout verification](changelog/2026-12-05-source-art-layout.md#remaining-assets-and-full-inventory-on-2026-12-06)
 - [ ] Approve the art repository setup, verify both clean checkouts, and review checkpoint 2 before publishing the cutover.
 
 ### Other active work

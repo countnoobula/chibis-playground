@@ -22,23 +22,13 @@ import bpy
 from mathutils import Vector
 
 PROJECT = Path(__file__).resolve().parents[1]
-SOURCE_ART = PROJECT / "source_art"
+SOURCE_ART = PROJECT.parent / "source-art"
 OUTPUT = PROJECT / "assets/environment/woodland"
 IMPORTER = "res://assets/environment/woodland/import_woodland.gd"
 OPENGL_NORMALS = {"T_ValleyFlora_N"}
 
-FAMILIES = {
-    "CloverBank": "CloverBank/CloverBank.blend",
-    "ValleyFlora": "ValleyFlora/ValleyFlora.blend",
-    "ValleyUnderstory": "ValleyUnderstory/Valley_Understory.blend",
-    "ValleyCliffs": "ValleyCliffs/ValleyCliffs.blend",
-    "ValleyLotus": "ValleyLotus/Valley_LotusStep.blend",
-    "ValleyMushrooms": "ValleyMushrooms/Valley_AmberStep.blend",
-    "ValleyRoot": "ValleyRoot/ValleyRoot.blend",
-    "FBX/Forest": "ForestKit.blend",
-    "FBX/ForestFoliage": "ForestFoliage_V3.blend",
-    "FBX/ForestV2": "ForestKit_V2.blend",
-}
+# Logical export families stay stable while their editable sources live in the
+# family-first source-art tree. Keep Blender masters and FBX inputs together.
 EXCLUDED = {
     "SM_Forest_AcornCottage", "SM_Forest_AcornCottage_V2", "SM_Forest_PetalLantern",
     "SM_Forest_RootAlcove", "SM_Forest_TwigBridge", "SM_Forest_TwigFence",
@@ -47,10 +37,6 @@ EXCLUDED = {
     "SM_Forest_GiantTrunk", "SM_Forest_HeroTreeTrunk",
     "SM_Forest_CanopyBough_A", "SM_Forest_CanopyBough_B", "SM_Forest_CanopyCrown",
 }
-TEXTURE_FAMILIES = (
-    "CloverBank", "ValleyFlora", "ValleyUnderstory", "ValleyCliffs", "ValleyGround",
-    "ValleyLotus", "ValleyMushrooms", "ValleyRoot", "Textures",
-)
 PALETTES = {
     "ValleyFlora": {"Lining": "#fbe2ee", "Pollen": "#edc651"},
     "ValleyUnderstory": {
@@ -221,26 +207,22 @@ def material_config(family, model, material, has_color):
     return data
 
 
-def indexed_textures(source, output, required):
+def indexed_textures(source, output, required, texture_folders):
     index = {}
-    for family in TEXTURE_FAMILIES:
-        for entry in sorted((source / family).rglob("T_*.png")):
-            index[entry.stem] = entry
+    for relative, runtime_family in texture_folders.items():
+        for entry in sorted((source / relative).rglob("T_*.png")):
+            index[entry.stem] = (entry, runtime_family)
     boulder_height = "T_ValleyBoulderMoss_Height"
     missing = required - index.keys() - {boulder_height}
     if missing:
         raise ValueError(f"Missing material maps: {sorted(missing)}")
     result = {}
-    for stem, src in sorted(index.items()):
+    for stem, (src, runtime_family) in sorted(index.items()):
         if stem not in required and not (
-            src.parent.name == "ValleyGround" and stem != "T_Valley_PathMask"
+            runtime_family == "valley_ground" and stem != "T_Valley_PathMask"
         ):
             continue
-        collection = src.parent.name
-        if collection == "Textures":
-            # Keep the runtime family name when the source checkout is renamed.
-            collection = "source_art" if src.parent.parent == source else src.parent.parent.name
-        relative = Path("textures") / snake(collection) / src.name
+        relative = Path("textures") / runtime_family / src.name
         dest = output / relative
         dest.parent.mkdir(parents=True, exist_ok=True)
         if not dest.exists() or not filecmp.cmp(src, dest, shallow=False):
@@ -249,7 +231,7 @@ def indexed_textures(source, output, required):
         if stem.lower().endswith(("_n", "_normal", "_normalgl")):
             result[stem]["normal_y"] = "opengl" if stem.endswith("_NormalGL") or stem in OPENGL_NORMALS else "directx"
     if boulder_height in required:
-        packed = index["T_ValleyBoulderMoss_Surface"]
+        packed = index["T_ValleyBoulderMoss_Surface"][0]
         relative = Path("textures/valley_cliffs") / (boulder_height + ".png")
         original = bpy.data.images.load(str(packed))
         original.colorspace_settings.name = "Non-Color"
@@ -377,26 +359,16 @@ def export_model(source_path, dest, family):
     return result, dimensions
 
 
-def model_sources(source):
-    for category, blend in FAMILIES.items():
-        family = category.split("/")[-1]
-        for path in sorted((source / category).glob("SM_*.fbx")):
+def model_sources(source, families, master_overrides):
+    for family, sources in families.items():
+        for path in sorted((source / sources["folder"]).glob("SM_*.fbx")):
             if path.stem in EXCLUDED:
                 continue
-            if path.stem == "SM_Valley_LotusBloom":
-                yield path, family, "ValleyLotus/Valley_LotusBloom.blend"
-            elif path.stem == "SM_Forest_AutumnLeafBridge":
-                yield path, family, "AutumnLeafBridge/AutumnLeafBridge.blend"
-            elif path.stem == "SM_Forest_StrawberryPlant":
-                yield path, family, "ForestStrawberryPlants/ForestStrawberryPlant.blend"
-            elif path.stem == "SM_Forest_StrawberryPlant_V2":
-                yield path, family, "ForestStrawberryPlants/ForestStrawberryPlantV2.blend"
-            else:
-                yield path, family, blend
+            yield path, family, master_overrides.get(path.stem, sources["master"])
 
 
-def export_library(source, extraction, output):
-    sources = list(model_sources(source))
+def export_library(source, extraction, output, layout):
+    sources = list(model_sources(source, layout["families"], layout["master_overrides"]))
 
     manifest = {
         "coordinates": "Godot Y-up, meters; bounds are local to the GLB scene.",
@@ -433,7 +405,7 @@ def export_library(source, extraction, output):
         }
         if path.stem == "SM_Valley_RootWalkShell":
             manifest["models"][key]["role"] = "collision reference"
-    manifest["textures"] = indexed_textures(source, output, required)
+    manifest["textures"] = indexed_textures(source, output, required, layout["texture_folders"])
     (output / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8", newline="\n")
     return manifest
 
@@ -448,13 +420,15 @@ def main():
     source = args.source_root.resolve()
     extraction = args.unreal_extract.resolve() if args.unreal_extract else source / "UnrealExtract"
     output = args.output_root.resolve()
-    if not all((source / family).is_dir() for family in FAMILIES):
+    layout_path = source / "environment/woodland/export-layout.json"
+    layout = json.loads(layout_path.read_text(encoding="utf-8"))
+    if not all((source / files["folder"]).is_dir() for files in layout["families"].values()):
         raise ValueError(f"Incomplete woodland source art: {source}")
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="woodland-export-", dir=output.parent) as scratch:
         staging = Path(scratch)
         # Godot should see the complete material catalog before it scans the GLBs.
-        manifest = export_library(source, extraction, staging)
+        manifest = export_library(source, extraction, staging, layout)
         files = sorted(staging.rglob("*"))
         for src in files:
             if src.is_file() and src.suffix != ".glb":
