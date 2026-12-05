@@ -8,7 +8,7 @@ Owner: Codex. The user approved the three plans on 2026-12-04. Rooftop Gym portr
 
 - [x] [Rooftop Gym portrait and book repair](changelog/2026-12-04-player-map-portraits-book.md#2026-12-05-rendered-and-gameplay-verification). User-approved. Verified the customized portrait and name, waypoint separation and Travel, and the shared book repair.
 - [ ] [LAN for each playable level](changelog/2026-12-04-level-lan.md). Start each loaded level in Private, let the host open it to a friend, and end that level's session on exit. Share admitted players' names, appearance, and positions.
-- [ ] [First Steps map and live player tracking](changelog/2026-12-04-first-steps-player-map.md). Deferred on 2026-12-05 for a separate map review after the Valley test level pass.
+- [ ] [Live companion tracking on the maps](changelog/2026-12-04-first-steps-player-map.md). The shared map checkpoint delivered the Valley map and local portrait. Companion markers follow the per-level LAN roster.
 
 ### Other active work
 
@@ -16,6 +16,8 @@ Owner: Codex. The user approved the three plans on 2026-12-04. Rooftop Gym portr
 Add each active target here with its owner, status, and a short description. Check the current project and reread this file before editing. Update your own entry and preserve edits from other agents. When work is verified, move it to the relevant section below with the date and the checks that ran.
 
 ## Completed work
+
+- **Shared low-poly journal map · 2026-12-05** · User-approved. Both playable levels render from generated geometry. First Steps shows Chibi’s portrait, the Trailhead return pin, and three landmark pins. All five Rooftop Travel destinations work. Verified desktop and simulated landscape touch, 419 gameplay checks, 23 Creek Lookout checks, and both export data packs. [Plan, verification, and approval](changelog/2026-12-05-shared-journal-map.md#2026-12-05-approval-and-publication)
 
 - **Rooftop fungus block and small growable response · 2026-12-05** · User-approved. Added a solid fungus step and shared proximity bending for small mushrooms and bellflowers. Pebbles and rocks keep their existing behavior. Verified desktop and simulated landscape touch in Forward Mobile, Scene Builder placement, 154 Valley foliage checks, and 419 gameplay checks. [Plan, verification, and approval](changelog/2026-12-05-rooftop-fungus-and-growable-response.md#2026-12-05-implementation-and-verification)
 

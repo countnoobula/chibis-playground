@@ -18,6 +18,8 @@ const HOTBAR_ACTION_PREFIX := "hotbar_slot_"
 const ACTION_ROLES := [Role.JUMP, Role.SLIDE, Role.PICKUP]
 const Journal := preload("res://ui/menu/journal/pause_journal.gd")
 const LevelProgressProvider := preload("res://ui/hud/journal_level_progress_provider.gd")
+const LevelMapGeometry := preload("res://ui/menu/journal/level_map_geometry.gd")
+const LevelMapRenderer := preload("res://ui/menu/journal/level_map_renderer.gd")
 const HotbarHUD := preload("res://ui/hud/inventory_hotbar_hud.gd")
 const PaperStatusCard := preload("res://ui/hud/paper_status_card.gd")
 const PickupFeedbackScript := preload("res://ui/hud/pickup_feedback.gd")
@@ -52,9 +54,13 @@ var _placement_touch: Callable
 var _placement_menu_state: Callable
 var _placement_cancel_touches: Callable
 var journal_level_progress_provider: LevelProgressProvider
-var _rooftop_waypoints: Array[Dictionary] = []
-var _rooftop_travel: Callable
-var _rooftop_marker_provider := Callable()
+var _level_map_geometry: LevelMapGeometry
+var _level_map_area_name := ""
+var _level_map_pins: Array[Dictionary] = []
+var _level_map_travel := Callable()
+var _level_map_marker_provider := Callable()
+var _level_map_use_clouds := false
+var _level_map_renderer: LevelMapRenderer
 var _journal_pointer := preload("res://ui/hud/menu_touch_pointer.gd").new()
 var _prior_quit_on_back := true
 var _owns_quit_on_back := false
@@ -146,6 +152,7 @@ func setup_expression_picker(player: Node) -> void:
 	_expression_picker.name = "EmojiPicker"
 	add_child(_expression_picker)
 	_expression_picker.setup(player)
+	try_bind_level_map_from_runner.call_deferred(player)
 	_sync_visibility()
 	_expression_picker.refresh_trigger_layout()
 
@@ -355,8 +362,8 @@ func _prepare_journal() -> void:
 		_journal.toggle_touch_requested.connect(func() -> void: set_touch_visible(not touch_visible))
 		_journal.toggle_inspector_requested.connect(_toggle_state_debugger)
 		_journal.colony_lan_access_mode_requested.connect(colony_lan_access_mode_requested.emit)
-		if _rooftop_travel.is_valid():
-			_journal.bind_rooftop_map(_rooftop_waypoints, _rooftop_travel, _rooftop_marker_provider)
+		if _level_map_geometry != null:
+			_journal.bind_level_map(_level_map_geometry, _level_map_area_name, _level_map_pins, _level_map_travel, _level_map_marker_provider, _level_map_use_clouds, _get_level_map_texture())
 	else:
 		_journal.configure(_mobile)
 	_journal.bind_level_progress_provider(journal_level_progress_provider)
@@ -373,15 +380,52 @@ func bind_journal_level_progress(provider: LevelProgressProvider) -> void:
 		_journal.bind_level_progress_provider(provider)
 
 
-## The loaded gym supplies its map destinations and owns execution of travel.
-func bind_rooftop_map(
-	waypoints: Array[Dictionary], travel: Callable, marker_provider: Callable = Callable()
-) -> void:
-	_rooftop_waypoints = waypoints
-	_rooftop_travel = travel
-	_rooftop_marker_provider = marker_provider
+## A loaded level supplies its shared geometry, named pins, and optional travel action.
+func bind_level_map(geometry: LevelMapGeometry, area_name: String, pins: Array[Dictionary], travel: Callable = Callable(), marker_provider: Callable = Callable(), use_clouds: bool = false) -> void:
+	_level_map_geometry = geometry
+	_level_map_area_name = area_name
+	_level_map_pins = pins.duplicate(true)
+	_level_map_travel = travel
+	_level_map_marker_provider = marker_provider
+	_level_map_use_clouds = use_clouds
+	_prepare_level_map_renderer(geometry)
 	if _journal != null:
-		_journal.bind_rooftop_map(_rooftop_waypoints, _rooftop_travel, _rooftop_marker_provider)
+		_journal.bind_level_map(_level_map_geometry, _level_map_area_name, _level_map_pins, _level_map_travel, _level_map_marker_provider, _level_map_use_clouds, _get_level_map_texture())
+
+
+func _prepare_level_map_renderer(geometry: LevelMapGeometry) -> void:
+	if geometry == null or geometry.mesh == null or not geometry.bounds_xz.has_area() or _root == null:
+		return
+	if _level_map_renderer == null:
+		_level_map_renderer = LevelMapRenderer.new()
+		_level_map_renderer.name = "LevelMapRenderer"
+		_root.add_child(_level_map_renderer)
+	_level_map_renderer.prepare(geometry)
+
+
+func _get_level_map_texture() -> Texture2D:
+	return _level_map_renderer.get_texture() if _level_map_renderer != null else null
+
+
+func try_bind_level_map_from_runner(runner: Node) -> void:
+	if _level_map_geometry != null or not is_instance_valid(runner):
+		return
+	var ancestors: Array[Node] = []
+	var cursor := runner.get_parent()
+	while cursor != null:
+		ancestors.push_front(cursor)
+		cursor = cursor.get_parent()
+	for level_root in ancestors:
+		var scene_path := str(level_root.get("scene_file_path"))
+		if scene_path.is_empty():
+			continue
+		var geometry := LevelMapGeometry.load_for_scene(scene_path)
+		if geometry == null:
+			continue
+		var pins: Array[Dictionary] = geometry.landmarks.duplicate(true)
+		var provider := Callable(runner, "get_map_character_marker").bind(level_root) if runner.has_method("get_map_character_marker") else Callable()
+		bind_level_map(geometry, geometry.area_name, pins, Callable(), provider, false)
+		return
 
 
 func bind_player_inventory(inventory: PlayerInventory, hotbar: PlayerHotbar) -> void:

@@ -76,6 +76,8 @@ func _run() -> void:
 		return
 	var first_lookout_chunk := chunk
 	var bridge := chunk.get_node("Footbridge") as Node3D
+	var lookout_landmark := chunk.get_node("WestMossStone") as Node3D
+	var lookout_map_position := level.to_local(lookout_landmark.global_position)
 	var query := PhysicsRayQueryParameters3D.create(Vector3(30.5, 8.0, -42), Vector3(30.5, -2.0, -42), 1)
 	var deck := bridge.get_world_3d().direct_space_state.intersect_ray(query)
 	var collider := deck.get("collider") as Node
@@ -112,6 +114,7 @@ func _run() -> void:
 	_check(level.get_streamed_chunk(LOOKOUT) == null and not is_instance_valid(first_lookout_chunk)
 		and level.get_streamed_chunk(CLEARING) == clearing,
 		"walking out of 88 m unloads only the Lookout while the clearing remains ready")
+	await _verify_map_with_unloaded_lookout(runner, lookout_map_position)
 	var reentry_route: Array[Vector2] = [Vector2(0, 34)]
 	reentry_route.append_array(APPROACH)
 	reentry_route.append_array(LOWER_TRAIL)
@@ -140,6 +143,29 @@ func _run() -> void:
 		])
 
 	await _finish()
+
+
+func _verify_map_with_unloaded_lookout(runner: ParkourController, lookout_map_position: Vector3) -> void:
+	var open_map := InputEventKey.new()
+	open_map.keycode = KEY_M
+	open_map.physical_keycode = KEY_M
+	open_map.pressed = true
+	root.push_input(open_map)
+	open_map = open_map.duplicate() as InputEventKey
+	open_map.pressed = false
+	root.push_input(open_map)
+	var map := runner.touch_hud.find_child("LevelMapContent", true, false) as LevelMapView
+	for _frame in 15:
+		if map != null and map.is_visible_in_tree():
+			break
+		await process_frame
+	if _check(map != null and map.is_visible_in_tree(), "M opens the Valley map after Creek Lookout retires"):
+		var marker := map.find_child("MapWaypointPin_creek_lookout", true, false) as Control
+		_check(marker != null and marker.is_visible_in_tree()
+			and map.get_waypoint_map_position(&"creek_lookout").is_equal_approx(
+				map.world_position_to_map_position(lookout_map_position)),
+			"the unloaded Creek Lookout keeps its pin aligned with the landmark on the far bank")
+	runner.touch_hud.set_menu_open(false)
 
 
 func _run_chunk_failure_probe(level: FirstStepsValleyController, runner: ParkourController) -> void:

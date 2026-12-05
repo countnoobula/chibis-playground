@@ -15,6 +15,12 @@ const ROOFTOP_MAP_LABELS := {
 	&"aerial": "Aerial Apparatus",
 	&"swim": "Swim Training Basin",
 }
+const VALLEY_MAP_LABELS := {
+	&"trailhead": "Trailhead",
+	&"dry_crossing": "Dry Crossing",
+	&"clearing": "Clearing",
+	&"creek_lookout": "Creek Lookout",
+}
 const SAFE_AREA := preload("res://ui/layout/safe_area.gd")
 const TITLE_SCENE_PATH := "res://ui/menu/main_menu.tscn"
 const SettingsStore := preload("res://settings/game_settings.gd")
@@ -23,6 +29,7 @@ const MAP_TEST_CHARACTER_NAME := "Juniper"
 ## Run on desktop for mouse input and with --mobile-menu for touch input.
 ## Add --responsive-layouts to resize through the Android test sizes. In a
 ## graphical run, CHIBI_LAYOUT_CAPTURE_DIR saves the same views as PNGs.
+## CHIBI_MENU_TEST_SETTINGS_DIR can point the test saves to a writable scratch directory.
 func _initialize() -> void:
 	call_deferred("_run")
 
@@ -37,7 +44,10 @@ func _run() -> void:
 		root.size = LANDSCAPE_SIZES["reference"]
 	ProjectSettings.set_setting("chibi/lan/port", 31000 + OS.get_process_id() % 20000)
 	var settings := root.get_node("GameSettings") as SettingsStore
-	settings.settings_path_override = "user://menu-options-%d-%d.cfg" % [
+	var settings_dir := OS.get_environment("CHIBI_MENU_TEST_SETTINGS_DIR")
+	if settings_dir.is_empty():
+		settings_dir = "user://"
+	settings.settings_path_override = settings_dir.path_join("menu-options-%d-%d.cfg") % [
 		OS.get_process_id(), Time.get_ticks_usec()]
 	var map_test_character := settings.save_custom_chibi({
 		"name": MAP_TEST_CHARACTER_NAME,
@@ -560,6 +570,118 @@ func _verify_rooftop_debug_shortcuts(runner: ParkourController, gym: RooftopGymC
 	return true
 
 
+func _check_map_surface(map: LevelMapView, scene_path: String) -> bool:
+	var geometry := map.get_map_geometry()
+	var surface := map.find_child("MapSurface", true, false) as TextureRect
+	if not _check(geometry != null and geometry.mesh != null and geometry.mesh.get_surface_count() > 0
+			and geometry.resource_path == LevelMapGeometry.path_for_scene(scene_path)
+			and geometry.bounds_xz.has_area() and surface != null and surface.size.x > 0.0
+			and surface.size.y > 0.0,
+			"The journal should bind generated mesh geometry with level-local bounds for %s." % scene_path):
+		return false
+	var bounds := geometry.bounds_xz
+	if not _check(map.world_position_to_map_position(Vector3(bounds.position.x, 0.0, bounds.position.y)).is_zero_approx()
+			and map.world_position_to_map_position(Vector3(bounds.end.x, 0.0, bounds.end.y)).is_equal_approx(Vector2.ONE),
+			"The overhead camera and pin projection should put −Z at the top of the map."):
+		return false
+	if DisplayServer.get_name() == "headless":
+		return true
+	var texture := surface.texture as ViewportTexture
+	var image := texture.get_image() if texture != null else null
+	if not _check(image != null and not image.is_empty(), "The map mesh should render into an isolated viewport texture."):
+		return false
+	var colors := {}
+	for row in 12:
+		for column in 12:
+			var pixel := image.get_pixel(floori((column + 0.5) * image.get_width() / 12.0),
+				floori((row + 0.5) * image.get_height() / 12.0))
+			if pixel.a > 0.5:
+				colors[pixel.to_rgba32()] = true
+	return _check(colors.size() >= 4, "The cached viewport should contain shaded map faces in several colors.")
+
+
+func _verify_first_steps_map(map: LevelMapView, touch_input: bool) -> bool:
+	var valley := current_scene as FirstStepsValleyController
+	var runner := valley.get_node("ChibiRunner") as ParkourController
+	var safe_spawn := valley.get_node("SafeSpawn") as Marker3D
+	var heading := map.find_child("MapHeading", true, false) as Label
+	var map_viewport := map.find_child("MapViewport", true, false) as Control
+	var marker := map.find_child("MapCharacterMarker_local_player", true, false) as Button
+	var leader := map.find_child("MapCharacterMarkerLeader", true, false) as Line2D
+	var tooltip := map.find_child("MapWaypointTooltip", true, false) as Control
+	var tooltip_label := map.find_child("MapWaypointTooltipLabel", true, false) as Label
+	var travel := map.find_child("MapTravelButton", true, false) as BaseButton
+	var selected_label := map.find_child("MapSelectedWaypointLabel", true, false) as Label
+	var selection_note := map.find_child("MapSelectionNote", true, false) as Label
+	if not _check(heading != null and heading.text == "First Steps Valley" and map_viewport != null
+			and marker != null and tooltip != null and tooltip_label != null
+			and travel != null and selected_label != null and selection_note != null,
+			"First Steps should use the shared overhead map, portrait, and pin controls."):
+		return false
+	if not _check_map_surface(map, valley.scene_file_path):
+		return false
+	var spawn_map_position := map.world_position_to_map_position(valley.to_local(safe_spawn.global_position))
+	var runner_map_position := map.world_position_to_map_position(valley.to_local(runner.global_position))
+	var portrait := marker.get_node("Portrait") as TextureRect
+	if not _check(marker.is_visible_in_tree() and marker.accessibility_name == MAP_TEST_CHARACTER_NAME
+			and (DisplayServer.get_name() == "headless" or portrait.texture != null)
+			and map.get_local_marker_map_position(&"local_player").is_equal_approx(runner_map_position)
+			and map.get_waypoint_map_position(&"trailhead").is_equal_approx(spawn_map_position)
+			and leader != null and leader.is_visible_in_tree(),
+			"The customized portrait and Trailhead return pin should align after fall recovery and remain separate at the spawn."):
+		return false
+	if not await _capture_layout(_input_layout(touch_input), "valley-map-opening"):
+		return false
+	if touch_input:
+		_click(_center(marker), true)
+	else:
+		await _move_mouse_to(_center(marker))
+	await process_frame
+	if not _check(tooltip.is_visible_in_tree() and tooltip_label.text == MAP_TEST_CHARACTER_NAME,
+			"Hovering or tapping the Valley portrait should reveal Juniper's saved name."):
+		return false
+	if not await _capture_layout(_input_layout(touch_input), "valley-map-player-name"):
+		return false
+	var position_before := runner.global_position
+	for id: StringName in VALLEY_MAP_LABELS:
+		var pin := map.find_child("MapWaypointPin_%s" % id, true, false) as Button
+		var point := map.get_waypoint_map_position(id)
+		if not _check(pin != null and pin.is_visible_in_tree() and Rect2(Vector2.ZERO, Vector2.ONE).has_point(point)
+				and map.get_pin_tip_screen(id).distance_to(map.map_to_screen(point)) < 1.5,
+				"The Valley pin for %s should align with its authored point in the level." % VALLEY_MAP_LABELS[id]):
+			return false
+		pin.grab_focus()
+		await process_frame
+		_click(_center(pin), touch_input)
+		await process_frame
+		if not _check(map.get_selected_map_waypoint_id() == id and selected_label.is_visible_in_tree()
+				and selected_label.text == VALLEY_MAP_LABELS[id] and not travel.is_visible_in_tree()
+				and paused and runner.global_position.is_equal_approx(position_before),
+				"Selecting %s should give its name and keep Chibi at the paused position." % VALLEY_MAP_LABELS[id]):
+			return false
+		if not _check(selection_note.is_visible_in_tree() == (id == &"trailhead"),
+				"The map should explain fall recovery on the Trailhead card."):
+			return false
+		if id == &"trailhead" and not await _capture_layout(_input_layout(touch_input), "valley-map-trailhead"):
+			return false
+	var local_center := map_viewport.size * 0.5
+	if touch_input:
+		await _pinch_map(map_viewport, local_center, 20.0, 32.0, 90, 91)
+	else:
+		await _send_wheel_zoom(map_viewport.get_global_transform_with_canvas() * local_center, true)
+	if not _check(map.get_map_zoom() > 1.0, "Valley map should zoom using the same gesture as Rooftop Gym."):
+		return false
+	if not await _capture_layout(_input_layout(touch_input), "valley-map-zoomed"):
+		return false
+	runner.global_position += Vector3(9.0, 0.0, -8.0)
+	for _frame in range(4):
+		await process_frame
+	var updated_map_position := map.world_position_to_map_position(valley.to_local(runner.global_position))
+	var marker_followed := map.get_local_marker_map_position(&"local_player").is_equal_approx(updated_map_position)
+	runner.global_position = position_before
+	return _check(marker_followed, "The portrait should follow position updates while the Valley map is visible.")
+
+
 func _verify_rooftop_map(
 	hud: TouchControlsHUD,
 	runner: ParkourController,
@@ -575,7 +697,7 @@ func _verify_rooftop_map(
 	_click(_center(map_tab), touch_input)
 	await process_frame
 	var journal := map_tab.get_parent().get_parent() as Control
-	var map := journal.get_node_or_null("DesignCanvas/RooftopMapContent") as Control
+	var map := journal.get_node_or_null("DesignCanvas/LevelMapContent") as LevelMapView
 	var map_viewport := map.find_child("MapViewport", true, false) as Control if map != null else null
 	var world_map := map_viewport.find_child("WorldMap", true, false) as Control if map_viewport != null else null
 	var map_heading := map.find_child("MapHeading", true, false) as Label if map != null else null
@@ -590,17 +712,14 @@ func _verify_rooftop_map(
 	var player_portrait := player_marker.get_node_or_null("Portrait") as TextureRect if player_marker != null else null
 	var cloud_cover := map.find_child("MapCloudCover", true, false) as Control if map != null else null
 	var book_crease := map.find_child("MapBookCrease", true, false) as Control if map != null else null
-	var map_image := world_map.find_child("MapIllustration", true, false) as TextureRect if world_map != null else null
-	if map_image == null and world_map != null:
-		map_image = world_map.find_child("RooftopMapImage", true, false) as TextureRect
-	var valley_map_art := journal.get_node_or_null("DesignCanvas/MapContent/MapIllustration") as TextureRect
+	var map_surface := world_map.find_child("MapSurface", true, false) as TextureRect if world_map != null else null
 	if not _check(map != null and map.is_visible_in_tree()
-			and map_viewport != null and world_map != null and map_image != null
+			and map_viewport != null and world_map != null and map_surface != null
 			and map_heading != null and map_heading.text == "Rooftop Gym"
 			and selection_card != null and selected_label != null
 			and travel_button != null and zoom_label != null and zoom_slider != null
 			and map_tooltip != null and map_tooltip_label != null and cloud_cover != null
-			and book_crease != null and valley_map_art != null,
+			and book_crease != null,
 			"Rooftop Map should show its two-page render, zoom slider, waypoint overlays, and Travel action."):
 		return false
 	if not _check(map_viewport.clip_contents and map_viewport.size.x > 0.0 and map_viewport.size.y > 0.0
@@ -704,11 +823,7 @@ func _verify_rooftop_map(
 			and paused and runner.global_position.distance_to(marker_position_before_reveal) < 0.05,
 			"A blank map tap should dismiss the character name without selecting or travelling."):
 		return false
-	if not _check(map_image.texture != null and map_image.size.x > 0.0 and map_image.size.y > 0.0
-			and map_image.texture.get_size().x > 0 and map_image.texture.get_size().y > 0
-			and map_image.texture.resource_path.contains("rooftop")
-			and not valley_map_art.is_visible_in_tree(),
-			"The Rooftop map artwork should load in the pause journal."):
+	if not _check_map_surface(map, gym.scene_file_path):
 		return false
 	var map_rect := _viewport_rect(map_viewport)
 	var resume_rect := _viewport_rect(resume)
@@ -933,7 +1048,7 @@ func _verify_rooftop_map(
 	var start_radius := minf(60.0, map_viewport.size.x * 0.12)
 	var end_radius := map_viewport.size.x * 0.38
 	var anchor_local := world_map.get_global_transform_with_canvas().affine_inverse() * midpoint_screen
-	var anchor_normalized := (anchor_local - map_image.position) / map_image.size
+	var anchor_normalized := (anchor_local - map_surface.position) / map_surface.size
 	var pinch_midpoint_delta := Vector2(24.0, 12.0)
 	if touch_input:
 		await _pinch_map(map_viewport, midpoint_local, start_radius, end_radius, 71, 72, false, pinch_midpoint_delta)
@@ -1370,10 +1485,9 @@ func _verify_pause_pages(hud: TouchControlsHUD, touch_input: bool) -> bool:
 		return false
 	var resume_rect := _viewport_rect(resume)
 	var previous: BaseButton
-	var page_names := ["GearContent", "RooftopMapContent", "JournalContent", "SettingsPage"]
+	var page_names := ["GearContent", "LevelMapContent", "JournalContent", "SettingsPage"]
 	var journal := tabs[0].get_parent().get_parent() as Control
 	var book_art := journal.get_node("DesignCanvas/JournalArtwork") as TextureRect
-	var map_art := journal.get_node("DesignCanvas/MapContent/MapIllustration") as TextureRect
 	var journal_art := journal.get_node("DesignCanvas/JournalContent/JournalIllustration") as TextureRect
 	var capture_names := ["gear", "map", "journal", "options"]
 	for index in tabs.size():
@@ -1394,9 +1508,8 @@ func _verify_pause_pages(hud: TouchControlsHUD, touch_input: bool) -> bool:
 				"Each selected tab shows its own page and the same Resume action."):
 			return false
 		if not _check(book_art.texture == OptionsContent.book_art(touch_input)
-				and map_art.texture != null and not map_art.is_visible_in_tree()
 				and journal_art.texture != null and journal_art.is_visible_in_tree() == (index == 2),
-				"Rooftop Map hides the Valley illustration while the Journal keeps its own artwork."):
+				"The shared book background and Journal illustration follow the active page."):
 			return false
 		if not await _capture_layout(_input_layout(touch_input), "journal-" + capture_names[index]):
 			return false
@@ -1419,16 +1532,35 @@ func _verify_pause_pages(hud: TouchControlsHUD, touch_input: bool) -> bool:
 		"Closing View Controls returns focus to Options and keeps the game paused.")
 
 
+func _verify_map_reopen(hud: TouchControlsHUD, map: LevelMapView, level_name: String) -> bool:
+	var surface := map.find_child("MapSurface", true, false) as TextureRect
+	var original_texture := surface.texture
+	var started := Time.get_ticks_usec()
+	_key_event(KEY_M, true)
+	_key_event(KEY_M, false)
+	if not await _wait_for_pause_capture(hud, level_name + " Map reopen"):
+		return false
+	print("MAP_OPEN %s repeat_ms=%.2f" % [level_name, (Time.get_ticks_usec() - started) / 1000.0])
+	if not _check(map.is_visible_in_tree() and surface.texture == original_texture
+			and is_equal_approx(map.get_map_zoom(), 1.0),
+			"Reopening %s should retain its map render and restore opening zoom." % level_name):
+		return false
+	_key_event(KEY_ESCAPE, true)
+	_key_event(KEY_ESCAPE, false)
+	await process_frame
+	return _check(not paused and not hud.menu_open, "Esc should resume after reopening %s Map." % level_name)
+
+
 func _verify_gameplay_menu_shortcuts(hud: TouchControlsHUD, touch_input: bool, level_name: String) -> bool:
 	var keys: Array[Key] = [KEY_M, KEY_J, KEY_I]
 	var labels := ["M", "J", "I"]
 	var tab_names := ["MapTabButton", "JournalTabButton", "GearTabButton"]
-	var page_names := ["RooftopMapContent" if level_name == "Rooftop Gym" else "MapContent",
-		"JournalContent", "GearContent"]
+	var page_names := ["LevelMapContent", "JournalContent", "GearContent"]
 	for index in keys.size():
 		if not _check(not paused and not hud.menu_open,
 				"%s shortcut %s should start from closed gameplay." % [level_name, labels[index]]):
 			return false
+		var shortcut_started := Time.get_ticks_usec()
 		_key_event(keys[index], true)
 		_key_event(keys[index], false)
 		var tab := hud.find_child(tab_names[index], true, false) as Button
@@ -1443,15 +1575,10 @@ func _verify_gameplay_menu_shortcuts(hud: TouchControlsHUD, touch_input: bool, l
 				and page != null and page.is_visible_in_tree(),
 				"%s %s opens its journal page and focuses the matching tab." % [level_name, labels[index]]):
 			return false
+		if index == 0:
+			print("MAP_OPEN %s first_ms=%.2f" % [level_name, (Time.get_ticks_usec() - shortcut_started) / 1000.0])
 		if level_name == "First Steps Valley" and index == 0:
-			var map_art := hud.find_child("MapIllustration", true, false) as TextureRect
-			var map_title := hud.find_child("MapTitleLabel", true, false) as Label
-			var expected_art_path := "res://ui/menu/art/pause_journal/mobile_map.png" if touch_input else "res://ui/menu/art/pause_journal/desktop_map.png"
-			var expected_map_title := "Woodland Field Guide · Lantern Cottage" if touch_input else "Woodland Field Guide"
-			if not _check(map_art != null and map_art.is_visible_in_tree()
-					and map_art.texture != null and map_art.texture.resource_path == expected_art_path
-					and map_title != null and map_title.text == expected_map_title,
-				"First Steps Map should keep its illustrated woodland guide in the %s layout." % _input_layout(touch_input)):
+			if not await _verify_first_steps_map(page as LevelMapView, touch_input):
 				return false
 		if index == 2:
 			var inventory_grid := hud.find_child("InventoryGrid", true, false) as Control
@@ -1512,6 +1639,8 @@ func _verify_gameplay_menu_shortcuts(hud: TouchControlsHUD, touch_input: bool, l
 		await process_frame
 		if not _check(not paused and not hud.menu_open,
 				"%s Resume returns to gameplay after %s." % [level_name, labels[index]]):
+			return false
+		if index == 0 and not await _verify_map_reopen(hud, page as LevelMapView, level_name):
 			return false
 
 	_key_event(KEY_M, true, false, true)

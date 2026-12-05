@@ -95,6 +95,24 @@ func _ready() -> void:
 		footsteps.setup(_runner, creek_terrain, surface_impressions_enabled)
 	if _runner != null and _runner.touch_hud != null:
 		_runner.touch_hud.bind_journal_level_progress(_journal_progress_provider)
+		_bind_journal_map()
+
+
+func _bind_journal_map() -> void:
+	var geometry := LevelMapGeometry.load_for_scene(scene_file_path)
+	var pins: Array[Dictionary] = []
+	if _safe_spawn != null:
+		pins.append({
+			"id": &"trailhead",
+			"label": "Trailhead",
+			"position": to_local(_safe_spawn.global_position),
+			"kind": &"return",
+		})
+	if geometry != null:
+		pins.append_array(geometry.landmarks)
+	_runner.touch_hud.bind_level_map(
+		geometry, "First Steps Valley", pins, Callable(), _runner.get_map_character_marker.bind(self)
+	)
 
 
 func _requires_stock_terrain_shader() -> bool:

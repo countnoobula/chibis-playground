@@ -57,8 +57,9 @@ func _ready() -> void:
 		_player.wind_field = get_node_or_null("WindTunnel") as RunnerWindField3D
 		if _player.touch_hud != null:
 			_player.touch_hud.bind_journal_level_progress(_journal_progress_provider)
-			_player.touch_hud.bind_rooftop_map(
-				get_map_waypoints(), request_map_travel, Callable(self, &"get_map_character_marker")
+			_player.touch_hud.bind_level_map(
+				LevelMapGeometry.load_for_scene(scene_file_path), "Rooftop Gym", get_map_waypoints(),
+				request_map_travel, get_map_character_marker, true
 			)
 		if _footprint_deck_material != null:
 			_footprint_trail = FootprintTrail.new()
@@ -280,20 +281,8 @@ func get_map_waypoints() -> Array[Dictionary]:
 	return waypoints
 
 
-## Snapshot requested by the map when it opens, so a return after Travel uses
-## the runner's current position and the wardrobe inputs resolved in this level.
 func get_map_character_marker() -> Dictionary:
-	if not is_instance_valid(_player):
-		return {}
-	var rig_binder := _player.get_node_or_null("ChibiRigBinder") as ChibiRigBinder
-	if rig_binder == null or rig_binder.resolved_appearance_record.is_empty():
-		return {}
-	return {
-		"id": &"local_player",
-		"display_name": rig_binder.character_display_name,
-		"appearance": rig_binder.resolved_appearance_record.duplicate(true),
-		"position": to_local(_player.global_position),
-	}
+	return _player.get_map_character_marker(self) if is_instance_valid(_player) else {}
 
 
 ## The HUD resumes after acceptance so the normal physics tick can apply the travel.

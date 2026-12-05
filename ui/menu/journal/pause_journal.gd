@@ -17,12 +17,11 @@ const SCARF_PREVIEW_SCRIPT := preload("res://ui/menu/journal/journal_scarf_previ
 const SETTINGS_SCENE := preload("res://ui/menu/options/options_content.tscn")
 const SettingsStore := preload("res://settings/game_settings.gd")
 const LevelProgressProvider := preload("res://ui/hud/journal_level_progress_provider.gd")
-const RooftopMap := preload("res://ui/menu/journal/rooftop_map_view.gd")
+const LevelMap := preload("res://ui/menu/journal/level_map_view.gd")
+const LevelMapGeometry := preload("res://ui/menu/journal/level_map_geometry.gd")
 const PICNIC_BUTTON_STYLE := preload("res://ui/menu/picnic_button_style.gd")
 const COLONY_LAN_ACCESS_DIALOG_PATH := "res://ui/menu/journal/colony_lan_access_dialog.gd"
 
-const DESKTOP_MAP_ART := preload("res://ui/menu/art/pause_journal/desktop_map.png")
-const MOBILE_MAP_ART := preload("res://ui/menu/art/pause_journal/mobile_map.png")
 const DESKTOP_JOURNAL_ART := preload("res://ui/menu/art/pause_journal/desktop_journal.png")
 const MOBILE_JOURNAL_ART := preload("res://ui/menu/art/pause_journal/mobile_journal.png")
 const GEAR_NAMES := ["Scarf", "Snorkel", "Lantern"]
@@ -79,12 +78,7 @@ var _inventory: PlayerInventory
 var _hotbar: PlayerHotbar
 
 
-var _map_overlay: Control
-var _map_art: TextureRect
-var _map_title_label: Label
-var _map_route_label: Label
-var _map_start_label: Label
-var _rooftop_map: RooftopMap
+var _level_map: LevelMap
 var _android_map_touch := preload("res://ui/hud/android_map_touch.gd").new()
 var _application_active := true
 
@@ -113,7 +107,6 @@ func _ready() -> void:
 	theme = journal_theme
 	_build_canvas()
 	_build_gear_page()
-	_build_map_page()
 	_build_journal_page()
 	_build_settings_page()
 	_build_navigation()
@@ -139,8 +132,8 @@ func configure(mobile: bool) -> void:
 	if not is_node_ready():
 		return
 	_settings_control.set_compact_layout(_mobile)
-	if _rooftop_map != null:
-		_rooftop_map.configure(_mobile)
+	if _level_map != null:
+		_level_map.configure(_mobile)
 	_update_artwork()
 	_fit_canvas()
 	_update_content()
@@ -156,40 +149,37 @@ func bind_level_progress_provider(provider: LevelProgressProvider) -> void:
 		_update_content()
 
 
-func bind_rooftop_map(
-	waypoints: Array[Dictionary], travel: Callable, marker_provider: Callable = Callable()
-) -> void:
-	if _rooftop_map == null:
-		_rooftop_map = RooftopMap.new()
-		_rooftop_map.name = "RooftopMapContent"
-		_rooftop_map.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_rooftop_map.configure(_mobile)
-		_rooftop_map.hide()
-		_design_canvas.add_child(_rooftop_map)
-		_rooftop_map.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+func bind_level_map(geometry: LevelMapGeometry, area_name: String, pins: Array[Dictionary], travel: Callable = Callable(), marker_provider: Callable = Callable(), use_clouds: bool = false, map_texture: Texture2D = null) -> void:
+	if _level_map == null:
+		_level_map = LevelMap.new()
+		_level_map.name = "LevelMapContent"
+		_level_map.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_level_map.configure(_mobile)
+		_level_map.hide()
+		_design_canvas.add_child(_level_map)
+		_level_map.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		# The pause backdrop briefly hides the whole journal, including when M opens Map directly.
-		_rooftop_map.visibility_changed.connect(_sync_rooftop_map_interaction)
-		_rooftop_map.travel_accepted.connect(_on_resume_pressed)
-	_rooftop_map.bind_rooftop_map(waypoints, travel)
-	_rooftop_map.set_local_marker_provider(marker_provider)
-	_rooftop_map.set_outer_focus(_tab_buttons[Page.MAP], _resume_button)
+		_level_map.visibility_changed.connect(_sync_level_map_interaction)
+		_level_map.travel_accepted.connect(_on_resume_pressed)
+	_level_map.bind_level_map(geometry, area_name, pins, travel, marker_provider, use_clouds, map_texture)
+	_level_map.set_outer_focus(_tab_buttons[Page.MAP], _resume_button)
 	_update_page_visibility()
 
 
 func handle_map_raw_touch(event: InputEvent) -> bool:
-	return is_instance_valid(_rooftop_map) and _rooftop_map.handle_map_raw_touch(event)
+	return is_instance_valid(_level_map) and _level_map.handle_map_raw_touch(event)
 
 
 func reset_map_gestures() -> void:
-	if is_instance_valid(_rooftop_map):
-		_rooftop_map.reset_map_gestures()
+	if is_instance_valid(_level_map):
+		_level_map.reset_map_gestures()
 
 
-func _sync_rooftop_map_interaction() -> void:
-	if not is_instance_valid(_rooftop_map):
+func _sync_level_map_interaction() -> void:
+	if not is_instance_valid(_level_map):
 		return
-	var active := _rooftop_map.is_visible_in_tree()
-	_rooftop_map.set_interaction_active(active)
+	var active := _level_map.is_visible_in_tree()
+	_level_map.set_interaction_active(active)
 	_android_map_touch.set_active(active and _application_active)
 
 
@@ -201,7 +191,7 @@ func _notification(what: int) -> void:
 			_android_map_touch.set_active(false)
 		NOTIFICATION_APPLICATION_FOCUS_IN, NOTIFICATION_APPLICATION_RESUMED, NOTIFICATION_WM_WINDOW_FOCUS_IN:
 			_application_active = true
-			_sync_rooftop_map_interaction()
+			_sync_level_map_interaction()
 
 
 ## Gear and the gameplay hotbar share the runner-owned inventory and shortcuts.
@@ -404,22 +394,6 @@ func _close_colony_lan_access_dialog() -> void:
 		_colony_lan_access_button.grab_focus.call_deferred()
 
 
-func _build_map_page() -> void:
-	_map_overlay = _new_overlay("MapContent")
-	_map_art = _add_artwork(_map_overlay, "MapIllustration")
-	_map_title_label = _new_label(_map_overlay, "MapTitleLabel", 40)
-	_map_title_label.text = "Woodland Field Guide"
-	_map_route_label = _new_label(_map_overlay, "MapRouteLabel", 27)
-	_map_route_label.text = "Pip’s lantern route"
-	_map_route_label.position = Vector2(672, 452)
-	_map_route_label.size = Vector2(397, 46)
-	_map_start_label = _new_label(_map_overlay, "MapStartLabel", 22)
-	_map_start_label.text = "Trail start"
-	_map_start_label.position = Vector2(735, 529)
-	_map_start_label.size = Vector2(104, 42)
-
-
-
 func _build_settings_page() -> void:
 	_settings_control = SETTINGS_SCENE.instantiate() as OptionsContent
 	_settings_control.host = OptionsContent.Host.PAUSE
@@ -496,14 +470,14 @@ func _wire_navigation() -> void:
 		button.focus_next = button.get_path_to(next)
 	var above_resume := _colony_lan_access_button if _colony_lan_access_button.visible else _tab_buttons[Page.OPTIONS]
 	_resume_button.focus_neighbor_top = _resume_button.get_path_to(above_resume)
-	_wire_rooftop_map_focus()
+	_wire_level_map_focus()
 
 
-func _wire_rooftop_map_focus() -> void:
-	if _rooftop_map == null:
+func _wire_level_map_focus() -> void:
+	if _level_map == null:
 		return
 	var map_tab := _tab_buttons[Page.MAP]
-	var entry := _rooftop_map.get_entry_focus() if _active_page == Page.MAP else null
+	var entry := _level_map.get_entry_focus() if _active_page == Page.MAP else null
 	map_tab.focus_neighbor_bottom = map_tab.get_path_to(entry) if entry != null else NodePath()
 	map_tab.focus_next = map_tab.get_path_to(entry if entry != null else _tab_buttons[Page.JOURNAL])
 
@@ -580,7 +554,7 @@ func _layout_controls() -> void:
 		return
 	var design_size := MOBILE_SIZE if _mobile else DESKTOP_SIZE
 	_design_canvas.size = design_size
-	for overlay in [_gear_overlay, _map_overlay, _journal_overlay]:
+	for overlay in [_gear_overlay, _journal_overlay]:
 		overlay.size = design_size
 
 	if _mobile:
@@ -589,19 +563,12 @@ func _layout_controls() -> void:
 		_layout_label(_journal_heading_label, Rect2(137, 73, 310, 49), 29)
 		_layout_label(_journal_area_label, Rect2(137, 126, 310, 29), 16)
 		_layout_label(_pip_field_note_label, Rect2(505, 297, 326, 34), 19)
-		_map_title_label.text = "Woodland Field Guide · Lantern Cottage"
-		_layout_label(_map_title_label, Rect2(202, 345, 527, 42), 19)
 	else:
 		_gear_preview.position = Vector2(665, 116)
 		_gear_preview.size = Vector2(402, 325)
 		_layout_label(_journal_heading_label, Rect2(224, 127, 369, 77), 42)
 		_layout_label(_journal_area_label, Rect2(192, 258, 425, 46), 20)
 		_layout_label(_pip_field_note_label, Rect2(654, 479, 431, 48), 27)
-		_map_title_label.text = "Woodland Field Guide"
-		_layout_label(_map_title_label, Rect2(214, 130, 391, 70), 34)
-
-	_map_route_label.visible = not _mobile
-	_map_start_label.visible = not _mobile
 	var equipment_size := Vector2(105, 45) if _mobile else Vector2(124, 53)
 	var equipment_origin := Vector2(489, 264) if _mobile else Vector2(671, 447)
 	for index in _gear_buttons.size():
@@ -703,7 +670,6 @@ func _fit_canvas() -> void:
 
 func _update_artwork() -> void:
 	_background.texture = OptionsContent.book_art(_mobile)
-	_map_art.texture = MOBILE_MAP_ART if _mobile else DESKTOP_MAP_ART
 	_journal_art.texture = MOBILE_JOURNAL_ART if _mobile else DESKTOP_JOURNAL_ART
 
 
@@ -716,11 +682,10 @@ func _update_content() -> void:
 
 func _update_page_visibility() -> void:
 	_gear_overlay.visible = _active_page == Page.GEAR
-	_map_overlay.visible = _active_page == Page.MAP and _rooftop_map == null
-	if _rooftop_map != null:
-		_rooftop_map.visible = _active_page == Page.MAP
-		_sync_rooftop_map_interaction()
-		_wire_rooftop_map_focus()
+	if _level_map != null:
+		_level_map.visible = _active_page == Page.MAP
+		_sync_level_map_interaction()
+		_wire_level_map_focus()
 	_journal_overlay.visible = _active_page == Page.JOURNAL
 	for index in _tab_buttons.size():
 		var selected := index == _active_page

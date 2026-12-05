@@ -1,11 +1,10 @@
 extends Control
-class_name RooftopMapView
+class_name LevelMapView
 
 signal travel_accepted
 
-const MAP_TEXTURE_PATH := "res://levels/rooftop_gym/map/rooftop_gym_map.png"
 const CLOUD_TEXTURE_PATH := "res://levels/rooftop_gym/map/rooftop_map_cloud_cover.png"
-const MAP_PROJECTION := preload("res://levels/rooftop_gym/map/rooftop_map_projection.gd")
+const LevelMapGeometry := preload("res://ui/menu/journal/level_map_geometry.gd")
 const Thumbnail := preload("res://ui/menu/character/chibi_thumbnail.gd")
 const JOURNAL_FONT: Font = preload("res://ui/menu/berry_journal_font.tres")
 const BUTTON_STYLE := preload("res://ui/menu/journal/journal_button_style.gd")
@@ -37,11 +36,13 @@ var map_scroll_y: float:
 var _mobile := false
 var _interaction_active := false
 var _waypoints: Array[Dictionary] = []
+var _geometry: LevelMapGeometry
+var _area_name := ""
+var _use_clouds := false
 var _travel_callable := Callable()
 var _selected_id: StringName = &""
 var _hovered_id: StringName = &""
 var _focused_id: StringName = &""
-var _map_texture: Texture2D
 var _cloud_texture: Texture2D
 var _map_tab_focus: Control
 var _resume_focus: Control
@@ -54,6 +55,7 @@ var _book_crease: ColorRect
 var _heading: Label
 var _selection_card: Panel
 var _selected_waypoint_label: Label
+var _selection_note: Label
 var _travel_button: Button
 var _zoom_label: Label
 var _zoom_control: Panel
@@ -68,6 +70,7 @@ var _pin_bodies: Dictionary = {}
 var _pin_outlines: Dictionary = {}
 var _pin_rings: Dictionary = {}
 var _pin_dots: Dictionary = {}
+var _pin_kinds: Dictionary = {}
 var _normalized_waypoint_points: Dictionary = {}
 var _local_marker_provider := Callable()
 var _local_marker_id: StringName = &""
@@ -102,6 +105,14 @@ func _ready() -> void:
 	_layout_map()
 
 
+func _process(_delta: float) -> void:
+	if _interaction_active and is_visible_in_tree() and _local_marker_provider.is_valid():
+		var previous_position := _local_marker_normalized_position
+		_refresh_local_marker()
+		if not previous_position.is_equal_approx(_local_marker_normalized_position):
+			_layout_pin_positions()
+
+
 func configure(mobile: bool) -> void:
 	_mobile = mobile
 	if not is_node_ready():
@@ -110,16 +121,26 @@ func configure(mobile: bool) -> void:
 	_update_selection()
 
 
-func bind_rooftop_map(waypoints: Array[Dictionary], travel: Callable) -> void:
-	_ensure_map_texture()
-	_waypoints = waypoints.duplicate(true)
+func bind_level_map(geometry: LevelMapGeometry, area_name: String, pins: Array[Dictionary], travel: Callable = Callable(), marker_provider: Callable = Callable(), use_clouds: bool = false, map_texture: Texture2D = null) -> void:
+	_geometry = geometry
+	_area_name = area_name
+	_use_clouds = use_clouds
+	_waypoints = pins.duplicate(true)
 	_travel_callable = travel
+	_local_marker_provider = marker_provider
+	_map_image.texture = map_texture
+	_heading.text = area_name
+	_prepare_map_render()
 	_selected_id = &""
 	_rebuild_pin_buttons()
 	_refresh_local_marker()
 	_layout_map()
 	_reset_map_view()
 	_update_selection()
+
+
+func get_map_geometry() -> LevelMapGeometry:
+	return _geometry
 
 
 ## The map asks its world owner for a fresh local marker snapshot when shown.
@@ -165,7 +186,10 @@ func get_local_marker_screen_position(marker_id: StringName) -> Vector2:
 
 
 func world_position_to_map_position(local_position: Vector3) -> Vector2:
-	return MAP_PROJECTION.project(local_position)
+	if _geometry == null or _geometry.bounds_xz.size.x <= 0.0 or _geometry.bounds_xz.size.y <= 0.0:
+		return Vector2(-1.0, -1.0)
+	var bounds := _geometry.bounds_xz
+	return Vector2((local_position.x - bounds.position.x) / bounds.size.x, (local_position.z - bounds.position.y) / bounds.size.y)
 
 
 func _set_map_zoom(value: float) -> void:
@@ -315,7 +339,7 @@ func _input(event: InputEvent) -> void:
 
 func _build_ui() -> void:
 	_heading = _make_label("MapHeading", 22)
-	_heading.text = "Rooftop Gym"
+	_heading.text = "Map"
 	add_child(_heading)
 
 	_map_frame = Panel.new()
@@ -344,7 +368,7 @@ func _build_ui() -> void:
 	_map_viewport.add_child(_world_map)
 
 	_map_image = TextureRect.new()
-	_map_image.name = "MapIllustration"
+	_map_image.name = "MapSurface"
 	_map_image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_map_image.stretch_mode = TextureRect.STRETCH_SCALE
 	_map_image.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -389,6 +413,12 @@ func _build_ui() -> void:
 	_selected_waypoint_label.text = "Choose an area"
 	_set_accessibility_name(_selected_waypoint_label, "No practice area selected")
 	_selection_card.add_child(_selected_waypoint_label)
+	_selection_note = _make_label("MapSelectionNote", 15)
+	_selection_note.text = "Return point after a fall"
+	_selection_note.add_theme_color_override("font_color", Color("#95506c"))
+	_set_accessibility_name(_selection_note, "Return point after a fall")
+	_selection_note.hide()
+	_selection_card.add_child(_selection_note)
 
 	_travel_button = _make_button("MapTravelButton", "Travel")
 	_travel_button.add_theme_font_size_override("font_size", 22)
@@ -507,7 +537,7 @@ func _build_local_marker() -> void:
 	_local_marker_button.z_index = 5
 	_local_marker_button.tooltip_text = ""
 	_local_marker_button.accessibility_name = "Your character"
-	_local_marker_button.accessibility_description = "Your current Rooftop Gym position."
+	_local_marker_button.accessibility_description = "Your current position in %s." % _area_name
 	_local_marker_button.set_meta("map_normalized_position", Vector2(-1.0, -1.0))
 	_local_marker_button.add_theme_stylebox_override("normal", _character_marker_style(
 		Color("#fff1dc"), Color("#95506c"), 2
@@ -603,17 +633,15 @@ func _make_button(node_name: String, accessible_name: String) -> Button:
 	return button
 
 
-func _ensure_map_texture() -> void:
-	if _map_texture == null:
-		_map_texture = ResourceLoader.load(MAP_TEXTURE_PATH, "Texture2D") as Texture2D
-		if _map_texture == null:
-			push_warning("Rooftop Gym map render could not be loaded: %s" % MAP_TEXTURE_PATH)
-		else:
-			_map_image.texture = _map_texture
-	if _cloud_texture == null:
+func _prepare_map_render() -> void:
+	_map_cloud_cover.visible = _use_clouds
+	if _use_clouds and _cloud_texture == null:
 		_cloud_texture = ResourceLoader.load(CLOUD_TEXTURE_PATH, "Texture2D") as Texture2D
-		if _cloud_texture != null:
-			_map_cloud_cover.texture = _cloud_texture
+		_map_cloud_cover.texture = _cloud_texture
+	if _geometry == null or _geometry.mesh == null or _map_image.texture == null:
+		_map_image.hide()
+		return
+	_map_image.show()
 
 
 func _refresh_local_marker() -> void:
@@ -635,16 +663,20 @@ func _refresh_local_marker() -> void:
 			or not appearance is Dictionary or appearance.is_empty() or not position is Vector3:
 		_clear_local_marker()
 		return
-	var appearance_record: Dictionary = appearance.duplicate(true)
-	var appearance_changed := appearance_record != _local_marker_appearance
+	var appearance_changed: bool = appearance != _local_marker_appearance
 	var identity_changed := marker_id != _local_marker_id or display_name != _local_marker_name
+	var normalized_position := world_position_to_map_position(position)
+	var position_changed := not normalized_position.is_equal_approx(_local_marker_normalized_position)
+	if not appearance_changed and not identity_changed and not position_changed:
+		return
 	_local_marker_id = marker_id
 	_local_marker_name = display_name
-	_local_marker_appearance = appearance_record
-	_local_marker_normalized_position = world_position_to_map_position(position)
+	if appearance_changed:
+		_local_marker_appearance = appearance.duplicate(true)
+	_local_marker_normalized_position = normalized_position
 	_local_marker_button.name = "MapCharacterMarker_%s" % marker_id
 	_local_marker_button.accessibility_name = display_name
-	_local_marker_button.accessibility_description = "Your current Rooftop Gym position. Activate to reveal %s." % display_name
+	_local_marker_button.accessibility_description = "Your current position in %s. Activate to reveal %s." % [_area_name, display_name]
 	_local_marker_button.set_meta("map_marker_id", marker_id)
 	_local_marker_button.set_meta("map_normalized_position", _local_marker_normalized_position)
 	_local_marker_button.show()
@@ -654,8 +686,9 @@ func _refresh_local_marker() -> void:
 		_local_marker_tapped = false
 		if _local_marker_focused and _local_marker_button.has_focus():
 			_local_marker_focused = false
-	_wire_focus_routes()
-	_update_waypoint_tooltip()
+	if appearance_changed or identity_changed:
+		_wire_focus_routes()
+		_update_waypoint_tooltip()
 
 
 func _clear_local_marker() -> void:
@@ -681,13 +714,16 @@ func _rebuild_pin_buttons() -> void:
 	_pin_outlines.clear()
 	_pin_rings.clear()
 	_pin_dots.clear()
+	_pin_kinds.clear()
 	_normalized_waypoint_points.clear()
 	for waypoint: Dictionary in _waypoints:
 		var waypoint_id := StringName(waypoint.get("id", &""))
 		if waypoint_id.is_empty():
 			continue
 		var label := String(waypoint.get("label", String(waypoint_id)))
+		var kind := StringName(waypoint.get("kind", &"travel" if _travel_callable.is_valid() else &"landmark"))
 		var pin := _make_pin_button(waypoint_id, label)
+		_pin_kinds[waypoint_id] = kind
 		_world_map.add_child(pin)
 		_pin_buttons[waypoint_id] = pin
 	_wire_focus_routes()
@@ -811,7 +847,7 @@ func _layout_map() -> void:
 	_map_cloud_cover.position = Vector2.ZERO
 	_map_cloud_cover.size = _map_viewport.size
 	_world_map.size = _map_viewport.size
-	_map_rect = _fit_texture_rect(_map_texture, _map_viewport.size)
+	_map_rect = _fit_world_bounds(_geometry, _map_viewport.size)
 	_map_image.position = _map_rect.position
 	_map_image.size = _map_rect.size
 	_book_crease.position = Vector2(_map_viewport.size.x * 0.5 - 1.0, 0.0)
@@ -823,6 +859,8 @@ func _layout_map() -> void:
 		_selected_waypoint_label.size = Vector2(192.0, 38.0)
 		_travel_button.position = Vector2(34.0, 43.0)
 		_travel_button.size = Vector2(138.0, 48.0)
+		_selection_note.position = Vector2(8.0, 42.0)
+		_selection_note.size = Vector2(190.0, 43.0)
 		_zoom_control.position = Vector2(661.0, 75.0)
 		_zoom_control.size = Vector2(52.0, 144.0)
 		_zoom_plus_label.position = Vector2(3.0, 0.0)
@@ -840,6 +878,8 @@ func _layout_map() -> void:
 		_selected_waypoint_label.size = Vector2(195.0, 50.0)
 		_travel_button.position = Vector2(23.0, 71.0)
 		_travel_button.size = Vector2(165.0, 42.0)
+		_selection_note.position = Vector2(9.0, 58.0)
+		_selection_note.size = Vector2(193.0, 48.0)
 		_zoom_control.position = Vector2(886.0, 158.0)
 		_zoom_control.size = Vector2(46.0, 202.0)
 		_zoom_plus_label.position = Vector2(3.0, 1.0)
@@ -863,12 +903,12 @@ func _layout_map() -> void:
 	_wire_focus_routes()
 
 
-func _fit_texture_rect(texture: Texture2D, available_size: Vector2) -> Rect2:
-	if texture == null or texture.get_width() <= 0 or texture.get_height() <= 0:
+func _fit_world_bounds(geometry: LevelMapGeometry, available_size: Vector2) -> Rect2:
+	if geometry == null or geometry.bounds_xz.size.x <= 0.0 or geometry.bounds_xz.size.y <= 0.0:
 		return Rect2(Vector2.ZERO, available_size)
-	var texture_size := Vector2(texture.get_width(), texture.get_height())
-	var fit_scale := minf(available_size.x / texture_size.x, available_size.y / texture_size.y)
-	var image_size := texture_size * fit_scale
+	var bounds_size := geometry.bounds_xz.size
+	var fit_scale := minf(available_size.x / bounds_size.x, available_size.y / bounds_size.y)
+	var image_size := bounds_size * fit_scale
 	return Rect2((available_size - image_size) * 0.5, image_size)
 
 
@@ -952,6 +992,8 @@ func _layout_local_marker() -> void:
 
 
 func _wire_focus_routes() -> void:
+	if _zoom_slider == null or _travel_button == null:
+		return
 	var pins: Array[Button] = []
 	for waypoint: Dictionary in _waypoints:
 		var pin := _pin_buttons.get(StringName(waypoint.get("id", &""))) as Button
@@ -973,11 +1015,12 @@ func _wire_focus_routes() -> void:
 	var previous_to_slider: Control = _local_marker_button if _has_focusable_local_marker() \
 		else pins.back() if not pins.is_empty() else (_map_tab_focus if _map_tab_focus != null else _zoom_slider)
 	if _has_focusable_local_marker():
-		_local_marker_button.focus_previous = _local_marker_button.get_path_to(pins.back() if not pins.is_empty() else _map_tab_focus)
+		var marker_previous: Control = pins.back() if not pins.is_empty() else (_map_tab_focus if _map_tab_focus != null else _zoom_slider)
+		_local_marker_button.focus_previous = _local_marker_button.get_path_to(marker_previous)
 		_local_marker_button.focus_next = _local_marker_button.get_path_to(_zoom_slider)
-		_local_marker_button.focus_neighbor_left = _local_marker_button.get_path_to(pins.back() if not pins.is_empty() else _map_tab_focus)
+		_local_marker_button.focus_neighbor_left = _local_marker_button.get_path_to(marker_previous)
 		_local_marker_button.focus_neighbor_right = _local_marker_button.get_path_to(_zoom_slider)
-		_local_marker_button.focus_neighbor_top = _local_marker_button.get_path_to(pins.back() if not pins.is_empty() else _map_tab_focus)
+		_local_marker_button.focus_neighbor_top = _local_marker_button.get_path_to(marker_previous)
 		_local_marker_button.focus_neighbor_bottom = _local_marker_button.get_path_to(_zoom_slider)
 	_zoom_slider.focus_previous = _zoom_slider.get_path_to(previous_to_slider)
 	_zoom_slider.focus_next = _zoom_slider.get_path_to(_travel_button)
@@ -1128,12 +1171,18 @@ func _update_selection() -> void:
 		_selected_waypoint_label.text = "Choose an area"
 		_set_accessibility_name(_selected_waypoint_label, "No practice area selected")
 		_selection_card.hide()
+		_travel_button.visible = true
 		_travel_button.disabled = true
 		_travel_button.accessibility_description = "Select a practice area before travelling."
 	else:
 		_selection_card.show()
-		_travel_button.disabled = not _travel_callable.is_valid()
-		_travel_button.accessibility_description = "Travel to %s and resume the game." % _selected_waypoint_label.text
+		var selected_kind := _get_waypoint_kind(_selected_id)
+		var can_travel := selected_kind == &"travel" and _travel_callable.is_valid()
+		_selection_note.visible = selected_kind == &"return"
+		_travel_button.text = "Travel" if can_travel else ""
+		_travel_button.visible = can_travel
+		_travel_button.disabled = not can_travel
+		_travel_button.accessibility_description = "Travel to %s and resume the game." % _selected_waypoint_label.text if can_travel else "Informational map marker."
 	_update_marker_visuals()
 	_update_waypoint_tooltip()
 	_update_zoom_controls()
@@ -1152,7 +1201,7 @@ func _update_marker_visuals() -> void:
 		var waypoint_id := StringName(waypoint.get("id", &""))
 		var selected := waypoint_id == _selected_id
 		var highlighted := waypoint_id == _hovered_id or waypoint_id == _focused_id
-		var marker_color := PIN_ACTIVE if highlighted else PIN_NORMAL
+		var marker_color := _pin_color(waypoint_id, highlighted)
 		var ring := _pin_rings.get(waypoint_id) as Panel
 		var dot := _pin_dots.get(waypoint_id) as Panel
 		var body := _pin_bodies.get(waypoint_id) as Polygon2D
@@ -1165,8 +1214,30 @@ func _update_marker_visuals() -> void:
 			dot.add_theme_stylebox_override("panel", _marker_dot_style(marker_color))
 		if body != null:
 			body.visible = selected
+			body.color = _pin_color(waypoint_id, true)
 		if outline != null:
 			outline.visible = selected
+			outline.default_color = _pin_color(waypoint_id, true).lightened(0.5)
+
+
+func _pin_color(waypoint_id: StringName, highlighted: bool) -> Color:
+	var kind := StringName(_pin_kinds.get(waypoint_id, &"landmark"))
+	match kind:
+		&"return":
+			return Color("#68a897") if highlighted else Color("#94c8b1")
+		&"landmark":
+			return Color("#d49e4f") if highlighted else Color("#e4c27b")
+		&"checkpoint":
+			return Color("#7869b4") if highlighted else Color("#a69ad5")
+		_:
+			return PIN_ACTIVE if highlighted else PIN_NORMAL
+
+
+func _get_waypoint_kind(waypoint_id: StringName) -> StringName:
+	for waypoint: Dictionary in _waypoints:
+		if StringName(waypoint.get("id", &"")) == waypoint_id:
+			return StringName(waypoint.get("kind", &"travel" if _travel_callable.is_valid() else &"landmark"))
+	return &"landmark"
 
 
 func _update_waypoint_tooltip() -> void:

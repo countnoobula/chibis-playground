@@ -258,6 +258,18 @@ func _ready() -> void:
 		touch_hud.setup_expression_picker(self)
 
 
+func get_map_character_marker(level_root: Node3D) -> Dictionary:
+	var rig_binder := get_node_or_null("ChibiRigBinder") as ChibiRigBinder
+	if rig_binder == null or rig_binder.resolved_appearance_record.is_empty():
+		return {}
+	return {
+		"id": &"local_player",
+		"display_name": rig_binder.character_display_name,
+		"appearance": rig_binder.resolved_appearance_record,
+		"position": level_root.to_local(global_position),
+	}
+
+
 func accept_pickup(definition: ItemDefinition, count: int) -> int:
 	var accepted_count := inventory.try_add(definition, count)
 	if accepted_count <= 0 and definition != null and count > 0 and touch_hud != null:

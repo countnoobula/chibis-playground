@@ -16,6 +16,18 @@ Current examples include [the shared water feature](../../features/water/water_b
 
 Terrain edits belong to the level that uses them. Do not let a new level paint into the shared starter data or another level’s saved regions. Designer terrain edits in the playable level remain in its Terrain3D region resources. The current Terrain3D 1.1 package is recorded in [the vendor note](../../addons/terrain_3d/VENDOR.md).
 
+## In-game journal maps
+
+Run the shared [map generator](../../tools/generate_journal_map.gd) after authoring or updating a playable scene, then keep the generated `*.journal_map.res` beside its `.tscn`.
+
+```sh
+godot --headless --path . --script res://tools/generate_journal_map.gd -- --scene res://levels/first_steps/first_steps_valley.tscn
+```
+
+The standard Chibi runner’s HUD discovers the adjacent resource. The mesh and the marker projection share the level’s X/Z frame, with −Z at the top. The generator reads the playable scene and any authored chunks listed for the map. The journal renders that mesh when the level loads and positions Chibi’s portrait and pins above the cached result. A level controller can supply its own `bind_level_map()` data for actions such as Rooftop **Travel** or a return point that comes from the level’s actual respawn logic.
+
+Use a `journal_map.json` in the level folder for optional `area_name`, `bounds_xz` (minimum X, minimum Z, width, and depth in metres), `chunks_index`, and `landmarks`. Each landmark has an `id`, `label`, and node `path` relative to the level root. Include `chunk_cell` when the node path is relative to a chunk root. Verify the generated view through the normal Atlas route at opening scale and zoomed in, and compare the pin positions with their locations in play. [First Steps map settings](../../levels/first_steps/journal_map.json) · [Rooftop map settings](../../levels/rooftop_gym/journal_map.json)
+
 ## Scene Builder catalog
 
 The checked-in [Scene Builder collection guide](../../Data/scene_builder/README.md) documents the First Steps palette. The [database](../../Data/scene_builder/scene_builder_database.tres) describes editor items and the [collection names](../../Data/scene_builder/collection_names.tres) group them for the dock. Catalog membership is an authoring choice. It does not grant a player permission or unlock.
