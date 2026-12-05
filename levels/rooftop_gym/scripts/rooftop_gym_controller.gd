@@ -4,6 +4,9 @@ extends Node3D
 const RunnerWindField3D := preload("res://features/runner/movement/wind_field_3d.gd")
 const FootprintTrail := preload("res://features/runner/vfx/footprint_trail.gd")
 const RooftopFootprintReceiver := preload("res://levels/rooftop_gym/scripts/rooftop_footprint_receiver.gd")
+const PLANT_RESPONSE_SCRIPT := preload("res://features/vegetation/plant_response/plant_proximity_response.gd")
+const BOULDER_MOSS_RESPONSE_SCRIPT := preload("res://levels/first_steps/environment/scripts/boulder_moss_response.gd")
+const AMBIENT_BREEZE_SCRIPT := preload("res://levels/first_steps/environment/scripts/ambient_breeze.gd")
 const FOOTPRINT_SHADER_PATH := "res://levels/rooftop_gym/shaders/gym_grid.gdshader"
 
 ## Owns practice waypoint travel and fall recovery in the gym.
@@ -29,6 +32,7 @@ const MAP_WAYPOINTS := {
 ]
 
 var _player: ParkourController
+var _plant_response: PlantProximityResponse
 var _pending_zone := -1
 var _journal_progress_provider: LevelProgressProvider
 var _footprint_trail: FootprintTrail
@@ -45,16 +49,17 @@ func _ready() -> void:
 	_player = get_node_or_null(player_path) as ParkourController
 	if _player != null:
 		_arm_covered_load_input_guard()
+		_player.wind_field = get_node_or_null("WindTunnel") as RunnerWindField3D
+		_setup_vegetation_response()
 		var meadow := get_node_or_null("RaisedMeadow") as RaisedMeadow
 		if meadow != null:
-			meadow.bind_runner(_player)
+			meadow.bind_runner(_player, _plant_response)
 		_setup_rooftop_footprints()
 		var reactions := preload("res://levels/rooftop_gym/scripts/rooftop_reactions.gd").new()
 		reactions.name = "RooftopReactions"
 		add_child(reactions)
 		reactions.setup(_player)
 		_player.expression_director.requests_cleared.connect(reactions.reset)
-		_player.wind_field = get_node_or_null("WindTunnel") as RunnerWindField3D
 		if _player.touch_hud != null:
 			_player.touch_hud.bind_journal_level_progress(_journal_progress_provider)
 			_player.touch_hud.bind_level_map(
@@ -70,6 +75,28 @@ func _ready() -> void:
 		_player.ground_footsteps_reset.connect(_clear_rooftop_footprints)
 		if OS.get_cmdline_user_args().has("--debug-menu"):
 			_add_sky_preview()
+
+
+func _setup_vegetation_response() -> void:
+	_plant_response = PLANT_RESPONSE_SCRIPT.new() as PlantProximityResponse
+	_plant_response.name = "PlantProximityResponse"
+	add_child(_plant_response)
+	var explicit_growable_roots: Array[Node3D] = []
+	var meadow_root := get_node_or_null("RaisedMeadow")
+	if meadow_root != null:
+		for root_name in [&"SmallMushroomA", &"SmallMushroomB", &"SmallBellflowers"]:
+			var growable_root := meadow_root.get_node_or_null(NodePath(String(root_name))) as Node3D
+			if growable_root != null:
+				explicit_growable_roots.append(growable_root)
+	_plant_response.bind_level(self, _player, explicit_growable_roots)
+	var moss_response := BOULDER_MOSS_RESPONSE_SCRIPT.new()
+	moss_response.name = "BoulderMossResponse"
+	add_child(moss_response)
+	moss_response.bind_level(self, _player)
+	var breeze := AMBIENT_BREEZE_SCRIPT.new() as FirstStepsAmbientBreeze
+	breeze.name = "AmbientBreeze"
+	breeze.configure_level(self, _player, false)
+	add_child(breeze)
 
 
 ## Arm before the incoming Rooftop gets its first hidden render frame.

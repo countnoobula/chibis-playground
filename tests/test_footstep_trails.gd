@@ -1,7 +1,5 @@
 extends "res://tests/test_first_steps_full_journey.gd"
 
-const TITLE_SCENE_PATH := "res://ui/menu/main_menu.tscn"
-
 ## Exercises the actual planted-foot signals and level receivers. Pass a writable
 ## CHIBI_FOOTSTEP_CAPTURE_DIR to collect chase and matched low-angle screenshots.
 

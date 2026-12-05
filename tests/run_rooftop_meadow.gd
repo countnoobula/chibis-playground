@@ -63,12 +63,12 @@ func _run() -> void:
 			and _interaction_owner != null and _grass_system != null,
 			"Rooftop Gym should contain RaisedMeadow, its grass patch and interaction owner, and SimpleGrass."):
 		return
-	_plant_response = _find_method_node(_field, "get_registered_plant_count")
+	_plant_response = _find_method_node(_gym, "get_registered_plant_count")
 	if not _check(_plant_response != null and _plant_response.get_script() != null
 			and str(_plant_response.get_script().resource_path) == PLANT_RESPONSE_SCRIPT,
-			"Raised Meadow should bind the shared PlantProximityResponse manager."):
+			"Rooftop Gym should bind the shared PlantProximityResponse manager."):
 		return
-	if not _check(int(_plant_response.call("get_registered_plant_count")) == 3,
+	if not _check(int(_plant_response.call("get_registered_plant_count")) >= 3,
 			"Both small mushrooms and the bellflowers should register when the meadow binds its runner."):
 		return
 	if not _check(_runner.global_position.distance_to(Vector3(0.0, _runner.global_position.y, 6.0)) < 1.5,

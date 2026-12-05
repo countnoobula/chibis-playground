@@ -1,4 +1,5 @@
 extends Node3D
+class_name BoulderMossResponse
 
 const PRESS_SHADER: Shader = preload("res://levels/first_steps/shaders/boulder_moss_press.gdshader")
 const CUSHION_SHADER: Shader = preload("res://levels/first_steps/shaders/creek_cushion_response.gdshader")
@@ -10,6 +11,9 @@ const BRUSH_RADIUS := 0.64
 const BRUSH_BODY_RADIUS := 1.05
 const CONTACT_NEAR_RADIUS := 2.8
 const CONTACT_POINT_EPSILON_SQ := 0.0004
+const MAX_CONTACT_PROJECTION_TRIANGLES := 8000
+const SOFT_MOSS_SWAY := 0.045
+const SOLID_MOSS_SWAY := 0.014
 
 
 class MossSurface:
@@ -18,6 +22,8 @@ class MossSurface:
 	var previous_override: Material
 	var material: ShaderMaterial
 	var support: CollisionObject3D
+	var is_soft_moss := false
+	var approximate_contacts := false
 	var faces := PackedVector3Array()
 	var local_bounds := AABB()
 	var contacts := PackedVector4Array([Vector4.ZERO, Vector4.ZERO, Vector4.ZERO, Vector4.ZERO])
@@ -34,6 +40,12 @@ var _runner: ParkourController
 var _receivers: Dictionary = {} # MeshInstance3D -> Array[MossSurface]
 var _supports: Dictionary = {} # CollisionObject3D -> active moss surface count
 var _contact_response_enabled := true
+
+
+## Bind one receiver to a playable level. This discovers nested and streamed
+## instances both now and when they are added later.
+func bind_level(level_root: Node3D, runner: ParkourController) -> void:
+	setup(level_root, runner)
 
 
 ## Keep the existing level integration point. The receiver owns moss surfaces;
@@ -56,6 +68,11 @@ func setup(valley: Node3D, runner: ParkourController) -> void:
 			tree.node_removed.connect(_on_tree_node_removed)
 	_scan_subtree(valley)
 	set_physics_process(_contact_response_enabled)
+
+
+func set_response_enabled(enabled: bool) -> void:
+	_contact_response_enabled = enabled and not OS.get_cmdline_user_args().has("--vegetation-response=off")
+	set_physics_process(_contact_response_enabled or _has_pending_contacts())
 
 
 func _exit_tree() -> void:
@@ -137,7 +154,10 @@ func _is_moss_surface(mesh: MeshInstance3D, surface_index: int, material: Standa
 	# Match authored moss material slots so mixed assets keep their botanical,
 	# bark, and stone surfaces unchanged.
 	var slot_name := material.resource_name.strip_edges().to_lower()
-	if slot_name in ["moss", "mossbase", "m_cushionmoss", "m_valleymoss", "m_valleybouldermoss"] \
+	if slot_name in [
+		"moss", "mossbase", "m_cushionmoss", "m_valleymoss", "m_valleybouldermoss",
+		"m_valleymosstips", "m_valleygatemoss", "m_valleyvaultmoss", "mi_forest_mossbank"
+	] \
 			or slot_name.ends_with(" moss"):
 		return true
 	# The legacy birch trail cushion uses authored slots named MossBase,
@@ -160,14 +180,22 @@ func _build_receiver(mesh: MeshInstance3D, surface_index: int, base: StandardMat
 	receiver.surface_index = surface_index
 	receiver.previous_override = mesh.get_surface_override_material(surface_index)
 	receiver.support = _find_support(mesh)
+	receiver.is_soft_moss = _is_soft_moss(mesh)
 	receiver.local_bounds = _bounds_for(vertices)
 	var indices: Variant = arrays[Mesh.ARRAY_INDEX]
-	if indices == null or indices.is_empty():
-		receiver.faces = vertices.duplicate()
-	else:
-		receiver.faces.resize(indices.size())
-		for index in indices.size():
-			receiver.faces[index] = vertices[indices[index]]
+	var triangle_count: int = vertices.size() / 3
+	if indices is PackedInt32Array and not indices.is_empty():
+		triangle_count = indices.size() / 3
+	# Keep exact contact projection for the passable moss mounds. Only large,
+	# fixed cover surfaces use direct world anchors to avoid a costly face scan.
+	receiver.approximate_contacts = not receiver.is_soft_moss and triangle_count > MAX_CONTACT_PROJECTION_TRIANGLES
+	if not receiver.approximate_contacts:
+		if indices == null or indices.is_empty():
+			receiver.faces = vertices.duplicate()
+		else:
+			receiver.faces.resize(indices.size())
+			for index in indices.size():
+				receiver.faces[index] = vertices[indices[index]]
 	receiver.material = _make_response_material(base, receiver)
 	mesh.set_surface_override_material(surface_index, receiver.material)
 	mesh.extra_cull_margin = maxf(mesh.extra_cull_margin, 0.04)
@@ -190,6 +218,18 @@ func _find_support(mesh: MeshInstance3D) -> CollisionObject3D:
 			return ancestor as CollisionObject3D
 		ancestor = ancestor.get_parent()
 	return null
+
+
+func _is_soft_moss(mesh: MeshInstance3D) -> bool:
+	# Imported mound scenes are freely walkable surface props. Keep moss on
+	# boulder_variants and the wrapped scenery feature on the lower rock envelope.
+	var ancestor: Node = mesh
+	while ancestor != null and ancestor != _valley:
+		var scene_path := ancestor.scene_file_path.to_lower()
+		if scene_path.contains("/mound_variants/") or scene_path.contains("birch_trail_plush_moss"):
+			return true
+		ancestor = ancestor.get_parent()
+	return false
 
 
 func _register_support(support: CollisionObject3D) -> void:
@@ -245,6 +285,8 @@ func _make_response_material(base: StandardMaterial3D, receiver: MossSurface) ->
 	material.set_shader_parameter("use_packed_surface_texture", packed_surface)
 	material.set_shader_parameter("moss_contacts", receiver.contacts)
 	material.set_shader_parameter("moss_rebound_age", receiver.rebound_ages)
+	material.set_shader_parameter("moss_sway_amplitude", SOFT_MOSS_SWAY if receiver.is_soft_moss else SOLID_MOSS_SWAY)
+	material.set_shader_parameter("moss_contact_radius", 0.30 if receiver.approximate_contacts else 0.17)
 	material.set_shader_parameter("wind_bounds", Vector4(
 		receiver.local_bounds.position.y,
 		maxf(receiver.local_bounds.size.y, 0.001),
@@ -289,6 +331,8 @@ func _physics_process(delta: float) -> void:
 			if dirty:
 				receiver.material.set_shader_parameter("moss_contacts", receiver.contacts)
 				receiver.material.set_shader_parameter("moss_rebound_age", receiver.rebound_ages)
+	if not _contact_response_enabled and not _has_pending_contacts():
+		set_physics_process(false)
 
 
 func _surface_near_runner(receiver: MossSurface, point: Vector3, extra_radius: float) -> bool:
@@ -306,6 +350,15 @@ func _has_pending_animation(receiver: MossSurface) -> bool:
 	return false
 
 
+func _has_pending_contacts() -> bool:
+	for surfaces_variant in _receivers.values():
+		for receiver_variant in surfaces_variant:
+			var receiver := receiver_variant as MossSurface
+			if receiver != null and _has_pending_animation(receiver):
+				return true
+	return false
+
+
 func _tick_contacts(receiver: MossSurface, contacts: Array, pose: ChibiPoseModifier, delta: float) -> bool:
 	var dirty := false
 	for side in 4:
@@ -319,19 +372,23 @@ func _tick_contacts(receiver: MossSurface, contacts: Array, pose: ChibiPoseModif
 			var contact_point: Vector3 = contact.get("point", Vector3.INF)
 			var contact_normal: Vector3 = contact.get("normal", Vector3.UP)
 			if receiver.support != null and contact.get("support") == receiver.support:
-				surface_point = _cached_projection(receiver, side, contact_point, contact_normal, SURFACE_TOLERANCE, 1)
+				surface_point = contact_point if receiver.approximate_contacts else \
+					_cached_projection(receiver, side, contact_point, contact_normal, SURFACE_TOLERANCE, 1)
 				if surface_point.is_finite():
 					desired = 1.0
 			elif _surface_near_runner(receiver, contact_point, BRUSH_RADIUS):
-				surface_point = _cached_projection(receiver, side, contact_point, contact_normal, 0.18, 2)
+				surface_point = contact_point if receiver.approximate_contacts else \
+					_cached_projection(receiver, side, contact_point, contact_normal, 0.18, 2)
 				if surface_point.is_finite():
-					desired = 0.62 * (1.0 - smoothstep(0.08, BRUSH_RADIUS, contact_point.distance_to(surface_point)))
+					var distance := 0.0 if receiver.approximate_contacts else contact_point.distance_to(surface_point)
+					desired = 0.62 * (1.0 - smoothstep(0.08, BRUSH_RADIUS, distance))
 		if desired <= 0.0 and side < 2:
 			var sole := pose.get_visible_sole_world(side)
 			if sole.is_finite() and _surface_near_runner(receiver, sole, BRUSH_SWEEP):
-				surface_point = _cached_projection(receiver, side, sole, Vector3.UP, BRUSH_SWEEP, 3)
+				surface_point = sole if receiver.approximate_contacts else \
+					_cached_projection(receiver, side, sole, Vector3.UP, BRUSH_SWEEP, 3)
 				if surface_point.is_finite():
-					var distance := sole.distance_to(surface_point)
+					var distance := 0.0 if receiver.approximate_contacts else sole.distance_to(surface_point)
 					if distance <= BRUSH_SWEEP:
 						desired = 0.72 * (1.0 - smoothstep(0.12, BRUSH_SWEEP, distance))
 		if desired <= 0.0 and side < 2 and _runner_is_brushing():
@@ -340,9 +397,10 @@ func _tick_contacts(receiver: MossSurface, contacts: Array, pose: ChibiPoseModif
 			var target := receiver.mesh.global_transform * receiver.local_bounds.get_center()
 			var toward_surface := target - body_anchor
 			if toward_surface.length() <= BRUSH_BODY_RADIUS:
-				surface_point = _cached_projection(receiver, side, body_anchor, toward_surface, BRUSH_BODY_RADIUS, 4)
+				surface_point = body_anchor if receiver.approximate_contacts else \
+					_cached_projection(receiver, side, body_anchor, toward_surface, BRUSH_BODY_RADIUS, 4)
 				if surface_point.is_finite():
-					var distance := body_anchor.distance_to(surface_point)
+					var distance := 0.0 if receiver.approximate_contacts else body_anchor.distance_to(surface_point)
 					desired = 0.48 * (1.0 - smoothstep(0.12, BRUSH_BODY_RADIUS, distance))
 		if desired > 0.02 and receiver.rebound_ages[side] >= 0.0:
 			receiver.rebound_ages[side] = -1.0
@@ -405,6 +463,8 @@ func _cached_projection(receiver: MossSurface, side: int, point: Vector3, normal
 
 
 func _project_surface(receiver: MossSurface, point: Vector3, normal: Vector3, half_span: float) -> Vector3:
+	if receiver.approximate_contacts:
+		return Vector3.INF
 	var axis := normal.normalized() if normal.length_squared() > 0.0001 else Vector3.UP
 	var from := receiver.mesh.to_local(point + axis * half_span)
 	var to := receiver.mesh.to_local(point - axis * half_span)
@@ -463,6 +523,16 @@ func get_registered_moss_surface_count() -> int:
 	for surfaces_variant in _receivers.values():
 		var surfaces: Array = surfaces_variant
 		count += surfaces.size()
+	return count
+
+
+func get_contact_projection_disabled_surface_count() -> int:
+	var count := 0
+	for surfaces_variant in _receivers.values():
+		for receiver_variant in surfaces_variant:
+			var receiver := receiver_variant as MossSurface
+			if receiver != null and receiver.approximate_contacts:
+				count += 1
 	return count
 
 

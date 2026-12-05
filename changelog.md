@@ -17,6 +17,8 @@ Add each active target here with its owner, status, and a short description. Che
 
 ## Completed work
 
+- **Shared moss and flower response · 2026-12-05** · User-approved in both levels. Soft moss and flowers sway, bend when Chibi walks through them, and spring back. Moss on solid surfaces moves with its support intact. Verified the Scene Builder inventory, authored and streamed placements, desktop and simulated landscape touch, and the full Valley route. [Plan, verification, and approval](changelog/2026-12-05-shared-moss-flower-response.md#2026-12-05-approval-for-publication)
+
 - **Shared low-poly journal map · 2026-12-05** · User-approved. Both playable levels render from generated geometry. First Steps shows Chibi’s portrait, the Trailhead return pin, and three landmark pins. All five Rooftop Travel destinations work. Verified desktop and simulated landscape touch, 419 gameplay checks, 23 Creek Lookout checks, and both export data packs. [Plan, verification, and approval](changelog/2026-12-05-shared-journal-map.md#2026-12-05-approval-and-publication)
 
 - **Rooftop fungus block and small growable response · 2026-12-05** · User-approved. Added a solid fungus step and shared proximity bending for small mushrooms and bellflowers. Pebbles and rocks keep their existing behavior. Verified desktop and simulated landscape touch in Forward Mobile, Scene Builder placement, 154 Valley foliage checks, and 419 gameplay checks. [Plan, verification, and approval](changelog/2026-12-05-rooftop-fungus-and-growable-response.md#2026-12-05-implementation-and-verification)

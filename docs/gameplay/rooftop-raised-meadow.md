@@ -2,8 +2,8 @@
 
 From the default spawn, head toward the open deck southwest of the plaza. Use the ramp to walk onto the raised field. Walk or sprint through the grass, or jump and land in it. The grass moves with the breeze, parts around Chibi's feet, and springs back as she moves away.
 
-A patch of moss and a moss-capped stone sit along one side of the field. Chibi can stand on the stone, and its sides stop her just like a bare rock. The rest of the bed leaves room for a straight run or a jump off the low edge onto the deck.
+A soft moss patch and a moss-capped stone sit along one side of the field. The moss patch sways and wiggles when Chibi brushes through it. The stone stays solid, and its moss moves on the surface. The rest of the bed leaves room for a straight run or a jump off the low edge onto the deck.
 
-A solid fungus step sits opposite the ramp. Walk close to the small mushrooms and bellflowers beside it to see them lean away and spring back. Growable stages below Chibi's standing height use this proximity response. Pebbles and rocks keep their existing behavior.
+A solid fungus step sits opposite the ramp. The bellflowers sway with the breeze, and Chibi can brush through them and the small mushrooms beside them. They lean away and spring back after she passes. Growable stages below Chibi's standing height use the same proximity response. Scene Builder flowers and soft moss placed elsewhere in the gym respond too.
 
 [First Steps interactive meadow](first-steps-meadow.md)

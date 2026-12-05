@@ -6,12 +6,40 @@ const CELL_SIZE := 8.0
 const FOLIAGE_SHADER: Shader = preload("res://assets/environment/woodland/foliage.gdshader")
 const PLANT_SPRING_SCRIPT := preload("res://features/vegetation/plant_response/plant_spring.gd")
 
+## Shared, intentionally narrow list of rooted soft plants. Unrooted petals and
+## structural foliage remain wind-only; placement and runtime use one catalog.
+const ROOTED_PLANT_SCENES := {
+	"res://assets/environment/woodland/valley_flora/crossing_arching_bellflowers.glb": {"reach": 0.72, "strength": 0.23},
+	"res://assets/environment/woodland/valley_flora/mixed_bellflower_cluster.glb": {"reach": 0.72, "strength": 0.23},
+	"res://assets/environment/woodland/valley_flora/valley_bellflowers.glb": {"reach": 0.72, "strength": 0.23},
+	"res://assets/environment/woodland/valley_flora/valley_leaf_shrub.glb": {"reach": 0.82, "strength": 0.28},
+	"res://assets/environment/woodland/valley_understory/crossing_rounded_blossoms.glb": {"reach": 0.72, "strength": 0.23},
+	"res://assets/environment/woodland/valley_understory/painted_clover.glb": {"reach": 0.52, "strength": 0.13},
+	"res://assets/environment/woodland/valley_understory/painted_mixed_blooms.glb": {"reach": 0.72, "strength": 0.23},
+	"res://assets/environment/woodland/valley_understory/painted_shrub.glb": {"reach": 0.82, "strength": 0.28},
+	"res://assets/environment/woodland/valley_understory/painted_violets.glb": {"reach": 0.72, "strength": 0.23},
+	"res://assets/environment/woodland/valley_understory/painted_woodland_blooms.glb": {"reach": 0.72, "strength": 0.23},
+	"res://assets/environment/woodland/valley_understory/violet_tussock.glb": {"reach": 0.52, "strength": 0.13},
+	"res://assets/environment/woodland/valley_understory/woodland_blossoms.glb": {"reach": 0.72, "strength": 0.23},
+	"res://assets/environment/woodland/valley_lotus/lotus_bloom.glb": {"reach": 0.55, "strength": 0.14},
+	"res://assets/environment/woodland/forest/bellflower_arch.glb": {"reach": 0.72, "strength": 0.23},
+	"res://assets/environment/woodland/forest/clover_patch.glb": {"reach": 0.52, "strength": 0.13},
+	"res://assets/environment/woodland/forest/flower_cluster.glb": {"reach": 0.72, "strength": 0.23},
+	"res://assets/environment/woodland/forest/wildflower_sprout.glb": {"reach": 0.52, "strength": 0.13},
+	"res://assets/environment/woodland/clover_bank/bank_arch_tuft.glb": {"reach": 0.52, "strength": 0.13},
+	"res://assets/environment/woodland/clover_bank/bank_clover.glb": {"reach": 0.52, "strength": 0.13},
+	"res://assets/environment/woodland/clover_bank/bank_satin_grass.glb": {"reach": 0.52, "strength": 0.13},
+	"res://assets/environment/woodland/forest/moss_tuft.glb": {"reach": 0.52, "strength": 0.15},
+}
+
 @export var runner: ParkourController
 
 var response_enabled := true
 var _plants: Dictionary[int, PlantProximitySpring] = {}
 var _plant_buckets: Dictionary = {}
 var _active_plants: Dictionary[int, bool] = {}
+var _level_root: Node3D
+var _excluded_roots: Array[Node3D] = []
 
 
 func _ready() -> void:
@@ -27,6 +55,84 @@ func bind_runner(target_runner: ParkourController) -> void:
 	runner = target_runner
 	response_enabled = not OS.get_cmdline_user_args().has("--vegetation-response=off")
 	set_physics_process(response_enabled and is_instance_valid(runner))
+
+
+## Owns placement discovery for one playable level, including nested and streamed
+## additions. Repeated binds and scans are safe; explicit growables share this node.
+func bind_level(level_root: Node3D, target_runner: ParkourController,
+		excluded_roots: Array[Node3D] = []) -> void:
+	_level_root = level_root
+	_excluded_roots = excluded_roots.duplicate()
+	bind_runner(target_runner)
+	var tree := get_tree()
+	if tree != null and not tree.node_added.is_connected(_on_node_added):
+		tree.node_added.connect(_on_node_added)
+	if is_instance_valid(_level_root):
+		_register_subtree(_level_root)
+
+
+static func is_rooted_scene_path(scene_path: String) -> bool:
+	return ROOTED_PLANT_SCENES.has(scene_path)
+
+
+func _register_subtree(node: Node) -> void:
+	if node is Node3D:
+		_register_authored_root(node as Node3D)
+	for child in node.get_children():
+		_register_subtree(child)
+
+
+func _on_node_added(node: Node) -> void:
+	if not node is Node3D or not is_instance_valid(_level_root):
+		return
+	if node == _level_root or _level_root.is_ancestor_of(node):
+		call_deferred("_register_authored_root", node as Node3D)
+
+
+func _register_authored_root(root: Node3D) -> void:
+	if not is_instance_valid(root) or not root.is_inside_tree() or not is_rooted_scene_path(root.scene_file_path):
+		return
+	for excluded_root in _excluded_roots:
+		if not is_instance_valid(excluded_root):
+			continue
+		if excluded_root == root or excluded_root.is_ancestor_of(root):
+			return
+	var ancestor := root.get_parent()
+	while ancestor != null and ancestor != _level_root:
+		if ancestor.scene_file_path == root.scene_file_path:
+			return
+		ancestor = ancestor.get_parent()
+	var definition: Dictionary = ROOTED_PLANT_SCENES[root.scene_file_path]
+	var meshes: Array[MeshInstance3D] = []
+	_collect_foliage_meshes(root, meshes)
+	if meshes.is_empty():
+		return
+	register_authored_plant(root, meshes, float(definition["reach"]), float(definition["strength"]))
+
+
+func _collect_foliage_meshes(node: Node, out: Array[MeshInstance3D]) -> void:
+	if node is MeshInstance3D and (node as MeshInstance3D).mesh != null:
+		var mesh := node as MeshInstance3D
+		for surface in mesh.mesh.get_surface_count():
+			var material := mesh.get_active_material(surface)
+			if material is ShaderMaterial and (material as ShaderMaterial).shader == FOLIAGE_SHADER:
+				out.append(mesh)
+				break
+			# Lotus imports may retain their old StandardMaterial until AmbientBreeze
+			# binds the narrowly scoped runtime fallback.
+			if root_scene_is_lotus(node) and material is StandardMaterial3D:
+				out.append(mesh)
+				break
+	for child in node.get_children():
+		_collect_foliage_meshes(child, out)
+
+
+func root_scene_is_lotus(node: Node) -> bool:
+	while node != null and node != _level_root:
+		if node.scene_file_path == "res://assets/environment/woodland/valley_lotus/lotus_bloom.glb":
+			return true
+		node = node.get_parent()
+	return false
 
 
 ## Explicitly registers a growable's currently visible stage. Heights are authored
@@ -66,6 +172,10 @@ func is_stage_eligible(active_stage_height: float) -> bool:
 
 func get_registered_plant_count() -> int:
 	return _plants.size()
+
+
+func is_plant_registered(root: Node3D) -> bool:
+	return is_instance_valid(root) and _plants.has(root.get_instance_id())
 
 
 func get_active_plant_count() -> int:
@@ -192,6 +302,8 @@ func _field_gust_at(position: Vector3) -> Vector3:
 
 func _exit_tree() -> void:
 	var tree := get_tree()
+	if tree != null and tree.node_added.is_connected(_on_node_added):
+		tree.node_added.disconnect(_on_node_added)
 	if tree != null and tree.node_removed.is_connected(_on_node_removed):
 		tree.node_removed.disconnect(_on_node_removed)
 	for id in _plants.keys():

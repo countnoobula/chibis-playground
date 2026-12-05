@@ -39,7 +39,9 @@ void vertex() {
 	float phase = first_steps_breeze_phase + dot(rest_world.xz, wind_direction * 0.72);
 	float wave = sin(phase) + 0.22 * sin(phase * 1.61 + 0.6);
 	vec3 local_wind = inverse(mat3(MODEL_MATRIX)) * first_steps_breeze_vector_world;
-	VERTEX += crown * local_wind * (0.0045 * first_steps_breeze_strength * wave);
+	// Keep the rim anchored while the loose crown has the larger motion needed
+	// for soft moss to read at normal gameplay camera distance.
+	VERTEX += crown * local_wind * (0.045 * first_steps_breeze_strength * wave);
 	UV = UV * uv_scale + uv_offset;
 }
 

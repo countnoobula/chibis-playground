@@ -14,6 +14,8 @@ const FOOTPRINT_INCLUDE := "\n#include \"res://features/runner/vfx/footprint_sta
 const FOOTPRINT_INCLUDE_PATH := "#include \"res://features/runner/vfx/footprint_stamps.gdshaderinc\""
 const RIPPLE_UNIFORMS := "\nuniform int moss_ripple_count = 0;\nuniform vec4 moss_ripple_events[4]; // World XZ, age in seconds, strength\n"
 const RIPPLE_UNIFORM_MARKER := "uniform int moss_ripple_count = 0;"
+const BREEZE_UNIFORMS := "\nglobal uniform float first_steps_breeze_strength;\nglobal uniform float first_steps_breeze_phase;\n"
+const BREEZE_UNIFORM_MARKER := "global uniform float first_steps_breeze_strength;"
 
 const FOOTPRINT_FRAGMENT := """
 
@@ -137,6 +139,35 @@ if ((footprint_count > 0 || moss_ripple_count > 0) && !isnan(v_vertex.x) && !isn
         1.0 + 0.045 * __first_steps_moss_ripple
     ) * (1.0 + 0.045 * __first_steps_ripple_lighting);
 }
+
+// FIRST_STEPS_MOSS_WIND_FRAGMENT_PATCH
+// Terrain keeps its stock physical relief. This fragment-only band moves over
+// painted Mossy Stone so mobile, unsubdivided terrain gets a wind cue without
+// changing collision or terrain vertex support.
+if (first_steps_breeze_strength > 0.001 && !isnan(v_vertex.x) && !isnan(v_vertex.z)) {
+    float __first_steps_moss_wind_weight = 0.0;
+    for (int __first_steps_wind_corner = 0; __first_steps_wind_corner < 4; __first_steps_wind_corner++) {
+        ivec2 __first_steps_wind_ids = texture_ids[__first_steps_wind_corner];
+        vec2 __first_steps_wind_weights = t_weights[__first_steps_wind_corner];
+        __first_steps_moss_wind_weight += (__first_steps_wind_ids.x == 3 ? __first_steps_wind_weights.x : 0.0)
+            + (__first_steps_wind_ids.y == 3 ? __first_steps_wind_weights.y : 0.0);
+    }
+    float __first_steps_moss_wind_coverage = smoothstep(0.02, 0.60, __first_steps_moss_wind_weight);
+    if (__first_steps_moss_wind_coverage > 0.0) {
+        float __first_steps_moss_wind_phase = first_steps_breeze_phase
+            + dot(v_vertex.xz, vec2(1.15, 0.72));
+        float __first_steps_moss_wind_band = sin(
+            dot(v_vertex.xz, vec2(-0.72, 1.15)) * 1.7 - __first_steps_moss_wind_phase * 0.68
+        );
+        float __first_steps_moss_wind = __first_steps_moss_wind_band
+            * first_steps_breeze_strength * __first_steps_moss_wind_coverage;
+        ALBEDO *= vec3(
+            1.0 + 0.020 * __first_steps_moss_wind,
+            1.0 + 0.045 * __first_steps_moss_wind,
+            1.0 + 0.014 * __first_steps_moss_wind
+        );
+    }
+}
 """
 
 const FOOTPRINT_GEOMETRY := """
@@ -220,6 +251,12 @@ static func install(terrain_material: Terrain3DMaterial, geometry_enabled: bool)
             push_error("Could not add the Mossy Stone ripple uniforms to Terrain3D's surface shader.")
             return false
 
+    if not shader_code.contains(BREEZE_UNIFORM_MARKER):
+        shader_code = _insert_breeze_uniforms(shader_code)
+        if not shader_code.contains(BREEZE_UNIFORM_MARKER):
+            push_error("Could not add the shared breeze uniforms to Terrain3D's surface shader.")
+            return false
+
     if not shader_code.contains(FRAGMENT_MARKER):
         if not shader_code.contains(ALBEDO_OUTPUT_ANCHOR):
             push_error("Terrain3D's generated surface shader no longer matches the First Steps footprint fragment anchor.")
@@ -259,3 +296,13 @@ static func _insert_ripple_uniforms(shader_code: String) -> String:
     if line_end >= 0:
         return shader_code.insert(line_end + 1, RIPPLE_UNIFORMS)
     return shader_code + RIPPLE_UNIFORMS
+
+
+static func _insert_breeze_uniforms(shader_code: String) -> String:
+    var include_offset := shader_code.find(FOOTPRINT_INCLUDE_PATH)
+    if include_offset < 0:
+        return shader_code
+    var line_end := shader_code.find("\n", include_offset)
+    if line_end >= 0:
+        return shader_code.insert(line_end + 1, BREEZE_UNIFORMS)
+    return shader_code + BREEZE_UNIFORMS

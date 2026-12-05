@@ -5,6 +5,7 @@ extends Node
 ## fixed roots; the runner receives a small post-spring pose offset only.
 
 const FOLIAGE_SHADER: Shader = preload("res://assets/environment/woodland/foliage.gdshader")
+const ROOTED_WIND_AMPLITUDE_SCALE := 1.65
 const WIND_ANGULAR_SPEED := 1.122
 const BREEZE_MODIFIER_SCRIPT := preload("res://levels/first_steps/environment/scripts/ambient_breeze_modifier.gd")
 const LOTUS_BLOOM_SCENE := "res://assets/environment/woodland/valley_lotus/lotus_bloom.glb"
@@ -41,28 +42,48 @@ var _foliage_materials: Array[Dictionary] = []
 var _foliage_materials_by_source: Dictionary = {}
 var _managed_foliage_material_ids: Dictionary[int, ShaderMaterial] = {}
 var _level_root: Node
+var _configured_runner: ParkourController
+var _configured_level_root: Node3D
+var _animate_character := true
+
+
+## Allows another level to use the same clock and material binding without
+## adding a second breeze implementation or the Valley character pose modifier.
+func configure_level(level_root: Node3D, runner: ParkourController, animate_character := false) -> void:
+	_configured_level_root = level_root
+	_configured_runner = runner
+	_animate_character = animate_character
 
 
 func _ready() -> void:
-	var foliage_root := get_node_or_null(foliage_root_path)
-	_level_root = foliage_root.get_parent() if foliage_root != null else null
-	var runner_node := get_node_or_null(runner_path)
-	if _level_root == null and runner_node != null:
-		_level_root = runner_node.get_parent()
-	_runner = runner_node as ParkourController
+	var foliage_root: Node
+	if is_instance_valid(_configured_level_root):
+		_level_root = _configured_level_root
+		foliage_root = _configured_level_root
+		_runner = _configured_runner
+	else:
+		foliage_root = get_node_or_null(foliage_root_path)
+		_level_root = foliage_root.get_parent() if foliage_root != null else null
+		var runner_node := get_node_or_null(runner_path)
+		if _level_root == null and runner_node != null:
+			_level_root = runner_node.get_parent()
+		_runner = runner_node as ParkourController
 	_publish_breeze_clock()
 	_publish_breeze_strength()
 	get_tree().node_added.connect(_on_scene_node_added)
 	if foliage_root == null:
 		push_error("First Steps ambient breeze could not find its Dressing root.")
 	else:
-		_bind_foliage_materials(foliage_root)
+		# Scan the whole playable level so moss and rooted flowers inside nested
+		# features or later course additions receive the same breeze binding.
+		_bind_foliage_materials(_level_root if is_instance_valid(_level_root) else foliage_root)
 	_apply_foliage_strength()
 
 	if _runner == null:
 		push_error("First Steps ambient breeze could not find ChibiRunner.")
 		return
-	call_deferred("_attach_character_modifier")
+	if _animate_character:
+		call_deferred("_attach_character_modifier")
 
 
 func _attach_character_modifier() -> void:
@@ -158,8 +179,9 @@ func _bind_mesh_foliage(mesh_instance: MeshInstance3D) -> void:
 	if mesh_instance.mesh == null:
 		return
 	var lotus_instance := _is_lotus_bloom_instance(mesh_instance)
+	var rooted_plant_instance := _is_rooted_plant_instance(mesh_instance)
 	if mesh_instance.material_override != null:
-		var override_clone := _get_foliage_clone(mesh_instance.material_override, lotus_instance)
+		var override_clone := _get_foliage_clone(mesh_instance.material_override, lotus_instance, rooted_plant_instance)
 		if override_clone != null:
 			mesh_instance.material_override = override_clone
 		return
@@ -168,24 +190,28 @@ func _bind_mesh_foliage(mesh_instance: MeshInstance3D) -> void:
 		var source := mesh_instance.get_surface_override_material(surface)
 		if source == null:
 			source = mesh_instance.mesh.surface_get_material(surface)
-		var clone := _get_foliage_clone(source, lotus_instance)
+		var clone := _get_foliage_clone(source, lotus_instance, rooted_plant_instance)
 		if clone != null:
 			mesh_instance.set_surface_override_material(surface, clone)
 
 
-func _get_foliage_clone(source: Material, allow_lotus_fallback := false) -> ShaderMaterial:
+func _get_foliage_clone(source: Material, allow_lotus_fallback := false,
+		rooted_plant_instance := false) -> ShaderMaterial:
 	if source == null:
 		return null
 	var source_id := source.get_instance_id()
-	if _foliage_materials_by_source.has(source_id):
-		return _foliage_materials_by_source[source_id] as ShaderMaterial
+	var cache_key := "%d:%s" % [source_id, "rooted" if rooted_plant_instance else "general"]
+	if _foliage_materials_by_source.has(cache_key):
+		return _foliage_materials_by_source[cache_key] as ShaderMaterial
 	if _managed_foliage_material_ids.has(source_id):
 		return _managed_foliage_material_ids[source_id] as ShaderMaterial
 	var source_material := source as ShaderMaterial
 	var base_amplitude := 0.0
 	var clone: ShaderMaterial
 	if source_material != null and source_material.shader == FOLIAGE_SHADER:
-		base_amplitude = float(source_material.get_shader_parameter("wind_amplitude"))
+		var amplitude_parameter: Variant = source_material.get_shader_parameter("wind_amplitude")
+		if amplitude_parameter is float or amplitude_parameter is int:
+			base_amplitude = amplitude_parameter
 		clone = source_material.duplicate(true) as ShaderMaterial
 	elif allow_lotus_fallback and source is StandardMaterial3D:
 		base_amplitude = LOTUS_BLOOM_WIND_AMPLITUDE
@@ -196,13 +222,15 @@ func _get_foliage_clone(source: Material, allow_lotus_fallback := false) -> Shad
 		return null
 	clone.resource_name = "%s Ambient Breeze" % source.resource_name
 	clone.set_shader_parameter("wind_amplitude", base_amplitude * get_effective_strength())
+	clone.set_shader_parameter("wind_amplitude_scale",
+		ROOTED_WIND_AMPLITUDE_SCALE if rooted_plant_instance else 1.0)
 	clone.set_shader_parameter("use_ambient_wind_phase", true)
 	var material_entry := {
 		"material": clone,
 		"base_amplitude": base_amplitude,
 	}
 	_foliage_materials.append(material_entry)
-	_foliage_materials_by_source[source_id] = clone
+	_foliage_materials_by_source[cache_key] = clone
 	_managed_foliage_material_ids[clone.get_instance_id()] = clone
 	return clone
 
@@ -236,6 +264,15 @@ func _is_lotus_bloom_instance(mesh_instance: MeshInstance3D) -> bool:
 	var node: Node = mesh_instance
 	while node != null:
 		if node.scene_file_path == LOTUS_BLOOM_SCENE:
+			return true
+		node = node.get_parent()
+	return false
+
+
+func _is_rooted_plant_instance(mesh_instance: MeshInstance3D) -> bool:
+	var node: Node = mesh_instance
+	while node != null and node != _level_root:
+		if PlantProximityResponse.is_rooted_scene_path(node.scene_file_path):
 			return true
 		node = node.get_parent()
 	return false

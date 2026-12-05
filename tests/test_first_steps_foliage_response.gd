@@ -114,6 +114,10 @@ func _check_moss_catalog() -> void:
 				"%s follows the valley breeze switch" % item_name)
 			_runner.chibi_input.set_touch_move(Vector2(0.42, 0.0))
 			var peak := await _sample_moss_pressure(material, 24)
+			if item_name.begins_with("Moss Mound"):
+				await _ticks(18)
+				_check(_runner.global_position.x > spot.x + 0.12 and _runner.is_on_floor(),
+					"Chibi walks through %s while its moss moves" % item_name)
 			_runner.chibi_input.set_touch_move(Vector2.ZERO)
 			_check(peak > 0.02, "%s reacts to a nearby pass with the breeze disabled" % item_name)
 			_runner.reset_for_respawn(_at_ground(APPROACH + Vector3.RIGHT * 4.0) + Vector3.UP * 0.1)

@@ -1,34 +1,9 @@
 extends Node3D
 
 const MOSS_SHADER := preload("res://levels/first_steps/shaders/creek_cushion_response.gdshader")
-const FOLIAGE_SHADER: Shader = preload("res://assets/environment/woodland/foliage.gdshader")
 const PLANT_PROXIMITY_RESPONSE_SCRIPT := preload("res://features/vegetation/plant_response/plant_proximity_response.gd")
-const LOTUS_BLOOM_SCENE := "res://assets/environment/woodland/valley_lotus/lotus_bloom.glb"
 const FLOWER_RESPONSE_RADIUS := 1.5
 const LOCAL_PLANT_EXIT_RADIUS := 11.0
-
-const ROOTED_PLANT_SCENES := {
-	"res://assets/environment/woodland/valley_flora/crossing_arching_bellflowers.glb": true,
-	"res://assets/environment/woodland/valley_flora/mixed_bellflower_cluster.glb": true,
-	"res://assets/environment/woodland/valley_flora/valley_bellflowers.glb": true,
-	"res://assets/environment/woodland/valley_flora/valley_leaf_shrub.glb": true,
-	"res://assets/environment/woodland/valley_understory/crossing_rounded_blossoms.glb": true,
-	"res://assets/environment/woodland/valley_understory/painted_clover.glb": true,
-	"res://assets/environment/woodland/valley_understory/painted_mixed_blooms.glb": true,
-	"res://assets/environment/woodland/valley_understory/painted_shrub.glb": true,
-	"res://assets/environment/woodland/valley_understory/painted_violets.glb": true,
-	"res://assets/environment/woodland/valley_understory/painted_woodland_blooms.glb": true,
-	"res://assets/environment/woodland/valley_understory/violet_tussock.glb": true,
-	"res://assets/environment/woodland/valley_understory/woodland_blossoms.glb": true,
-	"res://assets/environment/woodland/valley_lotus/lotus_bloom.glb": true,
-	"res://assets/environment/woodland/forest/bellflower_arch.glb": true,
-	"res://assets/environment/woodland/forest/clover_patch.glb": true,
-	"res://assets/environment/woodland/forest/flower_cluster.glb": true,
-	"res://assets/environment/woodland/forest/wildflower_sprout.glb": true,
-	"res://assets/environment/woodland/clover_bank/bank_arch_tuft.glb": true,
-	"res://assets/environment/woodland/clover_bank/bank_clover.glb": true,
-	"res://assets/environment/woodland/clover_bank/bank_satin_grass.glb": true,
-}
 
 @export var runner: ParkourController
 @export var terrain: Terrain3D
@@ -96,9 +71,6 @@ func _setup_grass() -> void:
 
 
 func _exit_tree() -> void:
-	var tree := get_tree()
-	if tree.node_added.is_connected(_on_scene_node_added):
-		tree.node_added.disconnect(_on_scene_node_added)
 	_meadow_flowers.clear()
 
 
@@ -134,105 +106,13 @@ func _tick_meadow_flowers(player: Vector3, dry: bool, delta: float) -> void:
 
 
 func _connect_rooted_plant_registry() -> void:
-	var tree := get_tree()
-	tree.node_added.connect(_on_scene_node_added)
-	var dressing := _level_root.get_node_or_null("Dressing") if is_instance_valid(_level_root) else null
-	if dressing != null:
-		_register_plant_subtree(dressing)
-
-
-func _register_plant_subtree(node: Node) -> void:
-	if node is Node3D and _is_rooted_plant_scene_root(node as Node3D):
-		_register_plant_root(node as Node3D)
-	for child in node.get_children():
-		_register_plant_subtree(child)
-
-
-func _on_scene_node_added(node: Node) -> void:
-	if _node_belongs_to_level(node) and node is Node3D and _is_rooted_plant_scene_root(node as Node3D):
-		call_deferred("_register_plant_root", node)
-
-
-func _is_rooted_plant_scene_root(node: Node3D) -> bool:
-	var scene_path := node.scene_file_path
-	if not ROOTED_PLANT_SCENES.has(scene_path):
-		return false
-	var ancestor := node.get_parent()
-	while ancestor != null:
-		if ancestor.scene_file_path == scene_path:
-			return false
-		ancestor = ancestor.get_parent()
-	return true
-
-
-func _node_belongs_to_level(node: Node) -> bool:
-	return is_instance_valid(_level_root) and (_level_root == node or _level_root.is_ancestor_of(node))
-
-
-## Registers any eligible rooted flower/understory scene at this level, including
-## late Scene Builder placements. The spring writes one shared bend to every
-## foliage-shader mesh in the placement so petals and stems move together.
-func _register_plant_root(root: Node3D) -> void:
-	if not is_instance_valid(root) or not root.is_inside_tree():
-		return
-	if _meadow != null and _meadow.is_ancestor_of(root):
-		return
-	if root == $Bellflower or root == leafy_plant:
-		return
-	if not ROOTED_PLANT_SCENES.has(root.scene_file_path):
-		return
-	var meshes: Array[MeshInstance3D] = []
-	_collect_foliage_meshes(root, meshes, root.scene_file_path)
-	if meshes.is_empty():
-		return
-	var path := root.scene_file_path
-	var reach: float
-	var strength: float
-	if path.contains("shrub"):
-		reach = 0.82
-		strength = 0.28
-	elif path.contains("clover") or path.contains("tussock") or path.contains("satin_grass") \
-			or path.contains("sprout"):
-		reach = 0.52
-		strength = 0.13
-	elif path.ends_with("/lotus_bloom.glb"):
-		reach = 0.55
-		strength = 0.14
-	else:
-		reach = 0.72
-		strength = 0.23
-	_plant_response.register_authored_plant(root, meshes, reach, strength)
-
-
-func _unregister_plant_root(root: Node3D) -> void:
-	if is_instance_valid(_plant_response):
-		_plant_response.unregister_plant(root)
+	var exclusions: Array[Node3D] = [$Bellflower, leafy_plant]
+	_plant_response.bind_level(_level_root as Node3D, runner, exclusions)
 
 
 func get_active_plant_count() -> int:
 	var rooted_count := _plant_response.get_active_plant_count() if is_instance_valid(_plant_response) else 0
 	return rooted_count + _meadow_flowers.size() + (2 if _local_plants_active else 0)
-
-
-func _collect_foliage_meshes(node: Node, out: Array[MeshInstance3D], plant_scene_path: String) -> void:
-	if node is MeshInstance3D:
-		var mesh_instance := node as MeshInstance3D
-		if mesh_instance.mesh != null:
-			var has_foliage_surface := false
-			for surface in mesh_instance.mesh.get_surface_count():
-				var material := mesh_instance.get_active_material(surface)
-				if material is ShaderMaterial and (material as ShaderMaterial).shader == FOLIAGE_SHADER:
-					has_foliage_surface = true
-					break
-				# Lotus Bloom can still be represented by cached old imports until
-				# AmbientBreeze installs its narrow foliage material fallback.
-				if plant_scene_path == LOTUS_BLOOM_SCENE and material is StandardMaterial3D:
-					has_foliage_surface = true
-					break
-			if has_foliage_surface:
-				out.append(mesh_instance)
-	for child in node.get_children():
-		_collect_foliage_meshes(child, out, plant_scene_path)
 
 
 func _field_gust_at(position: Vector3) -> Vector3:
