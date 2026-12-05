@@ -1,4 +1,4 @@
-[gd_scene load_steps=15 format=3 uid="uid://b77l34ssipfku"]
+[gd_scene load_steps=18 format=3 uid="uid://b77l34ssipfku"]
 
 [ext_resource type="Script" path="res://features/vegetation/raised_meadow/raised_meadow.gd" id="1_root_script"]
 [ext_resource type="PackedScene" uid="uid://b3qleuhl6uwqj" path="res://assets/environment/woodland/boulder_variants/olive_cushion.glb" id="2_olive_cushion"]
@@ -8,6 +8,9 @@
 [ext_resource type="Script" path="res://features/vegetation/reactive_grass/reactive_grass_interaction.gd" id="6_grass_interaction"]
 [ext_resource type="Texture2D" path="res://assets/environment/woodland/textures/valley_ground/T_ValleyEarth_D.png" id="7_soil_albedo"]
 [ext_resource type="Texture2D" path="res://assets/environment/woodland/textures/valley_ground/T_ValleyEarth_N.png" id="8_soil_normal"]
+[ext_resource type="PackedScene" uid="uid://cljkbehwnhhhw" path="res://features/vegetation/fungus_block/fungus_block.tscn" id="9_fungus_block"]
+[ext_resource type="PackedScene" uid="uid://cvm6b67ehm75d" path="res://assets/environment/woodland/forest/mushroom_step_v2.glb" id="10_mushroom_step"]
+[ext_resource type="PackedScene" uid="uid://sv56xsyrpos" path="res://assets/environment/woodland/valley_flora/valley_bellflowers.glb" id="11_bellflowers"]
 
 [sub_resource type="StandardMaterial3D" id="SoilMaterial"]
 resource_name = "Raised Meadow Soil"
@@ -77,6 +80,29 @@ position = Vector3(-3.8, 0.67, -2.35)
 
 [node name="StoneShape" type="CollisionShape3D" parent="MossStoneCollision"]
 shape = ExtResource("3_olive_collision")
+
+[node name="FungusBlock" parent="." instance=ExtResource("9_fungus_block")]
+position = Vector3(-3.8, 0.65, 2.25)
+
+[node name="SmallMushroomA" type="Node3D" parent="."]
+position = Vector3(-2.7, 0.657, 2.1)
+
+[node name="Model" parent="SmallMushroomA" instance=ExtResource("10_mushroom_step")]
+position = Vector3(0, 0.360786, 0)
+scale = Vector3(0.3, 0.3, 0.3)
+
+[node name="SmallMushroomB" type="Node3D" parent="."]
+position = Vector3(-2.3, 0.657, 1.85)
+
+[node name="Model" parent="SmallMushroomB" instance=ExtResource("10_mushroom_step")]
+position = Vector3(0, 0.25255, 0)
+scale = Vector3(0.21, 0.21, 0.21)
+
+[node name="SmallBellflowers" type="Node3D" parent="."]
+position = Vector3(-2.72, 0.657, 2.92)
+
+[node name="Model" parent="SmallBellflowers" instance=ExtResource("11_bellflowers")]
+scale = Vector3(0.4, 0.4, 0.4)
 
 [node name="GrassPatch" parent="." instance=ExtResource("5_grass_patch")]
 position = Vector3(0.8, 0.657, 0)

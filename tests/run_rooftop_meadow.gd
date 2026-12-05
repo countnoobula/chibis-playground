@@ -7,6 +7,10 @@ const LANDSCAPE_DESKTOP := Vector2i(1280, 720)
 const LANDSCAPE_TOUCH := Vector2i(844, 390)
 const GRASS_INTERACTION_LAYER := 17
 const REACTIVE_GRASS_SHADER := "res://features/vegetation/reactive_grass/reactive_grass_tinted.gdshader"
+const PLANT_RESPONSE_SCRIPT := "res://features/vegetation/plant_response/plant_proximity_response.gd"
+const FOLIAGE_SHADER := "res://assets/environment/woodland/foliage.gdshader"
+const FOLIAGE_SHADER_RESOURCE: Shader = preload("res://assets/environment/woodland/foliage.gdshader")
+const PEBBLE_SCENE_PATH := "res://assets/environment/woodland/valley_understory/painted_pebbles.glb"
 const DESKTOP_ACTIONS: Array[StringName] = [&"move_left", &"move_right", &"move_forward", &"move_back"]
 
 var _touch_input := false
@@ -20,6 +24,9 @@ var _patch: Node3D
 var _grass_system: Node
 var _interaction_owner: Node
 var _proxy: MeshInstance3D
+var _plant_response: Node
+var _pebble_control: Node3D
+var _decorative_visual_snapshots: Array[Dictionary] = []
 
 
 func _initialize() -> void:
@@ -56,6 +63,14 @@ func _run() -> void:
 			and _interaction_owner != null and _grass_system != null,
 			"Rooftop Gym should contain RaisedMeadow, its grass patch and interaction owner, and SimpleGrass."):
 		return
+	_plant_response = _find_method_node(_field, "get_registered_plant_count")
+	if not _check(_plant_response != null and _plant_response.get_script() != null
+			and str(_plant_response.get_script().resource_path) == PLANT_RESPONSE_SCRIPT,
+			"Raised Meadow should bind the shared PlantProximityResponse manager."):
+		return
+	if not _check(int(_plant_response.call("get_registered_plant_count")) == 3,
+			"Both small mushrooms and the bellflowers should register when the meadow binds its runner."):
+		return
 	if not _check(_runner.global_position.distance_to(Vector3(0.0, _runner.global_position.y, 6.0)) < 1.5,
 			"The regression should begin at Rooftop Gym's normal runner spawn."):
 		return
@@ -70,6 +85,10 @@ func _run() -> void:
 		return
 	_print_renderer_info()
 	if not await _check_patch_assets():
+		return
+	if not await _check_plant_stage_registration():
+		return
+	if not await _setup_decorative_controls():
 		return
 
 	# The clear plaza line ends at the foot of the east-side ramp. Keep this as
@@ -111,7 +130,13 @@ func _run() -> void:
 	if not await _move_to(patch_center, false, 600):
 		_fail("Chibi could not return to the meadow center after landing.")
 		return
+	if not _check_decorative_controls_unchanged("grass route"):
+		return
 	if _capture and not await _capture_fixed_views(patch_center):
+		return
+	if not await _check_fungus_and_growables(patch_center):
+		return
+	if not _check_decorative_controls_unchanged("fungus and small-growable route"):
 		return
 
 	# Check the complete rock shape, then drop Chibi over the cap to measure
@@ -127,7 +152,8 @@ func _run() -> void:
 	var stone_side_y := stone_bounds.position.y + stone_bounds.size.y * 0.5
 	var side_start := Vector3(stone_bounds.end.x + 0.8, stone_side_y, stone_bounds.get_center().z)
 	var side_end := Vector3(stone_bounds.position.x - 0.8, stone_side_y, stone_bounds.get_center().z)
-	if not await _check_ray_between_hits_stone(side_start, side_end, stone_shape):
+	if not await _check_ray_between_hits_body(side_start, side_end,
+			stone_shape.get_parent() as StaticBody3D, "Olive Cushion side"):
 		return
 	var stone_approach := Vector3(stone_bounds.get_center().x + 1.15, 0.65, stone_bounds.get_center().z)
 	if not await _move_to(stone_approach, false, 720):
@@ -140,6 +166,8 @@ func _run() -> void:
 	if not await _check_stable_contact(stone_bounds.end.y, 0.24, "Olive Cushion top"):
 		return
 	if not await _check_ray_hits("MossStoneCollision/StoneShape", stone_top, stone_bounds.end.y, "Olive Cushion top"):
+		return
+	if not _check_decorative_controls_unchanged("Olive Cushion contact"):
 		return
 
 	# Walk back onto the grass, leave the bed on the ramp, confirm the render
@@ -293,6 +321,354 @@ func _check_patch_assets() -> bool:
 	print("FIELD position=", _field.global_position, " patch=", _patch.global_position,
 		" patch_size=", patch_size, " material=", material.shader.resource_path)
 	return true
+
+
+func _check_plant_stage_registration() -> bool:
+	var standing_height := _runner.config.capsule_height * _runner.global_basis.y.length()
+	if not _check(bool(_plant_response.call("is_stage_eligible", standing_height - 0.001))
+			and not bool(_plant_response.call("is_stage_eligible", standing_height))
+			and not bool(_plant_response.call("is_stage_eligible", standing_height + 0.001)),
+			"Growable stage eligibility should use a strict cutoff at Chibi's scaled standing height."):
+		return false
+	var count_before: int = int(_plant_response.call("get_registered_plant_count"))
+	var root := Node3D.new()
+	root.name = "DynamicGrowableRegistrationProbe"
+	root.position = Vector3(0.0, 0.65, 50.0)
+	_field.add_child(root)
+	var mesh := MeshInstance3D.new()
+	mesh.mesh = SphereMesh.new()
+	var foliage_material := ShaderMaterial.new()
+	foliage_material.shader = FOLIAGE_SHADER_RESOURCE
+	mesh.material_override = foliage_material
+	root.add_child(mesh)
+	var meshes: Array[MeshInstance3D] = [mesh]
+	await process_frame
+	if not _check(bool(_plant_response.call("register_plant", root, meshes, standing_height - 0.001))
+			and int(_plant_response.call("get_registered_plant_count")) == count_before + 1,
+			"A small growable placed after level load should register through the shared scene API."):
+		root.queue_free()
+		return false
+	mesh.set_instance_shader_parameter("creek_contact_bend", Vector3(0.12, 0.0, 0.0))
+	if not _check(not bool(_plant_response.call("set_plant_stage", root, meshes, standing_height))
+			and int(_plant_response.call("get_registered_plant_count")) == count_before
+			and _instance_bend_is_zero(mesh),
+			"Changing a growable to the exact standing-height stage should unregister its response."):
+		root.queue_free()
+		return false
+	if not _check(not bool(_plant_response.call("register_plant", root, meshes, standing_height + 0.001))
+			and int(_plant_response.call("get_registered_plant_count")) == count_before,
+			"A growable taller than Chibi should stay outside the small-plant response."):
+		root.queue_free()
+		return false
+	if not _check(bool(_plant_response.call("set_plant_stage", root, meshes, standing_height - 0.001))
+			and int(_plant_response.call("get_registered_plant_count")) == count_before + 1,
+			"Changing a dynamic growable back below the cutoff should register the new stage."):
+		root.queue_free()
+		return false
+	_plant_response.call("unregister_plant", root)
+	var removed := int(_plant_response.call("get_registered_plant_count")) == count_before
+	root.queue_free()
+	await process_frame
+	return _check(removed, "Removing a dynamically registered growable should leave no stale registration.")
+
+
+func _check_fungus_and_growables(patch_center: Vector3) -> bool:
+	var fungus := _field.get_node_or_null("FungusBlock") as Node3D
+	var shape_node := _field.get_node_or_null("FungusBlock/SolidBody/CollisionShape3D") as CollisionShape3D
+	if not _check(fungus != null and shape_node != null and shape_node.shape is ConvexPolygonShape3D,
+			"The reusable fungus step should expose its full convex collider in the meadow."):
+		return false
+	var bounds := _global_collision_aabb(shape_node)
+	if not _check(bounds.size.x > 0.70 and bounds.size.y > 0.55 and bounds.size.z > 0.70,
+			"The fungus collider should cover the cap's full side and top, not a thin landing plane."):
+		return false
+	var top := Vector3(bounds.get_center().x, bounds.end.y, bounds.get_center().z)
+	if not await _check_ray_hits("FungusBlock/SolidBody/CollisionShape3D", top, bounds.end.y, "fungus block top"):
+		return false
+	var side_y := bounds.position.y + bounds.size.y * 0.50
+	var side_start := Vector3(bounds.end.x + 0.45, side_y, bounds.get_center().z)
+	var side_end := Vector3(bounds.position.x - 0.45, side_y, bounds.get_center().z)
+	var body := shape_node.get_parent() as StaticBody3D
+	if not await _check_ray_between_hits_body(side_start, side_end, body, "fungus block side"):
+		return false
+	print("FUNGUS bounds=", bounds, " collider=", shape_node.shape.get_class())
+
+	# Walk the clear grass line opposite the ramp first. This confirms the new
+	# feature leaves the established straight crossing open.
+	var field_center := _field.global_position
+	var clear_end := Vector3(field_center.x - 3.8, 0.65, field_center.z)
+	if not await _move_to(clear_end, false, 720):
+		_fail("Chibi could not walk the clear straight grass line opposite the ramp.")
+		return false
+	if not await _check_stable_contact(0.65, 0.20, "clear grass line beside fungus step"):
+		return false
+	if not await _move_to(patch_center, false, 600):
+		_fail("Chibi could not return to the grass after the clear-line check.")
+		return false
+
+	var mushroom_a := _field.get_node_or_null("SmallMushroomA") as Node3D
+	var mushroom_b := _field.get_node_or_null("SmallMushroomB") as Node3D
+	var bellflowers := _field.get_node_or_null("SmallBellflowers") as Node3D
+	if not _check(mushroom_a != null and mushroom_b != null and bellflowers != null,
+			"The raised meadow should include two small mushrooms and rooted bellflowers."):
+		return false
+	if not await _check_growable_response(mushroom_a, "small mushroom A", true):
+		return false
+	if not await _check_growable_response(mushroom_b, "small mushroom B", false):
+		return false
+	if not await _check_growable_response(bellflowers, "small bellflowers", false):
+		return false
+
+	# Walk up from the plant cluster and use the actual collider as a landing
+	# surface. The swept side and downward ray above check the other two faces.
+	var approach := fungus.global_position + Vector3(1.05, 0.0, 0.0)
+	approach.y = 0.65
+	if not await _move_to(approach, false, 720):
+		_fail("Chibi could not reach the fungus step from the grass side.")
+		return false
+	_runner.reset_for_respawn(top + Vector3.UP * 0.18)
+	for _frame in range(35):
+		await physics_frame
+	if not await _check_stable_contact(bounds.end.y, 0.24, "fungus block top"):
+		return false
+	if not await _check_ray_hits("FungusBlock/SolidBody/CollisionShape3D", top, bounds.end.y, "fungus block landing"):
+		return false
+	if not await _move_to(patch_center, false, 720):
+		_fail("Chibi could not step back down from the fungus block to the grass.")
+		return false
+	return await _check_decorative_controls_unchanged("fungus block support")
+
+
+func _check_growable_response(plant_root: Node3D, label: String, capture_view: bool) -> bool:
+	var meshes := _mesh_instances_under(plant_root)
+	if not _check(not meshes.is_empty(), "%s should provide mesh instances to the shared response." % label):
+		return false
+	var has_foliage_shader := false
+	var mesh_transforms: Array[Transform3D] = []
+	for mesh in meshes:
+		mesh_transforms.append(mesh.transform)
+		if mesh.mesh == null:
+			continue
+		for surface in mesh.mesh.get_surface_count():
+			var material := mesh.get_active_material(surface) as ShaderMaterial
+			if material != null and material.shader == FOLIAGE_SHADER_RESOURCE:
+				has_foliage_shader = true
+	if not _check(has_foliage_shader,
+			"%s should use the shared foliage shader for its opted-in bend." % label):
+		return false
+	var anchored := plant_root.global_transform
+	var start := plant_root.global_position + Vector3(1.55, 0.0, 0.0)
+	var near := plant_root.global_position + Vector3(0.10, 0.0, 0.0)
+	var leave := plant_root.global_position + Vector3(3.2, 0.0, 0.0)
+	start.y = 0.65
+	near.y = 0.65
+	leave.y = 0.65
+	if not await _move_to(start, false, 800):
+		_fail("Chibi could not reach the approach beside %s." % label)
+		return false
+	if not await _move_to(near, false, 360):
+		_fail("Chibi could not walk close enough to %s." % label)
+		return false
+	var peak := 0.0
+	for _frame in range(20):
+		await physics_frame
+		peak = maxf(peak, _growable_bend_size(meshes))
+	var expected_to_bend := _response_enabled
+	if expected_to_bend and not _check(peak > 0.008, "%s should bend as Chibi pauses nearby (peak %.4f)." % [label, peak]):
+		return false
+	if not expected_to_bend and not _check(peak < 0.006, "%s should stay still with response disabled." % label):
+		return false
+	print("GROWABLE label=", label, " peak_bend=", peak, " root=", plant_root.global_position)
+	if capture_view and _capture and not await _capture_fungus_view():
+		return false
+	if not await _move_to(leave, false, 720):
+		_fail("Chibi could not leave %s after the proximity check." % label)
+		return false
+	var settled := 0.0
+	for _frame in range(72):
+		await physics_frame
+		settled = _growable_bend_size(meshes)
+	if not _check(settled < 0.006, "%s should return to its rooted rest pose after Chibi moves away (bend %.4f)." % [label, settled]):
+		return false
+	if not _check(plant_root.global_transform.is_equal_approx(anchored), "%s should keep its root anchored." % label):
+		return false
+	for index in meshes.size():
+		if not _check(is_instance_valid(meshes[index])
+				and meshes[index].transform.is_equal_approx(mesh_transforms[index]),
+				"%s should bend through the foliage shader while keeping authored mesh transforms." % label):
+			return false
+	return true
+
+
+func _growable_bend_size(meshes: Array[MeshInstance3D]) -> float:
+	var size := 0.0
+	for mesh in meshes:
+		if not is_instance_valid(mesh):
+			continue
+		var bend: Variant = mesh.get_instance_shader_parameter("creek_contact_bend")
+		if bend is Vector3:
+			size = maxf(size, (bend as Vector3).length())
+	return size
+
+
+func _capture_fungus_view() -> bool:
+	var fungus := _field.get_node("FungusBlock") as Node3D
+	var original_camera := _runner.camera_ctrl.active_camera
+	var camera := Camera3D.new()
+	camera.name = "FungusAndGrowablesCaptureCamera"
+	camera.fov = 45.0
+	camera.set_cull_mask_value(GRASS_INTERACTION_LAYER, false)
+	_gym.add_child(camera)
+	var focus := fungus.global_position + Vector3(0.0, 0.38, 0.25)
+	camera.global_position = focus + Vector3(3.1, 2.35, 3.5)
+	camera.look_at(focus)
+	camera.make_current()
+	var suffix := "response-on" if _response_enabled else "response-off"
+	var path := _output_dir.path_join("fungus-step-small-foliage-%s.png" % suffix)
+	if not await _save_view(path):
+		camera.queue_free()
+		return false
+	if is_instance_valid(original_camera):
+		original_camera.make_current()
+	camera.queue_free()
+	var metadata := FileAccess.open(_output_dir.path_join("fungus-step-small-foliage-%s.txt" % suffix), FileAccess.WRITE)
+	if metadata != null:
+		metadata.store_line("mode=" + suffix)
+		metadata.store_line("input=" + ("landscape-touch" if _touch_input else "desktop"))
+		metadata.store_line("godot=" + str(Engine.get_version_info().get("string", "unknown")))
+		metadata.store_line("platform=" + OS.get_name())
+		metadata.store_line("rendering_method=" + str(ProjectSettings.get_setting("rendering/renderer/rendering_method", "unknown")))
+		metadata.store_line("adapter_name=" + RenderingServer.get_video_adapter_name())
+		metadata.store_line("viewport=%s" % str(root.size))
+		metadata.store_line("fungus=%s" % str(fungus.global_position))
+		metadata.close()
+	return true
+
+
+func _setup_decorative_controls() -> bool:
+	var moss_rock := _field.get_node_or_null("CreekBankMat") as Node3D
+	var stone := _field.get_node_or_null("MossStoneCollision/OliveCushionStone") as Node3D
+	var pebble_scene := load(PEBBLE_SCENE_PATH) as PackedScene
+	if not _check(moss_rock != null and stone != null and pebble_scene != null,
+			"The raised meadow should load its moss-covered rock and a decorative pebble control."):
+		return false
+	_pebble_control = pebble_scene.instantiate() as Node3D
+	if not _check(_pebble_control != null, "The decorative pebble control should instantiate as a 3D scene."):
+		return false
+	_pebble_control.name = "DecorativePebbleRegressionControl"
+	_pebble_control.position = Vector3(-2.2, 0.657, 0.6)
+	_pebble_control.scale = Vector3.ONE * 0.25
+	_field.add_child(_pebble_control)
+	await process_frame
+	await process_frame
+	var registered_before: int = int(_plant_response.call("get_registered_plant_count"))
+	if not _remember_decorative_visuals("painted pebble", _pebble_control) \
+			or not _remember_decorative_visuals("Olive Cushion stone", stone) \
+			or not _remember_decorative_visuals("Creek Bank moss cover", moss_rock):
+		return false
+	if not _check(int(_plant_response.call("get_registered_plant_count")) == registered_before,
+			"Adding decorative pebbles should not auto-register them as responsive plants."):
+		return false
+	if not _check_non_foliage_rejected("painted pebble", _pebble_control) \
+			or not _check_non_foliage_rejected("Olive Cushion stone", stone) \
+			or not _check_non_foliage_rejected("Creek Bank moss cover", moss_rock):
+		return false
+	return true
+
+
+func _check_non_foliage_rejected(label: String, root_node: Node3D) -> bool:
+	var meshes := _mesh_instances_under(root_node)
+	var registered_before: int = int(_plant_response.call("get_registered_plant_count"))
+	var standing_height := _runner.config.capsule_height * _runner.global_basis.y.length()
+	var accepted: bool = bool(_plant_response.call("register_plant", root_node, meshes, standing_height - 0.001))
+	if not _check(not accepted and int(_plant_response.call("get_registered_plant_count")) == registered_before,
+			"The shared manager should reject the %s without an opted-in foliage shader." % label):
+		return false
+	for mesh in meshes:
+		if not _check(_instance_bend_is_zero(mesh),
+				"The %s should keep a zero plant-bend parameter after rejected registration." % label):
+			return false
+	return true
+
+
+func _remember_decorative_visuals(label: String, root_node: Node3D) -> bool:
+	var meshes := _mesh_instances_under(root_node)
+	if not _check(not meshes.is_empty(), "%s should expose its authored meshes for the structural check." % label):
+		return false
+	var mesh_states: Array[Dictionary] = []
+	for mesh in meshes:
+		var materials: Array[Material] = []
+		var surface_count := mesh.mesh.get_surface_count() if mesh.mesh != null else 0
+		for surface in surface_count:
+			var material := mesh.get_active_material(surface)
+			materials.append(material)
+			if material is ShaderMaterial and material.shader != null \
+					and str(material.shader.resource_path) == FOLIAGE_SHADER:
+				return _check(false, "%s should not use the small-growable foliage shader." % label)
+		var bend: Variant = mesh.get_instance_shader_parameter("creek_contact_bend")
+		if bend != null and not (bend is Vector3 and (bend as Vector3).is_zero_approx()):
+			return _check(false, "%s should not have a plant bend before the player reaches the meadow." % label)
+		mesh_states.append({"mesh": mesh, "transform": mesh.transform, "materials": materials})
+	_decorative_visual_snapshots.append({
+		"label": label,
+		"root": root_node,
+		"transform": root_node.transform,
+		"meshes": mesh_states,
+	})
+	return true
+
+
+func _check_decorative_controls_unchanged(context: String) -> bool:
+	for snapshot in _decorative_visual_snapshots:
+		var label: String = str(snapshot.get("label", "decorative control"))
+		var root_node := snapshot.get("root") as Node3D
+		if not _check(is_instance_valid(root_node)
+				and root_node.transform.is_equal_approx(snapshot.get("transform", Transform3D.IDENTITY)),
+				"%s transform should stay unchanged during the %s." % [label, context]):
+			return false
+		for mesh_state in snapshot.get("meshes", []):
+			var mesh := mesh_state.get("mesh") as MeshInstance3D
+			if not _check(is_instance_valid(mesh)
+					and mesh.transform.is_equal_approx(mesh_state.get("transform", Transform3D.IDENTITY)),
+					"%s mesh geometry should keep its transform during the %s." % [label, context]):
+				return false
+			var materials: Array = mesh_state.get("materials", [])
+			for surface in materials.size():
+				if not _check(mesh.mesh != null and surface < mesh.mesh.get_surface_count()
+						and mesh.get_active_material(surface) == materials[surface],
+						"%s materials should remain the same during the %s." % [label, context]):
+					return false
+			var bend: Variant = mesh.get_instance_shader_parameter("creek_contact_bend")
+			if not _check(bend == null or (bend is Vector3 and (bend as Vector3).is_zero_approx()),
+					"%s should not receive small-growable deformation during the %s." % [label, context]):
+				return false
+	return true
+
+
+func _instance_bend_is_zero(mesh: MeshInstance3D) -> bool:
+	var bend: Variant = mesh.get_instance_shader_parameter("creek_contact_bend")
+	return bend == null or (bend is Vector3 and (bend as Vector3).is_zero_approx())
+
+
+func _mesh_instances_under(root_node: Node) -> Array[MeshInstance3D]:
+	var meshes: Array[MeshInstance3D] = []
+	if root_node is MeshInstance3D:
+		meshes.append(root_node)
+	for descendant in root_node.find_children("*", "MeshInstance3D", true, false):
+		var mesh := descendant as MeshInstance3D
+		if mesh != null:
+			meshes.append(mesh)
+	return meshes
+
+
+func _find_method_node(root_node: Node, method_name: String) -> Node:
+	if root_node.has_method(method_name):
+		return root_node
+	for child in root_node.get_children():
+		var found := _find_method_node(child, method_name)
+		if found != null:
+			return found
+	return null
 
 
 func _move_to(destination: Vector3, sprint: bool, max_ticks: int) -> bool:
@@ -457,14 +833,13 @@ func _check_ray_hits(relative_path: String, target: Vector3, expected_surface_y:
 	return true
 
 
-func _check_ray_between_hits_stone(from: Vector3, to: Vector3, stone_shape: CollisionShape3D) -> bool:
+func _check_ray_between_hits_body(from: Vector3, to: Vector3, expected_body: StaticBody3D, label: String) -> bool:
 	var query := PhysicsRayQueryParameters3D.create(from, to)
 	query.exclude = [_runner.get_rid()]
 	var result := _gym.get_world_3d().direct_space_state.intersect_ray(query)
-	var stone_body := stone_shape.get_parent()
-	return _check(not result.is_empty() and (result.collider == stone_body
-			or _is_same_or_ancestor(stone_shape, result.collider as Node)),
-		"A horizontal mid-height physics ray should hit the complete Olive Cushion side collider.")
+	return _check(not result.is_empty() and (result.collider == expected_body
+			or _is_same_or_ancestor(expected_body, result.collider as Node)),
+		"A horizontal mid-height physics ray should hit the complete %s collider." % label)
 
 
 func _is_same_or_ancestor(expected_descendant: Node, candidate_ancestor: Node) -> bool:

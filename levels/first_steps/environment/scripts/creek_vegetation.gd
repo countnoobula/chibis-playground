@@ -2,11 +2,10 @@ extends Node3D
 
 const MOSS_SHADER := preload("res://levels/first_steps/shaders/creek_cushion_response.gdshader")
 const FOLIAGE_SHADER: Shader = preload("res://assets/environment/woodland/foliage.gdshader")
+const PLANT_PROXIMITY_RESPONSE_SCRIPT := preload("res://features/vegetation/plant_response/plant_proximity_response.gd")
 const LOTUS_BLOOM_SCENE := "res://assets/environment/woodland/valley_lotus/lotus_bloom.glb"
 const FLOWER_RESPONSE_RADIUS := 1.5
 const LOCAL_PLANT_EXIT_RADIUS := 11.0
-const ROOTED_PLANT_ACTIVE_RADIUS := 2.2
-const ROOTED_PLANT_CELL_SIZE := 8.0
 
 const ROOTED_PLANT_SCENES := {
 	"res://assets/environment/woodland/valley_flora/crossing_arching_bellflowers.glb": true,
@@ -31,61 +30,13 @@ const ROOTED_PLANT_SCENES := {
 	"res://assets/environment/woodland/clover_bank/bank_satin_grass.glb": true,
 }
 
-class PlantSpring:
-	const GUST_BEND_PER_MPS := 0.026
-	const SETTLED_BEND := 0.018
-	const SETTLED_SPEED := 0.045
-
-	var mesh: MeshInstance3D
-	var meshes: Array[MeshInstance3D] = []
-	var anchor: Node3D
-	var reach: float
-	var strength: float
-	var cell := Vector2i.ZERO
-	var bend := Vector3.ZERO
-	var velocity := Vector3.ZERO
-
-	func tick(player: Vector3, vertical_weight: float, delta: float, gust: Vector3 = Vector3.ZERO) -> void:
-		var plant_position := anchor.global_position if is_instance_valid(anchor) else mesh.global_position
-		var offset := plant_position - player
-		offset.y = 0.0
-		var weight := (1.0 - smoothstep(0.08, reach, offset.length())) * vertical_weight
-		var direction := offset.normalized() if offset.length_squared() > 0.0025 else bend.normalized()
-		var horizontal_gust := Vector3(gust.x, 0.0, gust.z).limit_length(3.0)
-		var target := direction * strength * weight + Vector3.DOWN * strength * 0.28 * weight \
-			+ horizontal_gust * GUST_BEND_PER_MPS
-		velocity += (110.0 * (target - bend) - 14.0 * velocity) * delta
-		bend += velocity * delta
-		_write_bend()
-
-	func reset() -> void:
-		bend = Vector3.ZERO
-		velocity = Vector3.ZERO
-		_write_bend()
-
-	func is_settled() -> bool:
-		return bend.length() <= SETTLED_BEND and velocity.length() <= SETTLED_SPEED
-
-	func _write_bend() -> void:
-		var targets := meshes
-		if targets.is_empty() and is_instance_valid(mesh):
-			targets = [mesh]
-		for target in targets:
-			if not is_instance_valid(target) or not target.is_inside_tree():
-				continue
-			var basis := target.global_basis
-			if absf(basis.determinant()) <= 0.00001:
-				continue
-			target.set_instance_shader_parameter("creek_contact_bend", basis.inverse() * bend)
-
-
 @export var runner: ParkourController
 @export var terrain: Terrain3D
 @export var leafy_plant: Node3D
 
 
-var flower := PlantSpring.new()
-var shrub := PlantSpring.new()
+var flower := PlantProximitySpring.new()
+var shrub := PlantProximitySpring.new()
 var cushion_pose := Vector3.ZERO
 var sole_contacts := [Vector3.ZERO, Vector3.ZERO]
 var response_enabled := true
@@ -95,10 +46,8 @@ var _moss_bounds: AABB
 var _cushion_velocity := Vector3.ZERO
 var _grass_interaction: ReactiveGrassInteraction
 var _local_plants_active := false
-var _meadow_flowers: Dictionary[int, PlantSpring] = {}
-var _rooted_plants: Dictionary[int, PlantSpring] = {}
-var _rooted_plant_buckets: Dictionary = {}
-var _active_rooted_plants: Dictionary[int, bool] = {}
+var _meadow_flowers: Dictionary[int, PlantProximitySpring] = {}
+var _plant_response: PlantProximityResponse
 var _level_root: Node
 
 @onready var _meadow := $InteractiveMeadow
@@ -130,6 +79,10 @@ func _ready() -> void:
 	moss.global_position.y = ground - 0.034
 	_cushion = _mesh_in(moss)
 	_setup_moss()
+	_plant_response = PLANT_PROXIMITY_RESPONSE_SCRIPT.new() as PlantProximityResponse
+	_plant_response.name = "PlantProximityResponse"
+	add_child(_plant_response)
+	_plant_response.bind_runner(runner)
 	_connect_rooted_plant_registry()
 	set_physics_process(response_enabled)
 	set_process(response_enabled)
@@ -146,18 +99,13 @@ func _exit_tree() -> void:
 	var tree := get_tree()
 	if tree.node_added.is_connected(_on_scene_node_added):
 		tree.node_added.disconnect(_on_scene_node_added)
-	if tree.node_removed.is_connected(_on_scene_node_removed):
-		tree.node_removed.disconnect(_on_scene_node_removed)
-	_rooted_plants.clear()
-	_rooted_plant_buckets.clear()
-	_active_rooted_plants.clear()
 	_meadow_flowers.clear()
 
 
 func _tick_meadow_flowers(player: Vector3, dry: bool, delta: float) -> void:
 	var nearby: Array[MeshInstance3D] = _meadow.flowers_near(player, FLOWER_RESPONSE_RADIUS)
 	for id in _meadow_flowers.keys():
-		var plant := _meadow_flowers[id]
+		var plant: PlantProximitySpring = _meadow_flowers[id]
 		if not is_instance_valid(plant.mesh) or not plant.mesh.is_inside_tree():
 			_meadow_flowers.erase(id)
 			continue
@@ -171,9 +119,9 @@ func _tick_meadow_flowers(player: Vector3, dry: bool, delta: float) -> void:
 			_meadow_flowers.erase(id)
 	for mesh in nearby:
 		var id := mesh.get_instance_id()
-		var plant: PlantSpring = _meadow_flowers.get(id)
+		var plant: PlantProximitySpring = _meadow_flowers.get(id)
 		if plant == null:
-			plant = PlantSpring.new()
+			plant = PlantProximitySpring.new()
 			plant.mesh = mesh
 			plant.anchor = mesh
 			plant.meshes = [mesh]
@@ -188,7 +136,6 @@ func _tick_meadow_flowers(player: Vector3, dry: bool, delta: float) -> void:
 func _connect_rooted_plant_registry() -> void:
 	var tree := get_tree()
 	tree.node_added.connect(_on_scene_node_added)
-	tree.node_removed.connect(_on_scene_node_removed)
 	var dressing := _level_root.get_node_or_null("Dressing") if is_instance_valid(_level_root) else null
 	if dressing != null:
 		_register_plant_subtree(dressing)
@@ -204,11 +151,6 @@ func _register_plant_subtree(node: Node) -> void:
 func _on_scene_node_added(node: Node) -> void:
 	if _node_belongs_to_level(node) and node is Node3D and _is_rooted_plant_scene_root(node as Node3D):
 		call_deferred("_register_plant_root", node)
-
-
-func _on_scene_node_removed(node: Node) -> void:
-	if node is Node3D:
-		_unregister_plant_root(node as Node3D)
 
 
 func _is_rooted_plant_scene_root(node: Node3D) -> bool:
@@ -239,62 +181,37 @@ func _register_plant_root(root: Node3D) -> void:
 		return
 	if not ROOTED_PLANT_SCENES.has(root.scene_file_path):
 		return
-	var id := root.get_instance_id()
-	if _rooted_plants.has(id):
-		return
 	var meshes: Array[MeshInstance3D] = []
 	_collect_foliage_meshes(root, meshes, root.scene_file_path)
 	if meshes.is_empty():
 		return
-	var spring := PlantSpring.new()
-	spring.anchor = root
-	spring.meshes = meshes
-	spring.mesh = meshes[0]
 	var path := root.scene_file_path
+	var reach: float
+	var strength: float
 	if path.contains("shrub"):
-		spring.reach = 0.82
-		spring.strength = 0.28
+		reach = 0.82
+		strength = 0.28
 	elif path.contains("clover") or path.contains("tussock") or path.contains("satin_grass") \
 			or path.contains("sprout"):
-		spring.reach = 0.52
-		spring.strength = 0.13
+		reach = 0.52
+		strength = 0.13
 	elif path.ends_with("/lotus_bloom.glb"):
-		spring.reach = 0.55
-		spring.strength = 0.14
+		reach = 0.55
+		strength = 0.14
 	else:
-		spring.reach = 0.72
-		spring.strength = 0.23
-	spring.cell = _plant_cell(root.global_position)
-	_rooted_plants[id] = spring
-	var plant_ids: Array = _rooted_plant_buckets.get(spring.cell, [])
-	plant_ids.append(id)
-	_rooted_plant_buckets[spring.cell] = plant_ids
+		reach = 0.72
+		strength = 0.23
+	_plant_response.register_authored_plant(root, meshes, reach, strength)
 
 
 func _unregister_plant_root(root: Node3D) -> void:
-	if not is_instance_valid(root):
-		return
-	_unregister_plant_id(root.get_instance_id())
-
-
-func _unregister_plant_id(id: int) -> void:
-	var plant: PlantSpring = _rooted_plants.get(id)
-	if plant == null:
-		return
-	var plant_ids: Array = _rooted_plant_buckets.get(plant.cell, [])
-	plant_ids.erase(id)
-	if plant_ids.is_empty():
-		_rooted_plant_buckets.erase(plant.cell)
-	else:
-		_rooted_plant_buckets[plant.cell] = plant_ids
-	_active_rooted_plants.erase(id)
-	if is_instance_valid(plant.anchor) and plant.anchor.is_inside_tree():
-		plant.reset()
-	_rooted_plants.erase(id)
+	if is_instance_valid(_plant_response):
+		_plant_response.unregister_plant(root)
 
 
 func get_active_plant_count() -> int:
-	return _active_rooted_plants.size() + _meadow_flowers.size() + (2 if _local_plants_active else 0)
+	var rooted_count := _plant_response.get_active_plant_count() if is_instance_valid(_plant_response) else 0
+	return rooted_count + _meadow_flowers.size() + (2 if _local_plants_active else 0)
 
 
 func _collect_foliage_meshes(node: Node, out: Array[MeshInstance3D], plant_scene_path: String) -> void:
@@ -316,47 +233,6 @@ func _collect_foliage_meshes(node: Node, out: Array[MeshInstance3D], plant_scene
 				out.append(mesh_instance)
 	for child in node.get_children():
 		_collect_foliage_meshes(child, out, plant_scene_path)
-
-
-func _tick_rooted_plants(player: Vector3, dry: bool, delta: float) -> void:
-	var nearby := _rooted_plant_ids_near(player)
-	for id in nearby:
-		_active_rooted_plants[id] = true
-	for id in _active_rooted_plants.keys():
-		var plant: PlantSpring = _rooted_plants.get(id)
-		if plant == null or not is_instance_valid(plant.anchor) or not plant.anchor.is_inside_tree():
-			_unregister_plant_id(id)
-			continue
-		var in_range: bool = nearby.has(id)
-		var height := player.y - plant.anchor.global_position.y
-		var weight := 1.0 - smoothstep(0.3, 0.8, absf(height)) if dry and in_range else 0.0
-		var gust := _field_gust_at(plant.anchor.global_position)
-		plant.tick(player, weight, delta, gust)
-		if not in_range and gust.is_zero_approx() and plant.is_settled():
-			plant.reset()
-			_active_rooted_plants.erase(id)
-
-
-func _rooted_plant_ids_near(player: Vector3) -> Array[int]:
-	var radius := ROOTED_PLANT_ACTIVE_RADIUS
-	var first := _plant_cell(player - Vector3(radius, 0.0, radius))
-	var last := _plant_cell(player + Vector3(radius, 0.0, radius))
-	var nearby: Array[int] = []
-	for z in range(first.y, last.y + 1):
-		for x in range(first.x, last.x + 1):
-			var cell := Vector2i(x, z)
-			var plant_ids: Array = _rooted_plant_buckets.get(cell, [])
-			for id: int in plant_ids:
-				var plant: PlantSpring = _rooted_plants.get(id)
-				if plant == null or not is_instance_valid(plant.anchor):
-					continue
-				if plant.anchor.global_position.distance_squared_to(player) <= radius * radius:
-					nearby.append(id)
-	return nearby
-
-
-func _plant_cell(position: Vector3) -> Vector2i:
-	return Vector2i(floori(position.x / ROOTED_PLANT_CELL_SIZE), floori(position.z / ROOTED_PLANT_CELL_SIZE))
 
 
 func _field_gust_at(position: Vector3) -> Vector3:
@@ -398,7 +274,6 @@ func _setup_moss() -> void:
 func _physics_process(delta: float) -> void:
 	var player := runner.global_position
 	var dry := runner.get_active_water() == null
-	_tick_rooted_plants(player, dry, delta)
 	_tick_meadow_flowers(player, dry, delta)
 	if player.distance_squared_to(_cushion.global_position) > LOCAL_PLANT_EXIT_RADIUS * LOCAL_PLANT_EXIT_RADIUS:
 		if _local_plants_active:

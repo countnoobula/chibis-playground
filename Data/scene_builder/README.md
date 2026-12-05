@@ -27,6 +27,10 @@ Use the entry scene in `features/stations/` or `features/items/` when adding a r
 
 Place **Raised Meadow** from **First Steps → Gameplay** on a flat surface. Leave room on its local +X side for the ramp and on the other sides to step off onto the deck. The scene includes the grass bed, the moss patch, and the moss-capped stone with its collision shape. The level binds its local runner to the meadow to enable grass bending in play.
 
+Place **Fungus Block** from **First Steps → Gameplay** to reuse the solid step at the far end of the meadow. Set it on a level surface and leave room for an approach and a drop from the cap. The meadow's small mushrooms and bellflowers use its local runner for their proximity response.
+
+A level can bind a `PlantProximityResponse` to its runner and register each growable's rooted anchor and foliage meshes. Pass the active stage's height in world-space meters, and update it when the stage changes. The response uses the runner's standing height and clears the previous bend when registration ends. Register only foliage. Keep pebble and rock meshes on their existing material and collision paths.
+
 ## Balance rope
 
 Open **Draw Balance Rope** at the top of Scene Builder. Click a floor or terrain surface to start a new post. Hover over an existing Balance Rope Post to highlight it in gold, then click to reuse that node. You can place standalone posts from **First Steps → Gameplay → Balance Rope Post**.

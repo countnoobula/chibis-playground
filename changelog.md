@@ -17,6 +17,8 @@ Add each active target here with its owner, status, and a short description. Che
 
 ## Completed work
 
+- **Rooftop fungus block and small growable response · 2026-12-05** · User-approved. Added a solid fungus step and shared proximity bending for small mushrooms and bellflowers. Pebbles and rocks keep their existing behavior. Verified desktop and simulated landscape touch in Forward Mobile, Scene Builder placement, 154 Valley foliage checks, and 419 gameplay checks. [Plan, verification, and approval](changelog/2026-12-05-rooftop-fungus-and-growable-response.md#2026-12-05-implementation-and-verification)
+
 - **Rooftop Gym reactive grass field · 2026-12-05** · User-approved. Added a raised field with a walk-up ramp, reactive Valley grass, a moss patch, and a solid moss-capped stone. Verified desktop and simulated landscape touch in Forward Mobile, Scene Builder placement, the First Steps creek, both export data packs, and 419 gameplay checks. [Plan, verification, and approval](changelog/2026-12-05-rooftop-reactive-grass-field.md#2026-12-05-implementation-and-verification)
 
 - **First Steps Valley nature and mechanics test level · 2026-12-05** · User-approved. Retired the standing trees and colony demo, added meadow dressing and trail signs, and preserved the logs, roots, Pip, and one-friend LAN. All 419 core checks and 72 full-route checks passed, along with two-process LAN and Windows and Android resource-pack checks on macOS. [Plan, verification, and approval](changelog/2026-12-05-first-steps-scenic-trees.md#2026-12-05-implementation-and-verification)

@@ -6,4 +6,4 @@ Wind ruffles the surface of mossy stones and cushions. Brushing soft moss makes 
 
 [Terrain3D authoring guide](../../levels/first_steps/terrain/README.md#painting-interactive-meadow)
 
-[Rooftop Gym raised meadow](rooftop-raised-meadow.md) uses the same grass response in a smaller practice area.
+The [Rooftop Gym raised meadow](rooftop-raised-meadow.md) uses the same grass and rooted plant response in a smaller practice area. Growable stages below Chibi's standing height can use that response. Pebbles and rocks keep their existing behavior.
