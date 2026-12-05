@@ -27,28 +27,54 @@ var _is_running := false
 var _model: Node3D
 var _animation_player: AnimationPlayer
 var _carried_visual: Node3D
+var _appearance_profile: Dictionary = {}
+var _profile_applied := false
 
 
-func configure(remote_peer_id: int) -> bool:
+func configure(remote_peer_id: int, profile: Dictionary = {}) -> bool:
 	if remote_peer_id <= 0 or (peer_id != 0 and peer_id != remote_peer_id):
 		return false
 	peer_id = remote_peer_id
-	if is_instance_valid(_model):
-		return true
-	_model = RUNNER_MODEL.instantiate() as Node3D
-	if _model == null:
-		return false
-	_model.name = "ChibiVisual"
-	# The playable runner turns this imported model around inside its VisualPivot.
-	_model.rotation.y = PI
-	add_child(_model)
+	if not is_instance_valid(_model):
+		_model = RUNNER_MODEL.instantiate() as Node3D
+		if _model == null:
+			return false
+		_model.name = "ChibiVisual"
+		# The playable runner turns this imported model around inside its VisualPivot.
+		_model.rotation.y = PI
+		add_child(_model)
+		_animation_player = _find_animation_player(_model)
+		_play_locomotion(false)
+		visible = false
+	set_profile(profile)
+	return true
+
+
+func set_profile(profile: Dictionary) -> void:
+	if not is_instance_valid(_model):
+		return
+	var normalized := profile.duplicate(true)
+	if normalized.has("profile") and normalized.profile is Dictionary:
+		normalized = normalized.profile.duplicate(true)
+	var appearance: Variant = normalized.get("appearance", {})
+	if not appearance is Dictionary:
+		appearance = {}
+	var base := str(appearance.get("base", "chibi"))
+	var styles: Variant = appearance.get("styles", {})
+	var colors: Variant = appearance.get("colors", {})
+	if not styles is Dictionary:
+		styles = {}
+	if not colors is Dictionary:
+		colors = {}
+	var appearance_data := {"base": base, "styles": styles, "colors": colors}
+	var next_profile := {"name": str(normalized.get("name", "Chibi")), "appearance": appearance_data}
+	if _profile_applied and next_profile == _appearance_profile:
+		return
+	_appearance_profile = next_profile.duplicate(true)
+	_profile_applied = true
 	var skeletons := _model.find_children("*", "Skeleton3D", true, false)
 	if skeletons.size() > 0:
-		RunnerAppearance.apply(_model, skeletons[0] as Skeleton3D, "chibi", {}, {})
-	_animation_player = _find_animation_player(_model)
-	_play_locomotion(false)
-	visible = false
-	return true
+		RunnerAppearance.apply(_model, skeletons[0] as Skeleton3D, base, styles, colors)
 
 
 ## Accepts the host-sanitized transform. Scale is stripped again locally so

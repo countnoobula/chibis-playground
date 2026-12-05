@@ -17,7 +17,7 @@ var _join_address := ""
 
 
 func _ready() -> void:
-	dialog_title = "Valley access"
+	dialog_title = "Session access"
 	preferred_width = 680.0
 	super._ready()
 	_status_label = _label("AccessStatusLabel", 18)
@@ -29,14 +29,14 @@ func _ready() -> void:
 	_mode_row.add_theme_constant_override("separation", 10)
 	body.add_child(_mode_row)
 	_private_button = _make_action_button("PrivateAccessButton", "Private")
-	_private_button.accessibility_name = "Private Valley access"
-	_private_button.accessibility_description = "Close guest joins for this Valley."
+	_private_button.accessibility_name = "Private session access"
+	_private_button.accessibility_description = "Close guest joins for this region."
 	_private_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_mode_row.add_child(_private_button)
 	_private_button.pressed.connect(access_mode_requested.emit.bind(&"private"))
 	_public_button = _make_action_button("PublicAccessButton", "Public")
-	_public_button.accessibility_name = "Public Valley access"
-	_public_button.accessibility_description = "Allow one guest to join over the local network."
+	_public_button.accessibility_name = "Public session access"
+	_public_button.accessibility_description = "Allow one guest to join this region over the local network."
 	_public_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_mode_row.add_child(_public_button)
 	_public_button.pressed.connect(access_mode_requested.emit.bind(&"public"))
@@ -72,7 +72,15 @@ func present(details: Dictionary) -> void:
 	_details = details.duplicate(true)
 	_render_details()
 	show()
-	(_private_button if _mode_row.visible else _close_button).grab_focus.call_deferred()
+	call_deferred("focus_initial_control")
+
+
+func focus_initial_control() -> void:
+	if not is_inside_tree() or not is_visible_in_tree():
+		return
+	var control := _private_button if _mode_row.visible else _close_button
+	if is_instance_valid(control) and control.is_inside_tree() and control.is_visible_in_tree():
+		control.grab_focus()
 
 
 func set_details(details: Dictionary) -> void:
@@ -87,6 +95,9 @@ func _render_details() -> void:
 	var role := StringName(_details.get("role", &""))
 	var is_host := role == &"host"
 	var mode := StringName(_details.get("mode", &"private"))
+	var region_name := str(_details.get("region_name", "the current region")).strip_edges()
+	if region_name.is_empty():
+		region_name = "the current region"
 	_mode_row.visible = is_host
 	_private_button.disabled = not is_host
 	_public_button.disabled = not is_host
@@ -100,11 +111,11 @@ func _render_details() -> void:
 	_copy_button.hide()
 	_copy_button.text = "Copy IP"
 	if role == &"guest":
-		_status_label.text = "Connected as a guest to the shared Valley."
+		_status_label.text = "Connected as a guest to %s." % region_name
 	elif not is_host:
-		_status_label.text = "Valley access is available while hosting First Steps."
+		_status_label.text = "Session access is available to the host."
 	elif mode == &"private":
-		_status_label.text = "Private · joins are closed. Only the host can enter this Valley."
+		_status_label.text = "Private · joins are closed. Only the host can enter this region."
 	else:
 		var addresses: Array = _details.get("addresses", [])
 		for value in addresses:
@@ -127,7 +138,7 @@ func _render_details() -> void:
 			else:
 				_address_label.text = "Join by IP: %s" % _join_address
 				_address_label.show()
-			_copy_button.accessibility_description = "Copy the selected local Valley IP, %s." % _join_address
+			_copy_button.accessibility_description = "Copy the selected local session IP, %s." % _join_address
 			_copy_button.show()
 	_wire_focus()
 
@@ -136,7 +147,7 @@ func _on_address_selected(index: int) -> void:
 	if index < 0 or index >= _join_addresses.size():
 		return
 	_join_address = _join_addresses[index]
-	_copy_button.accessibility_description = "Copy the selected local Valley IP, %s." % _join_address
+	_copy_button.accessibility_description = "Copy the selected local session IP, %s." % _join_address
 
 
 func _copy_address() -> void:
@@ -144,7 +155,7 @@ func _copy_address() -> void:
 		return
 	DisplayServer.clipboard_set(_join_address)
 	_copy_button.text = "Copied"
-	_copy_button.accessibility_description = "Valley IP copied to the clipboard."
+	_copy_button.accessibility_description = "Session IP copied to the clipboard."
 
 
 func _wire_focus() -> void:

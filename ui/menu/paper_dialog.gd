@@ -13,6 +13,7 @@ var preferred_width := 620.0
 var preferred_height := 0.0
 var fixed_footer := false
 var title_icon: Texture2D
+var scrim_color := Color("#271527bc")
 
 var panel: PanelContainer
 var body: VBoxContainer
@@ -30,7 +31,7 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	z_index = 1000
 	var scrim := ColorRect.new()
-	scrim.color = Color("#271527bc")
+	scrim.color = scrim_color
 	scrim.mouse_filter = MOUSE_FILTER_STOP
 	add_child(scrim)
 	scrim.set_anchors_and_offsets_preset(PRESET_FULL_RECT)

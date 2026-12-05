@@ -12,6 +12,7 @@ const FOOTPRINT_SHADER_PATH := "res://levels/rooftop_gym/shaders/gym_grid.gdshad
 ## Owns practice waypoint travel and fall recovery in the gym.
 
 const LevelProgressProvider := preload("res://ui/hud/journal_level_progress_provider.gd")
+const LanRegionSessionScript := preload("res://features/network/session_lan/lan_region_session.gd")
 const MAP_WAYPOINTS := {
 	&"flow": "Flow, Vaults & Slides",
 	&"wall_run": "Wall-Run & Beveled Ledges",
@@ -32,6 +33,7 @@ const MAP_WAYPOINTS := {
 ]
 
 var _player: ParkourController
+var lan_session: LanRegionSession
 var _plant_response: PlantProximityResponse
 var _pending_zone := -1
 var _journal_progress_provider: LevelProgressProvider
@@ -66,6 +68,7 @@ func _ready() -> void:
 				LevelMapGeometry.load_for_scene(scene_file_path), "Rooftop Gym", get_map_waypoints(),
 				request_map_travel, get_map_character_marker, true
 			)
+		_setup_lan_session()
 		if _footprint_deck_material != null:
 			_footprint_trail = FootprintTrail.new()
 			_footprint_trail.name = "FootprintTrail"
@@ -75,6 +78,19 @@ func _ready() -> void:
 		_player.ground_footsteps_reset.connect(_clear_rooftop_footprints)
 		if OS.get_cmdline_user_args().has("--debug-menu"):
 			_add_sky_preview()
+
+
+func _setup_lan_session() -> void:
+	if _player == null:
+		return
+	var session := LanRegionSessionScript.new() as LanRegionSession
+	session.name = "LanSession"
+	add_child(session)
+	if session.configure(_player, &"rooftop_gym", _player.global_transform):
+		lan_session = session
+	else:
+		push_warning("Rooftop Gym could not initialize its optional LAN presence session.")
+		session.queue_free()
 
 
 func _setup_vegetation_response() -> void:

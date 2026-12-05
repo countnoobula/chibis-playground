@@ -8,8 +8,11 @@ const OptionsBook := preload("res://ui/menu/options/options.gd")
 const SettingsStore := preload("res://settings/game_settings.gd")
 const CLOUD_TRANSITION_SCRIPT := preload("res://ui/menu/atlas/atlas_cloud_transition.gd")
 const SafeArea := preload("res://ui/layout/safe_area.gd")
+const AtlasCatalog := preload("res://ui/menu/atlas/atlas_catalog.gd")
+const RunnerAppearance := preload("res://features/runner/appearance/runner_appearance.gd")
 const MOBILE_CROP_TOP_FRACTION := 0.10
 static var _pending_atlas_return_destination: StringName = &""
+static var _pending_atlas_return_notice := ""
 
 
 class TransitionRevealOwner extends Node:
@@ -234,6 +237,7 @@ class TransitionRevealOwner extends Node:
 
 var _pointer := preload("res://ui/hud/menu_touch_pointer.gd").new()
 var _atlas_preview: Control
+var _pending_session_notice := ""
 var _transitioning := false
 var _lan_session: Node
 var _lan_connection_state: StringName = &"disconnected"
@@ -260,17 +264,36 @@ func _ready() -> void:
 	title_controls.connect("play_requested", _open_atlas)
 	title_controls.connect("options_requested", _open_options)
 	var return_destination := _pending_atlas_return_destination
+	_pending_session_notice = _pending_atlas_return_notice
 	_pending_atlas_return_destination = &""
+	_pending_atlas_return_notice = ""
 	if not return_destination.is_empty():
 		_open_atlas(return_destination)
 
 
-static func request_atlas_return(destination_id: StringName) -> void:
+static func request_atlas_return(destination_id: StringName, notice: String = "") -> void:
 	_pending_atlas_return_destination = destination_id
+	_pending_atlas_return_notice = notice
 
 
 static func cancel_atlas_return() -> void:
 	_pending_atlas_return_destination = &""
+	_pending_atlas_return_notice = ""
+
+
+## Public access for app-root overlays that survive gameplay scene replacement.
+func get_atlas_preview() -> Control:
+	return _atlas_preview
+
+
+func show_atlas_session_notice(message: String) -> void:
+	var clean_message := message.strip_edges()
+	if clean_message.is_empty():
+		return
+	if is_instance_valid(_atlas_preview) and _atlas_preview.is_inside_tree():
+		_atlas_preview.call("show_session_notice", clean_message)
+	else:
+		_pending_session_notice = clean_message
 
 
 func _fit_canvas() -> void:
@@ -347,6 +370,9 @@ func _open_atlas(destination_id: StringName = &"") -> void:
 	_atlas_preview.connect("continue_guest_requested", _continue_guest_session)
 	add_child(_atlas_preview)
 	_push_lan_state_to_atlas()
+	if not _pending_session_notice.is_empty():
+		_atlas_preview.call("show_session_notice", _pending_session_notice)
+		_pending_session_notice = ""
 	if not destination_id.is_empty():
 		_atlas_preview.call("_set_selected_destination", destination_id)
 	_atlas_preview.call("set_interaction_enabled", false)
@@ -415,7 +441,7 @@ func _on_lan_connection_state_changed(state: StringName, reason: StringName) -> 
 	_push_lan_state_to_atlas()
 
 
-func _on_lan_join_ready(_actor_id: StringName, _initial_packet: Dictionary) -> void:
+func _on_lan_join_ready(_actor_id: StringName, initial_packet: Dictionary) -> void:
 	if not _join_flow_pending:
 		return
 	_join_flow_pending = false
@@ -424,17 +450,23 @@ func _on_lan_join_ready(_actor_id: StringName, _initial_packet: Dictionary) -> v
 		if is_instance_valid(_lan_session):
 			_lan_session.call("stop")
 		return
-	if StringName(_atlas_preview.get("selected_destination_id")) != &"first_steps":
+	var host_region_id := StringName(str(initial_packet.get(
+		"region_id", _lan_session.get("current_region_id") if is_instance_valid(_lan_session) else &""
+	)))
+	if not _is_launchable_region(host_region_id):
 		if is_instance_valid(_lan_session):
 			_lan_session.call("stop")
+		if is_instance_valid(_atlas_preview):
+			_atlas_preview.call("show_launch_error", "The host region is unavailable in this build.")
 		return
+	_atlas_preview.call("_set_selected_destination", host_region_id)
 	_push_lan_state_to_atlas()
 	_atlas_preview.call("launch_selected_destination")
 
 
 func _on_join_requested(address: String) -> void:
 	if _transitioning or not is_instance_valid(_atlas_preview) \
-			or StringName(_atlas_preview.get("selected_destination_id")) != &"first_steps":
+			or not _is_launchable_region(StringName(str(_atlas_preview.get("selected_destination_id")))):
 		return
 	if not is_instance_valid(_lan_session):
 		_lan_connection_state = &"failed"
@@ -443,6 +475,7 @@ func _on_join_requested(address: String) -> void:
 		return
 	_last_join_address = address.strip_edges()
 	_atlas_preview.call("set_last_join_address", _last_join_address)
+	_lan_session.call("set_local_profile", _selected_local_profile())
 	_join_flow_pending = true
 	_join_attempt_owned = true
 	var result := int(_lan_session.call("join_by_ip", _last_join_address))
@@ -466,7 +499,36 @@ func _continue_guest_session() -> void:
 	if _lan_connection_state != &"connected" or not _is_guest_session() \
 			or not is_instance_valid(_atlas_preview):
 		return
+	var region_id := StringName(str(_lan_session.get("current_region_id")))
+	if not _is_launchable_region(region_id):
+		_atlas_preview.call("show_launch_error", "The current host region is unavailable in this build.")
+		return
+	_atlas_preview.call("_set_selected_destination", region_id)
 	_atlas_preview.call("launch_selected_destination")
+
+
+func _is_launchable_region(region_id: StringName) -> bool:
+	var catalog := AtlasCatalog.new()
+	catalog.read_catalog()
+	var record: Variant = catalog.destinations.get(region_id)
+	return record is Dictionary and not AtlasCatalog.launch_scene(record).is_empty()
+
+
+func _selected_local_profile() -> Dictionary:
+	var selected := RunnerAppearance.selected_preset()
+	var saved := RunnerAppearance.saved_character(selected)
+	var wardrobe := RunnerAppearance.load_catalog()
+	var presets: Dictionary = wardrobe.get("presets", {})
+	var base := str(saved.get("base", selected if presets.has(selected) else "chibi"))
+	var base_record: Dictionary = presets.get(base, presets.get("chibi", {}))
+	return {
+		"name": str(saved.get("name", base_record.get("label", "Chibi"))),
+		"appearance": {
+			"base": base,
+			"styles": saved.get("styles", {}).duplicate(true),
+			"colors": saved.get("colors", {}).duplicate(true),
+		},
+	}
 
 
 func _is_guest_session() -> bool:

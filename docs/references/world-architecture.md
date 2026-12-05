@@ -1,6 +1,6 @@
 # World and scene architecture
 
-First Steps hosts authored terrain and streamed test areas. Its optional LAN session shares live player presence and supports reconnecting. The ownership and command rules below apply to future systems that commit durable world edits. See [current First Steps gameplay](../gameplay/first-steps-valley.md).
+First Steps hosts authored terrain and streamed test areas. First Steps and Rooftop Gym both support optional LAN play with one friend. The ownership and command rules below apply to future systems that commit durable world edits. See [current First Steps gameplay](../gameplay/first-steps-valley.md) and [LAN access and region transfers](../gameplay/roaming-atlas.md#play-with-one-friend).
 
 ## Ownership map
 
@@ -47,7 +47,7 @@ Godot drops a connection when the connected Callable's object is freed. Rebindin
 
 ## Authority and multiplayer contract
 
-Keep the operation API independent of scene nodes and transport. Current First Steps admits one LAN guest, shares live player presence, and supports reconnecting to that presence. Future durable world operations should resolve the acting player from that admitted peer before applying a command.
+Keep the operation API independent of scene nodes and transport. The current LAN session admits one guest and shares live player presence. Future durable world operations should resolve the acting player from that admitted peer before applying a command.
 
 For a durable operation, define:
 
@@ -59,6 +59,12 @@ For a durable operation, define:
 - A versioned snapshot and ordered accepted change records for client views. Private inventory and progression stay scoped to their player. Shared placements, occupancy, clock, and villager state are published as shared world state.
 
 The LAN command adapter is a transport boundary. Validate every request on the host and publish accepted state after commit. A guest may show a local preview or pending indicator, but it does not announce durable success before the host result. Serialize typed placement and job results to dictionaries at that boundary. Scene-tree signals can refresh local views after the local owner commits; they do not replace host validation, serialization, revision handling, or persistence.
+
+### LAN sessions and regions
+
+The loaded region owns its spawn, presence adapter, and peer avatars. The transport owns admission, the authenticated roster, and the active region identifier. The pause journal reads that roster and the region details. The two fixed-lighting levels publish **Daytime**.
+
+A host-led transfer keeps the LAN visit for a guest who follows and binds it to the destination region once it is ready. The guest's transfer screen stays available while the source scene unloads. The host owns the offer deadline, and destination spawn data comes from the new level. Movement and scene-bound views are scoped to the active region. Temporary reconnect applies to the live visit. Ending the session closes admission and returns the guest to their Atlas.
 
 ## Historical Valley LAN save and reconnect behavior
 

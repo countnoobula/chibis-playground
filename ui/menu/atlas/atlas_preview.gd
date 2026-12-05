@@ -106,6 +106,10 @@ var _join_connection_state: StringName = &"disconnected"
 var _join_connection_reason: StringName = &""
 var _has_guest_session := false
 var _last_join_address := ""
+var _region_transfer_mode := false
+var _session_notice_panel: PanelContainer
+var _session_notice_label: Label
+var _session_notice_time := 0.0
 
 var is_bottom_postcard: bool:
 	get:
@@ -139,6 +143,71 @@ func _ready() -> void:
 	map_viewport.focus_mode = Control.FOCUS_ALL
 	_fit_design_canvas()
 	_apply_map_scroll()
+
+
+func _process(delta: float) -> void:
+	if _session_notice_time <= 0.0:
+		return
+	_session_notice_time -= delta
+	if _session_notice_time <= 0.0 and is_instance_valid(_session_notice_panel):
+		_session_notice_panel.queue_free()
+		_session_notice_panel = null
+		_session_notice_label = null
+
+
+func show_session_notice(message: String, duration: float = 7.0) -> void:
+	var clean_message := message.strip_edges()
+	if clean_message.is_empty():
+		return
+	if not is_instance_valid(_session_notice_panel):
+		_session_notice_panel = PanelContainer.new()
+		_session_notice_panel.name = "LanSessionNotice"
+		_session_notice_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_session_notice_panel.z_index = 20
+		var panel_style := StyleBoxFlat.new()
+		panel_style.bg_color = Color("fff3de")
+		panel_style.border_color = Color("b45c75")
+		panel_style.set_border_width_all(2)
+		panel_style.set_corner_radius_all(14)
+		panel_style.content_margin_left = 15.0
+		panel_style.content_margin_top = 9.0
+		panel_style.content_margin_right = 15.0
+		panel_style.content_margin_bottom = 9.0
+		_session_notice_panel.add_theme_stylebox_override("panel", panel_style)
+		var label := Label.new()
+		label.name = "Message"
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		label.add_theme_font_override("font", preload("res://ui/menu/berry_journal_font.tres"))
+		label.add_theme_font_size_override("font_size", 16)
+		label.add_theme_color_override("font_color", Color("642044"))
+		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_session_notice_panel.add_child(label)
+		_session_notice_label = label
+		add_child(_session_notice_panel)
+	_session_notice_label.text = clean_message
+	_layout_session_notice()
+	_session_notice_time = maxf(duration, 0.5)
+
+
+func _layout_session_notice() -> void:
+	if not is_instance_valid(_session_notice_panel):
+		return
+	var bounds := get_viewport().get_visible_rect()
+	var width := minf(580.0, maxf(240.0, bounds.size.x - 32.0))
+	_session_notice_panel.position = Vector2((bounds.size.x - width) * 0.5, 18.0)
+	_session_notice_panel.size = Vector2(width, 54.0)
+
+
+func set_region_transfer_mode(active: bool) -> void:
+	_region_transfer_mode = active
+	back_button.accessibility_name = "Back to game" if active else "Back"
+	back_button.accessibility_description = "Cancel the destination choice and return to the current region." if active else "Return to the title screen."
+	back_button.tooltip_text = "Back to game" if active else "Back to title"
+	if is_instance_valid(_postcard) and _postcard.has_method("set_region_transfer_mode"):
+		_postcard.call("set_region_transfer_mode", active)
+	_update_focus_links()
 
 
 func _setup_postcard() -> void:
@@ -218,7 +287,7 @@ func set_last_join_address(address: String) -> void:
 
 
 func launch_selected_destination() -> void:
-	if selected_destination_id != &"first_steps" or not _launch_is_enabled():
+	if not _launch_is_enabled():
 		return
 	if is_instance_valid(_join_dialog):
 		_dispose_join_dialog()
@@ -230,7 +299,8 @@ func launch_selected_destination() -> void:
 
 
 func _open_join_dialog() -> void:
-	if not _interaction_enabled or selected_destination_id != &"first_steps" or is_instance_valid(_join_dialog):
+	if not _interaction_enabled or _region_transfer_mode or not _launch_is_enabled() \
+			or is_instance_valid(_join_dialog):
 		return
 	_pointer_down = false
 	_pointer_dragging = false
@@ -351,6 +421,7 @@ func _fit_design_canvas() -> void:
 		design_canvas.position = viewport_bounds.position
 		design_canvas.size = viewport_bounds.size / _layout_scale
 		design_canvas.scale = Vector2.ONE * _layout_scale
+		_layout_session_notice()
 		return
 	if _pinch_active or not _raw_touches.is_empty():
 		_clear_touch_tracking()
@@ -522,6 +593,11 @@ func show_launch_error(message: String) -> void:
 	if is_instance_valid(_postcard) and _postcard.has_method("show_launch_error"):
 		_postcard.call("show_launch_error", message)
 	_update_focus_links()
+
+
+func show_region_transfer_countdown(seconds: int) -> void:
+	if is_instance_valid(_postcard):
+		_postcard.call("show_region_transfer_countdown", seconds)
 
 
 func set_interaction_enabled(enabled: bool) -> void:
@@ -1070,6 +1146,7 @@ func _set_map_scroll_position(horizontal: float, vertical: float) -> void:
 	_map_scroll_x = clampf(horizontal, MAP_SCROLL_MIN_X, _map_scroll_max_x)
 	_map_scroll_y = clampf(vertical, 0.0, _map_scroll_max_y)
 	_apply_map_scroll()
+	_layout_session_notice()
 
 
 func _effective_map_scale() -> float:

@@ -14,7 +14,7 @@ The **Trailhead** pin marks where Chibi returns after a fall. Select **Dry Cross
 
 ## Play with one friend
 
-Choose **Play** to start in **Private**. In pause Options, use **Valley access** to switch to **Public**. One friend can choose **Join by IP** on the First Steps postcard and enter the host’s local address. Both players can explore while the Valley is open. Set the Valley back to **Private** to close the guest slot. A guest can wait to reconnect or return to the Atlas.
+Open the strawberry tab beside **Gear** in the pause journal to see who is in the Valley. The host can open access to one friend or choose **Change Region**. A friend who follows a transfer to First Steps Valley arrives at the Trailhead. [LAN access and region transfers](roaming-atlas.md#play-with-one-friend)
 
 ## Authoring and test coverage
 

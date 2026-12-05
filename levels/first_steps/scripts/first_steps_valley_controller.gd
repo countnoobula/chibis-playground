@@ -10,6 +10,7 @@ const FootprintSurfaceShader := preload("res://levels/first_steps/terrain/materi
 const ValleyFootsteps := preload("res://levels/first_steps/terrain/valley_footsteps.gd")
 const BoulderMossResponse := preload("res://levels/first_steps/environment/scripts/boulder_moss_response.gd")
 const WorldChunkStreamer := preload("res://features/world_streaming/world_chunk_streamer.gd")
+const LanRegionSessionScript := preload("res://features/network/session_lan/lan_region_session.gd")
 const CHUNK_INDEX_PATH := "res://config/first_steps_chunks.json"
 const WATER_CAUSTIC_RECEIVER_GROUP: StringName = &"water_caustic_receivers"
 const DEVELOPER_START_GROUP: StringName = &"first_steps_developer_starts"
@@ -34,7 +35,7 @@ var _developer_starts: Dictionary[StringName, Node3D] = {}
 var _journal_progress_provider: LevelProgressProvider
 var _chunk_streamer: WorldChunkStreamer
 var _chunk_paths: Dictionary[Vector2i, String] = {}
-var lan_session: FirstStepsLanSession
+var lan_session: LanRegionSession
 var _unavailable_chunk_alerted_cells: Dictionary[Vector2i, bool] = {}
 
 
@@ -300,10 +301,10 @@ func _setup_chunk_streaming() -> void:
 func _setup_lan_session() -> void:
 	if _runner == null or _safe_spawn == null:
 		return
-	var session := FirstStepsLanSession.new()
+	var session := LanRegionSessionScript.new() as LanRegionSession
 	session.name = "LanSession"
 	add_child(session)
-	if session.configure(_runner, _safe_spawn):
+	if session.configure(_runner, &"first_steps", _safe_spawn.global_transform):
 		lan_session = session
 	else:
 		push_warning("First Steps could not initialize its optional LAN presence session.")

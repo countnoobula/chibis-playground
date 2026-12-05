@@ -37,10 +37,12 @@ const CARD_FONT := preload("res://ui/menu/berry_journal_font.tres")
 var _launch_hovered := false
 var _highlight_scale := TitleControls.FOCUS_SCALE
 var _launch_error_label: Label
+var _transfer_countdown_label: Label
 var _join_button: Button
 var _join_connection_state: StringName = &"disconnected"
 var _join_connection_reason: StringName = &""
 var _has_guest_session := false
+var _region_transfer_mode := false
 
 var _record: Dictionary = {}
 var _current_destination: StringName = &""
@@ -83,6 +85,7 @@ func _ready() -> void:
 	_launch_button.mouse_exited.connect(_set_launch_hovered.bind(false))
 	_add_stitch_overlay()
 	_add_launch_error_label()
+	_add_transfer_countdown_label()
 	_add_join_button()
 	var ink := Color("#95506c")
 	_character_button.add_theme_stylebox_override("normal", CharacterPicker.style(Color("#f8ddbe"), ink, 38, 2))
@@ -223,15 +226,16 @@ func present(record: Dictionary) -> void:
 	_launch_scene = str(AtlasCatalog.launch_scene(record))
 	_launch_is_available = not _launch_scene.is_empty()
 	_launch_error_label.hide()
+	_transfer_countdown_label.hide()
 	_availability_text = "Available" if _launch_is_available else "Coming soon"
 	_launch_button.disabled = not _launch_is_available
 	_launch_button.focus_mode = Control.FOCUS_ALL if _launch_is_available else Control.FOCUS_NONE
-	_launch_label.text = "Play" if _launch_is_available else "Coming soon"
+	_launch_label.text = _launch_action_label() if _launch_is_available else "Coming soon"
 	_launch_button.accessibility_name = "%s %s" % [_launch_label.text, title]
-	_launch_button.accessibility_description = "Launch %s." % title if _launch_is_available else "%s is coming soon." % title
+	_launch_button.accessibility_description = _launch_action_description(title) if _launch_is_available else "%s is coming soon." % title
 	_launch_button.tooltip_text = _launch_button.accessibility_description
 	_launch_label.add_theme_color_override("font_color", Color("#642044") if _launch_is_available else PicnicButtonStyle.DISABLED_LABEL_COLOR)
-	_join_button.visible = _current_destination == &"first_steps" and _launch_is_available
+	_join_button.visible = not _region_transfer_mode and _launch_is_available
 	_update_join_button()
 	_update_launch_highlight()
 	_layout_launch_error_label()
@@ -244,9 +248,21 @@ func set_join_connection_state(state: StringName, reason: StringName = &"", has_
 	_update_join_button()
 
 
+func set_region_transfer_mode(active: bool) -> void:
+	_region_transfer_mode = active
+	_character_button.visible = not active
+	_update_join_button()
+	if _launch_is_available and not _launch_error_label.visible:
+		_launch_label.text = _launch_action_label()
+		_launch_button.accessibility_name = "%s %s" % [_launch_label.text, _title_label.text]
+		_launch_button.accessibility_description = _launch_action_description(_title_label.text)
+		_launch_button.tooltip_text = _launch_button.accessibility_description
+
+
 func set_launch_pending(pending: bool) -> void:
 	if not _launch_is_available:
 		return
+	_transfer_countdown_label.hide()
 	if pending:
 		_launch_error_label.hide()
 		_launch_button.disabled = true
@@ -259,13 +275,13 @@ func set_launch_pending(pending: bool) -> void:
 		return
 	_launch_button.disabled = false
 	_update_launch_highlight()
-	_launch_label.text = "Retry" if _launch_error_label.visible else "Play"
+	_launch_label.text = "Retry" if _launch_error_label.visible else _launch_action_label()
 	_launch_label.add_theme_color_override("font_color", Color("#642044"))
 	_launch_button.accessibility_name = "%s %s" % [_launch_label.text, _title_label.text]
 	_launch_button.accessibility_description = (
 		"%s Activate to try again." % _launch_error_label.text
 		if _launch_error_label.visible
-		else "Launch %s." % _title_label.text
+		else _launch_action_description(_title_label.text)
 	)
 	_launch_button.tooltip_text = _launch_button.accessibility_description
 
@@ -273,6 +289,7 @@ func set_launch_pending(pending: bool) -> void:
 func show_launch_error(message: String) -> void:
 	if not _launch_is_available:
 		return
+	_transfer_countdown_label.hide()
 	_launch_error_label.text = message
 	_launch_error_label.show()
 	_launch_button.disabled = false
@@ -283,6 +300,29 @@ func show_launch_error(message: String) -> void:
 	_launch_button.accessibility_description = "%s Activate to try again." % message
 	_launch_button.tooltip_text = _launch_button.accessibility_description
 	_layout_launch_error_label()
+
+
+func show_region_transfer_countdown(seconds: int) -> void:
+	if not _region_transfer_mode or seconds <= 0:
+		return
+	_launch_label.text = _launch_action_label()
+	_transfer_countdown_label.text = "Waiting for your friend · %ds" % seconds
+	_transfer_countdown_label.accessibility_description = "%d seconds for your friend to follow or disconnect." % seconds
+	_transfer_countdown_label.show()
+
+
+func _add_transfer_countdown_label() -> void:
+	_transfer_countdown_label = Label.new()
+	_transfer_countdown_label.name = "RegionTransferCountdown"
+	_transfer_countdown_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_transfer_countdown_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_transfer_countdown_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_transfer_countdown_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_transfer_countdown_label.add_theme_font_override("font", CARD_FONT)
+	_transfer_countdown_label.add_theme_font_size_override("font_size", 16)
+	_transfer_countdown_label.add_theme_color_override("font_color", Color("#642044"))
+	_transfer_countdown_label.hide()
+	add_child(_transfer_countdown_label)
 
 
 func _add_launch_error_label() -> void:
@@ -310,8 +350,8 @@ func _add_join_button() -> void:
 	_join_button.size = Vector2(148.0, 44.0)
 	_join_button.focus_mode = Control.FOCUS_ALL
 	_join_button.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	_join_button.accessibility_name = "Join First Steps by IP"
-	_join_button.accessibility_description = "Connect to a friend’s First Steps game using their local IP address."
+	_join_button.accessibility_name = "Join by IP"
+	_join_button.accessibility_description = "Connect to a friend using their local IP address. You will join their current region."
 	_join_button.tooltip_text = _join_button.accessibility_description
 	_join_button.add_theme_font_override("font", CARD_FONT)
 	_join_button.add_theme_font_size_override("font_size", 16)
@@ -360,21 +400,21 @@ func _add_character_edit_badge() -> void:
 func _update_join_button() -> void:
 	if not is_instance_valid(_join_button):
 		return
-	_join_button.visible = _current_destination == &"first_steps" and _launch_is_available
-	var description := "Connect to a friend’s First Steps game using their local IP address."
+	_join_button.visible = not _region_transfer_mode and _launch_is_available
+	var description := "Connect to a friend using their local IP address. You will join their current region."
 	var busy := _join_connection_state in [&"connecting", &"authenticating", &"synchronizing", &"reconnecting"]
 	if _has_guest_session and _join_connection_state == &"connected":
 		_join_button.text = "Continue"
-		description = "Return to your connected First Steps session."
+		description = "Return to your connected region session."
 	elif _join_connection_state == &"connecting":
 		_join_button.text = "Connecting…"
-		description = "Connecting to the First Steps host."
+		description = "Connecting to the host."
 	elif _join_connection_state == &"authenticating":
 		_join_button.text = "Checking host…"
-		description = "Checking the First Steps host."
+		description = "Checking the host's current region."
 	elif _join_connection_state == &"synchronizing":
-		_join_button.text = "Syncing valley…"
-		description = "Syncing the shared First Steps valley."
+		_join_button.text = "Syncing region…"
+		description = "Syncing the host's current region."
 	elif _join_connection_state == &"reconnecting":
 		_join_button.text = "Reconnecting…"
 		description = "The connection was interrupted. Reconnecting to the host."
@@ -393,6 +433,14 @@ func _update_join_button() -> void:
 	_join_button.accessibility_name = _join_button.text
 
 
+func _launch_action_label() -> String:
+	return "Travel" if _region_transfer_mode else "Play"
+
+
+func _launch_action_description(destination_name: String) -> String:
+	return "Travel to %s." % destination_name if _region_transfer_mode else "Launch %s." % destination_name
+
+
 func _join_failure_description(reason: StringName) -> String:
 	match reason:
 		&"invalid_address":
@@ -400,9 +448,9 @@ func _join_failure_description(reason: StringName) -> String:
 		&"host_unavailable", &"timeout":
 			return "Could not reach the host. Check the IP and local network."
 		&"host_private":
-			return "This Valley is Private. Ask the host to allow guest joins before connecting."
+			return "The host's region is Private. Ask them to allow guest joins before connecting."
 		&"valley_full":
-			return "This Valley already has a guest. Wait until they leave, then try again."
+			return "The host's region already has a guest. Wait until they leave, then try again."
 		&"authentication_failed":
 			return "The host could not verify the connection."
 		&"host_closed":
@@ -410,21 +458,23 @@ func _join_failure_description(reason: StringName) -> String:
 		&"version_mismatch":
 			return "Your game version does not match the host."
 		&"snapshot_invalid":
-			return "The host’s saved valley is not compatible with this game version."
+			return "The host's region snapshot is not compatible with this game version."
 	return "The connection failed. Check the address and try again."
 
 
 func _layout_launch_error_label() -> void:
 	if not is_instance_valid(_launch_error_label):
 		return
+	var feedback_rect := Rect2(27.0, 512.0, 276.0, 34.0)
+	var font_size := 12
 	if _bottom_layout_active:
 		var text_left := 274.0
 		var text_right := size.x - 198.0 - 22.0
-		_set_card_rect(_launch_error_label, Vector2(text_left, size.y - 62.0), Vector2(maxf(120.0, text_right - text_left), 44.0))
-		_launch_error_label.add_theme_font_size_override("font_size", 14)
-	else:
-		_set_card_rect(_launch_error_label, Vector2(27.0, 512.0), Vector2(276.0, 34.0))
-		_launch_error_label.add_theme_font_size_override("font_size", 12)
+		feedback_rect = Rect2(text_left, size.y - 62.0, maxf(120.0, text_right - text_left), 44.0)
+		font_size = 14
+	for label: Label in [_launch_error_label, _transfer_countdown_label]:
+		_set_card_rect(label, feedback_rect.position, feedback_rect.size)
+	_launch_error_label.add_theme_font_size_override("font_size", font_size)
 
 
 func _add_stitch_overlay() -> void:

@@ -30,6 +30,7 @@ var _ribbon_surface: ColorRect
 var _ribbon_material: ShaderMaterial
 var _ribbon: Rect2
 var _card_opacity := 0.0
+var _loading_card_enabled := true
 var _canvas: Control
 var _destination_name := ""
 var _progress := 0.0
@@ -105,6 +106,12 @@ func set_progress(value: float) -> void:
 	_redraw()
 
 
+## Keeps the existing cloud field while removing the loading card for choice overlays.
+func set_loading_card_enabled(enabled: bool) -> void:
+	_loading_card_enabled = enabled
+	_redraw()
+
+
 ## True once the incoming cloud fronts overlap and fully cover the frame.
 func is_covered() -> bool:
 	return _is_covered
@@ -166,9 +173,9 @@ func _update_loading_trail(delta: float) -> void:
 func _redraw() -> void:
 	if is_instance_valid(_canvas):
 		_card_opacity = smoothstep(0.13, 0.52, _cover_amount)
-		_card_art.visible = _card_opacity > 0.0
+		_card_art.visible = _loading_card_enabled and _card_opacity > 0.0
 		_card_art.modulate.a = _card_opacity
-		_ribbon_surface.visible = _card_art.visible
+		_ribbon_surface.visible = _loading_card_enabled and _card_art.visible
 		_ribbon_material.set_shader_parameter("opacity", _card_opacity)
 		_ribbon_material.set_shader_parameter("progress", _display_progress)
 		_canvas.queue_redraw()
@@ -201,7 +208,7 @@ func _layout_loading_card() -> void:
 
 
 func _draw_progress_card(canvas: Control) -> void:
-	var visibility := _card_opacity
+	var visibility := _card_opacity if _loading_card_enabled else 0.0
 	if visibility <= 0.0:
 		return
 	var origin := _card_art.position

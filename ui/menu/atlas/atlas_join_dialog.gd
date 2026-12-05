@@ -11,7 +11,7 @@ var _connection_state: StringName = &"disconnected"
 
 
 func _ready() -> void:
-	dialog_title = "Join First Steps"
+	dialog_title = "Join a Region"
 	preferred_width = 690.0
 	super._ready()
 	panel.name = "JoinDialogPanel"
@@ -26,7 +26,7 @@ func _ready() -> void:
 	_address_edit.max_length = 15
 	_address_edit.clear_button_enabled = true
 	_address_edit.accessibility_name = "Host IPv4 address"
-	_address_edit.accessibility_description = "Enter the First Steps host’s local IPv4 address."
+	_address_edit.accessibility_description = "Enter your friend's local IPv4 address. You will join the region they are playing."
 	_address_edit.tooltip_text = "Host IP address"
 	_address_edit.text_submitted.connect(_on_address_submitted)
 	body.add_child(_address_edit)
@@ -66,7 +66,7 @@ func set_connection_state(state: StringName, reason: StringName = &"") -> void:
 	_connect_button.focus_mode = FOCUS_ALL if can_connect else FOCUS_NONE
 	_connect_button.text = "Try again" if failed else "Connect"
 	_connect_button.accessibility_description = (
-		"Try connecting to the host again." if failed else "Connect to this First Steps host."
+		"Try connecting to the host again." if failed else "Connect to this host's current region."
 	)
 	var focus_order: Array[Control] = [_address_edit]
 	if can_connect:
@@ -114,9 +114,9 @@ func _status_for(state: StringName, reason: StringName) -> String:
 		&"authenticating":
 			return "Checking the host…"
 		&"synchronizing":
-			return "Syncing the shared valley…"
+			return "Syncing the host's region…"
 		&"connected":
-			return "Connected. Preparing the shared valley…"
+			return "Connected. Preparing the region…"
 		&"reconnecting":
 			return "Connection interrupted. Reconnecting…"
 		&"failed":
@@ -135,9 +135,9 @@ func _failure_message(reason: StringName) -> String:
 		&"host_unavailable", &"timeout":
 			return "Could not reach that host. Check the IP and local network."
 		&"host_private":
-			return "This Valley is Private. Ask the host to allow guest joins before connecting."
+			return "The host's region is Private. Ask the host to allow guest joins before connecting."
 		&"valley_full":
-			return "This Valley already has a guest. Wait until they leave, then try again."
+			return "The host's region already has a guest. Wait until they leave, then try again."
 		&"authentication_failed":
 			return "This host could not verify the connection."
 		&"host_closed":
@@ -145,7 +145,7 @@ func _failure_message(reason: StringName) -> String:
 		&"version_mismatch":
 			return "Your game version does not match the host."
 		&"snapshot_invalid":
-			return "This host’s saved valley is not compatible with this game version."
+			return "This host's region snapshot is not compatible with this game version."
 		&"join_in_progress":
 			return "A connection attempt is already active. Wait or cancel it first."
 	return "Could not join this host. Check the address and try again."

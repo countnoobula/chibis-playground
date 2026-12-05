@@ -339,6 +339,11 @@ func _run() -> void:
 	var rooftop_gym := current_scene as RooftopGymController
 	if not _check(runner != null and runner.touch_hud != null and rooftop_gym != null, "Rooftop Gym should provide its controller, playable runner, and HUD."):
 		return
+	var lan := root.get_node_or_null("ColonyLan") as LanRuntime
+	if not _check(lan != null and not lan.is_guest() and lan.host_mode == &"private"
+			and lan.current_region_id == &"rooftop_gym",
+			"Opening Rooftop Gym from the Atlas should start a fresh Private LAN session."):
+		return
 	if not await _verify_gameplay_wheel_zoom(runner, touch_input, "Rooftop Gym"):
 		return
 	if not await _verify_expressions_access(runner, touch_input, "Rooftop Gym"):

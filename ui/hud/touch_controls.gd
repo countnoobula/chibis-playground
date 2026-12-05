@@ -25,6 +25,7 @@ const PaperStatusCard := preload("res://ui/hud/paper_status_card.gd")
 const PickupFeedbackScript := preload("res://ui/hud/pickup_feedback.gd")
 const EmojiPicker := preload("res://ui/emoji_picker.gd")
 const COLONY_RECONNECT_DIALOG_PATH := "res://ui/hud/colony_reconnect_dialog.gd"
+const LAN_TRANSFER_OFFER_DIALOG_PATH := "res://ui/hud/lan_transfer_offer_dialog.gd"
 const MAIN_MENU_SCRIPT_PATH := "res://ui/menu/scripts/main_menu.gd"
 
 @export var chibi_input: ChibiInput
@@ -34,9 +35,13 @@ var touch_visible := false
 var menu_open := false
 
 signal colony_lan_access_mode_requested(mode: StringName)
+signal lan_change_region_requested
+signal lan_transfer_response_requested(follow: bool)
 
 var _mobile := false
 var _previously_paused := false
+var _menu_owner_tree: SceneTree
+var _quit_policy_tree: SceneTree
 var _root: Control
 var _touch_root: Control
 var _menu_root: Control
@@ -73,6 +78,10 @@ var _gameplay_input_suppressed := false
 var _colony_network_waiting := false
 var _colony_waiting_prior_input_menu_open := false
 var _colony_reconnect_dialog: Control
+var _colony_reconnect_destination_id: StringName = &"first_steps"
+var _lan_transfer_offer_dialog: Control
+var _lan_transfer_offer_opened_menu := false
+var _lan_multiplayer_active := false
 var _recapture_after_focus := false
 var _status_label: Label
 var _state_debugger: Control
@@ -138,8 +147,11 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
-	if menu_open:
-		get_tree().paused = _previously_paused
+	if menu_open and is_instance_valid(_menu_owner_tree):
+		_menu_owner_tree.paused = _previously_paused
+	menu_open = false
+	_menu_owner_tree = null
+	_lan_transfer_offer_opened_menu = false
 	_restore_quit_on_back()
 	_expression_picker = null
 
@@ -183,17 +195,28 @@ func handle_expression_system_back() -> bool:
 
 
 func set_expression_picker_open(open: bool) -> void:
+	if not is_inside_tree():
+		return
+	var tree := get_tree()
+	if tree == null:
+		return
 	if open:
 		if not _owns_quit_on_back:
-			_prior_quit_on_back = get_tree().quit_on_go_back
+			_prior_quit_on_back = tree.quit_on_go_back
 			_owns_quit_on_back = true
-		get_tree().quit_on_go_back = false
+			_quit_policy_tree = tree
+		tree.quit_on_go_back = false
 	elif not menu_open and _system_back_guard.is_stopped():
 		_restore_quit_on_back()
 
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		if _lan_transfer_offer_is_visible():
+			_respond_to_lan_transfer_offer(false)
+			if _system_back_guard.is_stopped():
+				_system_back_guard.start()
+			return
 		if _colony_network_waiting:
 			if _system_back_guard.is_stopped():
 				_system_back_guard.start()
@@ -289,7 +312,7 @@ func _start_pause_capture() -> void:
 
 func _capture_pause_backdrop(capture_generation: int) -> void:
 	await RenderingServer.frame_post_draw
-	if not is_inside_tree():
+	if not is_inside_tree() or get_tree() == null:
 		return
 	if capture_generation != _pause_capture_generation or not _pause_capture_pending:
 		return
@@ -302,7 +325,10 @@ func _capture_pause_backdrop(capture_generation: int) -> void:
 			_pause_backdrop.texture = snapshot
 			_pause_backdrop_scrim.hide()
 	_root.visible = _pause_capture_root_was_visible
-	if _pause_focus_after_capture and menu_open and _root.visible and _journal != null:
+	if _lan_transfer_offer_is_visible() and _root.visible:
+		_pause_focus_after_capture = false
+		_lan_transfer_offer_dialog.call_deferred("focus_offer")
+	elif _pause_focus_after_capture and menu_open and _root.visible and _journal != null:
 		_pause_focus_after_capture = false
 		_journal.focus_active_page()
 
@@ -362,6 +388,8 @@ func _prepare_journal() -> void:
 		_journal.toggle_touch_requested.connect(func() -> void: set_touch_visible(not touch_visible))
 		_journal.toggle_inspector_requested.connect(_toggle_state_debugger)
 		_journal.colony_lan_access_mode_requested.connect(colony_lan_access_mode_requested.emit)
+		_journal.lan_change_region_requested.connect(lan_change_region_requested.emit)
+		_journal.lan_transfer_response_requested.connect(lan_transfer_response_requested.emit)
 		if _level_map_geometry != null:
 			_journal.bind_level_map(_level_map_geometry, _level_map_area_name, _level_map_pins, _level_map_travel, _level_map_marker_provider, _level_map_use_clouds, _get_level_map_texture())
 	else:
@@ -457,10 +485,96 @@ func set_colony_lan_details(details: Dictionary) -> void:
 		_journal.set_colony_lan_details(_colony_lan_details)
 
 
+## Keep the connected peer alive while pausing only this local runner's input.
+func set_lan_multiplayer_active(active: bool) -> void:
+	if _lan_multiplayer_active == active:
+		return
+	_lan_multiplayer_active = active
+	if menu_open and is_inside_tree():
+		var tree := get_tree()
+		if tree != null:
+			tree.paused = false if active else true
+			if chibi_input != null:
+				chibi_input.set_menu_open(true)
+
+
+## Show a modal choice over the journal or gameplay until the guest responds.
+func show_lan_transfer_offer(destination_name: String) -> void:
+	if not is_inside_tree() or _root == null:
+		return
+	var tree := get_tree()
+	if tree == null:
+		return
+	var transfer_overlay := tree.root.get_node_or_null("LanRegionTransferOverlay")
+	if is_instance_valid(transfer_overlay) and transfer_overlay.has_method("is_offer_active") \
+			and bool(transfer_overlay.call("is_offer_active")):
+		return
+	set_lan_multiplayer_active(true)
+	if not menu_open:
+		_lan_transfer_offer_opened_menu = true
+		set_menu_open(true)
+	if not is_instance_valid(_lan_transfer_offer_dialog):
+		var dialog_script := load(LAN_TRANSFER_OFFER_DIALOG_PATH) as GDScript
+		if dialog_script == null:
+			push_error("Could not load the guest region transfer prompt.")
+			if _lan_transfer_offer_opened_menu:
+				_lan_transfer_offer_opened_menu = false
+				set_menu_open(false)
+			return
+		_lan_transfer_offer_dialog = dialog_script.new() as Control
+		_lan_transfer_offer_dialog.name = "LanTransferOfferDialog"
+		_lan_transfer_offer_dialog.process_mode = Node.PROCESS_MODE_ALWAYS
+		_root.add_child(_lan_transfer_offer_dialog)
+		_lan_transfer_offer_dialog.connect(
+			"response_requested", _on_lan_transfer_offer_response
+		)
+	_lan_transfer_offer_dialog.call("present", destination_name)
+
+
+## Hide the prompt after cancellation, transfer, or return to the Atlas.
+func hide_lan_transfer_offer() -> void:
+	if is_instance_valid(_lan_transfer_offer_dialog):
+		_lan_transfer_offer_dialog.hide()
+	if _lan_transfer_offer_opened_menu:
+		_lan_transfer_offer_opened_menu = false
+		if menu_open and is_inside_tree():
+			set_menu_open(false)
+		elif is_inside_tree():
+			var tree := get_tree()
+			if tree != null and tree.paused != _previously_paused:
+				tree.paused = _previously_paused
+	elif menu_open and is_inside_tree() and is_instance_valid(_journal) and _journal.is_inside_tree():
+		_journal.focus_active_page.call_deferred()
+
+
+func _lan_transfer_offer_is_visible() -> bool:
+	return is_instance_valid(_lan_transfer_offer_dialog) and _lan_transfer_offer_dialog.is_visible_in_tree()
+
+
+func _on_lan_transfer_offer_response(follow: bool) -> void:
+	if is_instance_valid(_journal) and _journal.is_inside_tree():
+		_journal.lan_transfer_response_requested.emit(follow)
+	else:
+		lan_transfer_response_requested.emit(follow)
+	hide_lan_transfer_offer()
+
+
+func _respond_to_lan_transfer_offer(follow: bool) -> void:
+	if _lan_transfer_offer_is_visible():
+		_lan_transfer_offer_dialog.call("respond", follow)
+
+
 ## Freeze the guest's local runner while the host snapshot is stale or reconnecting.
 ## Networking remains live, so this intentionally does not pause SceneTree.
 func set_colony_network_waiting(waiting: bool) -> void:
 	if _colony_network_waiting == waiting:
+		return
+	if not is_inside_tree():
+		_colony_network_waiting = waiting
+		return
+	var tree := get_tree()
+	if tree == null:
+		_colony_network_waiting = waiting
 		return
 	if waiting and chibi_input != null:
 		_colony_waiting_prior_input_menu_open = chibi_input.is_menu_open()
@@ -476,15 +590,19 @@ func set_colony_network_waiting(waiting: bool) -> void:
 		chibi_input.set_gameplay_input_suppressed(_gameplay_input_suppressed or _colony_network_waiting)
 	if waiting:
 		if not _owns_quit_on_back:
-			_prior_quit_on_back = get_tree().quit_on_go_back
+			_prior_quit_on_back = tree.quit_on_go_back
 			_owns_quit_on_back = true
-		get_tree().quit_on_go_back = false
+			_quit_policy_tree = tree
+		tree.quit_on_go_back = false
 	elif not menu_open and _system_back_guard.is_stopped():
 		_restore_quit_on_back()
 	_sync_visibility()
 
 
-func show_colony_reconnect(status: String) -> void:
+func show_colony_reconnect(status: String, destination_id: StringName = &"first_steps") -> void:
+	if not is_inside_tree() or _root == null:
+		return
+	_colony_reconnect_destination_id = destination_id
 	set_colony_network_waiting(true)
 	if not is_instance_valid(_colony_reconnect_dialog):
 		var dialog_script := load(COLONY_RECONNECT_DIALOG_PATH) as GDScript
@@ -495,7 +613,7 @@ func show_colony_reconnect(status: String) -> void:
 		_colony_reconnect_dialog.name = "ColonyReconnectDialog"
 		_root.add_child(_colony_reconnect_dialog)
 		_colony_reconnect_dialog.connect(
-			"back_to_atlas_requested", _return_to_first_steps_atlas, CONNECT_DEFERRED
+			"back_to_atlas_requested", _return_to_reconnect_atlas, CONNECT_DEFERRED
 		)
 	_colony_reconnect_dialog.call("show_connection_status", status)
 
@@ -511,22 +629,36 @@ func hide_colony_reconnect() -> void:
 	set_colony_network_waiting(false)
 
 
-func _return_to_first_steps_atlas() -> void:
+func _return_to_reconnect_atlas() -> void:
+	return_to_atlas(_colony_reconnect_destination_id)
+
+
+## Return to a playable postcard, keeping the optional notice for the Atlas screen.
+func return_to_atlas(destination_id: StringName, notice: String = "") -> void:
+	if not is_inside_tree():
+		return
+	var tree := get_tree()
+	if tree == null:
+		return
 	var colony_lan := get_node_or_null("/root/ColonyLan")
 	if is_instance_valid(colony_lan) and colony_lan.has_method("stop"):
 		colony_lan.call("stop")
+	hide_lan_transfer_offer()
+	_previously_paused = false
 	if menu_open:
 		set_menu_open(false)
 	var main_menu_script := load(MAIN_MENU_SCRIPT_PATH) as GDScript
 	if main_menu_script == null:
 		push_error("Could not load the Atlas return route.")
 		return
-	main_menu_script.request_atlas_return(&"first_steps")
-	var tree := get_tree()
+	if notice.is_empty():
+		main_menu_script.request_atlas_return(destination_id)
+	else:
+		main_menu_script.request_atlas_return(destination_id, notice)
 	tree.paused = false
 	var result := tree.change_scene_to_file(TITLE_SCENE_PATH)
 	if result != OK:
-		push_error("Could not return to the First Steps postcard: %s" % error_string(result))
+		push_error("Could not return to the %s postcard: %s" % [destination_id, error_string(result)])
 
 
 ## Show one short, non-modal alert after the Valley confirms a missing chunk asset.
@@ -602,6 +734,11 @@ func set_touch_visible(show_controls: bool) -> void:
 func set_menu_open(open_menu: bool) -> void:
 	if menu_open == open_menu:
 		return
+	if not is_inside_tree():
+		return
+	var tree := get_tree()
+	if tree == null:
+		return
 	_reset_touches()
 	menu_open = open_menu
 	if chibi_input != null:
@@ -610,12 +747,14 @@ func set_menu_open(open_menu: bool) -> void:
 	if is_instance_valid(_expression_picker):
 		_expression_picker.refresh_trigger_layout()
 	if menu_open:
-		_previously_paused = get_tree().paused
-		get_tree().paused = true
+		_previously_paused = tree.paused
+		_menu_owner_tree = tree
+		tree.paused = false if _lan_multiplayer_active else true
 		if not _owns_quit_on_back:
-			_prior_quit_on_back = get_tree().quit_on_go_back
+			_prior_quit_on_back = tree.quit_on_go_back
 			_owns_quit_on_back = true
-		get_tree().quit_on_go_back = false
+			_quit_policy_tree = tree
+		tree.quit_on_go_back = false
 		_prepare_journal()
 		_pause_focus_after_capture = DisplayServer.get_name() != "headless"
 		_start_pause_capture()
@@ -627,7 +766,8 @@ func set_menu_open(open_menu: bool) -> void:
 		# SceneTree checks its quit policy after the HUD receives the notification.
 		if _system_back_guard.is_stopped():
 			_restore_quit_on_back()
-		get_tree().paused = _previously_paused
+		tree.paused = _previously_paused
+		_menu_owner_tree = null
 	if _placement_menu_state.is_valid():
 		_placement_menu_state.call(menu_open)
 
@@ -639,14 +779,21 @@ func _on_system_back_guard_elapsed() -> void:
 
 func _restore_quit_on_back() -> void:
 	if _owns_quit_on_back:
-		get_tree().quit_on_go_back = _prior_quit_on_back
+		var tree := _quit_policy_tree
+		if not is_instance_valid(tree) and is_inside_tree():
+			tree = get_tree()
+		if is_instance_valid(tree):
+			tree.quit_on_go_back = _prior_quit_on_back
 		_owns_quit_on_back = false
+		_quit_policy_tree = null
 
 
 func _quit_to_main_menu() -> void:
-	if not menu_open:
+	if not menu_open or not is_inside_tree():
 		return
 	var tree := get_tree()
+	if tree == null:
+		return
 	var result := tree.change_scene_to_file(TITLE_SCENE_PATH)
 	if result != OK:
 		push_error("Could not return to the main menu: %s" % error_string(result))
@@ -846,6 +993,12 @@ func set_gameplay_input_suppressed(suppressed: bool) -> void:
 
 
 func _input(event: InputEvent) -> void:
+	var gamepad_pause: bool = event is InputEventJoypadButton \
+		and event.button_index == JOY_BUTTON_START and event.pressed
+	if _lan_transfer_offer_is_visible() and (event.is_action_pressed(&"ui_cancel") or gamepad_pause):
+		_respond_to_lan_transfer_offer(false)
+		get_viewport().set_input_as_handled()
+		return
 	if _colony_network_waiting:
 		if event is InputEventScreenTouch or event is InputEventScreenDrag:
 			_journal_pointer.forward(get_viewport(), event)
@@ -882,7 +1035,6 @@ func _input(event: InputEvent) -> void:
 			_expression_picker.open_picker()
 			get_viewport().set_input_as_handled()
 			return
-	var gamepad_pause: bool = event is InputEventJoypadButton and event.button_index == JOY_BUTTON_START and event.pressed
 	if event.is_action_pressed(&"ui_cancel") or gamepad_pause:
 		if handle_expression_system_back():
 			get_viewport().set_input_as_handled()

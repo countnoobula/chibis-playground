@@ -5,8 +5,10 @@ signal quit_to_main_menu_requested
 signal toggle_touch_requested
 signal toggle_inspector_requested
 signal colony_lan_access_mode_requested(mode: StringName)
+signal lan_change_region_requested
+signal lan_transfer_response_requested(follow: bool)
 
-enum Page { GEAR, MAP, JOURNAL, OPTIONS }
+enum Page { GEAR, MAP, JOURNAL, OPTIONS, SESSION }
 
 const DESKTOP_SIZE := Vector2(1280.0, 720.0)
 const MOBILE_SIZE := Vector2(923.0, 426.0)
@@ -21,6 +23,7 @@ const LevelMap := preload("res://ui/menu/journal/level_map_view.gd")
 const LevelMapGeometry := preload("res://ui/menu/journal/level_map_geometry.gd")
 const PICNIC_BUTTON_STYLE := preload("res://ui/menu/picnic_button_style.gd")
 const COLONY_LAN_ACCESS_DIALOG_PATH := "res://ui/menu/journal/colony_lan_access_dialog.gd"
+const STRAWBERRY_ICON: Texture2D = preload("res://features/items/inventory/icons/strawberry.svg")
 
 const DESKTOP_JOURNAL_ART := preload("res://ui/menu/art/pause_journal/desktop_journal.png")
 const MOBILE_JOURNAL_ART := preload("res://ui/menu/art/pause_journal/mobile_journal.png")
@@ -87,6 +90,14 @@ var _journal_art: TextureRect
 var _journal_heading_label: Label
 var _journal_area_label: Label
 var _pip_field_note_label: Label
+var _session_overlay: Control
+var _session_region_heading: Label
+var _session_region_label: Label
+var _session_time_label: Label
+var _session_roster_panel: PanelContainer
+var _session_roster: VBoxContainer
+var _session_change_region_button: Button
+var _session_players_heading: Label
 var _colony_lan_details: Dictionary = {}
 
 var _settings_control: OptionsContent
@@ -108,6 +119,7 @@ func _ready() -> void:
 	_build_canvas()
 	_build_gear_page()
 	_build_journal_page()
+	_build_session_page()
 	_build_settings_page()
 	_build_navigation()
 	_update_colony_lan_summary()
@@ -137,6 +149,7 @@ func configure(mobile: bool) -> void:
 	_update_artwork()
 	_fit_canvas()
 	_update_content()
+	_wire_navigation()
 	focus_active_page.call_deferred()
 
 
@@ -222,6 +235,7 @@ func set_colony_lan_status(message: String) -> void:
 func set_colony_lan_details(details: Dictionary) -> void:
 	_colony_lan_details = details.duplicate(true)
 	_update_colony_lan_summary()
+	_update_session_content()
 	if is_instance_valid(_colony_lan_access_dialog):
 		_colony_lan_access_dialog.call("set_details", _colony_lan_details)
 
@@ -246,10 +260,11 @@ func close_guide() -> bool:
 
 ## Select a journal destination through the same update and focus path as its tabs.
 func select_page(page: int) -> void:
-	if page < Page.GEAR or page > Page.OPTIONS:
+	if page < Page.GEAR or page > Page.SESSION:
 		return
 	_active_page = page
 	_update_content()
+	_wire_navigation()
 	focus_active_page.call_deferred()
 
 
@@ -339,15 +354,53 @@ func _build_journal_page() -> void:
 	_pip_field_note_label.text = "Pip Field Note"
 
 
+func _build_session_page() -> void:
+	_session_overlay = _new_overlay("SessionContent")
+	_session_region_heading = _new_label(_session_overlay, "SessionRegionHeading", 21)
+	_session_region_heading.text = "Current region"
+	_session_region_heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_session_region_label = _new_label(_session_overlay, "SessionRegionLabel", 37)
+	_session_region_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	_session_region_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_session_region_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_session_region_label.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	_session_time_label = _new_label(_session_overlay, "SessionTimeOfDayLabel", 22)
+	_session_time_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+
+	_session_roster_panel = PanelContainer.new()
+	_session_roster_panel.name = "SessionPlayersPanel"
+	_session_roster_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	var roster_panel_style := _highlight_style(Color("#fff5e9ee"), Color("#d895a3"), 2, 16)
+	roster_panel_style.content_margin_left = 14.0
+	roster_panel_style.content_margin_top = 12.0
+	roster_panel_style.content_margin_right = 14.0
+	roster_panel_style.content_margin_bottom = 12.0
+	_session_roster_panel.add_theme_stylebox_override("panel", roster_panel_style)
+	_session_overlay.add_child(_session_roster_panel)
+	var roster_content := VBoxContainer.new()
+	roster_content.name = "RosterContent"
+	roster_content.add_theme_constant_override("separation", 7)
+	_session_roster_panel.add_child(roster_content)
+	_session_players_heading = _new_label(roster_content, "SessionPlayersHeading", 24)
+	_session_players_heading.text = "Players"
+	_session_players_heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_session_roster = VBoxContainer.new()
+	_session_roster.name = "SessionPlayerRows"
+	_session_roster.add_theme_constant_override("separation", 5)
+	roster_content.add_child(_session_roster)
+	_session_overlay.hide()
+
+
 func _update_colony_lan_summary() -> void:
 	if _colony_lan_status_label == null:
 		return
 	var status := _colony_lan_status_message
 	var role := StringName(_colony_lan_details.get("role", &""))
+	var region_name := _session_region_name()
 	if role == &"host":
 		var mode := StringName(_colony_lan_details.get("mode", &"private"))
 		if mode == &"private":
-			status = "Private · joins are closed."
+			status = "Private · guest joins are closed."
 		else:
 			var addresses: Array = _colony_lan_details.get("addresses", [])
 			var first_address := ""
@@ -360,22 +413,96 @@ func _update_colony_lan_summary() -> void:
 			else:
 				status = "Public · no local IPv4 address is available."
 	elif role == &"guest":
-		status = "Connected as a guest to the shared Valley."
+		status = "Connected as a guest to %s." % region_name
+	if role == &"host" and bool(_colony_lan_details.get("transfer_pending", false)):
+		status = "Waiting for your guest to choose. " + status
 	_colony_lan_status_label.text = status
 	_colony_lan_status_label.accessibility_description = status
 	_colony_lan_access_button.visible = role == &"host"
-	_colony_lan_status_panel.visible = not status.is_empty() or role == &"host"
+	_session_change_region_button.visible = role == &"host"
+	_colony_lan_status_panel.visible = role in [&"host", &"guest"] or not status.is_empty()
 	if _colony_lan_access_button.visible:
-		_colony_lan_access_button.accessibility_description = status + " Open Valley access settings."
+		_colony_lan_access_button.accessibility_description = status + " Open session access settings."
 	_layout_colony_lan_status()
 	_wire_navigation()
+
+
+func _session_region_name() -> String:
+	var region_name := str(_colony_lan_details.get("region_name", "")).strip_edges()
+	if not region_name.is_empty():
+		return region_name
+	if _level_progress_provider != null:
+		var area_name := _level_progress_provider.get_area_name().strip_edges()
+		if not area_name.is_empty():
+			return area_name
+	return "Current region"
+
+
+func _update_session_content() -> void:
+	if not is_instance_valid(_session_region_label) or not is_instance_valid(_session_roster):
+		return
+	_session_region_label.text = _session_region_name()
+	var time_of_day := str(_colony_lan_details.get("time_of_day", "Daytime")).strip_edges()
+	if time_of_day.is_empty():
+		time_of_day = "Daytime"
+	_session_time_label.text = "Time of day · %s" % time_of_day
+	for child in _session_roster.get_children():
+		_session_roster.remove_child(child)
+		child.queue_free()
+	var role := StringName(_colony_lan_details.get("role", &""))
+	var players: Array = _colony_lan_details.get("players", [])
+	if players.is_empty():
+		var empty_text := "Playing solo"
+		if role == &"host":
+			empty_text = "Waiting for a guest"
+		elif role == &"guest":
+			empty_text = "Connected · roster is updating"
+		_add_session_roster_message(empty_text)
+	else:
+		for index in players.size():
+			var player: Dictionary = players[index] if players[index] is Dictionary else {}
+			var player_name := str(player.get("name", "Player")).strip_edges()
+			if player_name.is_empty():
+				player_name = "Player"
+			var badges: PackedStringArray = []
+			if bool(player.get("host", false)):
+				badges.append("Host")
+			if bool(player.get("local", false)):
+				badges.append("You")
+			_add_session_roster_player(index, player_name, " · ".join(badges))
+func _add_session_roster_message(message: String) -> void:
+	var label := _new_label(_session_roster, "SessionPlayerMessage", 17)
+	label.text = message
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	label.custom_minimum_size.y = 30.0
+	label.accessibility_name = message
+
+
+func _add_session_roster_player(index: int, player_name: String, badge_text: String) -> void:
+	var row := HBoxContainer.new()
+	row.name = "SessionPlayerRow%d" % index
+	row.add_theme_constant_override("separation", 8)
+	_session_roster.add_child(row)
+	var name_label := _new_label(row, "PlayerName", 18)
+	name_label.text = player_name
+	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	name_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	name_label.accessibility_name = player_name
+	if badge_text.is_empty():
+		return
+	var badge := _new_label(row, "PlayerRole", 15)
+	badge.text = badge_text
+	badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	badge.add_theme_color_override("font_color", Color("#795c9f"))
+	badge.accessibility_name = badge_text
 
 
 func _show_colony_lan_access_dialog() -> void:
 	if not is_instance_valid(_colony_lan_access_dialog):
 		var dialog_script := load(COLONY_LAN_ACCESS_DIALOG_PATH) as GDScript
 		if dialog_script == null:
-			push_error("Could not load Valley access settings.")
+			push_error("Could not load session access settings.")
 			return
 		_colony_lan_access_dialog = dialog_script.new() as Control
 		_colony_lan_access_dialog.name = "ValleyAccessDialog"
@@ -390,8 +517,15 @@ func _show_colony_lan_access_dialog() -> void:
 func _close_colony_lan_access_dialog() -> void:
 	if is_instance_valid(_colony_lan_access_dialog):
 		_colony_lan_access_dialog.hide()
-	if is_instance_valid(_colony_lan_access_button):
-		_colony_lan_access_button.grab_focus.call_deferred()
+	call_deferred("restore_session_access_focus")
+
+
+func restore_session_access_focus() -> void:
+	if not is_inside_tree() or not is_visible_in_tree():
+		return
+	if is_instance_valid(_colony_lan_access_button) \
+			and _colony_lan_access_button.is_inside_tree() and _colony_lan_access_button.is_visible_in_tree():
+		_colony_lan_access_button.grab_focus()
 
 
 func _build_settings_page() -> void:
@@ -415,6 +549,16 @@ func _build_navigation() -> void:
 		tab.pressed.connect(select_page.bind(index))
 		_design_canvas.move_child(tab, _background.get_index())
 		_tab_buttons.append(tab)
+	var session_tab := _new_button("SessionTabButton", _design_canvas, "Session")
+	session_tab.text = ""
+	session_tab.icon = STRAWBERRY_ICON
+	session_tab.expand_icon = true
+	session_tab.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	session_tab.tooltip_text = "Session"
+	session_tab.accessibility_description = "Current region, players, and host session controls."
+	session_tab.pressed.connect(select_page.bind(Page.SESSION))
+	_design_canvas.move_child(session_tab, _background.get_index())
+	_tab_buttons.append(session_tab)
 	_resume_button = _new_button("ResumeButton", _design_canvas, "Resume game")
 	_resume_button.text = "Resume"
 	_resume_button.pressed.connect(_on_resume_pressed)
@@ -428,8 +572,8 @@ func _build_navigation() -> void:
 	lan_status_style.content_margin_bottom = 4.0
 	_colony_lan_status_panel.add_theme_stylebox_override("panel", lan_status_style)
 	_colony_lan_status_panel.hide()
-	_set_accessibility_name(_colony_lan_status_panel, "Valley network status")
-	_design_canvas.add_child(_colony_lan_status_panel)
+	_set_accessibility_name(_colony_lan_status_panel, "Session access status")
+	_session_overlay.add_child(_colony_lan_status_panel)
 	var lan_status_row := HBoxContainer.new()
 	lan_status_row.name = "Content"
 	lan_status_row.add_theme_constant_override("separation", 8)
@@ -438,13 +582,18 @@ func _build_navigation() -> void:
 	_colony_lan_status_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_colony_lan_status_label.clip_text = true
 	_colony_lan_status_label.add_theme_color_override("font_color", INK)
-	_colony_lan_access_button = _new_button("ValleyAccessButton", lan_status_row, "Valley access settings")
-	_colony_lan_access_button.text = "Valley access"
+	_colony_lan_access_button = _new_button("ValleyAccessButton", lan_status_row, "Session access settings")
+	_colony_lan_access_button.text = "Session access"
 	_colony_lan_access_button.custom_minimum_size = Vector2(136.0, 32.0)
 	_colony_lan_access_button.add_theme_font_size_override("font_size", 15)
 	_colony_lan_access_button.hide()
 	BUTTON_STYLE.apply(_colony_lan_access_button, BUTTON_STYLE.Role.ACTION)
 	_colony_lan_access_button.pressed.connect(_show_colony_lan_access_dialog)
+	_session_change_region_button = _new_button("ChangeRegionButton", _session_overlay, "Change region")
+	_session_change_region_button.text = "Change Region"
+	_session_change_region_button.add_theme_font_size_override("font_size", 18)
+	_session_change_region_button.pressed.connect(lan_change_region_requested.emit)
+	BUTTON_STYLE.apply(_session_change_region_button, BUTTON_STYLE.Role.ACTION)
 
 	var options_tab: Button = _tab_buttons[Page.OPTIONS]
 	_settings_control.active_index_changed.connect(_wire_options_focus)
@@ -456,9 +605,13 @@ func _build_navigation() -> void:
 func _wire_navigation() -> void:
 	if _tab_buttons.is_empty() or not is_instance_valid(_resume_button):
 		return
-	var navigation: Array[Button] = _tab_buttons.duplicate()
-	if is_instance_valid(_colony_lan_access_button) and _colony_lan_access_button.visible:
+	var navigation: Array[Button] = [_tab_buttons[Page.SESSION]]
+	for page in Page.SESSION:
+		navigation.append(_tab_buttons[page])
+	if is_instance_valid(_colony_lan_access_button) and _colony_lan_access_button.is_visible_in_tree():
 		navigation.append(_colony_lan_access_button)
+	if is_instance_valid(_session_change_region_button) and _session_change_region_button.is_visible_in_tree():
+		navigation.append(_session_change_region_button)
 	navigation.append(_resume_button)
 	for index in navigation.size():
 		var button := navigation[index]
@@ -468,9 +621,22 @@ func _wire_navigation() -> void:
 		button.focus_neighbor_right = button.get_path_to(next)
 		button.focus_previous = button.get_path_to(previous)
 		button.focus_next = button.get_path_to(next)
-	var above_resume := _colony_lan_access_button if _colony_lan_access_button.visible else _tab_buttons[Page.OPTIONS]
+	var above_resume := _session_change_region_button if _session_change_region_button.is_visible_in_tree() else _tab_buttons[Page.OPTIONS]
 	_resume_button.focus_neighbor_top = _resume_button.get_path_to(above_resume)
+	_wire_session_focus()
 	_wire_level_map_focus()
+
+
+func _wire_session_focus() -> void:
+	if not is_instance_valid(_session_overlay):
+		return
+	var session_tab := _tab_buttons[Page.SESSION]
+	var entry: Control = _colony_lan_access_button if _colony_lan_access_button.is_visible_in_tree() else _session_change_region_button
+	if entry == null or not entry.is_visible_in_tree():
+		session_tab.focus_neighbor_bottom = session_tab.get_path_to(_resume_button)
+		return
+	session_tab.focus_neighbor_bottom = session_tab.get_path_to(entry)
+	entry.focus_neighbor_top = entry.get_path_to(session_tab)
 
 
 func _wire_level_map_focus() -> void:
@@ -554,7 +720,7 @@ func _layout_controls() -> void:
 		return
 	var design_size := MOBILE_SIZE if _mobile else DESKTOP_SIZE
 	_design_canvas.size = design_size
-	for overlay in [_gear_overlay, _journal_overlay]:
+	for overlay in [_gear_overlay, _journal_overlay, _session_overlay]:
 		overlay.size = design_size
 
 	if _mobile:
@@ -602,12 +768,26 @@ func _layout_controls() -> void:
 
 	var tab_start := Vector2(137, 5) if _mobile else Vector2(272, 43)
 	var tab_size := Vector2(132, 53) if _mobile else Vector2(148, 67)
-	for index in _tab_buttons.size():
+	for index in Page.SESSION:
 		var tab := _tab_buttons[index]
 		tab.add_theme_font_size_override("font_size", 25 if _mobile else 29)
 		tab.position = tab_start + Vector2((tab_size.x + (7 if _mobile else 6)) * index, 0)
 		tab.size = tab_size
 		tab.queue_redraw()
+	var session_tab := _tab_buttons[Page.SESSION]
+	session_tab.position = Vector2(82, 5) if _mobile else Vector2(208, 43)
+	session_tab.size = Vector2(48, 53) if _mobile else Vector2(56, 67)
+	session_tab.add_theme_constant_override("icon_max_width", 36 if _mobile else 44)
+	session_tab.add_theme_constant_override("h_separation", 0)
+	session_tab.queue_redraw()
+	_layout_label(_session_region_heading, Rect2(143, 112, 313, 34) if _mobile else Rect2(174, 160, 430, 42), 19 if _mobile else 25)
+	_layout_label(_session_region_label, Rect2(143, 153, 313, 72) if _mobile else Rect2(174, 207, 430, 112), 29 if _mobile else 42)
+	_layout_label(_session_time_label, Rect2(143, 226, 313, 38) if _mobile else Rect2(174, 322, 430, 48), 16 if _mobile else 22)
+	_session_roster_panel.position = Vector2(486, 77) if _mobile else Vector2(666, 143)
+	_session_roster_panel.size = Vector2(374, 142) if _mobile else Vector2(433, 158)
+	_session_change_region_button.add_theme_font_size_override("font_size", 15 if _mobile else 19)
+	_session_change_region_button.position = Vector2(492, 335) if _mobile else Vector2(862, 416)
+	_session_change_region_button.size = Vector2(218, 48) if _mobile else Vector2(237, 57)
 	_resume_button.add_theme_font_size_override("font_size", 23 if _mobile else 28)
 	_resume_button.position = Vector2(739, 345) if _mobile else Vector2(950, 610)
 	_resume_button.size = Vector2(174, 65) if _mobile else Vector2(292, 83)
@@ -622,9 +802,9 @@ func _layout_controls() -> void:
 func _layout_colony_lan_status() -> void:
 	if _colony_lan_status_panel == null or _colony_lan_status_label == null or _colony_lan_access_button == null:
 		return
-	var font_size := 13 if _mobile else 18
-	var minimum_font_size := 10 if _mobile else 14
-	var maximum_text_width := 525.0 if _mobile else 585.0
+	var font_size := 12 if _mobile else 16
+	var minimum_font_size := 9 if _mobile else 12
+	var maximum_text_width := 250.0 if _mobile else 300.0
 	var text_width := JOURNAL_FONT.get_string_size(
 		_colony_lan_status_label.text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size
 	).x
@@ -634,12 +814,12 @@ func _layout_colony_lan_status() -> void:
 			_colony_lan_status_label.text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, font_size
 		).x
 	_colony_lan_status_label.add_theme_font_size_override("font_size", font_size)
-	var bounds := Rect2(24, 369, 692, 42) if _mobile else Rect2(100, 604, 790, 42)
+	var bounds := Rect2(486, 246, 374, 58) if _mobile else Rect2(666, 339, 433, 61)
 	_colony_lan_status_panel.position = bounds.position
 	_colony_lan_status_panel.size = bounds.size
 	_colony_lan_status_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	_colony_lan_access_button.custom_minimum_size = Vector2(118.0 if _mobile else 150.0, 32.0)
-	_colony_lan_access_button.add_theme_font_size_override("font_size", 13 if _mobile else 16)
+	_colony_lan_access_button.custom_minimum_size = Vector2(116.0 if _mobile else 144.0, 36.0)
+	_colony_lan_access_button.add_theme_font_size_override("font_size", 12 if _mobile else 15)
 
 
 func _layout_label(label: Label, bounds: Rect2, font_size: int) -> void:
@@ -675,6 +855,7 @@ func _update_artwork() -> void:
 
 func _update_content() -> void:
 	_update_page_visibility()
+	_update_session_content()
 	if _active_page == Page.JOURNAL:
 		_update_journal_content()
 	_update_gear_details()
@@ -687,6 +868,7 @@ func _update_page_visibility() -> void:
 		_sync_level_map_interaction()
 		_wire_level_map_focus()
 	_journal_overlay.visible = _active_page == Page.JOURNAL
+	_session_overlay.visible = _active_page == Page.SESSION
 	for index in _tab_buttons.size():
 		var selected := index == _active_page
 		BUTTON_STYLE.apply(_tab_buttons[index], BUTTON_STYLE.Role.TAB, selected)
@@ -771,9 +953,13 @@ func _on_inventory_changed() -> void:
 
 
 func _on_hotbar_changed() -> void:
+	if not is_inside_tree():
+		return
 	var restore_clear_focus := _clear_shortcut_button != null and _clear_shortcut_button.has_focus()
 	_update_hotbar_slot_buttons()
-	if restore_clear_focus and _clear_shortcut_button.disabled:
+	if restore_clear_focus and _clear_shortcut_button.disabled \
+			and is_instance_valid(_hotbar_slot_buttons[_assignment_target_slot]) \
+			and _hotbar_slot_buttons[_assignment_target_slot].is_inside_tree():
 		_hotbar_slot_buttons[_assignment_target_slot].grab_focus()
 
 
@@ -787,11 +973,15 @@ func _remember_inventory_focus(slot_index: int) -> void:
 
 
 func _restore_inventory_focus(item_id: StringName) -> void:
+	if not is_inside_tree() or not is_visible_in_tree():
+		return
 	for button in _inventory_item_buttons:
-		if not button.disabled and StringName(button.get_meta("item_id", &"")) == item_id:
+		if button.is_inside_tree() and button.is_visible_in_tree() and not button.disabled \
+				and StringName(button.get_meta("item_id", &"")) == item_id:
 			button.grab_focus()
 			return
-	if not _inventory_item_buttons.is_empty() and not _inventory_item_buttons[0].disabled:
+	if not _inventory_item_buttons.is_empty() and _inventory_item_buttons[0].is_inside_tree() \
+			and _inventory_item_buttons[0].is_visible_in_tree() and not _inventory_item_buttons[0].disabled:
 		_inventory_item_buttons[0].grab_focus()
 
 
@@ -902,7 +1092,7 @@ func _clear_assignment_target() -> void:
 	_hotbar.clear(_assignment_target_slot)
 	_inventory_hint.text = "Shortcut %d cleared · inventory kept." % (_assignment_target_slot + 1)
 	_update_hotbar_slot_buttons()
-	if restore_focus:
+	if restore_focus and is_inside_tree() and _hotbar_slot_buttons[_assignment_target_slot].is_inside_tree():
 		_hotbar_slot_buttons[_assignment_target_slot].grab_focus()
 
 
@@ -965,8 +1155,12 @@ func _select_gear(index: int) -> void:
 
 
 func focus_active_page() -> void:
-	if _tab_buttons.size() > 0:
-		_tab_buttons[_active_page].grab_focus()
+	if not is_inside_tree() or not is_visible_in_tree():
+		return
+	if _active_page >= 0 and _active_page < _tab_buttons.size():
+		var tab := _tab_buttons[_active_page]
+		if is_instance_valid(tab) and tab.is_inside_tree() and tab.is_visible_in_tree():
+			tab.grab_focus()
 
 
 func _on_resume_pressed() -> void:
