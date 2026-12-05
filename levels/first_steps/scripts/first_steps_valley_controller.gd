@@ -306,6 +306,10 @@ func _setup_lan_session() -> void:
 	add_child(session)
 	if session.configure(_runner, &"first_steps", _safe_spawn.global_transform):
 		lan_session = session
+		if _runner.touch_hud != null:
+			_runner.touch_hud.set_level_map_companion_marker_provider(
+				Callable(session, &"companion_marker_snapshot")
+			)
 	else:
 		push_warning("First Steps could not initialize its optional LAN presence session.")
 		session.queue_free()

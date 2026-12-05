@@ -88,6 +88,10 @@ func _setup_lan_session() -> void:
 	add_child(session)
 	if session.configure(_player, &"rooftop_gym", _player.global_transform):
 		lan_session = session
+		if _player.touch_hud != null:
+			_player.touch_hud.set_level_map_companion_marker_provider(
+				Callable(session, &"companion_marker_snapshot")
+			)
 	else:
 		push_warning("Rooftop Gym could not initialize its optional LAN presence session.")
 		session.queue_free()

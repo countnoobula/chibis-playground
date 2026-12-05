@@ -6,6 +6,8 @@ Hover over a pink waypoint marker to see its practice area. Select or tap it to 
 
 A portrait badge marks your character's current position. Hover, focus, or tap the badge to reveal the character's saved name. If it meets a waypoint marker, the badge moves aside with a short leader so both markers remain reachable. Reopening the map after Travel places the badge at the new arrival.
 
+A connected friend has a portrait with a distinct ring. Their badge follows them while your journal is open. Hover, focus, or tap their portrait to see their name. Leaders keep both portraits and nearby waypoints selectable when you meet. After a region transfer, a friend who follows appears at their new position as soon as the map receives it.
+
 The gym has five always-available waypoints.
 
 - Flow, Vaults & Slides

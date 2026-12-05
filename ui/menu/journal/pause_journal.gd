@@ -82,6 +82,7 @@ var _hotbar: PlayerHotbar
 
 
 var _level_map: LevelMap
+var _companion_marker_provider := Callable()
 var _android_map_touch := preload("res://ui/hud/android_map_touch.gd").new()
 var _application_active := true
 
@@ -175,8 +176,15 @@ func bind_level_map(geometry: LevelMapGeometry, area_name: String, pins: Array[D
 		_level_map.visibility_changed.connect(_sync_level_map_interaction)
 		_level_map.travel_accepted.connect(_on_resume_pressed)
 	_level_map.bind_level_map(geometry, area_name, pins, travel, marker_provider, use_clouds, map_texture)
+	_level_map.set_companion_marker_provider(_companion_marker_provider)
 	_level_map.set_outer_focus(_tab_buttons[Page.MAP], _resume_button)
 	_update_page_visibility()
+
+
+func set_companion_marker_provider(provider: Callable) -> void:
+	_companion_marker_provider = provider
+	if is_instance_valid(_level_map):
+		_level_map.set_companion_marker_provider(provider)
 
 
 func handle_map_raw_touch(event: InputEvent) -> bool:

@@ -95,17 +95,57 @@ func _run_host() -> void:
 		"The guest appears in the open Session tab")
 	_check(_has_profile(GUEST_NAME, "jade"), "The host sees the guest's saved name and cosmetics")
 	await _capture("host-valley-session")
-	_resume()
+	var valley_map := await _open_map()
+	if not await _verify_companion_map(valley_map, GUEST_NAME, &"trailhead", "host-valley-map"):
+		return
+	var spawn_anchor := _marker_anchor(_companion_marker(valley_map))
+	_mark("host-valley-map-ready")
 	if not await _wait_mark("guest-moved"):
 		return
+	var valley_companion_moved := func() -> bool:
+		var marker := _companion_marker(valley_map)
+		return marker != null and _marker_anchor(marker).distance_to(spawn_anchor) > 0.004 and _anchor_matches_avatar(valley_map, marker)
+	_check(await _until(valley_companion_moved), "The companion marker moves on the open Valley map")
 	_check(await _until(func() -> bool: return _peer_moved(level)),
 		"The host sees the guest avatar move away from the Valley spawn")
+	_resume()
 	_runner().reset_for_respawn(VALLEY_SPAWN + Vector3(-2.0, 0.4, 0.4))
 	_mark("host-moved")
 	if not await _wait_mark("guest-saw-host"):
 		return
+	valley_map = await _open_map()
+	if not await _verify_companion_map(valley_map, GUEST_NAME, &"", ""):
+		return
+	var observing := _companion_marker(valley_map)
+	observing.grab_focus()
+	_mark("host-observing-reconnect")
+	_check(await _until(func() -> bool: return _companion_marker(valley_map) == null, 8000),
+		"A lost connection removes the companion portrait from the open map")
+	var tooltip := valley_map.find_child("MapWaypointTooltipLabel", true, false) as Label
+	_check((tooltip == null or not tooltip.is_visible_in_tree() or tooltip.text != GUEST_NAME)
+			and (not is_instance_valid(observing) or not observing.has_focus()),
+		"A lost connection clears the companion name and focus")
 	if not await _wait_mark("guest-reconnected"):
 		return
+	_check(await _until(func() -> bool: return _companion_marker(valley_map) != null),
+		"A fresh pose restores the companion marker after reconnecting")
+	_mark("host-valley-cross-ready")
+	var approach_visible := func() -> bool:
+		var avatar := _remote_avatar()
+		var marker := _companion_marker(valley_map)
+		return (avatar != null and avatar.global_position.x > 20.0 and avatar.global_position.z > 1.0
+			and avatar.global_position.z < 12.0 and marker != null and _anchor_matches_avatar(valley_map, marker))
+	_check(await _until(approach_visible), "The companion marker reaches the streamed Valley trail approach")
+	_mark("host-valley-cross-seen")
+	if not await _wait_mark("guest-crossed-valley"):
+		return
+	var crosses_on_map := func() -> bool:
+		var marker := _companion_marker(valley_map)
+		var boundary := valley_map.world_position_to_map_position(Vector3.ZERO)
+		return marker != null and _marker_anchor(marker).y < boundary.y and _anchor_matches_avatar(valley_map, marker)
+	_check(await _until(crosses_on_map), "The open Valley map tracks the companion across the Creek Lookout cell boundary")
+	await _capture("host-valley-companion-crossing")
+	_resume()
 
 	atlas = await _open_transfer_atlas()
 	var atlas_ref: WeakRef = weakref(atlas)
@@ -126,13 +166,26 @@ func _run_host() -> void:
 	_check(await _until(func() -> bool: return _session_shows("Rooftop Gym", GUEST_NAME)),
 		"The strawberry tab refreshes to Rooftop and shows the following player")
 	await _capture("host-rooftop-session")
+	var rooftop_map := await _open_map()
+	if not await _verify_companion_map(rooftop_map, GUEST_NAME, &"flow", "host-rooftop-map"):
+		return
+	_mark("host-rooftop-map-checked")
+	if not await _wait_mark("guest-rooftop-map-sampled"):
+		return
 	_resume()
 
 	_runner().reset_for_respawn(ROOFTOP_SPAWN + Vector3(2.0, 0.4, 1.0))
+	_mark("host-rooftop-moved")
+	if not await _wait_mark("guest-rooftop-saw-motion"):
+		return
 	if not await _host_transfer(&"first_steps", VALLEY, VALLEY_SPAWN):
 		return
 	if not await _wait_mark("guest-valley"):
 		return
+	valley_map = await _open_map()
+	if not await _verify_companion_map(valley_map, GUEST_NAME, &"trailhead", "host-valley-transfer-map"):
+		return
+	_resume()
 	if not await _host_transfer(&"rooftop_gym", ROOFTOP, ROOFTOP_SPAWN):
 		return
 	if not await _wait_mark("guest-declined"):
@@ -143,6 +196,10 @@ func _run_host() -> void:
 			and not _session_shows("Rooftop Gym", GUEST_NAME))
 	_check(await _until(guest_is_gone),
 		"A guest who chooses Disconnect leaves the host's visible roster")
+	var solo_map := await _open_map()
+	_check(solo_map != null and _visible_button(solo_map, "MapCharacterMarker_local_player")
+			and _companion_marker(solo_map) == null and paused,
+		"Disconnect leaves the new region with a local portrait and a pausing solo journal")
 	_resume()
 	_mark("host-rooftop-rejoin")
 	if not await _wait_mark("guest-rejoined"):
@@ -197,13 +254,20 @@ func _run_guest() -> void:
 	await _capture("guest-valley-session")
 	_resume()
 	_mark("guest-joined")
+	if not await _wait_mark("host-valley-map-ready"):
+		return
 	_runner().reset_for_respawn(VALLEY_SPAWN + Vector3(2.0, 0.4, 0.0))
 	_mark("guest-moved")
 	if not await _wait_mark("host-moved"):
 		return
 	_check(await _until(func() -> bool: return _peer_moved(current_scene)),
 		"The guest sees the host avatar move away from the Valley spawn")
+	var valley_map := await _open_map()
+	if not await _verify_companion_map(valley_map, HOST_NAME, &"", "guest-valley-map"):
+		return
 	_mark("guest-saw-host")
+	if not await _wait_mark("host-observing-reconnect"):
+		return
 	var network := root.multiplayer.multiplayer_peer as ENetMultiplayerPeer
 	if not _check(network != null, "The connected guest has a live ENet peer"):
 		return
@@ -214,8 +278,11 @@ func _run_guest() -> void:
 		return _lan.connection_state == &"connected" and _lan.guest_actor_id == identity
 	_check(await _until(reconnected),
 		"The guest reconnects to the same live session and identity")
-	await _open_session()
+	_resume()
 	_mark("guest-reconnected")
+	if not await _wait_mark("host-valley-cross-ready") or not await _cross_valley_cell():
+		return
+	await _open_map()
 
 	if not await _handle_offer("Rooftop Gym", "FollowButton", "guest-follow-rooftop"):
 		return
@@ -223,6 +290,19 @@ func _run_guest() -> void:
 			"Follow from the Valley arrives at Rooftop's spawn with the same identity"):
 		return
 	_mark("guest-rooftop")
+	var rooftop_map := await _open_map()
+	if not await _verify_companion_map(rooftop_map, HOST_NAME, &"flow", "guest-rooftop-map"):
+		return
+	var rooftop_anchor := _marker_anchor(_companion_marker(rooftop_map))
+	_mark("guest-rooftop-map-sampled")
+	if not await _wait_mark("host-rooftop-map-checked") or not await _wait_mark("host-rooftop-moved"):
+		return
+	var rooftop_companion_moved := func() -> bool:
+		var marker := _companion_marker(rooftop_map)
+		return marker != null and _marker_anchor(marker).distance_to(rooftop_anchor) > 0.004 and _anchor_matches_avatar(rooftop_map, marker)
+	_check(await _until(rooftop_companion_moved), "The guest's Rooftop map tracks the host while the journal stays open")
+	_resume()
+	_mark("guest-rooftop-saw-motion")
 
 	_runner().reset_for_respawn(ROOFTOP_SPAWN + Vector3(-2.0, 0.4, 1.0))
 	if not await _handle_offer("First Steps Valley", "FollowButton", "", true):
@@ -388,6 +468,180 @@ func _open_session() -> bool:
 	return true
 
 
+func _open_map() -> LevelMapView:
+	var level_revealed := func() -> bool:
+		return (root.get_node_or_null("AtlasCloudTransition") == null
+			and root.get_node_or_null("LanRegionTransferOverlay") == null)
+	if not await _until(level_revealed, 6000):
+		return null
+	_runner().touch_hud.set_menu_open(true)
+	if not await _until(func() -> bool: return _visible_button(current_scene, "MapTabButton"), 6000):
+		return null
+	if DisplayServer.get_name() != "headless":
+		await RenderingServer.frame_post_draw
+	await process_frame
+	if not _press_gui(current_scene, "MapTabButton"):
+		return null
+	await process_frame
+	return _runner().touch_hud.find_child("LevelMapContent", true, false) as LevelMapView
+
+
+func _verify_companion_map(map: LevelMapView, friend_name: String, spawn_pin: StringName, capture_name: String) -> bool:
+	if not _check(map != null and map.is_visible_in_tree() and not paused,
+			"The LAN journal opens the map while the region continues to run"):
+		return false
+	if not _check(await _until(func() -> bool: return _companion_marker(map) != null, 6000),
+			"The current map shows a companion marker from a live peer pose"):
+		return false
+	var friend := _companion_marker(map)
+	var local := _find_button(map, "MapCharacterMarker_local_player")
+	if not _check(local != null and local.is_visible_in_tree() and friend.accessibility_name == friend_name
+			and not friend.get_global_rect().intersects(local.get_global_rect()),
+			"Both saved characters have separate selectable portrait markers"):
+		return false
+	_check(await _until(func() -> bool: return _anchor_matches_avatar(map, friend), 3000),
+		"The companion anchor projects the region avatar's live position")
+	if DisplayServer.get_name() != "headless":
+		var local_face := local.get_node_or_null("Portrait") as TextureRect
+		var friend_face := friend.get_node_or_null("Portrait") as TextureRect
+		var portraits_ready := func() -> bool: return _distinct_portraits(local_face, friend_face)
+		_check(await _until(portraits_ready, 6000), "Both actual customized face textures render and are distinct")
+	var tooltip := map.find_child("MapWaypointTooltipLabel", true, false) as Label
+	if _mobile:
+		_press_gui(map, str(friend.name))
+	else:
+		_hover(friend)
+	await process_frame
+	_check(tooltip != null and tooltip.is_visible_in_tree() and tooltip.text == friend_name,
+		"Hovering or tapping the companion portrait reveals the friend's saved name")
+	if not _mobile:
+		_move_mouse_to(Vector2(8.0, 8.0))
+		local.grab_focus()
+		var tab := InputEventKey.new()
+		tab.keycode = KEY_TAB
+		tab.pressed = true
+		root.push_input(tab)
+		await process_frame
+		_check(friend.has_focus() and tooltip != null and tooltip.is_visible_in_tree() and tooltip.text == friend_name,
+			"Tab from the local portrait focuses the companion and reveals its name")
+	if not capture_name.is_empty():
+		await _capture(capture_name)
+	if not spawn_pin.is_empty():
+		var waypoint := _find_button(map, "MapWaypointPin_%s" % spawn_pin)
+		var anchor := _marker_anchor(friend)
+		var local_anchor := _marker_anchor(local)
+		var displaced := (_center(friend).distance_to(map.map_to_screen(anchor)) > 8.0
+			or _center(local).distance_to(map.map_to_screen(local_anchor)) > 8.0)
+		_check(waypoint != null and not waypoint.get_global_rect().intersects(friend.get_global_rect())
+				and not waypoint.get_global_rect().intersects(local.get_global_rect())
+				and anchor.distance_to(local_anchor) < 0.008 and displaced,
+			"The shared spawn separates both portraits and its pin without moving their anchors (%s / %s)"
+			% [anchor, local_anchor])
+		if _press_gui(map, "MapWaypointPin_%s" % spawn_pin):
+			await process_frame
+		var travel := _find_button(map, "MapTravelButton")
+		_check(map.get_selected_map_waypoint_id() == spawn_pin and travel != null
+				and (travel.is_visible_in_tree() == (current_scene.scene_file_path == ROOFTOP)),
+			"The nearby pin remains selectable with its existing landmark or Travel behavior")
+		if not _guest:
+			await _exercise_map_transform(map, friend)
+	return true
+
+
+func _distinct_portraits(local_face: TextureRect, friend_face: TextureRect) -> bool:
+	return (is_instance_valid(local_face) and is_instance_valid(friend_face) and local_face.texture != null
+		and friend_face.texture != null and local_face.texture != friend_face.texture)
+
+
+func _companion_marker(map: LevelMapView) -> Button:
+	for node in map.find_children("MapCharacterMarker_companion_*", "Button", true, false):
+		var marker := node as Button
+		if marker.is_visible_in_tree():
+			return marker
+	return null
+
+
+func _marker_anchor(marker: Button) -> Vector2:
+	return marker.get_meta("map_normalized_position", Vector2.INF)
+
+
+func _remote_avatar() -> LanAvatar:
+	return current_scene.find_child("LanAvatar*", true, false) as LanAvatar
+
+
+func _anchor_matches_avatar(map: LevelMapView, marker: Button) -> bool:
+	var avatar := _remote_avatar()
+	var level := current_scene as Node3D
+	return (avatar != null and avatar.visible and level != null
+		and _marker_anchor(marker).distance_to(map.world_position_to_map_position(level.to_local(avatar.global_position))) < 0.004)
+
+
+func _exercise_map_transform(map: LevelMapView, marker: Button) -> void:
+	var zoom := map.find_child("MapZoomSlider", true, false) as VSlider
+	var viewport := map.find_child("MapViewport", true, false) as Control
+	if not _check(zoom != null and viewport != null, "The live map exposes the shared zoom and pan controls"):
+		return
+	zoom.value = 1.4
+	await process_frame
+	var before_pan := map.map_to_screen(_marker_anchor(marker))
+	_check(is_equal_approx(map.get_map_zoom(), 1.4) and _anchor_matches_avatar(map, marker),
+		"Zoom keeps the companion anchor aligned to its avatar")
+	var start := viewport.get_global_transform_with_canvas() * (viewport.size * Vector2(0.29, 0.38))
+	await _drag_map(start, start + Vector2(47.0, 21.0))
+	var after_pan := map.map_to_screen(_marker_anchor(marker))
+	_check(before_pan.distance_to(after_pan) > 4.0 and _anchor_matches_avatar(map, marker),
+		"Panning moves the companion on screen while its world anchor stays aligned")
+	map.call("_reset_map_view")
+
+
+func _drag_map(start: Vector2, finish: Vector2) -> void:
+	_push_pointer_button(start, true)
+	await process_frame
+	if _mobile:
+		var finger := InputEventScreenDrag.new()
+		finger.index = 1
+		finger.position = finish
+		finger.relative = finish - start
+		root.push_input(finger, true)
+	else:
+		_move_mouse_to(finish, finish - start, MOUSE_BUTTON_MASK_LEFT)
+	await process_frame
+	_push_pointer_button(finish, false)
+	await process_frame
+
+
+func _cross_valley_cell() -> bool:
+	var valley := current_scene as FirstStepsValleyController
+	var runner := _runner()
+	var terrain := valley.get_node("CreekTerrain") as Terrain3D
+	var approach := Vector3(24.0, 0.0, 10.0)
+	approach.y = terrain.data.get_height(approach) + 0.15
+	runner.reset_for_respawn(approach)
+	if not await _wait_mark("host-valley-cross-seen"):
+		return false
+	if not _check(await _until(runner.is_on_floor, 3000), "The guest reaches the Valley crossing approach on foot"):
+		return false
+	runner.chibi_input.set_touch_mode(true)
+	var destination := Vector2(25.0, -5.0)
+	var deadline := Time.get_ticks_msec() + 11000
+	while Time.get_ticks_msec() < deadline:
+		var offset := destination - Vector2(runner.global_position.x, runner.global_position.z)
+		if offset.length() < 0.8:
+			break
+		var direction := Vector3(offset.x, 0.0, offset.y).normalized()
+		var facing := atan2(-direction.x, -direction.z)
+		runner.camera_ctrl.yaw = lerp_angle(runner.camera_ctrl.yaw, facing, 0.08)
+		var basis := Basis(Vector3.UP, runner.camera_ctrl.yaw)
+		runner.chibi_input.set_touch_move(Vector2(direction.dot(basis.x), direction.dot(basis.z)))
+		await physics_frame
+	runner.chibi_input.set_touch_move(Vector2.ZERO)
+	runner.chibi_input.set_touch_mode(_mobile)
+	var crossed := _check(runner.global_position.z < -3.0 and valley.get_streamed_chunk(Vector2i(0, -1)) != null,
+		"The guest walks across the stream cell boundary into the loaded Creek Lookout cell")
+	_mark("guest-crossed-valley")
+	return crossed
+
+
 func _open_public() -> bool:
 	if not _visible_button(current_scene, "PublicAccessButton"):
 		_press(current_scene, "ValleyAccessButton")
@@ -454,23 +708,44 @@ func _press_gui(scope: Node, node_name: String) -> bool:
 	var button := _find_button(scope, node_name)
 	if button == null or button.disabled or not button.is_visible_in_tree():
 		return false
-	var position := button.get_global_transform_with_canvas() * (button.size * 0.5)
-	for pressed in [true, false]:
-		if _mobile:
-			var touch := InputEventScreenTouch.new()
-			touch.index = 1
-			touch.position = position
-			touch.pressed = pressed
-			root.push_input(touch, true)
-		else:
-			var mouse := InputEventMouseButton.new()
-			mouse.button_index = MOUSE_BUTTON_LEFT
-			mouse.button_mask = MOUSE_BUTTON_MASK_LEFT if pressed else 0
-			mouse.position = position
-			mouse.global_position = position
-			mouse.pressed = pressed
-			root.push_input(mouse, true)
+	var position := _center(button)
+	_push_pointer_button(position, true)
+	_push_pointer_button(position, false)
 	return true
+
+
+func _push_pointer_button(position: Vector2, pressed: bool) -> void:
+	if _mobile:
+		var touch := InputEventScreenTouch.new()
+		touch.index = 1
+		touch.position = position
+		touch.pressed = pressed
+		root.push_input(touch, true)
+	else:
+		var mouse := InputEventMouseButton.new()
+		mouse.button_index = MOUSE_BUTTON_LEFT
+		mouse.button_mask = MOUSE_BUTTON_MASK_LEFT if pressed else 0
+		mouse.position = position
+		mouse.global_position = position
+		mouse.pressed = pressed
+		root.push_input(mouse, true)
+
+
+func _hover(control: Control) -> void:
+	_move_mouse_to(_center(control))
+
+
+func _center(control: Control) -> Vector2:
+	return control.get_global_transform_with_canvas() * (control.size * 0.5)
+
+
+func _move_mouse_to(position: Vector2, relative := Vector2.ZERO, buttons := 0) -> void:
+	var motion := InputEventMouseMotion.new()
+	motion.position = position
+	motion.global_position = position
+	motion.relative = relative
+	motion.button_mask = buttons
+	root.push_input(motion, true)
 
 
 func _find_button(scope: Node, node_name: String) -> BaseButton:

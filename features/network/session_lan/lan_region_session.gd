@@ -23,9 +23,11 @@ var _guest := false
 var _attached := false
 var _transfer_requested := false
 var _transfer_started := false
+var _guest_region_suspended := false
 var _transfer_loading_path := ""
 var _pose_timer := 0.0
 var _avatars: Dictionary[int, LanAvatar] = {}
+var _connected_companion_peers: Dictionary[int, bool] = {}
 var _region_atlas_layer: CanvasLayer
 var _region_atlas: Control
 var _shown_transfer_seconds := 0
@@ -95,7 +97,10 @@ func _process(delta: float) -> void:
 func _exit_tree() -> void:
 	_disconnect_runtime_signals()
 	_disconnect_hud_signals()
-	_clear_avatars()
+	_clear_companion_presence()
+	if is_instance_valid(_hud) and _hud.is_inside_tree() \
+			and _hud.has_method("set_level_map_companion_marker_provider"):
+		_hud.call("set_level_map_companion_marker_provider", Callable())
 	if is_instance_valid(_lan) and _attached:
 		_lan.call("detach_region", _region_id)
 	_attached = false
@@ -103,6 +108,36 @@ func _exit_tree() -> void:
 
 func current_region_id() -> StringName:
 	return _region_id
+
+
+## Returns admitted peers with a usable smoothed pose in this loaded region.
+func companion_marker_snapshot() -> Array[Dictionary]:
+	var snapshot: Array[Dictionary] = []
+	if not _attached or _transfer_started or _guest_region_suspended \
+			or not _transfer_loading_path.is_empty():
+		return snapshot
+	if not is_instance_valid(_runner):
+		return snapshot
+	var level_root := _runner.get_parent() as Node3D
+	if level_root == null:
+		return snapshot
+	for peer_id: int in _connected_companion_peers.keys():
+		var avatar := _avatars.get(peer_id) as LanAvatar
+		if not is_instance_valid(avatar) or not avatar.has_current_pose():
+			continue
+		var profile := avatar.map_marker_profile()
+		if profile.is_empty():
+			continue
+		var local_position := level_root.to_local(avatar.global_position)
+		if not local_position.is_finite():
+			continue
+		snapshot.append({
+			"id": StringName("companion_%d" % peer_id),
+			"display_name": str(profile.get("display_name", "Chibi")),
+			"appearance": profile.get("appearance", {}),
+			"position": local_position,
+		})
+	return snapshot
 
 
 func _publish_local_profile() -> void:
@@ -177,12 +212,19 @@ func _disconnect_signal(target: Object, signal_name: StringName, callback: Calla
 
 
 func _on_remote_pose(peer_id: int, pose: Transform3D, item_id: StringName = &"") -> void:
+	if not _connected_companion_peers.has(peer_id) or _transfer_started \
+			or _guest_region_suspended or not _transfer_loading_path.is_empty():
+		return
+	if _guest and (not is_instance_valid(_lan)
+			or StringName(str(_lan.get("connection_state"))) != &"connected"):
+		return
 	var avatar := _avatar_for_peer(peer_id)
 	if avatar != null:
 		avatar.apply_pose(pose, item_id)
 
 
 func _on_remote_peer_left(peer_id: int) -> void:
+	_connected_companion_peers.erase(peer_id)
 	var avatar := _avatars.get(peer_id) as LanAvatar
 	_avatars.erase(peer_id)
 	if is_instance_valid(avatar):
@@ -202,6 +244,10 @@ func _on_host_mode_changed(_mode: StringName) -> void:
 
 func _on_connection_state_changed(state: StringName, reason: StringName) -> void:
 	_refresh_details()
+	if _guest and state != &"connected":
+		_clear_companion_presence()
+	elif _guest and state == &"connected":
+		_sync_avatars_from_roster()
 	if not _guest or _final_guest_exit:
 		return
 	if is_instance_valid(_lan) and _lan.has_method("is_guest") \
@@ -229,8 +275,6 @@ func _on_connection_state_changed(state: StringName, reason: StringName) -> void
 				_hud.call("show_colony_reconnect", message)
 				_reconnect_visible = true
 		_show_status(message, 8.0)
-		if state in [&"failed", &"disconnected"]:
-			_clear_avatars()
 
 
 func _guest_connection_message(state: StringName, reason: StringName) -> String:
@@ -275,6 +319,8 @@ func _on_region_transfer_offered(destination_id: StringName) -> void:
 		tree.root.add_child(overlay)
 	if is_instance_valid(overlay) and tree != null and is_instance_valid(tree.current_scene) \
 			and bool(overlay.call("present_offer", _lan, _region_id, destination_id, tree.current_scene)):
+		_guest_region_suspended = true
+		_clear_companion_presence()
 		_set_runner_input_suppressed(true)
 		_update_lan_pause_mode()
 		_refresh_details()
@@ -292,9 +338,12 @@ func _on_region_transfer_offer_cancelled(_destination_id: StringName) -> void:
 		return
 	_transfer_requested = false
 	_transfer_started = false
+	_guest_region_suspended = false
 	if _active_transfer_overlay() == null and is_instance_valid(_lan):
 		_lan.call("attach_region", _region_id, null,
 			int(ProjectSettings.get_setting("chibi/lan/port", 24777)))
+	_clear_companion_presence()
+	_sync_avatars_from_roster()
 	_restore_runner_input_after_failure()
 	_refresh_details()
 
@@ -305,6 +354,8 @@ func _on_region_transfer_started(destination_id: StringName) -> void:
 		return
 	_transfer_requested = false
 	_transfer_started = true
+	_guest_region_suspended = true
+	_clear_companion_presence()
 	if _guest and _active_transfer_overlay() != null:
 		_set_runner_input_suppressed(true)
 		_refresh_details()
@@ -328,8 +379,11 @@ func _on_region_transfer_rollback(fallback_id: StringName) -> void:
 		return
 	_transfer_started = false
 	_transfer_requested = false
+	_guest_region_suspended = false
 	_transfer_loading_path = ""
 	_region_id = fallback_id
+	_clear_companion_presence()
+	_sync_avatars_from_roster()
 	if not _guest and _bridge != null:
 		var port := int(ProjectSettings.get_setting("chibi/lan/port", 24777))
 		var attach_error := int(_lan.call("attach_region", fallback_id, _bridge, port))
@@ -345,6 +399,8 @@ func _on_guest_session_ended(reason: StringName) -> void:
 		return
 	_final_guest_exit = true
 	_reconnect_visible = false
+	_guest_region_suspended = true
+	_clear_companion_presence()
 	var notice := "Your LAN session ended. Choose a destination from the Atlas."
 	if reason in [&"region_transfer_declined", &"transfer_declined"]:
 		notice = "You left the session. Choose a destination from the Atlas."
@@ -624,7 +680,8 @@ func _sync_avatars_from_roster() -> void:
 		return
 	var present: Dictionary[int, bool] = {}
 	for entry: Variant in roster:
-		if not entry is Dictionary or bool(entry.get("local", false)):
+		if not entry is Dictionary or bool(entry.get("local", false)) \
+				or not bool(entry.get("connected", false)):
 			continue
 		var peer_id := int(entry.get("peer_id", 0))
 		if peer_id <= 0:
@@ -633,6 +690,7 @@ func _sync_avatars_from_roster() -> void:
 		var avatar := _avatar_for_peer(peer_id)
 		if avatar != null:
 			avatar.call("set_profile", entry)
+	_connected_companion_peers = present
 	for peer_id: int in _avatars.keys():
 		if present.has(peer_id):
 			continue
@@ -679,6 +737,11 @@ func _clear_avatars() -> void:
 		if is_instance_valid(avatar):
 			avatar.queue_free()
 	_avatars.clear()
+
+
+func _clear_companion_presence() -> void:
+	_connected_companion_peers.clear()
+	_clear_avatars()
 
 
 func _place_runner_at_spawn(spawn_transform: Transform3D) -> void:

@@ -12,6 +12,8 @@ Open **Map** in the in-game journal or press **M** to see the Valley from overhe
 
 The **Trailhead** pin marks where Chibi returns after a fall. Select **Dry Crossing**, **Clearing**, or **Creek Lookout** to identify those landmarks. The full route and its pins stay visible as the clearing and Creek Lookout stream in and out during play.
 
+When a friend joins you, their portrait follows their position on the map while your journal is open. A distinct ring identifies their portrait. Hover, focus, or tap it to see their character name. When the portraits meet or cross a landmark, a short leader shows each displaced portrait's position. The companion portrait clears when they leave the region or lose their connection and returns when their next live position is available.
+
 ## Play with one friend
 
 Open the strawberry tab beside **Gear** in the pause journal to see who is in the Valley. The host can open access to one friend or choose **Change Region**. A friend who follows a transfer to First Steps Valley arrives at the Trailhead. [LAN access and region transfers](roaming-atlas.md#play-with-one-friend)

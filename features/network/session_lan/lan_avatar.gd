@@ -102,6 +102,22 @@ func apply_pose(pose: Transform3D, host_carried_item: StringName = &"") -> void:
 	_play_locomotion(_target_speed >= RUN_SPEED_THRESHOLD)
 
 
+func has_current_pose() -> bool:
+	return _has_pose and global_position.is_finite()
+
+
+func map_marker_profile() -> Dictionary:
+	if not _profile_applied:
+		return {}
+	var appearance: Variant = _appearance_profile.get("appearance", {})
+	if not appearance is Dictionary:
+		return {}
+	return {
+		"display_name": str(_appearance_profile.get("name", "Chibi")),
+		"appearance": appearance.duplicate(true),
+	}
+
+
 func set_carried_item(item_id: StringName) -> void:
 	_set_carried_item(item_id)
 

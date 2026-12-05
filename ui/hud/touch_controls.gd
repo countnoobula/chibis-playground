@@ -64,6 +64,7 @@ var _level_map_area_name := ""
 var _level_map_pins: Array[Dictionary] = []
 var _level_map_travel := Callable()
 var _level_map_marker_provider := Callable()
+var _level_map_companion_marker_provider := Callable()
 var _level_map_use_clouds := false
 var _level_map_renderer: LevelMapRenderer
 var _journal_pointer := preload("res://ui/hud/menu_touch_pointer.gd").new()
@@ -396,6 +397,7 @@ func _prepare_journal() -> void:
 		_journal.configure(_mobile)
 	_journal.bind_level_progress_provider(journal_level_progress_provider)
 	_journal.bind_player_inventory(_hotbar_hud.inventory, _hotbar_hud.hotbar)
+	_journal.set_companion_marker_provider(_level_map_companion_marker_provider)
 	_journal.set_colony_lan_status(_colony_lan_status_message)
 	_journal.set_colony_lan_details(_colony_lan_details)
 	_refresh_menu_labels()
@@ -419,6 +421,14 @@ func bind_level_map(geometry: LevelMapGeometry, area_name: String, pins: Array[D
 	_prepare_level_map_renderer(geometry)
 	if _journal != null:
 		_journal.bind_level_map(_level_map_geometry, _level_map_area_name, _level_map_pins, _level_map_travel, _level_map_marker_provider, _level_map_use_clouds, _get_level_map_texture())
+		_journal.set_companion_marker_provider(_level_map_companion_marker_provider)
+
+
+## A loaded LAN region supplies live markers independently of the local-player provider.
+func set_level_map_companion_marker_provider(provider: Callable) -> void:
+	_level_map_companion_marker_provider = provider
+	if _journal != null:
+		_journal.set_companion_marker_provider(provider)
 
 
 func _prepare_level_map_renderer(geometry: LevelMapGeometry) -> void:
