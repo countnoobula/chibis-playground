@@ -129,6 +129,23 @@ func _run() -> void:
 	_check(_runner.get("_active_swing") == null and _runner.get("_active_line") == null,
 		"The completed route leaves no rope or zip attachment active")
 	_input.call("clear_touch_input")
+
+	# Keep the established running route above, then replay the real swing landing
+	# with a full stop before sending a forward jump toward the descending cable.
+	_controller.call("start_at_developer_section", &"debug_zone_3")
+	await _ticks(2)
+	var stopped_route: Dictionary = await _driver.call("drive_from_shelf", self, _level, _runner,
+		Callable(self, "_check"), _capture_dir,
+		{"release_after_swing_ticks": 16, "stop_before_zip_jump": true,
+		"capture_prefix": "stopped_route"})
+	_check(bool(stopped_route.get("zip_stopped_before_jump", false))
+		and bool(stopped_route.get("ok", false)),
+		"After the actual swing landing and 30-tick stop, a forward jump catches the zipline and reaches the finish (progress %.3f, finish %s)"
+		% [float(stopped_route.get("zip_progress", 0.0)),
+			str(stopped_route.get("finish", _runner.global_position))])
+	_check(_runner.get("_active_swing") == null and _runner.get("_active_line") == null,
+		"The stopped approach also leaves no rope or zip attachment active")
+	_input.call("clear_touch_input")
 	await _finish()
 
 

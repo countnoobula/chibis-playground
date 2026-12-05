@@ -6,6 +6,7 @@ extends RefCounted
 const FORWARD_STICK := Vector2(0.0, -1.0)
 const JUMP_START_OFFSET := 1.85
 const ZIP_JUMP_START_OFFSET := 0.30
+const ZIP_STOP_SETTLE_TICKS := 30
 const APPROACH_LIMIT_TICKS := 140
 const SWING_RELEASE_LIMIT_TICKS := 150
 const LANDING_LIMIT_TICKS := 180
@@ -189,6 +190,22 @@ func drive_from_shelf(
 	await _capture(tree, capture_dir, str(options.get("capture_prefix", "canopy")) + "_release_landing")
 
 	var zip_jump_x := zip_line.global_position.x - ZIP_JUMP_START_OFFSET
+	if bool(options.get("stop_before_zip_jump", false)):
+		input.call("clear_touch_input")
+		await _ticks(tree, ZIP_STOP_SETTLE_TICKS)
+		var stopped_on_pad := runner.is_on_floor() \
+			and String(runner.get("current_state")) == "Locomotion" \
+			and _inside_landing_pad(runner.global_position, landing_pad, landing_marker) \
+			and runner.velocity.length() < 0.2
+		result["zip_stopped_before_jump"] = stopped_on_pad
+		check.call(stopped_on_pad,
+			"After the live swing landing, Chibi stops on the pad for %d ticks before jumping (pos %s, speed %.2f m/s)"
+			% [ZIP_STOP_SETTLE_TICKS, str(runner.global_position), runner.velocity.length()])
+		if not stopped_on_pad:
+			input.call("clear_touch_input")
+			return result
+		zip_jump_x = -INF
+
 	var zip_jump_sent := false
 	var mounted := false
 	input.call("set_touch_move", FORWARD_STICK)

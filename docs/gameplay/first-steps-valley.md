@@ -2,7 +2,7 @@
 
 Open First Steps Valley from the Atlas to explore the creek and try nature interactions and advanced movement. The scene uses Chibi’s gameplay camera and the existing course to judge the scale of new plants, rocks, water, and creatures.
 
-At the Trailhead, follow the path through the root arch for the course. Balance across the fallen birch, swim the creek, climb the root ledges, and test gliding at the Wind Overlook. Take the trail beside the arch to the clearing and Pip. Follow the lower bank to Creek Lookout, cross the footbridge, then take the signed high trail back. After a fall, Chibi returns to the Trailhead.
+At the Trailhead, follow the path through the root arch for the course. Balance across the fallen birch, swim the creek, climb the root ledges, and test gliding at the Wind Overlook. At Canopy Gap, release the swing onto the moss landing pad, then jump forward to catch the descending zipline. You can jump from a standstill or after a short run. Take the trail beside the arch to the clearing and Pip. Follow the lower bank to Creek Lookout, cross the footbridge, then take the signed high trail back. After a fall, Chibi returns to the Trailhead.
 
 Walk through the meadow and along the creek to test plant bending, rooted wind motion, and moss response. Check that the path and footholds are legible from the gameplay camera in landscape touch. Taller hand-placed flowers mark places. Shorter terrain scatter keeps the walking route visible. [Interactive Meadow](first-steps-meadow.md) · [Art direction](../art-direction/README.md)
 

@@ -17,6 +17,8 @@ Add each active target here with its owner, status, and a short description. Che
 
 ## Completed work
 
+- **First Steps zipline reach · 2026-12-05** · User-approved after playtesting. The Canopy Gap cable starts 40 cm lower. Chibi can jump from the swing landing after coming to a stop or with a running approach. Verified keyboard, simulated landscape touch, and the full Valley route. [Plan, verification, and approval](changelog/2026-12-05-first-steps-zipline-reach.md#2026-12-05-approval-for-publication)
+
 - **Shared moss and flower response · 2026-12-05** · User-approved in both levels. Soft moss and flowers sway, bend when Chibi walks through them, and spring back. Moss on solid surfaces moves with its support intact. Verified the Scene Builder inventory, authored and streamed placements, desktop and simulated landscape touch, and the full Valley route. [Plan, verification, and approval](changelog/2026-12-05-shared-moss-flower-response.md#2026-12-05-approval-for-publication)
 
 - **Shared low-poly journal map · 2026-12-05** · User-approved. Both playable levels render from generated geometry. First Steps shows Chibi’s portrait, the Trailhead return pin, and three landmark pins. All five Rooftop Travel destinations work. Verified desktop and simulated landscape touch, 419 gameplay checks, 23 Creek Lookout checks, and both export data packs. [Plan, verification, and approval](changelog/2026-12-05-shared-journal-map.md#2026-12-05-approval-and-publication)
