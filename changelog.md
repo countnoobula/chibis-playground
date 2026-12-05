@@ -2,6 +2,17 @@
 
 ## In progress
 
+### Source art organization and repository split
+
+- **Owner** Codex · **Checkpoint** 1 of 2 · **Status** Woodland cleanup approved for publication, with the broader layout in discussion · **Verified checkpoints approved** 0 of 2. [Layout and export plan](changelog/2026-12-05-source-art-layout.md) · [Woodland verification and approval](changelog/2026-12-05-source-art-layout.md#woodland-approval-on-2026-12-06) · [Repository cutover plan](changelog/2026-12-05-source-art-repository.md)
+- [x] Inventory source files, Blender dependencies, and game export paths.
+- [x] Record the nine Unreal assets to keep, verify their existing Scene Builder entries, and confirm the Woodland scripts belong in the game repo.
+- [ ] Approve the layout, move source families, and verify exports from an external directory.
+- [x] Remove the five retired Unreal meshes from the working tree and drop the exporter's legacy mesh inputs. Verify the nine retained catalog items after a clean import.
+- [x] Verify the Woodland changes through both playable levels and a Windows release pack.
+- [x] Record the user's approval to publish the verified Woodland cleanup in a dedicated commit.
+- [ ] Approve the art repository setup, verify both clean checkouts, and review checkpoint 2 before publishing the cutover.
+
 ### Other active work
 
 

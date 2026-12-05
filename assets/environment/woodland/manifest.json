@@ -2278,64 +2278,6 @@
         2.79967,
         3.54374
       ]
-    },
-    "unreal_extract/first_steps_river_gravel.glb": {
-      "source": "UnrealExtract/Meshes/SM_FirstSteps_RiverGravel.glb",
-      "editable_source": null,
-      "materials": {
-        "Woodland_00": {
-          "source_slot": "M_ValleyCreekGravel",
-          "color": "#ffffff",
-          "roughness": 0.88,
-          "normal_strength": 0.65,
-          "albedo": "T_ValleyPebbles_D",
-          "normal": "T_ValleyPebbles_N"
-        }
-      },
-      "bounds_min": [
-        -26.24192,
-        -1.03154,
-        6.14305
-      ],
-      "bounds_max": [
-        26.04237,
-        -0.102,
-        14.8194
-      ],
-      "dimensions": [
-        52.28429,
-        0.92954,
-        8.67635
-      ]
-    },
-    "unreal_extract/moss_terrain_solid.glb": {
-      "source": "UnrealExtract/Meshes/SM_Forest_MossTerrain_Solid.glb",
-      "editable_source": null,
-      "materials": {
-        "Woodland_00": {
-          "source_slot": "MI_Forest_MossBank",
-          "color": "#e7e7e7",
-          "roughness": 0.5,
-          "normal_strength": 0.65,
-          "albedo": "T_Forest_MossCarpet_D",
-          "normal": "T_Forest_MossCarpet_N"
-        }
-      },
-      "bounds_min": [
-        -3.1,
-        -0.22,
-        -3.1
-      ],
-      "bounds_max": [
-        3.1,
-        1.18991,
-        3.1
-      ],
-      "dimensions": [
-        6.2,
-        1.40991,
-        6.2
-      ]
     }
   },
   "textures": {

@@ -2,9 +2,10 @@
 
 blender --background --python-exit-code 1 --python tools/export_woodland_assets.py
 
-The default inputs are source_art and source_art/UnrealExtract in Chibi.
-Use --source-root and --unreal-extract to point at a separate archive,
-or --output-root to build the GLBs and manifest into a separate directory.
+By default the FBXs and textures come from source_art in Chibi.
+Use --source-root to select an external art tree and --output-root to write
+to a separate directory. --unreal-extract overrides the location of optional
+historical metadata listed in the manifest.
 """
 import argparse
 import filecmp
@@ -12,7 +13,6 @@ import json
 import math
 import re
 import shutil
-import struct
 import sys
 import tempfile
 from array import array
@@ -25,10 +25,6 @@ PROJECT = Path(__file__).resolve().parents[1]
 SOURCE_ART = PROJECT / "source_art"
 OUTPUT = PROJECT / "assets/environment/woodland"
 IMPORTER = "res://assets/environment/woodland/import_woodland.gd"
-NATIVE_STATIC_SLOTS = {
-    "SM_FirstSteps_RiverGravel": ("M_ValleyCreekGravel",),
-    "SM_Forest_MossTerrain_Solid": ("MI_Forest_MossBank",),
-}
 OPENGL_NORMALS = {"T_ValleyFlora_N"}
 
 FAMILIES = {
@@ -206,9 +202,6 @@ def material_config(family, model, material, has_color):
         data.update(albedo="T_Forest_BarkGrooves_D", normal="T_Forest_BarkGrooves_N")
     elif slot == "MI_Forest_MossBank":
         data.update(albedo="T_Forest_MossCarpet_D", normal="T_Forest_MossCarpet_N")
-    elif slot == "M_ValleyCreekGravel":
-        maps("T_ValleyPebbles", "_D", "_N")
-        data["roughness"] = 0.88
     elif slot == "MI_Forest_RiverPebble":
         data.update(albedo="T_Forest_CreekPebbles_D", normal="T_Forest_CreekPebbles_N")
     elif slot == "M_Forest_DewDrop":
@@ -220,7 +213,7 @@ def material_config(family, model, material, has_color):
         "MI_Forest_Clover", "MI_Forest_StrawberryLeaf", "MI_Forest_LavenderFlower",
         "MI_Forest_BlossomWhite", "MI_Forest_BlossomCenter", "MI_Forest_PinkPetal",
     ):
-        movable = family != "UnrealExtract" and not any(word in model for word in ("Canopy", "RootArch"))
+        movable = not any(word in model for word in ("Canopy", "RootArch"))
         foliage(0.016 if movable else 0.0)
 
     if not has_color:
@@ -243,7 +236,10 @@ def indexed_textures(source, output, required):
             src.parent.name == "ValleyGround" and stem != "T_Valley_PathMask"
         ):
             continue
-        collection = src.parent.parent.name if src.parent.name == "Textures" else src.parent.name
+        collection = src.parent.name
+        if collection == "Textures":
+            # Keep the runtime family name when the source checkout is renamed.
+            collection = "source_art" if src.parent.parent == source else src.parent.parent.name
         relative = Path("textures") / snake(collection) / src.name
         dest = output / relative
         dest.parent.mkdir(parents=True, exist_ok=True)
@@ -332,48 +328,8 @@ def fallback_material(name):
     return material
 
 
-def read_native_glb(source_path, dest, family):
-    """Preserve Unreal's vertex buffers, tangents and material IDs verbatim."""
-    raw = source_path.read_bytes()
-    magic, version, length, json_length, kind = struct.unpack_from("<4sIIII", raw)
-    if (magic, version, length, kind) != (b"glTF", 2, len(raw), 0x4E4F534A):
-        raise ValueError(f"Invalid Unreal GLB: {source_path}")
-    doc = json.loads(raw[20:20 + json_length])
-    used = {
-        item["material"]
-        for mesh in doc["meshes"] for item in mesh["primitives"] if "material" in item
-    }
-    known_slots = NATIVE_STATIC_SLOTS.get(source_path.stem, ())
-    result = {}
-    for index in sorted(used):
-        record = doc["materials"][index]
-        slot = known_slots[index] if index < len(known_slots) else record.get("name") or f"Material_{index}"
-        forest_slots = ("MI_Forest_RootBark", "MI_Forest_StrawberryLeaf", "MI_Forest_MossBank")
-        canonical = next((name for name in forest_slots if name in slot), slot)
-        material = fallback_material(canonical)
-        if "baseColorFactor" in record.get("pbrMetallicRoughness", {}):
-            node = material.node_tree.nodes.get("Principled BSDF")
-            node.inputs["Base Color"].default_value = record["pbrMetallicRoughness"]["baseColorFactor"]
-        config = material_config(family, source_path.stem, material, False)
-        key = f"Woodland_{index:02d}"
-        record["name"] = key
-        result[key] = {"source_slot": slot, **config}
-    payload = json.dumps(doc, separators=(",", ":")).encode()
-    payload += b" " * (-len(payload) % 4)
-    tail = raw[20 + json_length:]
-    header = struct.pack("<4sIIII", magic, version, 20 + len(payload) + len(tail), len(payload), kind)
-    dest.write_bytes(header + payload + tail)
-    bpy.ops.wm.read_factory_settings(use_empty=True)
-    bpy.ops.import_scene.gltf(filepath=str(source_path))
-    meshes = [obj for obj in bpy.context.scene.objects if obj.type == "MESH"]
-    return result, obj_geometry(meshes)
-
-
 def export_model(source_path, dest, family):
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    if source_path.suffix.lower() == ".glb":
-        return read_native_glb(source_path, dest, family)
-
     bpy.ops.import_scene.fbx(filepath=str(source_path))
     meshes = [obj for obj in bpy.context.scene.objects if obj.type == "MESH"]
     if not meshes:
@@ -421,7 +377,7 @@ def export_model(source_path, dest, family):
     return result, dimensions
 
 
-def model_sources(source, extraction):
+def model_sources(source):
     for category, blend in FAMILIES.items():
         family = category.split("/")[-1]
         for path in sorted((source / category).glob("SM_*.fbx")):
@@ -437,15 +393,10 @@ def model_sources(source, extraction):
                 yield path, family, "ForestStrawberryPlants/ForestStrawberryPlantV2.blend"
             else:
                 yield path, family, blend
-    native_paths = [extraction / "Meshes" / (name + ".glb") for name in NATIVE_STATIC_SLOTS]
-    for path in native_paths:
-        if not path.is_file():
-            raise FileNotFoundError(f"Missing Unreal woodland export: {path}")
-        yield path, "UnrealExtract", None
 
 
 def export_library(source, extraction, output):
-    sources = list(model_sources(source, extraction))
+    sources = list(model_sources(source))
 
     manifest = {
         "coordinates": "Godot Y-up, meters; bounds are local to the GLB scene.",
@@ -475,9 +426,7 @@ def export_library(source, extraction, output):
                 if k in config
             )
         manifest["models"][key] = {
-            "source": path.relative_to(source).as_posix() if blend else (
-                "UnrealExtract/" + path.relative_to(extraction).as_posix()
-            ),
+            "source": path.relative_to(source).as_posix(),
             "editable_source": blend,
             "materials": materials,
             **dimensions,
@@ -492,11 +441,12 @@ def export_library(source, extraction, output):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source-root", type=Path, default=SOURCE_ART)
-    parser.add_argument("--unreal-extract", type=Path, default=SOURCE_ART / "UnrealExtract")
+    parser.add_argument("--unreal-extract", type=Path,
+                        help="Optional provenance directory (defaults to UnrealExtract under the source root).")
     parser.add_argument("--output-root", type=Path, default=OUTPUT)
     args = parser.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
     source = args.source_root.resolve()
-    extraction = args.unreal_extract.resolve()
+    extraction = args.unreal_extract.resolve() if args.unreal_extract else source / "UnrealExtract"
     output = args.output_root.resolve()
     if not all((source / family).is_dir() for family in FAMILIES):
         raise ValueError(f"Incomplete woodland source art: {source}")
